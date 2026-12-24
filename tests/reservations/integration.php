@@ -24,6 +24,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
+use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
@@ -303,9 +304,9 @@ DB::table('apollo_reservation_changes')->insert([
     'fingerprint'         => hash('sha256', json_encode([
         $firstId, 2, $legacyCommand->header->fingerprintData(), $legacyRouteIntent,
     ], JSON_THROW_ON_ERROR)),
-    'before'              => json_encode($legacyBefore, JSON_THROW_ON_ERROR),
-    'after'               => json_encode($legacyAfter, JSON_THROW_ON_ERROR),
-    'occurred_at'         => gmdate('c'),
+    'before'      => json_encode($legacyBefore, JSON_THROW_ON_ERROR),
+    'after'       => json_encode($legacyAfter, JSON_THROW_ON_ERROR),
+    'occurred_at' => gmdate('c'),
 ]);
 $legacyEvent = array_column($reservations->history($firstId, 1)['data'], null, 'operation_id')[$legacyOperationId];
 foreach (['before' => $legacyBefore, 'after' => $legacyAfter] as $side => $snapshot) {
@@ -654,5 +655,250 @@ check($excursionReactivated['status'] === 'active' && $excursionReactivated['exc
     && $excursionReactivated['excursion']['supplier_id'] === $supplierId, 'Excursion reactivates on a new date with its revalidated supplier');
 check($changeStatus($bookingId, 4, ReservationStatus::Cancelled, 'Clima')['status'] === 'cancelled'
     && DB::table('apollo_operations_services')->where('reservation_id', $bookingId)->doesntExist(), 'Cancelling an excursion creates no operational service');
+
+// Restore an earlier version as a new revision.
+$restoreMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_24_000002_add_reservation_restore_history.php';
+$restore = static fn (string $id, int $expected, int $source, ?string $reason = null, ?string $operation = null): array => $reservations->restore(
+    new ReservationRestoreCommand($id, $operation ?? (string) Str::uuid(), $expected, $source, $reason),
+);
+$rehearseRollback(function () use ($restoreMigration): void {
+    $restoreMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_reservation_changes', 'restored_from_revision')
+        && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_changes', 'reason'), 'Restore migration rollback removes columns cleanly before restore history exists');
+    $restoreMigration->up();
+});
+
+// Legacy snapshot without type/status: old rate revision rejects with rate_changed, current rate restores cleanly.
+$conflicts(fn () => $restore($firstId, 3, 2, 'Tasa vieja'), 'rate_changed', 'Restoring an older rate revision rejects with rate_changed');
+$legacyCompatId = (string) Str::uuid();
+$legacyCompatCmd = reservationCommand($legacyCompatId, $legacyCompatId, 0, '2031-01-10T10:00:00-04:00', RateChoice::authorized(RES_RATE, 2), 'Sin Tipo Ni Estado');
+$legacyCompatCreated = $reservations->apply($legacyCompatCmd);
+$legacyCompatCurrent = $reservations->apply(reservationCommand($legacyCompatId, (string) Str::uuid(), 1, '2031-01-11T10:00:00-04:00', RateChoice::authorized(RES_RATE, 2), 'Actual Con Tipo'));
+$legacySeedOp = (string) Str::uuid();
+$legacySeedBefore = $legacyCompatCurrent;
+$legacySeedAfter = $legacyCompatCreated;
+unset($legacySeedAfter['type'], $legacySeedAfter['status'], $legacySeedAfter['status_reason']);
+$legacySeedAfter['revision'] = 3;
+$legacySeedAfter['routes'][0] = [
+    ...array_diff_key($legacySeedAfter['routes'][0], ['kind' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null, 'effective' => null]),
+    'classification' => 'arrival',
+];
+DB::table('apollo_reservations')->where('operator_id', RES_OPERATOR)->where('id', $legacyCompatId)->update(['revision' => 4, 'holder_name' => 'Actual Con Tipo 4']);
+DB::table('apollo_reservation_changes')->insert([
+    [
+        'operator_id'         => RES_OPERATOR,
+        'operation_id'        => $legacySeedOp,
+        'entity_id'           => $legacyCompatId,
+        'actor_user_id'       => 1,
+        'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'         => str_repeat('a', 64),
+        'before'              => json_encode($legacySeedBefore, JSON_THROW_ON_ERROR),
+        'after'               => json_encode($legacySeedAfter, JSON_THROW_ON_ERROR),
+        'occurred_at'         => gmdate('c'),
+    ],
+    [
+        'operator_id'         => RES_OPERATOR,
+        'operation_id'        => (string) Str::uuid(),
+        'entity_id'           => $legacyCompatId,
+        'actor_user_id'       => 1,
+        'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'         => str_repeat('e', 64),
+        'before'              => json_encode($legacySeedAfter, JSON_THROW_ON_ERROR),
+        'after'               => json_encode([...$legacyCompatCurrent, 'revision' => 4, 'holder_name' => 'Actual Con Tipo 4'], JSON_THROW_ON_ERROR),
+        'occurred_at'         => gmdate('c'),
+    ],
+]);
+$restoredFromLegacyNoType = $restore($legacyCompatId, 4, 3, 'Desde snapshot sin type/status');
+check($restoredFromLegacyNoType['revision'] === 5
+    && $restoredFromLegacyNoType['type'] === 'transfer'
+    && $restoredFromLegacyNoType['status'] === 'active'
+    && $restoredFromLegacyNoType['holder_name'] === 'Sin Tipo Ni Estado'
+    && $restoredFromLegacyNoType['routes'][0]['kind'] === 'arrival', 'Restoring a legacy snapshot without type/status normalizes cleanly');
+
+// Multi-route transfer restore: retained route keeps ID, removed route returns as NEW without reopening withdrawn mission, idempotency, source checks, and scope.
+$airport2 = (string) Str::uuid();
+$lodging2 = (string) Str::uuid();
+DB::table('apollo_catalog_places')->insert([
+    ['operator_id' => RES_OPERATOR, 'id' => $airport2, 'name' => 'Second Airport', 'type' => 'airport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+    ['operator_id' => RES_OPERATOR, 'id' => $lodging2, 'name' => 'Unzoned Hotel', 'type' => 'lodging', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+]);
+$multiRestoreId = (string) Str::uuid();
+$multiHeader = new ReservationHeaderInput('Multi Restore Holder', null, null, 2, 0, 0, ['Acompañante 1'], 'es', 'Nota pública', 'Nota interna', 'office', null, null, null, false, null);
+$multiCreated = $reservations->apply(new ReservationCommand(
+    $multiRestoreId,
+    $multiRestoreId,
+    0,
+    $multiHeader,
+    [
+        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-01-10T10:00:00-04:00'), 'private', 'AA10', RateChoice::authorized(RES_RATE, 2)),
+        new ReservationRouteInput($lodging2, RES_LODGING, ReservationText::parseInstant('2031-01-11T14:00:00-04:00'), 'private', null, RateChoice::pending(), null, 'Otro Encargado', 1, 0, 0),
+    ],
+));
+$keptRouteId = $multiCreated['routes'][0]['id'];
+$removedRouteId = $multiCreated['routes'][1]['id'];
+$withdrawnMissionId = DB::table('apollo_operations_services as srv')
+    ->join('apollo_operations_mission_services as ms', static fn ($j) => $j->on('ms.operator_id', '=', 'srv.operator_id')->on('ms.service_id', '=', 'srv.id'))
+    ->where('srv.operator_id', RES_OPERATOR)->where('srv.route_id', $removedRouteId)->value('ms.mission_id');
+// Edit to remove route 2 and change holder.
+$multiEdited = $reservations->apply(new ReservationCommand(
+    $multiRestoreId,
+    (string) Str::uuid(),
+    1,
+    new ReservationHeaderInput('Multi Edited Holder', null, null, 2, 0, 0, [], 'en', null, null, 'office', null, null, null, false, null),
+    [
+        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-01-10T11:00:00-04:00'), 'private', 'AA20', RateChoice::keep(), $keptRouteId),
+    ],
+));
+check(DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $withdrawnMissionId)->value('closed_cause') === 'route_removed',
+    'Removed route mission is withdrawn');
+
+// Negative permissions, scope and invalid source_revision checks.
+foreach ([['reservations.view'], ['reservations.suspend'], ['reservations.cancel']] as $caps) {
+    $reservationAccess->capabilities = $caps;
+    fails(fn () => $restore($multiRestoreId, 2, 1), AccessDenied::class);
+}
+$reservationAccess->capabilities = null;
+$reservationAccess->branch = 'branch-other';
+fails(fn () => $restore($multiRestoreId, 2, 1), ReservationNotFound::class);
+$reservationAccess->branch = null;
+$reservationAccess->operator = 'operator-res-other';
+fails(fn () => $restore($multiRestoreId, 2, 1), ReservationNotFound::class);
+$reservationAccess->operator = RES_OPERATOR;
+$conflicts(fn () => $restore($multiRestoreId, 2, 2), 'invalid_restore_source', 'source_revision equal to current is rejected');
+$conflicts(fn () => $restore($multiRestoreId, 2, 99), 'invalid_restore_source', 'non-existent source_revision is rejected');
+$conflicts(fn () => $restore($multiRestoreId, 1, 1), 'conflict', 'stale expected_revision is rejected');
+$conflicts(fn () => $restore($lifeId, 6, 1), 'reservation_cancelled', 'cancelled reservation rejects restore');
+
+// Service in progress blocks restore.
+$keptMissionId = DB::table('apollo_operations_services as srv')
+    ->join('apollo_operations_mission_services as ms', static fn ($j) => $j->on('ms.operator_id', '=', 'srv.operator_id')->on('ms.service_id', '=', 'srv.id'))
+    ->where('srv.operator_id', RES_OPERATOR)->where('srv.route_id', $keptRouteId)->value('ms.mission_id');
+DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $keptMissionId)->update([
+    'planning_status'  => 'assigned',
+    'assignment_kind'  => 'own',
+    'driver_name'      => 'Conductor Test',
+    'vehicle_label'    => 'Van Test',
+    'execution_status' => 'in_progress',
+]);
+$conflicts(fn () => $restore($multiRestoreId, 2, 1), 'service_in_progress', 'In-progress operational service blocks restore');
+DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $keptMissionId)->update([
+    'planning_status'  => 'unassigned',
+    'assignment_kind'  => null,
+    'driver_name'      => null,
+    'vehicle_label'    => null,
+    'execution_status' => 'pending',
+]);
+
+// Inactive place or rate_available blocks restore without saving.
+DB::table('apollo_catalog_places')->where('operator_id', RES_OPERATOR)->where('id', $lodging2)->update(['active' => false]);
+fails(fn () => $restore($multiRestoreId, 2, 1), InvalidArgumentException::class);
+DB::table('apollo_catalog_places')->where('operator_id', RES_OPERATOR)->where('id', $lodging2)->update(['active' => true]);
+check($reservations->find($multiRestoreId)['revision'] === 2, 'Failed restore saves nothing');
+
+// Successful restore with reason + idempotent replay + conflict on altered operation_id.
+$restoreOp = (string) Str::uuid();
+$restoredMulti = $restore($multiRestoreId, 2, 1, 'Volver al itinerario completo', $restoreOp);
+check($restoredMulti['revision'] === 3
+    && $restoredMulti['holder_name'] === 'Multi Restore Holder'
+    && count($restoredMulti['routes']) === 2
+    && $restoredMulti['routes'][0]['id'] === $keptRouteId
+    && $restoredMulti['routes'][1]['id'] !== $removedRouteId
+    && $restoredMulti['routes'][1]['lead_name'] === 'Otro Encargado', 'Retained route keeps ID while removed route returns with a new ID');
+check(DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $withdrawnMissionId)->value('closed') === true,
+    'Previously withdrawn mission is never reopened on restore');
+$newMissionForRoute2 = DB::table('apollo_operations_services as srv')
+    ->join('apollo_operations_mission_services as ms', static fn ($j) => $j->on('ms.operator_id', '=', 'srv.operator_id')->on('ms.service_id', '=', 'srv.id'))
+    ->where('srv.operator_id', RES_OPERATOR)->where('srv.route_id', $restoredMulti['routes'][1]['id'])->value('ms.mission_id');
+check($newMissionForRoute2 !== null && $newMissionForRoute2 !== $withdrawnMissionId
+    && DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $newMissionForRoute2)->value('closed') === false,
+    'Restored removed route creates a brand new active mission');
+$restoreEvent = $reservations->history($multiRestoreId, 1)['data'][0];
+check($restoreEvent['restored_from_revision'] === 1 && $restoreEvent['reason'] === 'Volver al itinerario completo',
+    'History records source revision and internal restore reason');
+check(! str_contains(json_encode($reservations->voucher($multiRestoreId), JSON_THROW_ON_ERROR), 'Volver al itinerario completo'),
+    'Voucher never exposes restore reason');
+check($restore($multiRestoreId, 2, 1, 'Volver al itinerario completo', $restoreOp) == $restoredMulti
+    && count($reservations->history($multiRestoreId, 1)['data']) === 3, 'Repeated restore replays idempotently');
+$conflicts(fn () => $restore($multiRestoreId, 2, 1, 'Otro motivo', $restoreOp), 'conflict', 'Reused operation_id with different reason fails');
+$conflicts(fn () => $reservations->apply(new ReservationCommand($multiRestoreId, $restoreOp, 2, $multiHeader, [
+    new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-01-10T10:00:00-04:00'), 'private', 'AA10', RateChoice::keep(), $keptRouteId),
+])), 'conflict', 'Edit cannot replay a restore operation_id');
+
+// Suspended reservation stays suspended on restore and does not touch Operations.
+$suspendedMulti = $changeStatus($multiRestoreId, 3, ReservationStatus::Suspended, 'Esperando confirmación');
+$restoredWhileSuspended = $restore($multiRestoreId, 4, 2, 'Recuperar datos mientras sigue suspendida');
+check($restoredWhileSuspended['status'] === 'suspended'
+    && $restoredWhileSuspended['status_reason'] === 'Esperando confirmación'
+    && $restoredWhileSuspended['holder_name'] === 'Multi Edited Holder'
+    && $restoredWhileSuspended['revision'] === 5, 'Suspended reservation remains suspended on restore');
+
+// Excursion restore + validation of unavailable excursion / shift / lodging / supplier.
+$exRestoreId = (string) Str::uuid();
+$exCreated = $reservations->apply(new ReservationCommand(
+    $exRestoreId, $exRestoreId, 0,
+    new ReservationHeaderInput('Excursion Original', null, '8095550111', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $supplierId, true, '07:15', null, 'Detalles v1'),
+));
+$reservations->apply(new ReservationCommand(
+    $exRestoreId, (string) Str::uuid(), 1,
+    new ReservationHeaderInput('Excursion Cambiada', null, '8095550111', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, '2031-01-08', $shiftId, RES_LODGING, null, true, null, 'Lobby cambiado', 'Detalles v2'),
+));
+DB::table('apollo_excursions')->where('operator_id', RES_OPERATOR)->where('id', $excursionId)->update(['active' => false]);
+$conflicts(fn () => $restore($exRestoreId, 2, 1), 'excursion_unavailable', 'Inactive excursion blocks excursion restore');
+DB::table('apollo_excursions')->where('operator_id', RES_OPERATOR)->where('id', $excursionId)->update(['active' => true]);
+DB::table('apollo_parties_profiles')->where('operator_id', RES_OPERATOR)->where('id', $supplierId)->update(['active' => false]);
+try {
+    $restore($exRestoreId, 2, 1);
+    check(false, 'Inactive supplier must block excursion restore');
+} catch (ReservationFieldInvalid $err) {
+    check($err->field === 'excursion.supplier_id', 'Excursion restore reports invalid supplier field');
+}
+DB::table('apollo_parties_profiles')->where('operator_id', RES_OPERATOR)->where('id', $supplierId)->update(['active' => true]);
+$exRestored = $restore($exRestoreId, 2, 1, 'Restaurar excursión v1');
+check($exRestored['revision'] === 3
+    && $exRestored['holder_name'] === 'Excursion Original'
+    && $exRestored['excursion']['supplier_id'] === $supplierId
+    && $exRestored['excursion']['pickup']['time'] === '07:15'
+    && $exRestored['excursion']['pickup']['time_overridden'] === true
+    && $exRestored['excursion']['details'] === 'Detalles v1', 'Excursion restore restores supplier, pickup overrides and details');
+
+// DB constraint checks on apollo_reservation_changes & migration down refusal.
+foreach ([
+    fn () => DB::table('apollo_reservation_changes')->insert([
+        'operator_id'            => RES_OPERATOR, 'operation_id' => (string) Str::uuid(), 'entity_id' => $exRestoreId,
+        'actor_user_id'          => 1, 'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'            => str_repeat('b', 64), 'before' => json_encode($exRestored, JSON_THROW_ON_ERROR),
+        'after'                  => json_encode([...$exRestored, 'revision' => 4], JSON_THROW_ON_ERROR),
+        'restored_from_revision' => 4, 'reason' => null, 'occurred_at' => gmdate('c'),
+    ]),
+    fn () => DB::table('apollo_reservation_changes')->insert([
+        'operator_id'            => RES_OPERATOR, 'operation_id' => (string) Str::uuid(), 'entity_id' => $exRestoreId,
+        'actor_user_id'          => 1, 'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'            => str_repeat('c', 64), 'before' => json_encode($exRestored, JSON_THROW_ON_ERROR),
+        'after'                  => json_encode([...$exRestored, 'revision' => 5], JSON_THROW_ON_ERROR),
+        'restored_from_revision' => null, 'reason' => 'Sin revisión origen', 'occurred_at' => gmdate('c'),
+    ]),
+    fn () => DB::table('apollo_reservation_changes')->insert([
+        'operator_id'            => RES_OPERATOR, 'operation_id' => (string) Str::uuid(), 'entity_id' => $exRestoreId,
+        'actor_user_id'          => 1, 'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'            => str_repeat('d', 64), 'before' => json_encode($exRestored, JSON_THROW_ON_ERROR),
+        'after'                  => json_encode([...$exRestored, 'revision' => 6], JSON_THROW_ON_ERROR),
+        'restored_from_revision' => 1, 'reason' => '   ', 'occurred_at' => gmdate('c'),
+    ]),
+] as $badChange) {
+    try {
+        $badChange();
+        check(false, 'Restore change constraints must hold in PostgreSQL');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Restore history SQL constraint');
+    }
+}
+try {
+    $restoreMigration->down();
+    check(false, 'Restore migration rollback must refuse once restore history exists');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot downgrade reservations with version restoration history'), 'Restore migration rollback explains refusal');
+}
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

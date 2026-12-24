@@ -214,9 +214,9 @@ final readonly class PostgresReservationStore implements ReservationStore
         foreach ($command->routes as $index => $route) {
             ['kind' => $kind, 'rate' => $rate] = $resolved[$index];
             $routeValues = [
-                'origin_id'           => $route->originId,
-                'destination_id'      => $route->destinationId,
-                'kind'                => $kind->value,
+                'origin_id'      => $route->originId,
+                'destination_id' => $route->destinationId,
+                'kind'           => $kind->value,
                 ...$route->overrides(),
                 'mode'                => $route->mode,
                 'scheduled_at'        => $route->scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
@@ -250,7 +250,15 @@ final readonly class PostgresReservationStore implements ReservationStore
 
         $after = $this->find($operator, $branchId, $command->id) ?? throw new ReservationConflict;
 
-        $this->recordChange($actor, $command->operationId, $command->fingerprint(), $before, $after);
+        $this->recordChange(
+            $actor,
+            $command->operationId,
+            $command->fingerprint(),
+            $before,
+            $after,
+            $command->restore?->sourceRevision,
+            $command->restore?->reason,
+        );
 
         return $after;
     }
@@ -276,6 +284,13 @@ final readonly class PostgresReservationStore implements ReservationStore
         $row = $this->changes($operator)->where('entity_id', $id)
             ->whereRaw("after->>'status' = 'suspended' AND COALESCE(before->>'status', 'active') = 'active'")
             ->orderByDesc('revision')->first();
+
+        return $row === null ? null : $this->event($row)['after'];
+    }
+
+    public function revisionSnapshot(string $operator, string $id, int $revision): ?array
+    {
+        $row = $this->changes($operator)->where('entity_id', $id)->where('revision', $revision)->first();
 
         return $row === null ? null : $this->event($row)['after'];
     }
@@ -309,18 +324,27 @@ final readonly class PostgresReservationStore implements ReservationStore
     }
 
     /** @param array<string, mixed>|null $before @param array<string, mixed> $after */
-    private function recordChange(AuthorizedActor $actor, string $operationId, string $fingerprint, ?array $before, array $after): void
-    {
+    private function recordChange(
+        AuthorizedActor $actor,
+        string $operationId,
+        string $fingerprint,
+        ?array $before,
+        array $after,
+        ?int $restoredFromRevision = null,
+        ?string $reason = null,
+    ): void {
         $this->changes($actor->operatorId)->insert([
-            'operator_id'         => $actor->operatorId,
-            'operation_id'        => $operationId,
-            'entity_id'           => $after['id'],
-            'actor_user_id'       => $actor->userId,
-            'actor_membership_id' => $actor->membershipId,
-            'fingerprint'         => $fingerprint,
-            'before'              => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
-            'after'               => json_encode($after, JSON_THROW_ON_ERROR),
-            'occurred_at'         => gmdate('c'),
+            'operator_id'            => $actor->operatorId,
+            'operation_id'           => $operationId,
+            'entity_id'              => $after['id'],
+            'actor_user_id'          => $actor->userId,
+            'actor_membership_id'    => $actor->membershipId,
+            'fingerprint'            => $fingerprint,
+            'before'                 => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
+            'after'                  => json_encode($after, JSON_THROW_ON_ERROR),
+            'restored_from_revision' => $restoredFromRevision,
+            'reason'                 => $reason,
+            'occurred_at'            => gmdate('c'),
         ]);
     }
 
@@ -459,12 +483,14 @@ final readonly class PostgresReservationStore implements ReservationStore
     private function event(stdClass $row): array
     {
         return [
-            'operation_id'  => $row->operation_id,
-            'entity_id'     => $row->entity_id,
-            'actor_user_id' => (int) $row->actor_user_id,
-            'before'        => $row->before === null ? null : self::normalizeSnapshot(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
-            'after'         => self::normalizeSnapshot(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
-            'occurred_at'   => (new DateTimeImmutable($row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
+            'operation_id'           => $row->operation_id,
+            'entity_id'              => $row->entity_id,
+            'actor_user_id'          => (int) $row->actor_user_id,
+            'before'                 => $row->before === null ? null : self::normalizeSnapshot(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
+            'after'                  => self::normalizeSnapshot(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
+            'restored_from_revision' => $row->restored_from_revision === null ? null : (int) $row->restored_from_revision,
+            'reason'                 => $row->reason,
+            'occurred_at'            => (new DateTimeImmutable($row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
     }
 

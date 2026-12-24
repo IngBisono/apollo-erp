@@ -612,3 +612,82 @@ test("suspends, reactivates with a new date and cancels with accessible dialogs 
   await expect(page.getByRole("row", { name: /R-000/ })).toHaveCount(1);
   expect(failures).toEqual([]);
 });
+
+test("restores an earlier version via field-by-field comparison with axe and 360px layout", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const backend = await installMockReservationsBackend(page);
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  const snapshot = async (name: string, dialogOnly = false) => {
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+      if (process.env.APOLLO_F25C_SHOTS) {
+        await page.screenshot({
+          path: join(process.env.APOLLO_F25C_SHOTS, `${name}-${width}.png`),
+          fullPage: !dialogOnly,
+        });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await page.goto("/app/reservaciones?all_dates=1");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page
+    .getByRole("row", { name: /R-0001/ })
+    .getByRole("link", { name: "Editar" })
+    .click();
+  const holderInput = page.getByLabel("Nombre completo del titular");
+  await expect(holderInput).toHaveValue("Elena Navarro");
+  await holderInput.fill("Elena Navarro Modificada");
+  await page.getByLabel("Notas públicas (visibles en el voucher)").fill("Nota modificada");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Reservación R-0001" })).toBeVisible();
+  await expect(page.getByText("Elena Navarro Modificada").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Historial", exact: true }).click();
+  const restoreBtn = page.getByRole("button", { name: "Restaurar esta versión (revisión 1)" });
+  await expect(restoreBtn).toBeVisible();
+  await restoreBtn.click();
+
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText("Restaurar R-0001 desde la revisión 1")).toBeVisible();
+  await expect(dialog.getByText(/sin borrar el historial anterior/)).toBeVisible();
+  const comparisonTable = dialog.getByRole("table");
+  await expect(comparisonTable.getByText("Elena Navarro Modificada").first()).toBeVisible();
+  await expect(comparisonTable.getByText("Elena Navarro", { exact: true }).first()).toBeVisible();
+
+  await dialog
+    .getByLabel("Motivo interno (opcional)")
+    .fill("Recuperación aprobada tras corrección");
+  await snapshot("comparacion-restaurar", true);
+
+  await dialog.getByRole("button", { name: "Confirmar restauración" }).click();
+  await expect(
+    page.getByText("La reservación R-0001 se restauró desde la revisión 1 (nueva revisión 3)."),
+  ).toBeFocused();
+  await expect(page.getByText("Restaurada desde la revisión 1")).toBeVisible();
+  await expect(page.getByText(/Recuperación aprobada tras corrección/)).toBeVisible();
+  const voucher = page.locator(".voucher-card");
+  await expect(voucher).toContainText("Elena Navarro");
+  await expect(voucher).not.toContainText("Recuperación aprobada tras corrección");
+  await snapshot("historial-restaurado", false);
+
+  expect(backend.restoreCommands).toHaveLength(1);
+  expect(backend.restoreCommands[0].body).toMatchObject({
+    expected_revision: 2,
+    source_revision: 1,
+    reason: "Recuperación aprobada tras corrección",
+  });
+  expect(failures).toEqual([]);
+});

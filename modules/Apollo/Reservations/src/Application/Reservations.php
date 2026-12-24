@@ -20,9 +20,11 @@ use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationClock;
+use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationSchedule;
 use Apollo\Reservations\Domain\ReservationStatus;
@@ -46,6 +48,9 @@ final readonly class Reservations
     private const SUSPEND = ['reservations.suspend'];
 
     private const CANCEL = ['reservations.cancel'];
+
+    // Provisional pending owner decision on who may restore versions and when a reason is required.
+    public const RESTORE_CAPABILITIES = self::WRITE;
 
     public function __construct(
         private OperatorAccess $access,
@@ -125,6 +130,32 @@ final readonly class Reservations
             $command->operationId,
             $command->matchesFingerprint(...),
             fn (AuthorizedActor $actor): array => $this->saveCommand($actor, $command),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function restore(ReservationRestoreCommand $command): array
+    {
+        return $this->idempotent(
+            [self::RESTORE_CAPABILITIES],
+            $command->operationId,
+            static fn (string $stored): bool => hash_equals($stored, $command->fingerprint()),
+            function (AuthorizedActor $actor) use ($command): array {
+                $operator = $actor->operatorId;
+                $before = $this->current($operator, $actor->branchId, $command->id, $command->expectedRevision);
+                if ($before['status'] === ReservationStatus::Cancelled->value) {
+                    throw new ReservationConflict('reservation_cancelled');
+                }
+                if ($command->sourceRevision >= $before['revision']) {
+                    throw new ReservationConflict('invalid_restore_source');
+                }
+                $sourceSnapshot = $this->store->revisionSnapshot($operator, $command->id, $command->sourceRevision);
+                if ($sourceSnapshot === null) {
+                    throw new ReservationConflict('invalid_restore_source');
+                }
+
+                return $this->saveCommand($actor, $this->buildRestoreCommand($operator, $command, $before, $sourceSnapshot));
+            },
         );
     }
 
@@ -246,9 +277,10 @@ final readonly class Reservations
             throw new ReservationConflict;
         }
 
-        $this->validateAttribution($operator, $command, $before);
+        $asNew = $command->reactivate || $command->restore !== null;
+        $this->validateAttribution($operator, $command, $before, $asNew);
         if ($command->excursion !== null) {
-            $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $command->reactivate);
+            $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $asNew);
 
             return $this->store->save($actor, $command, [], $before, $excursion);
         }
@@ -257,7 +289,7 @@ final readonly class Reservations
         $resolved = [];
         foreach ($command->routes as $route) {
             $existing = $route->id === null ? null : ($beforeRoutes[$route->id] ?? throw new InvalidArgumentException('Route does not belong to this reservation.'));
-            [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $command->reactivate ? null : $existing);
+            [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $asNew ? null : $existing);
             $resolved[] = [
                 'kind' => $kind,
                 'rate' => $this->resolveRate($operator, $command, $route, $before, $existing, $kind, $portId, $zoneId),
@@ -383,8 +415,102 @@ final readonly class Reservations
         };
     }
 
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $sourceSnapshot
+     */
+    private function buildRestoreCommand(string $operator, ReservationRestoreCommand $command, array $before, array $sourceSnapshot): ReservationCommand
+    {
+        $source = (string) $sourceSnapshot['source'];
+        $agencyReference = $sourceSnapshot['agency_reference'] ?? null;
+        $hasAgencyReference = false;
+        if ($source === 'agency') {
+            $agencyId = (string) ($sourceSnapshot['agency_id'] ?? '');
+            $agency = $agencyId !== '' ? $this->agencies->agency($operator, $agencyId) : null;
+            $hasAgencyReference = $agencyReference !== null
+                || ($agency !== null && $agency['reference_policy'] !== 'unused');
+        }
+
+        $header = new ReservationHeaderInput(
+            (string) $sourceSnapshot['holder_name'],
+            $sourceSnapshot['email'] ?? null,
+            $sourceSnapshot['phone'] ?? null,
+            (int) $sourceSnapshot['adults'],
+            (int) $sourceSnapshot['children'],
+            (int) $sourceSnapshot['infants'],
+            array_values($sourceSnapshot['members'] ?? []),
+            $sourceSnapshot['language'] ?? null,
+            $sourceSnapshot['public_notes'] ?? null,
+            $sourceSnapshot['internal_notes'] ?? null,
+            $source,
+            $sourceSnapshot['agency_id'] ?? null,
+            $sourceSnapshot['contact_id'] ?? null,
+            $agencyReference,
+            $hasAgencyReference,
+            isset($sourceSnapshot['representative_user_id']) ? (int) $sourceSnapshot['representative_user_id'] : null,
+        );
+
+        if (($sourceSnapshot['type'] ?? 'transfer') === 'excursion') {
+            $exc = $sourceSnapshot['excursion'];
+            $pickup = $exc['pickup'] ?? [];
+            $includeSupplier = $this->supplierRead->allowed();
+
+            return new ReservationCommand(
+                $command->id,
+                $command->operationId,
+                $command->expectedRevision,
+                $header,
+                [],
+                new ExcursionReservationInput(
+                    (string) $exc['excursion_id'],
+                    (string) $exc['service_date'],
+                    (string) $exc['shift_id'],
+                    $exc['lodging_id'] ?? null,
+                    $includeSupplier ? ($exc['supplier_id'] ?? null) : null,
+                    $includeSupplier,
+                    ($pickup['time_overridden'] ?? false) ? ($pickup['time'] ?? null) : null,
+                    ($pickup['location_overridden'] ?? false) ? ($pickup['location'] ?? null) : null,
+                    $exc['details'] ?? null,
+                ),
+                restore: $command,
+            );
+        }
+
+        $beforeRouteIds = array_flip(array_column($before['routes'] ?? [], 'id'));
+        $routes = array_map(static function (array $route) use ($beforeRouteIds): ReservationRouteInput {
+            $rate = $route['rate'] ?? null;
+            $choice = ($route['rate_status'] ?? null) === 'authorized' && is_array($rate)
+                ? RateChoice::authorized((string) $rate['id'], (int) $rate['revision'])
+                : RateChoice::pending();
+            $routeId = isset($route['id'], $beforeRouteIds[$route['id']]) ? (string) $route['id'] : null;
+
+            return new ReservationRouteInput(
+                (string) $route['origin_id'],
+                (string) $route['destination_id'],
+                ReservationText::parseInstant((string) $route['scheduled_at']),
+                (string) $route['mode'],
+                $route['flight'] ?? null,
+                $choice,
+                $routeId,
+                $route['lead_name'] ?? null,
+                isset($route['adults']) ? (int) $route['adults'] : null,
+                isset($route['children']) ? (int) $route['children'] : null,
+                isset($route['infants']) ? (int) $route['infants'] : null,
+            );
+        }, $sourceSnapshot['routes'] ?? []);
+
+        return new ReservationCommand(
+            $command->id,
+            $command->operationId,
+            $command->expectedRevision,
+            $header,
+            $routes,
+            restore: $command,
+        );
+    }
+
     /** @param array<string, mixed>|null $before */
-    private function validateAttribution(string $operator, ReservationCommand $command, ?array $before): void
+    private function validateAttribution(string $operator, ReservationCommand $command, ?array $before, bool $asNew = false): void
     {
         $header = $command->header;
         if ($header->source === 'agency') {
@@ -393,11 +519,11 @@ final readonly class Reservations
             if ($agency === null) {
                 throw new InvalidArgumentException('Agency not found.');
             }
-            if (($before === null || $before['agency_id'] !== $agencyId) && ! $agency['available']) {
+            if (($asNew || $before === null || $before['agency_id'] !== $agencyId) && ! $agency['available']) {
                 throw new InvalidArgumentException('Agency is unavailable.');
             }
             if ($header->contactId !== null
-                && ($before === null || $before['agency_id'] !== $agencyId || $before['contact_id'] !== $header->contactId)
+                && ($asNew || $before === null || $before['agency_id'] !== $agencyId || $before['contact_id'] !== $header->contactId)
                 && ! $this->agencies->contactAvailable($operator, $agencyId, $header->contactId)) {
                 throw new InvalidArgumentException('Agency contact is unavailable.');
             }
@@ -407,7 +533,7 @@ final readonly class Reservations
             if ($policy === 'required' && $header->agencyReference === null) {
                 throw new InvalidArgumentException('Agency reference is required.');
             }
-            if ($policy === 'unused' && ! $referenceUnchanged && $header->hasAgencyReference) {
+            if ($policy === 'unused' && ($asNew || ! $referenceUnchanged) && $header->hasAgencyReference) {
                 throw new InvalidArgumentException('Agency reference is disallowed by agency policy.');
             }
             if ($policy === 'optional' && $before !== null && ! $header->hasAgencyReference) {
@@ -415,7 +541,7 @@ final readonly class Reservations
             }
         } elseif ($header->source === 'representative') {
             $repId = (int) $header->representativeUserId;
-            if (($before === null || $before['representative_user_id'] !== $repId) && ! $this->members->isActive($operator, $repId)) {
+            if (($asNew || $before === null || $before['representative_user_id'] !== $repId) && ! $this->members->isActive($operator, $repId)) {
                 throw new InvalidArgumentException('Representative is not an active internal member.');
             }
         }

@@ -66,7 +66,30 @@ export async function installMockReservationsBackend(page: Page) {
   const directions: string[] = [];
   const revisions: TransferReservationRevision[] = [];
   const statusCommands: { action: string; body: { operation_id: string; reason?: string } }[] = [];
+  const restoreCommands: {
+    id: string;
+    body: {
+      operation_id: string;
+      expected_revision: number;
+      source_revision: number;
+      reason?: string;
+    };
+  }[] = [];
   const suspendedSchedules = new Map<string, string>();
+  const historyByReservation = new Map<
+    string,
+    {
+      operation_id: string;
+      entity_id: string;
+      actor_user_id: number;
+      actor_name: string;
+      before: ReturnType<typeof project> | null;
+      after: ReturnType<typeof project>;
+      restored_from_revision: number | null;
+      reason: string | null;
+      occurred_at: string;
+    }[]
+  >();
 
   const airport = {
     id: AIRPORT_ID,
@@ -632,16 +655,117 @@ export async function installMockReservationsBackend(page: Page) {
       if (found) {
         const body = request.postDataJSON() as TransferReservationRevision;
         revisions.push(body);
-        const updated = {
+        const beforeProjected = project(found);
+        const existingHistory = historyByReservation.get(found.id) ?? [
+          {
+            operation_id: `init-${found.id}`,
+            entity_id: found.id,
+            actor_user_id: 1,
+            actor_name: "Admin",
+            before: null,
+            after: beforeProjected,
+            restored_from_revision: null,
+            reason: null,
+            occurred_at: "2026-12-19T12:00:00Z",
+          },
+        ];
+        const updated: MockReservationRecord = {
           ...found,
+          holder_name: String(body.holder_name ?? found.holder_name),
+          email: body.email ?? found.email,
+          phone: body.phone ?? found.phone,
+          public_notes: body.public_notes ?? found.public_notes,
+          internal_notes: body.internal_notes ?? found.internal_notes,
           revision: found.revision + 1,
           routes: writeRoutes(body.routes, found.routes),
         };
         records = records.map((item) => (item.id === updated.id ? updated : item));
+        const afterProjected = project(updated);
+        historyByReservation.set(found.id, [
+          {
+            operation_id: body.operation_id,
+            entity_id: found.id,
+            actor_user_id: 1,
+            actor_name: "Admin",
+            before: beforeProjected,
+            after: afterProjected,
+            restored_from_revision: null,
+            reason: null,
+            occurred_at: "2026-12-20T12:00:00Z",
+          },
+          ...existingHistory,
+        ]);
         await route.fulfill({
           status: 200,
           headers,
-          body: JSON.stringify({ data: project(updated) }),
+          body: JSON.stringify({ data: afterProjected }),
+        });
+        return;
+      }
+    }
+    const restoreMatch = /^\/api\/apollo\/v1\/reservations\/([^/]+)\/restore$/.exec(url.pathname);
+    if (restoreMatch && request.method() === "POST") {
+      const found = records.find((item) => item.id === restoreMatch[1]);
+      if (found) {
+        const body = request.postDataJSON() as {
+          operation_id: string;
+          expected_revision: number;
+          source_revision: number;
+          reason?: string;
+        };
+        restoreCommands.push({ id: found.id, body });
+        const entries = historyByReservation.get(found.id) ?? [];
+        const sourceEvent = entries.find((item) => item.after.revision === body.source_revision);
+        if (!sourceEvent || body.source_revision >= found.revision) {
+          await route.fulfill({
+            status: 409,
+            headers,
+            body: JSON.stringify({
+              error: { code: "invalid_restore_source", message: "Revisión inválida." },
+            }),
+          });
+          return;
+        }
+        const beforeProjected = project(found);
+        const restoredSnapshot = sourceEvent.after;
+        const updated: MockReservationRecord = {
+          ...found,
+          holder_name: restoredSnapshot.holder_name,
+          email: restoredSnapshot.email,
+          phone: restoredSnapshot.phone,
+          adults: restoredSnapshot.adults,
+          children: restoredSnapshot.children,
+          infants: restoredSnapshot.infants,
+          members: [...restoredSnapshot.members],
+          language: restoredSnapshot.language,
+          public_notes: restoredSnapshot.public_notes,
+          internal_notes: restoredSnapshot.internal_notes,
+          revision: found.revision + 1,
+          routes:
+            restoredSnapshot.type === "transfer"
+              ? restoredSnapshot.routes.map((r) => ({ ...r }))
+              : found.routes,
+        };
+        records = records.map((item) => (item.id === updated.id ? updated : item));
+        const afterProjected = project(updated);
+        historyByReservation.set(found.id, [
+          {
+            operation_id: body.operation_id,
+            entity_id: found.id,
+            actor_user_id: 1,
+            actor_name: "Admin",
+            before: beforeProjected,
+            after: afterProjected,
+            restored_from_revision: body.source_revision,
+            reason: body.reason ?? null,
+            occurred_at: "2026-12-21T12:00:00Z",
+          },
+          ...entries,
+        ]);
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({ data: afterProjected }),
         });
         return;
       }
@@ -704,10 +828,11 @@ export async function installMockReservationsBackend(page: Page) {
 
     const historyMatch = /^\/api\/apollo\/v1\/reservations\/([^/]+)\/history$/.exec(url.pathname);
     if (historyMatch && request.method() === "GET") {
+      const entries = historyByReservation.get(historyMatch[1]) ?? [];
       await route.fulfill({
         status: 200,
         headers,
-        body: JSON.stringify({ data: [], page: 1, has_more: false }),
+        body: JSON.stringify({ data: entries, page: 1, has_more: false }),
       });
       return;
     }
@@ -724,6 +849,7 @@ export async function installMockReservationsBackend(page: Page) {
     directions,
     revisions,
     statusCommands,
+    restoreCommands,
   };
 }
 

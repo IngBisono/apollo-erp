@@ -1364,6 +1364,70 @@ export const es = {
           "Un servicio de esta reservación ya empezó o terminó, así que no se puede cancelar. Consulta con Operaciones.",
       },
     },
+    restore: {
+      action: "Restaurar esta versión",
+      actionForRevision: (revision: number) => `Restaurar esta versión (revisión ${revision})`,
+      currentRevisionBadge: "Versión actual",
+      historyEntry: (sourceRevision: number) => `Restaurada desde la revisión ${sourceRevision}`,
+      dialogTitle: (code: string, sourceRevision: number) =>
+        `Restaurar ${code} desde la revisión ${sourceRevision}`,
+      dialogDescription:
+        "Compara campo a campo la versión actual con la versión elegida antes de confirmar.",
+      notices: {
+        general:
+          "Al confirmar se crea una revisión nueva con estos datos, sin borrar el historial anterior y sin revertir pagos, facturas ni estados operativos ya ejecutados.",
+        suspended:
+          "Esta reservación está suspendida: restaurar esta versión la mantendrá suspendida hasta que la reactives.",
+      },
+      summaryHeading: "Cambios que se aplicarán respecto a la versión actual",
+      comparisonTitle: "Comparación campo a campo",
+      currentColumn: (revision: number) => `Versión actual (rev. ${revision})`,
+      targetColumn: (revision: number) => `Versión a restaurar (rev. ${revision})`,
+      reasonOptional: "Motivo interno (opcional)",
+      reasonRequired: "Motivo interno *",
+      reasonHint:
+        "Solo para el equipo: se registra en el historial y nunca sale en el voucher. Máximo 500 caracteres.",
+      reasonMissing: "Escribe el motivo de la restauración.",
+      reasonTooLong: "El motivo no puede superar los 500 caracteres.",
+      confirm: "Confirmar restauración",
+      working: "Restaurando…",
+      back: "Volver",
+      goToEdit: "Ir a Editar",
+      restoredNotice: (code: string, sourceRevision: number, newRevision: number) =>
+        `La reservación ${code} se restauró desde la revisión ${sourceRevision} (nueva revisión ${newRevision}).`,
+      conflictTitle: "La reservación cambió mientras revisabas esta restauración",
+      conflictDescription:
+        "Compara los cambios recientes antes de confirmar. El motivo que escribiste se conserva.",
+      conflictAdopt: "Continuar con la versión actual",
+      cancelledNotice:
+        "La reservación se canceló mientras tenías abierta esta ventana y ya no se puede restaurar.",
+      errors: {
+        rate_changed:
+          "La tarifa de aquella versión cambió o ya no está vigente en el catálogo. Puedes ir a «Editar» para elegir una tarifa actual.",
+        rate_available:
+          "Aquella versión tenía tarifa pendiente, pero ahora existe una tarifa autorizada vigente. Puedes ir a «Editar» para seleccionarla.",
+        rate_selection_required:
+          "La tarifa de aquella versión necesita confirmarse de nuevo en el catálogo actual. Puedes ir a «Editar» para actualizarla.",
+        excursion_unavailable:
+          "La excursión de aquella versión ya no está disponible para esa fecha o esas cantidades. Puedes ir a «Editar» para ajustar los datos.",
+        service_in_progress:
+          "Un servicio operativo de esta reservación ya está en curso o completado y no admite restaurar esos cambios. Consulta con Operaciones o ve a «Editar» para ajustar solo los datos permitidos.",
+        reservation_cancelled:
+          "Esta reservación ya está cancelada de forma definitiva y no se puede restaurar.",
+        invalid_restore_source:
+          "La versión elegida no se puede restaurar: debe ser una revisión anterior de esta misma reservación.",
+        shiftInvalid:
+          "El turno de la excursión de aquella versión ya no está activo o disponible. Puedes ir a «Editar» para elegir otro turno.",
+        lodgingInvalid:
+          "El alojamiento de aquella versión ya no es válido o está inactivo. Puedes ir a «Editar» para actualizarlo.",
+        supplierInvalid:
+          "El proveedor de aquella versión ya no está disponible o autorizado para esta excursión. Puedes ir a «Editar» para cambiarlo.",
+        contactInvalid:
+          "Falta un correo o teléfono válido para esta excursión. Puedes ir a «Editar» para completarlo.",
+        invalidReference:
+          "Alguno de los datos de aquella versión (lugar, agencia, contacto, referencia o representante) ya no es válido en el catálogo actual. Puedes ir a «Editar» para actualizar la reservación.",
+      },
+    },
     chooseType: "Selecciona el tipo de reserva para continuar.",
     changeType: "Cambiar tipo de reserva",
     changeTypeDescription:
@@ -1691,6 +1755,7 @@ export const es = {
       saveFailed: "No se pudo guardar la reservación.",
       suspendFailed: "No se pudo suspender la reservación.",
       cancelFailed: "No se pudo cancelar la reservación.",
+      restoreFailed: "No se pudo restaurar la reservación.",
     },
   },
   operations: {

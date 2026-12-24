@@ -9,6 +9,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
+use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
@@ -117,6 +118,27 @@ final readonly class ReservationController
     public function reactivate(Request $request, string $id): JsonResponse
     {
         return $this->saveReservation($request, $id, true);
+    }
+
+    public function restore(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $presence = ReservationRestoreCommand::requiresReason() ? ['required'] : ['sometimes', 'nullable'];
+            $input = $this->validate($this->jsonBody($request), [
+                'operation_id'      => $this->idRules(required: true),
+                'expected_revision' => ['required', 'integer:strict', 'between:1,2147483646'],
+                'source_revision'   => ['required', 'integer:strict', 'between:1,2147483646'],
+                'reason'            => [...$presence, 'string', 'max:500', self::MULTILINE, self::NONBLANK],
+            ]);
+
+            return ['data' => $this->reservations->restore(new ReservationRestoreCommand(
+                $id,
+                $input['operation_id'],
+                $input['expected_revision'],
+                $input['source_revision'],
+                $input['reason'] ?? null,
+            ))];
+        });
     }
 
     public function change(Request $request, ?string $id = null): JsonResponse
@@ -305,12 +327,12 @@ final readonly class ReservationController
             'scheduled_at'   => ['required', 'string', 'max:64'],
             'mode'           => ['required', Rule::in(ReservationRouteInput::MODES)],
             ...($creating ? [] : ['id' => $this->idRules()]),
-            'lead_name'      => [...$nullable, 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
-            'adults'         => [...$nullable, 'integer:strict', 'between:0,999'],
-            'children'       => [...$nullable, 'integer:strict', 'between:0,999'],
-            'infants'        => [...$nullable, 'integer:strict', 'between:0,999'],
-            'flight'         => [...$nullable, 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
-            'rate'           => ['required'],
+            'lead_name' => [...$nullable, 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+            'adults'    => [...$nullable, 'integer:strict', 'between:0,999'],
+            'children'  => [...$nullable, 'integer:strict', 'between:0,999'],
+            'infants'   => [...$nullable, 'integer:strict', 'between:0,999'],
+            'flight'    => [...$nullable, 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
+            'rate'      => ['required'],
         ]);
     }
 
