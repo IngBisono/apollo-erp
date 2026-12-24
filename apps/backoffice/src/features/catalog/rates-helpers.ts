@@ -143,6 +143,96 @@ export function normalizeDecimalAmountInput(
   return { ok: true, value: canonical };
 }
 
+/** Last day is inclusive in the forms; the API stores the exclusive end. */
+export function validateRateValidity(values: { starts_on: string; last_valid_on: string }): {
+  starts_on?: string;
+  last_valid_on?: string;
+} {
+  const errors: { starts_on?: string; last_valid_on?: string } = {};
+  const start = values.starts_on.trim();
+  const lastDay = values.last_valid_on.trim();
+  if (!isValidCalendarDate(start)) errors.starts_on = es.catalog.rates.startsOnRequired;
+  if (lastDay && (!isValidCalendarDate(lastDay) || (start && lastDay < start))) {
+    errors.last_valid_on = es.catalog.rates.lastValidBeforeStart;
+  }
+  return errors;
+}
+
+export type AgeAmountKind = "undeclared" | "free" | "amount";
+
+/** What the user chose for each age: the text only counts when the kind is `amount`. */
+export type AgeAmountsDraft = {
+  child_kind: AgeAmountKind;
+  child_amount: string;
+  infant_kind: AgeAmountKind;
+  infant_amount: string;
+};
+
+export type AgeAmounts = { child_amount: string | null; infant_amount: string | null };
+
+const FREE_AMOUNT = "0.00";
+
+export function ageAmountsDraft(rate?: Partial<AgeAmounts> | null): AgeAmountsDraft {
+  const kind = (amount: string | null | undefined): AgeAmountKind =>
+    amount == null ? "undeclared" : amount === FREE_AMOUNT ? "free" : "amount";
+  const text = (amount: string | null | undefined) =>
+    kind(amount) === "amount" ? (amount ?? "") : "";
+  return {
+    child_kind: kind(rate?.child_amount),
+    child_amount: text(rate?.child_amount),
+    infant_kind: kind(rate?.infant_amount),
+    infant_amount: text(rate?.infant_amount),
+  };
+}
+
+export function readAgeAmounts(draft: AgeAmountsDraft): {
+  amounts: AgeAmounts;
+  errors: { child_amount?: string; infant_amount?: string };
+} {
+  const amounts: AgeAmounts = { child_amount: null, infant_amount: null };
+  const errors: { child_amount?: string; infant_amount?: string } = {};
+  for (const age of ["child", "infant"] as const) {
+    const kind = draft[`${age}_kind`];
+    const field = `${age}_amount` as const;
+    if (kind === "free") {
+      amounts[field] = FREE_AMOUNT;
+    } else if (kind === "amount") {
+      const text = draft[field].trim();
+      const parsed = normalizeDecimalAmountInput(text);
+      if (parsed.ok) {
+        amounts[field] = parsed.value;
+      } else {
+        errors[field] = /^0+(?:\.0*)?$/.test(text) ? es.catalog.rates.age.zeroAmount : parsed.error;
+      }
+    }
+  }
+  return { amounts, errors };
+}
+
+export function formatAgeAmount(amount: string | null | undefined, currency: string): string {
+  if (amount == null) return es.catalog.rates.age.kinds.undeclared;
+  return amount === FREE_AMOUNT ? es.catalog.rates.age.kinds.free : `${amount} ${currency}`;
+}
+
+/** Text of a draft that may still hold an invalid amount, for the conflict comparison. */
+export function formatAgeAmountDraft(
+  draft: AgeAmountsDraft,
+  age: "child" | "infant",
+  currency: string,
+): string {
+  const kind = draft[`${age}_kind`];
+  if (kind !== "amount") return es.catalog.rates.age.kinds[kind];
+  const text = draft[`${age}_amount`].trim();
+  const parsed = normalizeDecimalAmountInput(text);
+  return `${parsed.ok ? parsed.value : text} ${currency}`;
+}
+
+function formatTransferAgeAmount(rate: TransferRate, age: "child" | "infant"): string {
+  return rate.charge_unit === "person"
+    ? formatAgeAmount(rate[`${age}_amount`], rate.currency)
+    : es.catalog.rates.age.notApplicable;
+}
+
 /**
  * Validates positive integer text (`1..2147483647`) strictly via digits.
  */
@@ -222,6 +312,18 @@ export function formatTransferRateChangeSummary(
       es.catalog.history.fieldInitial(fields.vehicle, after.vehicle),
       es.catalog.history.fieldInitial(fields.max_passengers, String(after.max_passengers)),
       es.catalog.history.fieldInitial(fields.amount, formatTransferAmountDisplay(after)),
+      ...(after.charge_unit === "person"
+        ? [
+            es.catalog.history.fieldInitial(
+              es.catalog.rates.age.childKind,
+              formatTransferAgeAmount(after, "child"),
+            ),
+            es.catalog.history.fieldInitial(
+              es.catalog.rates.age.infantKind,
+              formatTransferAgeAmount(after, "infant"),
+            ),
+          ]
+        : []),
       es.catalog.history.fieldInitial(
         fields.validity,
         formatTransferValidityWindow(after.starts_on, after.ends_on),
@@ -293,6 +395,15 @@ export function formatTransferRateChangeSummary(
       ),
     );
   }
+  for (const age of ["child", "infant"] as const) {
+    const previous = formatTransferAgeAmount(before, age);
+    const next = formatTransferAgeAmount(after, age);
+    if (previous !== next) {
+      lines.push(
+        es.catalog.history.fieldChange(es.catalog.rates.age[`${age}Kind`], previous, next),
+      );
+    }
+  }
   if (before.starts_on !== after.starts_on || before.ends_on !== after.ends_on) {
     lines.push(
       es.catalog.history.fieldChange(
@@ -337,7 +448,7 @@ export function formatTransferRateChangeSummary(
   return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
 }
 
-export type TransferRateFormDraftSnapshot = {
+export type TransferRateFormDraftSnapshot = AgeAmountsDraft & {
   origin_id: string;
   zone_id: string;
   mode: TransferMode;
@@ -402,6 +513,16 @@ export function buildTransferRateConflictComparison(
       serverValue: formatTransferAmountDisplay(serverRecord),
       draftValue: draftAmountText,
     },
+    ...(serverRecord.charge_unit === "person" || draft.charge_unit === "person"
+      ? (["child", "infant"] as const).map((age) => ({
+          label: es.catalog.rates.age[`${age}Kind`],
+          serverValue: formatTransferAgeAmount(serverRecord, age),
+          draftValue:
+            draft.charge_unit === "person"
+              ? formatAgeAmountDraft(draft, age, draft.currency)
+              : es.catalog.rates.age.notApplicable,
+        }))
+      : []),
     {
       label: fields.starts_on,
       serverValue: formatCalendarDate(serverRecord.starts_on),

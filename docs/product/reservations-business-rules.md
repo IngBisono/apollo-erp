@@ -162,6 +162,8 @@ Al elegir modalidad, Apollo solo muestra tarifarios compatibles con esa modalida
 
 El cálculo es automático y debe mostrar un desglose explicable. Cambiar modalidad, ruta, fecha, agencia o pasajeros vuelve a evaluar las opciones. Nunca debe usarse una tarifa incompatible solo porque exista en el catálogo.
 
+Las tarifas por persona, de traslado o de excursión, declaran su importe de niño y de infante. `0.00` significa gratis y es distinto de «sin declarar». Si viajan niños o infantes y su importe no está declarado, el total queda pendiente de regla; Apollo nunca inventa un descuento.
+
 Si no existe una tarifa autorizada, Reservaciones puede confirmar el servicio después de una advertencia y una confirmación adicional. La ruta queda marcada como `tarifa pendiente`, aparece en una bandeja visible para el encargado de tarifarios y conserva su importe vacío hasta que se registre el precio acordado. Esta excepción no escala automáticamente a Administración y nunca inventa un valor.
 
 La tarifa finalmente asociada queda congelada en la revisión de esa reserva. Un cambio posterior del tarifario no recalcula silenciosamente reservas existentes; cualquier modificación crea una revisión auditable.
@@ -204,6 +206,8 @@ Existe un campo libre alfanumérico `Detalles` para información de muestreo. No
 - Las restricciones por edad o tipo de pasajero son configurables por excursión/variante.
 - Si una actividad no permite niños y `Niños > 0`, el guardado se bloquea y el error se muestra junto al campo `Niños`, explicando la restricción.
 - La tarifa se calcula automáticamente según comprador, fecha, turno, cantidades, unidad facturable y reglas vigentes.
+- Una tarifa de excursión se cobra por persona, por grupo con un máximo de pasajeros o por unidad con una capacidad. Por unidad se cobran al menos las unidades que cubren a todos los pasajeros.
+- Dentro del mismo comprador y moneda, la tarifa de un turno prevalece sobre la que vale para todos los turnos.
 
 ## 7. Vista principal de Reservaciones
 

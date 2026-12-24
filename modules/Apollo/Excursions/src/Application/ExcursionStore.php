@@ -28,6 +28,9 @@ interface ExcursionStore
     /** @return array<string, mixed>|null */
     public function findExcursion(string $operator, string $id): ?array;
 
+    /** @return list<string> */
+    public function orderedIds(string $operator): array;
+
     public function lockExcursion(string $operator, string $excursionId): void;
 
     /**

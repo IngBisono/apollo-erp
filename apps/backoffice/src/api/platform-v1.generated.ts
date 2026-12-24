@@ -683,6 +683,112 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/rates/excursions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List excursion rates
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Sorted by canonical excursion name, then shift, charge unit, normalized unit name, currency, start date and ID. Up to 25 per page. valid_on filters the date interval; active filters the stored state.
+         */
+        readonly get: operations["listExcursionRates"];
+        readonly put?: never;
+        /**
+         * Create excursion rate
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share excursion, shift, agency, currency, charge unit, normalized unit name and any date.
+         */
+        readonly post: operations["createExcursionRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/excursions/options": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Find authorized excursion rate options
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer and currency, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.
+         */
+        readonly get: operations["getExcursionRateOptions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/excursions/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read excursion rate
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates.
+         */
+        readonly get: operations["getExcursionRate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise excursion rate
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share excursion, shift, agency, currency, charge unit, normalized unit name and any date.
+         */
+        readonly patch: operations["reviseExcursionRate"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/excursions/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List excursion rate changes
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns recorded before and after snapshots and the visible actor name.
+         */
+        readonly get: operations["getExcursionRateHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/rates/transfers": {
         readonly parameters: {
             readonly query?: never;
@@ -701,7 +807,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Create transfer rate
-         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. child_amount and infant_amount only apply to person rates and are sent together; omitting both leaves them undeclared.
          */
         readonly post: operations["createTransferRate"];
         readonly delete?: never;
@@ -758,7 +864,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise transfer rate
-         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. child_amount and infant_amount only apply to person rates and are sent together; omitting both keeps the stored amounts and null clears them.
          */
         readonly patch: operations["reviseTransferRate"];
         readonly trace?: never;
@@ -2904,6 +3010,203 @@ export interface components {
             readonly page: number;
             readonly has_more: boolean;
         };
+        readonly ExcursionRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /** @description Null is a general rate. */
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly revision: number;
+        };
+        readonly ExcursionRateCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /** @description Null is a general rate. */
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            /** @constant */
+            readonly expected_revision: 0;
+        };
+        readonly ExcursionRateRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /** @description Null is a general rate. */
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly expected_revision: number;
+        };
+        readonly ExcursionRateResponse: {
+            readonly data: components["schemas"]["ExcursionRate"];
+        };
+        readonly ExcursionRatePage: {
+            readonly data: readonly components["schemas"]["ExcursionRate"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionRateChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["ExcursionRate"] | null;
+            readonly after: components["schemas"]["ExcursionRate"];
+            readonly occurred_at: components["schemas"]["Instant"];
+        };
+        readonly ExcursionRateHistoryPage: {
+            readonly data: readonly components["schemas"]["ExcursionRateChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionRateQuoteLine: {
+            /** @enum {string} */
+            readonly concept: "adult" | "child" | "infant" | "group" | "unit";
+            readonly quantity: number;
+            /** @description Null when the rate does not declare the amount. */
+            readonly unit_amount: string | null;
+            readonly subtotal: string | null;
+        };
+        readonly ExcursionRateQuote: {
+            readonly lines: readonly components["schemas"]["ExcursionRateQuoteLine"][];
+            /** @description Sum of the line subtotals, or null while total_status is rule_pending. */
+            readonly total: string | null;
+            /** @enum {string} */
+            readonly total_status: "calculated" | "rule_pending";
+        };
+        readonly ExcursionRateOption: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** @description Breakdown for the requested passengers. Unit rates use the fewest units that carry everyone. */
+            readonly quote: components["schemas"]["ExcursionRateQuote"];
+        };
+        readonly ExcursionRateOptions: {
+            readonly data: readonly components["schemas"]["ExcursionRateOption"][];
+        };
+        readonly ExcursionRateConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            };
+        } | {
+            readonly error: {
+                /** @constant */
+                readonly code: "rate_overlap";
+                readonly message: string;
+                readonly existing_id: components["schemas"]["Uuid"];
+            };
+        };
         readonly TransferRate: {
             readonly id: components["schemas"]["Uuid"];
             readonly origin_id: components["schemas"]["Uuid"];
@@ -2924,6 +3227,10 @@ export interface components {
              * @example 9999999999.99
              */
             readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
             /** Format: date */
             readonly starts_on: string;
             /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
@@ -2953,6 +3260,10 @@ export interface components {
              * @example 9999999999.99
              */
             readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount?: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount?: string | null;
             /** Format: date */
             readonly starts_on: string;
             /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
@@ -2983,6 +3294,10 @@ export interface components {
              * @example 9999999999.99
              */
             readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount?: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount?: string | null;
             /** Format: date */
             readonly starts_on: string;
             /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
@@ -3022,6 +3337,10 @@ export interface components {
              * @example 9999999999.99
              */
             readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
             /**
              * @description service charges the whole vehicle or service. person charges each person.
              * @enum {string}
@@ -4969,6 +5288,211 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listExcursionRates: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly excursion_id?: components["schemas"]["Uuid"];
+                readonly shift_id?: components["schemas"]["Uuid"];
+                readonly agency_id?: components["schemas"]["Uuid"];
+                readonly charge_unit?: "person" | "group" | "unit";
+                readonly currency?: "USD" | "DOP" | "EUR";
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                readonly valid_on?: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursion rates */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRatePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionRateCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Create excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionRateOptions: {
+        readonly parameters: {
+            readonly query: {
+                readonly excursion_id: components["schemas"]["Uuid"];
+                readonly shift_id: components["schemas"]["Uuid"];
+                readonly agency_id?: components["schemas"]["Uuid"];
+                readonly date: string;
+                readonly adults: string;
+                readonly children: string;
+                readonly infants: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Find authorized excursion rate options */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateOptions"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionRateRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionRateHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursion rate changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionRateHistoryPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

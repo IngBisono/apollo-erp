@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, ExternalLink, History, Pencil, Plus, Power, RotateCw } from "lucide-react";
+import { CalendarPlus, History, Pencil, Plus, Power, RotateCw } from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import {
   type CatalogApi,
@@ -8,7 +8,7 @@ import {
   loadZonesDirectory,
 } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
-import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
+import type { PartiesApi } from "../../api/parties-api";
 import type {
   RatesApi,
   TransferChargeUnit,
@@ -49,6 +49,16 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import {
+  AgeAmountFields,
+  AgeAmountLines,
+  RateOverlapBanner,
+  RateStatusBadge,
+  RateValidOnFilter,
+  useAgencyNames,
+} from "./rate-shared";
+import {
+  type AgeAmountsDraft,
+  ageAmountsDraft,
   buildTransferRateConflictComparison,
   findNewValidityInactiveReasons,
   findVisibleOverlappingRate,
@@ -58,11 +68,13 @@ import {
   formatTransferValidityWindow,
   normalizeDecimalAmountInput,
   parsePositivePassengerCount,
+  readAgeAmounts,
   type TransferRateNameResolvers,
+  validateRateValidity,
 } from "./rates-helpers";
 import { ZonePicker } from "./ZonePicker";
 
-type RateFormValues = {
+type RateFormValues = AgeAmountsDraft & {
   origin_id: string;
   zone_id: string;
   mode: TransferMode;
@@ -97,6 +109,8 @@ const allowedRateFields = new Set<keyof RateFormValues>([
   "charge_unit",
   "currency",
   "amount",
+  "child_amount",
+  "infant_amount",
   "starts_on",
   "last_valid_on",
   "agency_id",
@@ -108,60 +122,12 @@ const rateFieldAliases: Readonly<Record<string, keyof RateFormValues>> = {
   ends_on: "last_valid_on",
 };
 
-function RateOverlapBanner({
-  ratesApi,
-  membership,
-  existingId,
-  initialRate = null,
-  resolveAgencyName,
-  onOpenExisting,
-}: {
-  ratesApi: RatesApi;
-  membership: Membership;
-  existingId: string;
-  initialRate?: TransferRate | null;
-  resolveAgencyName: (agencyId: string | null) => string;
-  onOpenExisting: (id: string) => void;
-}) {
-  const overlapQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "rates", "overlap-detail", existingId),
-    queryFn: ({ signal }) => ratesApi.getTransferRate(membership, existingId, signal),
-  });
-
-  const existingRate = overlapQuery.data ?? initialRate;
-
-  return (
-    <div className="conflict-banner" role="alert">
-      <div className="conflict-banner-body">
-        <div>
-          <p>
-            <strong>{es.catalog.rates.overlapBannerTitle}</strong>
-          </p>
-          {overlapQuery.isPending && !existingRate ? (
-            <p className="muted">{es.catalog.rates.overlapBannerLoading}</p>
-          ) : existingRate ? (
-            <p>
-              {es.catalog.rates.overlapBannerDetail(
-                existingRate.vehicle,
-                formatTransferValidityWindow(existingRate.starts_on, existingRate.ends_on),
-                formatTransferAmountDisplay(existingRate),
-                existingRate.agency_id
-                  ? resolveAgencyName(existingRate.agency_id)
-                  : es.catalog.rates.generalAgency,
-              )}
-            </p>
-          ) : (
-            <p className="muted">{es.catalog.rates.overlapBannerFallback}</p>
-          )}
-        </div>
-      </div>
-      <div className="actions">
-        <Button onClick={() => onOpenExisting(existingId)}>
-          <ExternalLink aria-hidden="true" />
-          {es.catalog.rates.openOverlappingRate}
-        </Button>
-      </div>
-    </div>
+function describeOverlap(rate: TransferRate, resolvers: TransferRateNameResolvers): string {
+  return es.catalog.rates.overlapBannerDetail(
+    rate.vehicle,
+    formatTransferValidityWindow(rate.starts_on, rate.ends_on),
+    formatTransferAmountDisplay(rate),
+    resolvers.resolveAgencyName(rate.agency_id),
   );
 }
 
@@ -241,6 +207,10 @@ function TransferRateEditorForm({
 
       const exclusiveEndsOn = inclusiveLastDayToExclusiveEnd(values.last_valid_on);
       const agencyId = values.agency_id.trim() ? values.agency_id.trim() : null;
+      const ageAmounts =
+        values.charge_unit === "person"
+          ? readAgeAmounts(values).amounts
+          : { child_amount: null, infant_amount: null };
 
       if (mode === "edit" && editingRate) {
         return ratesApi.reviseTransferRate(membership, csrfToken, editingRate.id, {
@@ -254,6 +224,7 @@ function TransferRateEditorForm({
           charge_unit: values.charge_unit,
           currency: values.currency,
           amount: amountResult.value,
+          ...ageAmounts,
           starts_on: values.starts_on,
           ends_on: exclusiveEndsOn,
           agency_id: agencyId,
@@ -273,6 +244,7 @@ function TransferRateEditorForm({
         charge_unit: values.charge_unit,
         currency: values.currency,
         amount: amountResult.value,
+        ...ageAmounts,
         starts_on: values.starts_on,
         ends_on: exclusiveEndsOn,
         agency_id: agencyId,
@@ -293,6 +265,7 @@ function TransferRateEditorForm({
       charge_unit: editingRate?.charge_unit ?? "service",
       currency: editingRate?.currency ?? "USD",
       amount: editingRate?.amount ?? "",
+      ...ageAmountsDraft(editingRate),
       starts_on: editingRate?.starts_on ?? todayInSantoDomingo(),
       last_valid_on: initialLastDay,
       agency_id: editingRate?.agency_id ?? "",
@@ -321,17 +294,10 @@ function TransferRateEditorForm({
       if (!amountCheck.ok) {
         fieldErrors.amount = amountCheck.error;
       }
-      if (!values.starts_on.trim() || !isValidCalendarDate(values.starts_on.trim())) {
-        fieldErrors.starts_on = es.catalog.rates.startsOnRequired;
+      if (values.charge_unit === "person") {
+        Object.assign(fieldErrors, readAgeAmounts(values).errors);
       }
-      const lastDay = values.last_valid_on.trim();
-      if (lastDay) {
-        if (!isValidCalendarDate(lastDay)) {
-          fieldErrors.last_valid_on = es.catalog.rates.lastValidBeforeStart;
-        } else if (values.starts_on.trim() && lastDay < values.starts_on.trim()) {
-          fieldErrors.last_valid_on = es.catalog.rates.lastValidBeforeStart;
-        }
-      }
+      Object.assign(fieldErrors, validateRateValidity(values));
 
       if (Object.keys(fieldErrors).length > 0) {
         const firstMessage = Object.values(fieldErrors)[0];
@@ -403,6 +369,7 @@ function TransferRateEditorForm({
       register,
       watch,
       setValue,
+      clearErrors,
       formState: { errors, isDirty },
     },
     pending,
@@ -477,10 +444,10 @@ function TransferRateEditorForm({
 
   const overlapBanner = controller.rateOverlapExistingId ? (
     <RateOverlapBanner
-      ratesApi={ratesApi}
       membership={membership}
       existingId={controller.rateOverlapExistingId}
-      resolveAgencyName={resolvers.resolveAgencyName}
+      fetchExisting={(id, signal) => ratesApi.getTransferRate(membership, id, signal)}
+      describe={(rate) => describeOverlap(rate, resolvers)}
       onOpenExisting={onOpenExisting}
     />
   ) : null;
@@ -649,7 +616,11 @@ function TransferRateEditorForm({
 
             <div>
               <FormField
-                label={es.catalog.rates.fields.amount}
+                label={
+                  draftValues.charge_unit === "person"
+                    ? es.catalog.rates.adultAmount
+                    : es.catalog.rates.fields.amount
+                }
                 required
                 inputMode="decimal"
                 className="amount-input"
@@ -659,6 +630,22 @@ function TransferRateEditorForm({
               />
             </div>
           </div>
+
+          {draftValues.charge_unit === "person" && (
+            <AgeAmountFields
+              value={draftValues}
+              errors={{
+                child_amount: errors.child_amount?.message,
+                infant_amount: errors.infant_amount?.message,
+              }}
+              onChange={(patch) => {
+                for (const [field, value] of Object.entries(patch)) {
+                  setValue(field as keyof AgeAmountsDraft, value, { shouldDirty: true });
+                }
+                clearErrors(["child_amount", "infant_amount"]);
+              }}
+            />
+          )}
 
           <div className="catalog-form-grid">
             <div>
@@ -731,6 +718,13 @@ function TransferRateEditorForm({
   );
 }
 
+type NewValidityErrors = {
+  amount?: string;
+  child_amount?: string;
+  infant_amount?: string;
+  starts_on?: string;
+};
+
 function TransferRateNewValidityPanel({
   ratesApi,
   membership,
@@ -771,7 +765,10 @@ function TransferRateNewValidityPanel({
 
   const [newAmount, setNewAmount] = useState("");
   const [newStartsOn, setNewStartsOn] = useState(defaultStartsOn);
-  const [fieldErrors, setFieldErrors] = useState<{ amount?: string; starts_on?: string }>({});
+  const perPerson = sourceRate.charge_unit === "person";
+  const [initialAge] = useState(() => ageAmountsDraft(sourceRate));
+  const [newAge, setNewAge] = useState(initialAge);
+  const [fieldErrors, setFieldErrors] = useState<NewValidityErrors>({});
   const [pending, setPending] = useState(false);
 
   // Two-step idempotent state:
@@ -797,7 +794,11 @@ function TransferRateNewValidityPanel({
   const step1OpRef = useRef<{ signature: string; opId: string } | null>(null);
   const step2PendingOpIdRef = useRef<string | null>(null);
 
-  const isDirty = Boolean(newAmount.trim()) || step1Closed !== null || step1Uncertain !== null;
+  const isDirty =
+    Boolean(newAmount.trim()) ||
+    newAge !== initialAge ||
+    step1Closed !== null ||
+    step1Uncertain !== null;
   const leavePrompt =
     step1Closed !== null
       ? {
@@ -937,11 +938,13 @@ function TransferRateNewValidityPanel({
       return;
     }
 
-    const errors: { amount?: string; starts_on?: string } = {};
+    const errors: NewValidityErrors = {};
     const amountRes = normalizeDecimalAmountInput(newAmount);
     if (!amountRes.ok) {
       errors.amount = amountRes.error;
     }
+    const age = readAgeAmounts(newAge);
+    if (perPerson) Object.assign(errors, age.errors);
     const cleanStartsOn = newStartsOn.trim();
     if (!isValidCalendarDate(cleanStartsOn)) {
       errors.starts_on = es.catalog.rates.startsOnRequired;
@@ -984,7 +987,7 @@ function TransferRateNewValidityPanel({
       return;
     }
 
-    const signature = `${sourceRate.id}:${sourceRate.revision}:${cleanStartsOn}:${amountRes.value}`;
+    const signature = `${sourceRate.id}:${sourceRate.revision}:${cleanStartsOn}:${amountRes.value}:${age.amounts.child_amount}:${age.amounts.infant_amount}`;
     if (!step1OpRef.current || step1OpRef.current.signature !== signature) {
       step1OpRef.current = { signature, opId: crypto.randomUUID() };
       step2PendingOpIdRef.current = crypto.randomUUID();
@@ -1003,6 +1006,7 @@ function TransferRateNewValidityPanel({
       charge_unit: sourceRate.charge_unit,
       currency: sourceRate.currency,
       amount: amountRes.value,
+      ...(perPerson ? age.amounts : { child_amount: null, infant_amount: null }),
       starts_on: cleanStartsOn,
       ends_on: sourceRate.ends_on,
       agency_id: sourceRate.agency_id,
@@ -1078,11 +1082,11 @@ function TransferRateNewValidityPanel({
 
       {stepOverlapId && (
         <RateOverlapBanner
-          ratesApi={ratesApi}
           membership={membership}
           existingId={stepOverlapId}
           initialRate={prefetchedOverlapRate}
-          resolveAgencyName={resolvers.resolveAgencyName}
+          fetchExisting={(id, signal) => ratesApi.getTransferRate(membership, id, signal)}
+          describe={(rate) => describeOverlap(rate, resolvers)}
           onOpenExisting={onOpenExisting}
         />
       )}
@@ -1147,6 +1151,22 @@ function TransferRateNewValidityPanel({
           </div>
         </div>
 
+        {perPerson && (
+          <AgeAmountFields
+            value={newAge}
+            errors={fieldErrors}
+            disabled={pending || step1Closed !== null || step1Uncertain !== null}
+            onChange={(patch) => {
+              setNewAge((prev) => ({ ...prev, ...patch }));
+              setFieldErrors((prev) => ({
+                ...prev,
+                child_amount: undefined,
+                infant_amount: undefined,
+              }));
+            }}
+          />
+        )}
+
         <div className="actions catalog-form-actions">
           {!step1Closed && !step1Uncertain && (
             <Button type="submit" variant="primary" disabled={pending}>
@@ -1181,7 +1201,6 @@ export function TransferRatesSection({
 }) {
   const queryClient = useQueryClient();
   const canWrite = hasCapability(membership, "configuration.manage");
-  const validOnFilterId = useId();
 
   const [editorState, setEditorState] = useState<RateEditorState>({ mode: "closed" });
   const [historyRate, setHistoryRate] = useState<TransferRate | null>(null);
@@ -1239,10 +1258,10 @@ export function TransferRatesSection({
     queryFn: ({ signal }) => loadZonesDirectory(catalogApi, membership, signal),
   });
 
-  const agenciesDirectoryQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "agencies-directory"),
-    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
-  });
+  const { query: agenciesDirectoryQuery, resolveAgencyName } = useAgencyNames(
+    partiesApi,
+    membership,
+  );
 
   async function invalidateRatesCache() {
     await queryClient.invalidateQueries({
@@ -1281,24 +1300,6 @@ export function TransferRatesSection({
       return es.catalog.rates.directoryUnavailableName;
     },
     [zoneById, zonesDirectoryQuery.isPending],
-  );
-
-  const resolveAgencyName = useCallback(
-    (agencyId: string | null) => {
-      if (!agencyId) return es.catalog.rates.generalAgency;
-      const agency = agencyById?.get(agencyId);
-      if (agency) {
-        const base = agency.name ?? es.catalog.rates.directoryUnavailableName;
-        if (!agency.active) return `${base} (${es.catalog.agencies.statusInactive})`;
-        if (!agency.available) return `${base} (${es.catalog.parties.unavailableBadge})`;
-        return base;
-      }
-      if (agenciesDirectoryQuery.isPending) {
-        return es.catalog.rates.directoryLoadingLabel;
-      }
-      return es.catalog.rates.directoryUnavailableName;
-    },
-    [agenciesDirectoryQuery.isPending, agencyById],
   );
 
   const resolvers: TransferRateNameResolvers = useMemo(
@@ -1502,7 +1503,12 @@ export function TransferRatesSection({
       key: "amount",
       header: es.catalog.rates.columns.amount,
       align: "right",
-      render: (rate) => <span className="tabular-amount">{formatTransferAmountDisplay(rate)}</span>,
+      render: (rate) => (
+        <div className="place-name-cell rate-amount-cell">
+          <span>{formatTransferAmountDisplay(rate)}</span>
+          {rate.charge_unit === "person" && <AgeAmountLines rate={rate} />}
+        </div>
+      ),
     },
     {
       key: "validity",
@@ -1517,11 +1523,7 @@ export function TransferRatesSection({
     {
       key: "status",
       header: es.catalog.rates.columns.status,
-      render: (rate) => (
-        <span className={rate.active ? "badge badge-active" : "badge badge-inactive"}>
-          {rate.active ? es.catalog.rates.statusActive : es.catalog.rates.statusInactive}
-        </span>
-      ),
+      render: (rate) => <RateStatusBadge active={rate.active} />,
     },
     {
       key: "actions",
@@ -1592,35 +1594,10 @@ export function TransferRatesSection({
         extraSelects={extraSelects}
         extraActiveCount={search.valid_on ? 1 : 0}
         extraFields={
-          <div className="filter-field filter-date">
-            <label htmlFor={validOnFilterId}>{es.catalog.rates.fields.valid_on}</label>
-            <div className="filter-date-row">
-              <Input
-                id={validOnFilterId}
-                type="date"
-                value={search.valid_on}
-                onChange={(event) =>
-                  onSearchChange({
-                    ...search,
-                    valid_on: isValidCalendarDate(event.target.value) ? event.target.value : "",
-                    page: 1,
-                  })
-                }
-              />
-              <Button
-                onClick={() =>
-                  onSearchChange({ ...search, valid_on: todayInSantoDomingo(), page: 1 })
-                }
-              >
-                {es.catalog.rates.applyTodayFilter}
-              </Button>
-              {search.valid_on && (
-                <Button onClick={() => onSearchChange({ ...search, valid_on: "", page: 1 })}>
-                  {es.catalog.rates.clearDateFilter}
-                </Button>
-              )}
-            </div>
-          </div>
+          <RateValidOnFilter
+            value={search.valid_on}
+            onChange={(valid_on) => onSearchChange({ ...search, valid_on, page: 1 })}
+          />
         }
         onChange={(next) =>
           onSearchChange({
@@ -1680,11 +1657,11 @@ export function TransferRatesSection({
 
       {toggleOverlapId && (
         <RateOverlapBanner
-          ratesApi={ratesApi}
           membership={membership}
           existingId={toggleOverlapId}
+          fetchExisting={(id, signal) => ratesApi.getTransferRate(membership, id, signal)}
+          describe={(rate) => describeOverlap(rate, resolvers)}
           initialRate={rows.find((item) => item.id === toggleOverlapId) ?? null}
-          resolveAgencyName={resolveAgencyName}
           onOpenExisting={(existingId) => {
             setToggleOverlapId(null);
             void openRateById(existingId);

@@ -5,25 +5,14 @@ declare(strict_types=1);
 namespace Apollo\Rates\Application;
 
 use Apollo\Catalog\Contracts\CatalogDirectory;
-use Apollo\Identity\Contracts\AccessDenied;
-use Apollo\Identity\Contracts\ActorNames;
-use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use InvalidArgumentException;
 
 final readonly class TransferRates
 {
-    public const PAGE_SIZE = 25;
-
-    public const MAX_PAGE = 1000;
-
-    private const READ = ['reservations.view', 'sales.view', 'finance.view', 'configuration.manage'];
-
-    private const WRITE = ['configuration.manage'];
-
     public function __construct(
-        private OperatorAccess $access,
-        private ActorNames $actors,
+        private RateLedger $ledger,
         private TransferRateStore $store,
         private CatalogDirectory $catalog,
         private ResolveTransferRates $resolver,
@@ -31,7 +20,7 @@ final readonly class TransferRates
 
     public function list(array $filters, int $page): array
     {
-        $operator = $this->access->authorizeAny(self::READ)->operatorId;
+        $operator = $this->ledger->readableOperator();
 
         return $this->store->list($operator, $filters, $page,
             $this->catalog->orderedHubIds($operator), $this->catalog->orderedZoneIds($operator));
@@ -39,60 +28,25 @@ final readonly class TransferRates
 
     public function find(string $id): array
     {
-        $operator = $this->access->authorizeAny(self::READ)->operatorId;
-
-        return $this->store->find($operator, $id) ?? throw new RateNotFound;
+        return $this->ledger->find($this->store, $id);
     }
 
     public function history(string $id, int $page): array
     {
-        $operator = $this->access->authorizeAny(self::READ)->operatorId;
-        if ($this->store->find($operator, $id) === null) {
-            throw new RateNotFound;
-        }
-        $result = $this->store->history($operator, $id, $page);
-        $names = $this->actors->lookup(array_values(array_unique(array_column($result['data'], 'actor_user_id'))));
-        $result['data'] = array_map(fn (array $event): array => [...$event, 'actor_name' => $names[$event['actor_user_id']] ?? null], $result['data']);
-
-        return $result;
+        return $this->ledger->history($this->store, $id, $page);
     }
 
     public function options(TransferRateSearch $search): array
     {
-        $operator = $this->access->authorizeAny(self::READ)->operatorId;
-
-        return $this->resolver->options($operator, $search);
+        return $this->resolver->options($this->ledger->readableOperator(), $search);
     }
 
     public function apply(TransferRateCommand $command): array
     {
-        $actor = $this->access->authorizeAny(self::WRITE);
-        $operator = $actor->operatorId;
+        return $this->ledger->apply($this->store, $command, function (AuthorizedActor $actor, ?array $before) use ($command): array {
+            $this->validateReferences($actor->operatorId, $command, $before);
 
-        return $this->store->atomic($operator, $command->operationId, function () use ($actor, $operator, $command): array {
-            $current = $this->access->authorizeAny(self::WRITE);
-            if ($actor != $current) {
-                throw new AccessDenied;
-            }
-            $previous = $this->store->previous($operator, $command->operationId);
-            if ($previous !== null) {
-                if ($previous['actor_user_id'] !== $current->userId || $previous['actor_membership_id'] !== $current->membershipId ||
-                    ! hash_equals($previous['fingerprint'], $command->fingerprint())) {
-                    throw new RateConflict;
-                }
-
-                return $previous['after'];
-            }
-            $before = $this->store->find($operator, $command->id);
-            if ($before === null && $command->expectedRevision > 0) {
-                throw new RateNotFound;
-            }
-            if (($before['revision'] ?? 0) !== $command->expectedRevision) {
-                throw new RateConflict;
-            }
-            $this->validateReferences($operator, $command, $before);
-
-            return $this->store->save($current, $command, $before);
+            return $this->store->save($actor, $command, $before);
         });
     }
 
