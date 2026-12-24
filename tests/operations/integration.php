@@ -387,12 +387,25 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
 };
 
 $sharedHistory = $incompatibleHistory();
+$operationConstraints = static fn (): array => DB::table('pg_constraint')
+    ->whereRaw("conrelid IN ('apollo_operations_missions'::regclass, 'apollo_operations_mission_events'::regclass)")
+    ->orderByRaw('conrelid::regclass::text, conname')
+    ->selectRaw("conrelid::regclass::text || '.' || conname AS name, pg_get_constraintdef(oid) AS definition")
+    ->pluck('definition', 'name')->all();
+// Applying and reverting a migration must leave every constraint, its own or not, exactly as it was.
+$reapply = static function (object $migration, string $name) use ($operationConstraints): void {
+    $previous = $operationConstraints();
+    $migration->up();
+    $migration->down();
+    check($operationConstraints() === $previous, $name.' rollback restores the previous constraints');
+    $migration->up();
+};
 $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
 $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
 $excursionServicesMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_25_000001_support_excursion_services.php';
 $noShowMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_26_000001_support_mission_no_show.php';
 $detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_27_000001_allow_excursion_details_in_changed_fields.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $unassignedSvcId, $operations): void {
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $unassignedSvcId, $operations, $reapply): void {
     $detailsChangedMigration->down();
     $noShowMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'no_show_evidence'), 'No-show rollback removes no_show_evidence');
@@ -404,8 +417,8 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $syncMigration->up();
     $withdrawalMigration->up();
     $excursionServicesMigration->up();
-    $noShowMigration->up();
-    $detailsChangedMigration->up();
+    $reapply($noShowMigration, 'No-show');
+    $reapply($detailsChangedMigration, 'Excursion details');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
@@ -1373,6 +1386,23 @@ try {
 } catch (QueryException $error) {
     check($error->getCode() === '23514', 'no_show_evidence SQL invariant holds');
 }
+$closeAs = static fn (string $status): int => DB::table('apollo_operations_missions')
+    ->where('operator_id', OPS_OPERATOR)->where('id', $raceNsSvc1['mission_id'])
+    ->update([
+        'closed'           => true, 'closed_cause' => 'route_removed', 'route_changed' => false, 'execution_status' => $status,
+        'no_show_evidence' => $status === 'no_show' ? '{}' : null,
+    ]);
+foreach (['no_show', 'in_progress', 'completed'] as $status) {
+    try {
+        $closeAs($status);
+        check(false, 'PostgreSQL must reject a withdrawn mission in '.$status);
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514' && str_contains($error->getMessage(), 'apollo_operations_missions_closed_check'), 'Withdrawn missions stay pending: '.$status);
+    }
+}
+DB::beginTransaction();
+check($closeAs('pending') === 1, 'A pending mission can still be withdrawn');
+DB::rollBack();
 try {
     $noShowMigration->down();
     check(false, 'No-show migration rollback must refuse once no-show data exists');
