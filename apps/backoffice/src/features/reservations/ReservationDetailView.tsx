@@ -513,9 +513,23 @@ export function ReservationDetailView({
           )}
           {reservation.type === "excursion" ? (
             <p>
-              <span className="badge badge-inactive">
-                {es.reservations.pricing.ratePendingBadge}
+              <span
+                className={
+                  reservation.excursion.rate_status === "authorized"
+                    ? "badge badge-active"
+                    : "badge badge-inactive"
+                }
+              >
+                {reservation.excursion.rate_status === "authorized"
+                  ? es.reservations.pricing.rateAuthorized
+                  : es.reservations.pricing.ratePendingBadge}
               </span>
+              {reservation.excursion.rate_status === "authorized" && (
+                <>
+                  {" "}
+                  <strong>{formatReservationRouteTotal(reservation.excursion)}</strong>
+                </>
+              )}
             </p>
           ) : routes.length > 0 ? (
             routes.map((routeItem, index) => (

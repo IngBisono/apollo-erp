@@ -11,7 +11,7 @@ import { FormField } from "../../components/FormField";
 import { es } from "../../i18n/es";
 import type { useExcursionReservation } from "./excursion-reservation";
 import { LodgingPicker } from "./LodgingPicker";
-import type { ReservationFormValues } from "./reservation-helpers";
+import { formatReservationRouteTotal, type ReservationFormValues } from "./reservation-helpers";
 
 const copy = es.reservations.excursion;
 
@@ -423,30 +423,39 @@ export function ExcursionReservationFields({
       </fieldset>
       <fieldset className="editor catalog-editor" disabled={pending}>
         <legend>{copy.blocks.rate}</legend>
-        <p className="badge badge-inactive">{es.reservations.pricing.ratePendingBadge}</p>
-        <label className="catalog-checkbox" htmlFor={`${id}-pending`}>
-          <input
-            id={`${id}-pending`}
-            type="checkbox"
-            checked={draft.pendingSignature === model.rateSignature}
-            aria-invalid={!!errors.excursion?.pendingSignature}
-            aria-describedby={
-              errors.excursion?.pendingSignature ? `${id}-pending-error` : undefined
-            }
-            onChange={(event) =>
-              setValue(
-                "excursion.pendingSignature",
-                event.target.checked ? model.rateSignature : "",
-                editValues,
-              )
-            }
-          />
-          {copy.pendingConfirm}
-        </label>
-        {errors.excursion?.pendingSignature && (
-          <p id={`${id}-pending-error`} className="field-error">
-            {errors.excursion.pendingSignature.message}
+        {model.keepsPrice && existing ? (
+          <p>
+            <span className="badge badge-active">{es.reservations.pricing.rateAuthorized}</span>{" "}
+            <strong>{formatReservationRouteTotal(existing.excursion)}</strong>
           </p>
+        ) : (
+          <>
+            <p className="badge badge-inactive">{es.reservations.pricing.ratePendingBadge}</p>
+            <label className="catalog-checkbox" htmlFor={`${id}-pending`}>
+              <input
+                id={`${id}-pending`}
+                type="checkbox"
+                checked={draft.pendingSignature === model.rateSignature}
+                aria-invalid={!!errors.excursion?.pendingSignature}
+                aria-describedby={
+                  errors.excursion?.pendingSignature ? `${id}-pending-error` : undefined
+                }
+                onChange={(event) =>
+                  setValue(
+                    "excursion.pendingSignature",
+                    event.target.checked ? model.rateSignature : "",
+                    editValues,
+                  )
+                }
+              />
+              {copy.pendingConfirm}
+            </label>
+            {errors.excursion?.pendingSignature && (
+              <p id={`${id}-pending-error`} className="field-error">
+                {errors.excursion.pendingSignature.message}
+              </p>
+            )}
+          </>
         )}
       </fieldset>
     </>

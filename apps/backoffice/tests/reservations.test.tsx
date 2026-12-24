@@ -292,6 +292,8 @@ const sampleReservation: Reservation = {
         id: singleRateOption.id,
         revision: 1,
         amount: "55.00",
+        child_amount: null,
+        infant_amount: null,
         charge_unit: "service",
         currency: "USD",
         vehicle: "Van Ejecutiva",
@@ -581,10 +583,36 @@ describe("F22c excursion reservations", () => {
         pending: false,
       },
       rate_status: "pending",
+      rate: null,
+      lines: [],
       total: null,
+      total_status: "rate_pending",
     },
   };
   const activeReservation = reservation;
+  const pricedReservation: ExcursionReservation = {
+    ...reservation,
+    excursion: {
+      ...reservation.excursion,
+      rate_status: "authorized",
+      rate: {
+        id: singleRateOption.id,
+        revision: 1,
+        amount: "0.00",
+        child_amount: null,
+        infant_amount: null,
+        charge_unit: "person",
+        currency: "USD",
+        max_passengers: null,
+        unit_name: null,
+        unit_capacity: null,
+        units: null,
+      },
+      lines: [{ concept: "adult", quantity: 1, unit_amount: "0.00", subtotal: "0.00" }],
+      total: "0.00",
+      total_status: "calculated",
+    },
+  };
   function open(
     options: {
       edit?: boolean;
@@ -594,13 +622,15 @@ describe("F22c excursion reservations", () => {
       inactive?: boolean;
       reasons?: ExcursionUnavailabilityReason[];
       error?: ApiRequestError;
+      priced?: boolean;
     } = {},
   ) {
+    const saved = options.priced ? pricedReservation : activeReservation;
     const { reactivate, noType, hidden, inactive, reasons = [], error } = options;
     const edit = options.edit || reactivate;
     const reservation: ExcursionReservation = reactivate
-      ? { ...activeReservation, status: "suspended" }
-      : activeReservation;
+      ? { ...saved, status: "suspended" }
+      : saved;
     const backend = buildMockApis({
       reservations: {
         getReservation: vi
@@ -619,7 +649,7 @@ describe("F22c excursion reservations", () => {
           : vi.fn().mockResolvedValue({ ...reservation, revision: 2 }),
         reactivateReservation: error
           ? vi.fn().mockRejectedValue(error)
-          : vi.fn().mockResolvedValue({ ...activeReservation, revision: 2 }),
+          : vi.fn().mockResolvedValue({ ...saved, revision: 2 }),
       },
     });
     const product = { ...excursionProduct, active: !inactive };
@@ -891,6 +921,31 @@ describe("F22c excursion reservations", () => {
     expect(screen.getByText("Muestra inicial")).toBeTruthy();
     expect(await screen.findByText(hotelWithZone.name)).toBeTruthy();
     expect(screen.queryByText(c.supplier)).toBeNull();
+    expect(screen.getByText(es.reservations.pricing.ratePendingBadge)).toBeTruthy();
+  });
+
+  it("shows the authorized total of an excursion in detail, even when it is free", async () => {
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(pricedReservation),
+        getReservationVoucher: vi.fn().mockRejectedValue(new Error("Sin voucher de prueba")),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationId={reservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    expect(await screen.findByText("0.00 USD")).toBeTruthy();
+    expect(screen.queryByText(es.reservations.pricing.ratePendingBadge)).toBeNull();
   });
 
   it("maps the single field named by a server 422", () => {
@@ -942,6 +997,37 @@ describe("F22c excursion reservations", () => {
         }),
       ),
     );
+  });
+
+  it("keeps the price of an unchanged excursion and asks again when a priced field changes", async () => {
+    const { user, reviseReservation } = open({ edit: true, priced: true });
+    expect(await screen.findByText("0.00 USD")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+    await user.type(field(es.reservations.form.fields.internal_notes), "Nota");
+    await user.click(save());
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(reviseReservation).mock.calls[0][3]).toMatchObject({
+      excursion: { rate: { choice: "keep" } },
+    });
+
+    cleanup();
+    const changed = open({ edit: true, priced: true });
+    await screen.findByText("0.00 USD");
+    fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
+    expect(screen.queryByText("0.00 USD")).toBeNull();
+    expect(confirmation().checked).toBe(false);
+    await changed.user.click(save());
+    expect(changed.reviseReservation).not.toHaveBeenCalled();
+  });
+
+  it("explains an authorized rate that this screen cannot choose yet", async () => {
+    const { user } = open({
+      error: new ApiRequestError(409, "rate_available", "Servidor", { uncertain: false }),
+    });
+    await fill(user);
+    await user.click(save());
+    expect(await screen.findByText(c.rateConflict)).toBeTruthy();
+    expect(field(es.reservations.form.fields.holder_name).value).toBe("Persona de prueba");
   });
 
   it("compares excursion fields on edit conflict", async () => {
@@ -2575,6 +2661,8 @@ describe("Review points 1 to 10 on #203", () => {
             id: singleRateOption.id,
             revision: 1,
             amount: "25.00",
+            child_amount: null,
+            infant_amount: null,
             charge_unit: "person",
             currency: "USD",
             vehicle: "Sedán",
@@ -2599,6 +2687,8 @@ describe("Review points 1 to 10 on #203", () => {
             id: singleRateOption.id,
             revision: 2,
             amount: "50.00",
+            child_amount: null,
+            infant_amount: null,
             charge_unit: "service",
             currency: "USD",
             vehicle: "Van",
@@ -2979,6 +3069,8 @@ describe("Review points 1 to 10 on #203", () => {
             id: singleRateOption.id,
             revision: 2,
             amount: "75.00",
+            child_amount: null,
+            infant_amount: null,
             charge_unit: "service",
             currency: "USD",
             vehicle: "SUV VIP",
@@ -3080,6 +3172,8 @@ describe("Review points 1 to 10 on #203", () => {
             id: "44444444-4444-4444-8444-444444444499",
             revision: 3,
             amount: "70.00",
+            child_amount: null,
+            infant_amount: null,
             charge_unit: "service",
             currency: "USD",
             vehicle: "Minibús Turístico",
@@ -3445,6 +3539,8 @@ describe("Review points 1 to 10 on #203", () => {
             id: "44444444-4444-4444-8444-444444444499",
             revision: 3,
             amount: "70.00",
+            child_amount: null,
+            infant_amount: null,
             charge_unit: "service",
             currency: "USD",
             vehicle: "Minibús Turístico",

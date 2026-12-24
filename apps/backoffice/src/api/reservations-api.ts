@@ -6,7 +6,8 @@ import type { components } from "./platform-v1.generated";
 
 export type Reservation = components["schemas"]["Reservation"];
 export type ExcursionReservation = components["schemas"]["ExcursionReservation"];
-export type ReservationExcursionInput = components["schemas"]["ReservationExcursionInput"];
+export type ReservationExcursionRevisionInput =
+  components["schemas"]["ReservationExcursionRevisionInput"];
 export type TransferReservation = components["schemas"]["TransferReservation"];
 export type TransferReservationCreate = components["schemas"]["TransferReservationCreate"];
 export type TransferReservationRevision = components["schemas"]["TransferReservationRevision"];

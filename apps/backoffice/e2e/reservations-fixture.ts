@@ -1088,7 +1088,10 @@ export async function installExcursionReservationBackend(page: Page) {
           supplier_id: input.supplier_id ?? null,
           details: input.details ?? null,
           rate_status: "pending",
+          rate: null,
+          lines: [],
           total: null,
+          total_status: "rate_pending",
           pickup: {
             time: input.pickup.time ?? configuredTime,
             location: input.pickup.location ?? configuredLocation,

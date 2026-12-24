@@ -4,7 +4,7 @@ import type {
   Reservation,
   ReservationChange,
   ReservationCreate,
-  ReservationExcursionInput,
+  ReservationExcursionRevisionInput,
   ReservationFrozenRate,
   ReservationRevision,
   ReservationRoute,
@@ -117,6 +117,7 @@ export function excursionToDraft(reservation?: ExcursionReservation): ExcursionD
             adults: String(reservation.adults),
             children: String(reservation.children),
             infants: String(reservation.infants),
+            agency_id: reservation.agency_id,
           })
         : "",
   };
@@ -124,7 +125,7 @@ export function excursionToDraft(reservation?: ExcursionReservation): ExcursionD
 
 export function excursionRateSignature(
   input: Pick<ExcursionDraft, "excursion_id" | "service_date" | "shift_id"> &
-    Pick<ReservationFormValues, "adults" | "children" | "infants">,
+    Pick<ReservationFormValues, "adults" | "children" | "infants"> & { agency_id: string | null },
 ) {
   return JSON.stringify([
     input.excursion_id,
@@ -133,6 +134,7 @@ export function excursionRateSignature(
     input.adults,
     input.children,
     input.infants,
+    input.agency_id || null,
   ]);
 }
 
@@ -166,7 +168,9 @@ export function formatPreSaveOptionDisplay(option: TransferRateOption): string {
 }
 
 export function formatReservationRouteTotal(
-  route: Pick<ReservationRoute, "rate" | "total" | "total_status">,
+  route: Pick<ReservationRoute, "total" | "total_status"> & {
+    rate: Pick<ReservationFrozenRate, "currency"> | null;
+  },
 ): string {
   if (route.total_status === "calculated" && route.total && route.rate) {
     return `${route.total} ${route.rate.currency}`;
@@ -278,21 +282,22 @@ export function validateReservationFormDraft(
 export function buildExcursionCreateBody(
   values: ReservationFormValues,
   header: HeaderPayload,
-  excursion: ReservationExcursionInput,
+  excursion: ReservationExcursionRevisionInput,
   policy: "required" | "optional" | "unused" | null,
 ): ReservationCreateBody {
   return {
     expected_revision: 0,
     ...buildCommonReservationBody(values, header, policy),
     type: "excursion",
-    excursion,
+    // Choosing a rate has no screen yet, so a new excursion is always saved as pending.
+    excursion: { ...excursion, rate: { choice: "pending" } },
   };
 }
 
 export function buildExcursionRevisionBody(
   values: ReservationFormValues,
   header: HeaderPayload,
-  excursion: ReservationExcursionInput,
+  excursion: ReservationExcursionRevisionInput,
   policy: "required" | "optional" | "unused" | null,
   revision: number,
 ): ReservationRevisionBody {

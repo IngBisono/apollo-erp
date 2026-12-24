@@ -1724,6 +1724,8 @@ export const es = {
       manualLocationRequired: "Indica el lugar o desactiva la modificación.",
       pendingConfirm: "Confirmo guardar esta excursión con tarifa pendiente",
       pendingRequired: "Confirma que deseas guardar con tarifa pendiente.",
+      rateConflict:
+        "No se guardó nada: hay una tarifa autorizada para estos datos o la anterior dejó de ser válida, y esta pantalla todavía no permite elegir la tarifa de una excursión.",
       details: "Detalles",
       detailsHelp: "Información interna de muestreo. Máximo 2000 caracteres.",
       detailsTooLong: "Escribe hasta 2000 caracteres.",

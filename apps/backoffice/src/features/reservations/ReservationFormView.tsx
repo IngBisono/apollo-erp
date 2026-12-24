@@ -1732,7 +1732,9 @@ export function ReservationFormView({
                   createdReservation.type === "excursion"
                     ? createdReservation.excursion.rate_status
                     : createdRoute?.rate_status,
-                  createdRoute?.total_status,
+                  createdReservation.type === "excursion"
+                    ? createdReservation.excursion.total_status
+                    : createdRoute?.total_status,
                 )}
               </p>
             </div>

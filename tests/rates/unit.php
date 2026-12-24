@@ -6,6 +6,7 @@ use Apollo\Rates\Application\ExcursionRateCommand;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
+use Apollo\Rates\Contracts\TransferRateQuote;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\RatePriority;
@@ -110,6 +111,25 @@ foreach ([[$rate(), 0, 0, 0], [$rate(), -1, 2, 0], [$rate(), 1, 0, 0, 1], [$grou
     fails(fn () => ExcursionRateQuote::calculate(...$invalid), InvalidArgumentException::class);
 }
 
+// Transfer quotes share the money rule of the excursion ones.
+$transferRate = fn (string $unit, string $adult, ?string $child = null, ?string $infant = null): array => ['charge_unit' => $unit, 'amount' => $adult, 'child_amount' => $child, 'infant_amount' => $infant];
+foreach ([
+    'Service'           => [$transferRate('service', '45.00'), [0, 2, 1], $quote([$line('service', 1, '45.00', '45.00')], '45.00')],
+    'Adults only'       => [$transferRate('person', '12.34'), [3, 0, 0], $quote([$line('adult', 3, '12.34', '37.02')], '37.02')],
+    'Declared ages'     => [$transferRate('person', '12.34', '6.17', '0.00'), [2, 3, 1],
+        $quote([$line('adult', 2, '12.34', '24.68'), $line('child', 3, '6.17', '18.51'), $line('infant', 1, '0.00', '0.00')], '43.19')],
+    'Undeclared child'  => [$transferRate('person', '12.34', null, '0.00'), [2, 1, 0], $quote([$line('adult', 2, '12.34', '24.68'), $line('child', 1, null, null)], null)],
+    'Undeclared infant' => [$transferRate('person', '12.34', '6.17'), [2, 0, 1], $quote([$line('adult', 2, '12.34', '24.68'), $line('infant', 1, null, null)], null)],
+    'Free passengers'   => [$transferRate('person', '12.34', null, '0.00'), [0, 0, 2], $quote([$line('infant', 2, '0.00', '0.00')], '0.00')],
+    'Largest adults'    => [$transferRate('person', '9999999999.99'), [999, 0, 0], $quote([$line('adult', 999, '9999999999.99', '9989999999990.01')], '9989999999990.01')],
+] as $case => [$input, $quantities, $expected]) {
+    check(TransferRateQuote::calculate($input, ...$quantities) === $expected, 'Golden transfer quote: '.$case);
+}
+foreach ([[$transferRate('service', '45.00'), 0, 0, 0], [$transferRate('person', '45.00'), -1, 2, 0], [$transferRate('group', '45.00'), 1, 0, 0],
+    [$transferRate('person', '45.000'), 1, 0, 0]] as $invalid) {
+    fails(fn () => TransferRateQuote::calculate(...$invalid), InvalidArgumentException::class);
+}
+
 // Properties over a fixed pseudo-random sample.
 mt_srand(20261225);
 $cents = fn (string $amount): int => (int) str_replace('.', '', $amount);
@@ -118,6 +138,7 @@ for ($i = 0; $i < 500; $i++) {
     $ages = [mt_rand(1, 30), mt_rand(0, 30), mt_rand(0, 30)];
     $sample = $rate(['amount' => $amount(1), 'child' => $amount(0), 'infant' => $amount(0)]);
     $result = ExcursionRateQuote::calculate($sample, ...$ages);
+    check(TransferRateQuote::calculate($sample, ...$ages) === $result, 'A person rate costs the same in transfers and excursions');
     check($cents($result['total']) === array_sum(array_map(fn (array $entry): int => $cents($entry['subtotal']), $result['lines'])), 'Total is the sum of its lines');
     check(array_sum(array_column($result['lines'], 'quantity')) === array_sum($ages), 'Every passenger is in the breakdown');
     foreach ([0, 1, 2] as $age) {

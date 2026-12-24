@@ -1,15 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ExcursionsApi, ExcursionUnavailabilityReason } from "../../api/excursions-api";
 import type { Membership } from "../../api/identity-response";
-import type { ExcursionReservation, ReservationExcursionInput } from "../../api/reservations-api";
+import type {
+  ExcursionReservation,
+  ReservationExcursionRevisionInput,
+} from "../../api/reservations-api";
 import { hasCatalogTabAccess } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { es } from "../../i18n/es";
 import { isValidCalendarDate } from "../../lib/calendar-date";
-import { ApiRequestError } from "../../lib/server-errors";
+import { ApiRequestError, isReservationRateConflictError } from "../../lib/server-errors";
 import { formatUnavailabilityReason } from "../catalog/excursions-helpers";
 import {
   excursionRateSignature,
+  excursionToDraft,
   parsePassengerField,
   type ReservationFormValues,
 } from "./reservation-helpers";
@@ -166,7 +170,10 @@ export function useExcursionReservation({
     adults: values.adults,
     children: values.children,
     infants: values.infants,
+    agency_id: values.source === "agency" ? values.agency_id : null,
   });
+  const rateUnchanged = !!existing && rateSignature === excursionToDraft(existing).pendingSignature;
+  const keepsPrice = rateUnchanged && saved?.rate_status === "authorized";
   const fieldErrors: Record<string, string> = {};
   if (availabilityChanged) {
     for (const reason of availability.data?.reasons ?? []) {
@@ -183,7 +190,7 @@ export function useExcursionReservation({
     }
   }
 
-  function validate(errors: Record<string, string>): ReservationExcursionInput {
+  function validate(errors: Record<string, string>): ReservationExcursionRevisionInput {
     Object.assign(errors, fieldErrors);
     if (!values.email.trim() && !values.phone.trim()) errors.email = copy.contactRequired;
     if (!draft.excursion_id) errors["excursion.excursion_id"] = copy.select;
@@ -211,7 +218,7 @@ export function useExcursionReservation({
       errors["excursion.pickup.location"] = copy.manualLocationRequired;
     }
     if (draft.details.trim().length > 2000) errors["excursion.details"] = copy.detailsTooLong;
-    if (draft.pendingSignature !== rateSignature)
+    if (!keepsPrice && draft.pendingSignature !== rateSignature)
       errors["excursion.pendingSignature"] = copy.pendingRequired;
     return {
       excursion_id: draft.excursion_id,
@@ -224,7 +231,7 @@ export function useExcursionReservation({
         time: draft.modifyTime ? draft.pickup.time || null : null,
         location: draft.modifyLocation ? draft.pickup.location.trim() || null : null,
       },
-      rate: { choice: "pending" },
+      rate: { choice: rateUnchanged ? "keep" : "pending" },
     };
   }
 
@@ -236,6 +243,9 @@ export function useExcursionReservation({
         uncertain: false,
         fieldErrors: { "excursion.service_date": copy.unavailable },
       });
+    }
+    if (isReservationRateConflictError(error) && error.code !== "service_in_progress") {
+      return new ApiRequestError(409, error.code, copy.rateConflict, { uncertain: false });
     }
     if (error.status !== 422 || !error.fieldErrors) return error;
     const fields = { ...error.fieldErrors };
@@ -268,6 +278,7 @@ export function useExcursionReservation({
     time,
     location,
     rateSignature,
+    keepsPrice,
     fieldErrors,
     validate,
     writeError,
