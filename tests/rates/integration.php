@@ -364,6 +364,10 @@ $eveningGroup = $add(['shift' => EVENING, 'unit' => 'group', 'child' => null, 'm
 check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($adjacent, $eveningGroup), 'A shift rate keeps general rates of another charge unit');
 $eveningPerson = $add(['shift' => EVENING, 'starts' => '2033-01-01', 'ends' => null]);
 check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($eveningPerson, $eveningGroup), 'A shift rate hides general rates of its charge unit');
+$unitIn2033 = fn (string $name, ?string $shift = null): string => $add(['shift' => $shift, 'unit' => 'unit', 'child' => null, 'name' => $name, 'capacity' => 2, 'starts' => '2033-01-01', 'ends' => null]);
+[$generalBuggy, $generalVan, $eveningBuggy] = [$unitIn2033('Buggy'), $unitIn2033('Van'), $unitIn2033(' BÚGGY ', EVENING)];
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($eveningPerson, $eveningGroup, $eveningBuggy, $generalVan), 'A shift rate only hides general rates of the same normalized unit name');
+check($optionIds(['date' => '2033-01-01']) === $sorted($adjacent, $generalBuggy, $generalVan), 'Another shift keeps its general unit rates');
 DB::table('apollo_excursion_shifts')->where('operator_id', RATE_OPERATOR)->where('id', EVENING)->update(['active' => false]);
 check($optionIds(['shift' => EVENING]) === [], 'An inactive shift has no rates');
 

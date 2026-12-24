@@ -722,7 +722,7 @@ export interface paths {
         };
         /**
          * Find authorized excursion rate options
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer, currency and charge unit, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer, currency, charge unit and unit name, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.
          */
         readonly get: operations["getExcursionRateOptions"];
         readonly put?: never;
