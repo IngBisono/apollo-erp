@@ -16,7 +16,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   }
   await guest.request(base, 'POST', {}, 419);
   await guest.request(base + '/' + missing, 'PATCH', {}, 419);
-  for (const action of ['suspend', 'reactivate', 'cancel']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
+  for (const action of ['suspend', 'reactivate', 'cancel', 'restore']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
 
   const actors = {};
   const profiles = ['administrator', 'reservations', 'operations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch'];
@@ -94,6 +94,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     }), 1), 403);
     await actors[role](`${base}/${missing}/suspend`, 'POST', cmd({}, 1), 403);
     await actors[role](`${base}/${missing}/cancel`, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
+    await actors[role](`${base}/${missing}/restore`, 'POST', cmd({ source_revision: 1 }, 2), 403);
     await actors[role](`${base}/${missing}/reactivate`, 'POST', cmd(basePayload({
       email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null,
       routes: [baseRoute({ flight: null, lead_name: null, adults: null, children: null, infants: null })],
@@ -101,6 +102,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   }
   await resActor(base + '/' + missing, 'GET', undefined, 404);
   await resActor(`${base}/${missing}/suspend`, 'POST', cmd({}, 1), 404);
+  await resActor(`${base}/${missing}/restore`, 'POST', cmd({ source_revision: 1 }, 2), 404);
 
   // Validation 422 checks (missing holder, invalid places, inactive origin, bad contact, missing offset, keep on create).
   for (const bad of [
@@ -459,6 +461,62 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.deepEqual(revisionEvent.before.routes.map(route => route.id), multi.routes.map(route => route.id));
   assert.deepEqual(revisionEvent.after.routes.map(route => route.id), editedMulti.routes.map(route => route.id));
 
+  // Restore over HTTP: multi-route transfer, source checks, idempotent replay, suspended, inactive place & rate_changed.
+  const expectConflict = async (path, method, body, code) => {
+    const { error } = await resActor(path, method, body, 409);
+    assert.equal(error.code, code);
+    assert.ok(error.message.length > 20, `${code} has its own message`);
+  };
+  for (const badBody of [
+    cmd({ source_revision: 0 }, editedMulti.revision),
+    cmd({ source_revision: 'one' }, editedMulti.revision),
+    cmd({ source_revision: 1, reason: '   ' }, editedMulti.revision),
+    cmd({ source_revision: 1, reason: 'x'.repeat(501) }, editedMulti.revision),
+    cmd({ source_revision: 1, reason: 'nul\u0000' }, editedMulti.revision),
+    cmd({ source_revision: 1, reason: 7 }, editedMulti.revision),
+  ]) {
+    assert.equal((await resActor(`${base}/${multi.id}/restore`, 'POST', badBody, 422)).error.code, 'validation_failed');
+  }
+  await branchActor(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: 1 }, editedMulti.revision), 404);
+  await expectConflict(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: editedMulti.revision }, editedMulti.revision), 'invalid_restore_source');
+  await expectConflict(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: 99 }, editedMulti.revision), 'invalid_restore_source');
+  await expectConflict(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: 1 }, 1), 'conflict');
+  await resActor(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: 1 }, editedMulti.revision), 422);
+
+  await admin('/catalog/places/' + unzonedLodging, 'PATCH', cmd({ name: 'Unzoned Restored', type: 'lodging', active: true }, 2));
+  const restoreMultiCmd = cmd({ source_revision: 1, reason: 'RESTORE-INTERNAL-SENTINEL' }, editedMulti.revision);
+  const restoredMulti = (await resActor(`${base}/${multi.id}/restore`, 'POST', restoreMultiCmd)).data;
+  assert.equal(restoredMulti.revision, editedMulti.revision + 1);
+  assert.equal(restoredMulti.holder_name, multi.holder_name);
+  assert.equal(restoredMulti.routes.length, 4);
+  assert.notEqual(restoredMulti.routes[0].id, multi.routes[0].id);
+  assert.notEqual(restoredMulti.routes[0].id, editedMulti.routes[2].id);
+  assert.equal(restoredMulti.routes[1].id, multi.routes[1].id);
+  assert.equal(restoredMulti.routes[2].id, multi.routes[2].id);
+  assert.notEqual(restoredMulti.routes[3].id, multi.routes[3].id);
+  assert.deepEqual((await resActor(`${base}/${multi.id}/restore`, 'POST', restoreMultiCmd)).data, restoredMulti);
+  await expectConflict(`${base}/${multi.id}/restore`, 'POST', { ...restoreMultiCmd, reason: 'Otro motivo' }, 'conflict');
+  await expectConflict(`${base}/${multi.id}`, 'PATCH', {
+    ...patchPayload(restoredMulti),
+    operation_id: restoreMultiCmd.operation_id,
+    expected_revision: editedMulti.revision,
+  }, 'conflict');
+  const multiHistory = (await resActor(`${base}/${multi.id}/history`)).data;
+  assert.equal(multiHistory[0].restored_from_revision, 1);
+  assert.equal(multiHistory[0].reason, 'RESTORE-INTERNAL-SENTINEL');
+  const multiVoucher = (await resActor(`${base}/${multi.id}/voucher`)).data;
+  assert.doesNotMatch(JSON.stringify(multiVoucher), /RESTORE-INTERNAL-SENTINEL/);
+
+  const suspendedMulti = (await resActor(`${base}/${multi.id}/suspend`, 'POST', cmd({ reason: 'Pausa temporal' }, restoredMulti.revision))).data;
+  const restoredSuspended = (await resActor(`${base}/${multi.id}/restore`, 'POST', cmd({ source_revision: 4 }, suspendedMulti.revision))).data;
+  assert.equal(restoredSuspended.status, 'suspended');
+  assert.equal(restoredSuspended.status_reason, 'Pausa temporal');
+  assert.equal(restoredSuspended.holder_name, editedMulti.holder_name);
+
+  await admin(`/catalog/places/${airport}`, 'PATCH', cmd({ name: 'Punta Cana Res Airport', type: 'airport', active: true }, 2));
+  await expectConflict(`${base}/${b2bRes.id}/restore`, 'POST', cmd({ source_revision: 1 }, keptInactive.revision), 'rate_changed');
+  assert.equal((await resActor(`${base}/${b2bRes.id}`)).data.revision, keptInactive.revision);
+
   await checkCalendarAndSearch(admin, resActor, branchActor,
     path => branchBClient.request(path, 'GET', undefined, 200, { 'X-Apollo-Membership': branchBMembership }), reorderedTransfer);
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
@@ -645,6 +703,20 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
     'excursion_unavailable');
   const revisions = (await resActor(path + '/history')).data;
   assert.deepEqual(revisions.map(event => event.after.excursion.supplier_id), [secondSupplier, secondSupplier, firstSupplier]);
+
+  // Cancelled reservation & excursion restore over HTTP.
+  await refusal(`${lifePath}/restore`, 'POST', cmd({ source_revision: 1 }, 3), 'reservation_cancelled');
+  await refusal(`${path}/restore`, 'POST', cmd({ source_revision: 1 }, afterNotes.revision), 'excursion_unavailable');
+  await admin(excursionBase + '/' + product.id, 'PATCH', cmd({
+    ...setup, active: true, shifts: setup.shifts.map((item, index) => ({ ...item, id: product.shifts[index].id })),
+  }, 2));
+  const restoredExcursion = (await resActor(`${path}/restore`, 'POST', cmd({ source_revision: 1, reason: 'EXCURSION-RESTORE-REASON' }, afterNotes.revision))).data;
+  assert.equal(restoredExcursion.revision, afterNotes.revision + 1);
+  assert.equal(restoredExcursion.excursion.supplier_id, firstSupplier);
+  assert.equal(restoredExcursion.excursion.pickup.time, '07:10');
+  assert.equal(restoredExcursion.excursion.pickup.time_overridden, true);
+  assert.equal((await resActor(`${path}/history`)).data[0].restored_from_revision, 1);
+  assert.doesNotMatch(JSON.stringify((await resActor(`${path}/voucher`)).data), /EXCURSION-RESTORE-REASON/);
 }
 
 async function checkCalendarAndSearch(admin, resActor, branchActor, branchB, transfer) {

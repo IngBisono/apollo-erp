@@ -536,6 +536,7 @@ function buildMockApis(overrides?: {
     cancelReservation: vi
       .fn()
       .mockResolvedValue({ ...sampleReservation, status: "cancelled", revision: 2 }),
+    restoreReservation: vi.fn().mockResolvedValue({ ...sampleReservation, revision: 3 }),
     ...overrides?.reservations,
   };
 
@@ -4319,5 +4320,254 @@ describe("F25b reservation lifecycle", () => {
     expect((await open("/app/reservaciones/nueva?type=excursion")).checked).toBe(true);
     cleanup();
     expect((await open("/app/reservaciones/nueva?tipo=excursion")).checked).toBe(false);
+  });
+});
+
+describe("F25c restore reservation version", () => {
+  const copy = es.reservations.restore;
+  const rev1Snapshot: ReservationSnapshot = {
+    ...sampleReservation,
+    holder_name: "Elena Original",
+    public_notes: "Nota v1",
+    internal_notes: "Secreta v1",
+    revision: 1,
+    routes: sampleReservation.routes,
+  };
+  const rev2Record: Reservation = {
+    ...sampleReservation,
+    holder_name: "Elena Editada",
+    public_notes: "Nota v2",
+    internal_notes: "Secreta v2",
+    revision: 2,
+  };
+  const rev2Snapshot: ReservationSnapshot = {
+    ...rev2Record,
+    revision: 2,
+  };
+
+  function openDetailWithHistory(
+    reservation: Reservation,
+    reservations: Partial<ReservationsApi> = {},
+    membership: Membership = adminMembership,
+  ) {
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(reservation),
+        getReservationHistory: vi.fn().mockResolvedValue({
+          data: [
+            {
+              operation_id: "op-rev-2",
+              entity_id: reservation.id,
+              actor_user_id: 7,
+              actor_name: "Sofía Peña",
+              before: rev1Snapshot,
+              after: rev2Snapshot,
+              restored_from_revision: null,
+              reason: null,
+              occurred_at: "2026-12-18T12:00:00Z",
+            },
+            {
+              operation_id: "op-rev-1",
+              entity_id: reservation.id,
+              actor_user_id: 7,
+              actor_name: "Sofía Peña",
+              before: null,
+              after: rev1Snapshot,
+              restored_from_revision: null,
+              reason: null,
+              occurred_at: "2026-12-17T12:00:00Z",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+        ...reservations,
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={membership}
+          csrfToken="csrf-1"
+          reservationId={reservation.id}
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    return mocks.reservationsApi;
+  }
+
+  it("shows restore action only on prior revisions when user has reservations.write and reservation is not cancelled", async () => {
+    openDetailWithHistory(rev2Record, {}, reservationsReadOnlyMembership);
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(/Elena Original → Elena Editada/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Restaurar esta versión/ })).toBeNull();
+
+    cleanup();
+    openDetailWithHistory({ ...rev2Record, status: "cancelled" }, {}, adminMembership);
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(/Elena Original → Elena Editada/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Restaurar esta versión/ })).toBeNull();
+
+    cleanup();
+    openDetailWithHistory(rev2Record, {}, adminMembership);
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(copy.currentRevisionBadge)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Restaurar esta versión/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: copy.actionForRevision(1) })).toBeTruthy();
+  });
+
+  it("opens field comparison, notices and optional reason, restores version and updates history without leaking reason in voucher", async () => {
+    const restoredRecord: Reservation = {
+      ...sampleReservation,
+      holder_name: "Elena Original",
+      public_notes: "Nota v1",
+      internal_notes: "Secreta v1",
+      revision: 3,
+    };
+    const restoreReservation = vi.fn().mockResolvedValue(restoredRecord);
+    const getReservationHistory = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            operation_id: "op-rev-2",
+            entity_id: rev2Record.id,
+            actor_user_id: 7,
+            actor_name: "Sofía Peña",
+            before: rev1Snapshot,
+            after: rev2Snapshot,
+            restored_from_revision: null,
+            reason: null,
+            occurred_at: "2026-12-18T12:00:00Z",
+          },
+          {
+            operation_id: "op-rev-1",
+            entity_id: rev2Record.id,
+            actor_user_id: 7,
+            actor_name: "Sofía Peña",
+            before: null,
+            after: rev1Snapshot,
+            restored_from_revision: null,
+            reason: null,
+            occurred_at: "2026-12-17T12:00:00Z",
+          },
+        ],
+        page: 1,
+        has_more: false,
+      })
+      .mockResolvedValue({
+        data: [
+          {
+            operation_id: "op-rev-3",
+            entity_id: rev2Record.id,
+            actor_user_id: 7,
+            actor_name: "Sofía Peña",
+            before: rev2Snapshot,
+            after: { ...restoredRecord },
+            restored_from_revision: 1,
+            reason: "Motivo interno secreto",
+            occurred_at: "2026-12-19T12:00:00Z",
+          },
+        ],
+        page: 1,
+        has_more: false,
+      });
+    openDetailWithHistory(rev2Record, {
+      restoreReservation,
+      getReservationHistory,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.actionForRevision(1) }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(copy.dialogTitle("R-0001", 1))).toBeTruthy();
+    expect(dialog.getByText(copy.notices.general)).toBeTruthy();
+    expect(dialog.getByText(copy.currentColumn(2))).toBeTruthy();
+    expect(dialog.getByText(copy.targetColumn(1))).toBeTruthy();
+    expect(dialog.getByText("Elena Editada")).toBeTruthy();
+    expect(dialog.getByText("Elena Original")).toBeTruthy();
+
+    await userEvent.type(dialog.getByLabelText(copy.reasonOptional), "Motivo interno secreto ");
+    await userEvent.click(dialog.getByRole("button", { name: copy.confirm }));
+
+    await waitFor(() => expect(restoreReservation).toHaveBeenCalledTimes(1));
+    expect(restoreReservation).toHaveBeenCalledWith(adminMembership, "csrf-1", rev2Record.id, {
+      operation_id: expect.any(String),
+      expected_revision: 2,
+      source_revision: 1,
+      reason: "Motivo interno secreto",
+    });
+
+    const notice = await screen.findByText(copy.restoredNotice("R-0001", 1, 3));
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(await screen.findByText(copy.historyEntry(1))).toBeTruthy();
+    expect(await screen.findByText(/Motivo interno secreto/)).toBeTruthy();
+    const voucher = screen.getByRole("article", { name: "R-0001" });
+    expect(voucher.textContent).not.toContain("Motivo interno secreto");
+  });
+
+  it("explains rate and invalid reference errors clearly and offers going to Edit", async () => {
+    openDetailWithHistory(rev2Record, {
+      restoreReservation: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new ApiRequestError(409, "rate_changed", "Tarifa", { uncertain: false }),
+        )
+        .mockRejectedValueOnce(
+          new ApiRequestError(422, "validation_failed", "Turno", {
+            fieldErrors: { "excursion.shift_id": "Turno inactivo" },
+            uncertain: false,
+          }),
+        ),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.actionForRevision(1) }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: copy.confirm }));
+    expect(await dialog.findByText(copy.errors.rate_changed)).toBeTruthy();
+    expect(dialog.getByRole("link", { name: copy.goToEdit })).toBeTruthy();
+
+    await userEvent.click(dialog.getByRole("button", { name: copy.confirm }));
+    expect(await dialog.findByText(copy.errors.shiftInvalid)).toBeTruthy();
+    expect(dialog.getByRole("link", { name: copy.goToEdit })).toBeTruthy();
+  });
+
+  it("handles 409 revision conflict preserving reason and reuses operation_id on uncertain retries", async () => {
+    const rev3Server: Reservation = { ...rev2Record, holder_name: "Elena Reciente", revision: 3 };
+    const restoreReservation = vi
+      .fn<ReservationsApi["restoreReservation"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "conflict", "Conflicto", { uncertain: false }),
+      )
+      .mockRejectedValueOnce(
+        new ApiRequestError(503, "server_error", "Error temporal", { uncertain: true }),
+      )
+      .mockResolvedValueOnce({ ...rev2Record, holder_name: "Elena Original", revision: 4 });
+    openDetailWithHistory(rev2Record, {
+      restoreReservation,
+      getReservation: vi.fn().mockResolvedValueOnce(rev2Record).mockResolvedValue(rev3Server),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.actionForRevision(1) }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.type(dialog.getByLabelText(copy.reasonOptional), "Reintentar con motivo");
+    await userEvent.click(dialog.getByRole("button", { name: copy.confirm }));
+
+    expect(await dialog.findByText("Elena Reciente")).toBeTruthy();
+    await userEvent.click(dialog.getByRole("button", { name: copy.conflictAdopt }));
+    await userEvent.click(dialog.getByRole("button", { name: copy.confirm }));
+    await userEvent.click(
+      await dialog.findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await waitFor(() => expect(restoreReservation).toHaveBeenCalledTimes(3));
+    expect(restoreReservation.mock.calls[1][3]).toMatchObject({
+      expected_revision: 3,
+      source_revision: 1,
+      reason: "Reintentar con motivo",
+    });
+    expect(restoreReservation.mock.calls[2][3]).toEqual(restoreReservation.mock.calls[1][3]);
   });
 });

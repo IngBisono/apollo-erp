@@ -42,7 +42,7 @@ final class RedMetrics
         $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers)|rates/(?:transfers|excursions)|reservations)';
         $catalogPath = match ($method) {
             'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|reservations/calendar/[^/]+|operations/services(?:/[^/]+(?:/events)?)?',
-            'POST'  => $catalog.'|reservations/[^/]+/(?:suspend|reactivate|cancel)|operations/missions/[^/]+/(?:assignment|transitions|route-review)',
+            'POST'  => $catalog.'|reservations/[^/]+/(?:suspend|reactivate|cancel|restore)|operations/missions/[^/]+/(?:assignment|transitions|route-review)',
             'PATCH' => $catalog.'/[^/]+',
             default => null,
         };

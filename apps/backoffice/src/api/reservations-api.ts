@@ -32,6 +32,7 @@ export type ReservationVoucherRoute = components["schemas"]["ReservationVoucherR
 export type ReservationStatus = components["schemas"]["ReservationStatus"];
 export type ReservationSuspendInput = components["schemas"]["ReservationSuspendInput"];
 export type ReservationCancelInput = components["schemas"]["ReservationCancelInput"];
+export type ReservationRestoreInput = components["schemas"]["ReservationRestoreInput"];
 
 export type ReservationSearchCriterion = components["schemas"]["ReservationSearchCriterion"];
 export type ReservationCalendarDay = components["schemas"]["ReservationCalendarDay"];
@@ -323,6 +324,29 @@ export function createReservationsApi(
             signal: bounded,
           }),
         es.reservations.errors.cancelFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async restoreReservation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationRestoreInput,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/{id}/restore", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.restoreFailed,
         signal,
       );
       return result.data;

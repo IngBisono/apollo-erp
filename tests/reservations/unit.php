@@ -8,6 +8,8 @@ use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
+use Apollo\Reservations\Application\ReservationRestoreCommand;
+use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
@@ -309,6 +311,28 @@ foreach (['active', 'suspended', 'cancelled'] as $status) {
         'Voucher exposes the status without its internal reason');
 }
 check(VoucherProjection::fromReservation(array_diff_key($voucher, ['status' => null]))['status'] === 'active', 'Voucher defaults earlier reservations to active');
+
+// Restore command invariants and fingerprint isolation.
+check(['reservations.write'] === Reservations::RESTORE_CAPABILITIES, 'Restore capability is isolated in one policy constant');
+$restorePlain = new ReservationRestoreCommand($id, $otherId, 2, 1, null);
+$restoreWithReason = new ReservationRestoreCommand($id, $otherId, 2, 1, "  Motivo\nrestauración  ");
+check($restorePlain->reason === null && $restoreWithReason->reason === "Motivo\nrestauración", 'Restore reason is optional and trimmed');
+check($restorePlain->fingerprint() !== $restoreWithReason->fingerprint(), 'Restore fingerprint includes reason');
+check($restorePlain->fingerprint() !== (new ReservationRestoreCommand($id, $otherId, 3, 1, null))->fingerprint(), 'Restore fingerprint includes expected revision');
+check($restorePlain->fingerprint() !== (new ReservationRestoreCommand($id, $otherId, 3, 2, null))->fingerprint(), 'Restore fingerprint includes source revision');
+foreach ([
+    [0, 1, null], [2, 0, null], [2, 1, ''], [2, 1, " \u{00a0}"], [2, 1, str_repeat('a', 501)], [2, 1, "a\0b"],
+] as [$expectedRev, $sourceRev, $reason]) {
+    fails(fn () => new ReservationRestoreCommand($id, $otherId, $expectedRev, $sourceRev, $reason), InvalidArgumentException::class);
+}
+$restoreCmd = new ReservationCommand($id, $otherId, 2, $header, [$routeA], restore: $restorePlain);
+$plainEditCmd = new ReservationCommand($id, $otherId, 2, $header, [$routeA]);
+check($restoreCmd->fingerprint() === $restorePlain->fingerprint(), 'ReservationCommand delegates restore fingerprint');
+check($restoreCmd->fingerprint() !== $plainEditCmd->fingerprint()
+    && ! $restoreCmd->matchesFingerprint($plainEditCmd->fingerprint(), null)
+    && ! $plainEditCmd->matchesFingerprint($restoreCmd->fingerprint(), null), 'Restore fingerprint never collides with edit');
+fails(fn () => new ReservationCommand($id, $id, 0, $header, [$routeA], restore: $restorePlain), InvalidArgumentException::class);
+fails(fn () => new ReservationCommand($id, $otherId, 2, $header, [$routeA], reactivate: true, restore: $restorePlain), InvalidArgumentException::class);
 
 check(count((new CalendarRange('2031-01-01', '2031-02-11'))->dates) === 42 && (new CalendarRange('2028-02-28', '2028-03-01'))->dates === ['2028-02-28', '2028-02-29', '2028-03-01']
     && (new CalendarRange('2031-01-01', '2031-01-01'))->dates === ['2031-01-01'], 'Calendar ranges are inclusive and hold up to six weeks');

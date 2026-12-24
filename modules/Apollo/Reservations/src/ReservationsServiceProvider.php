@@ -46,7 +46,7 @@ final class ReservationsServiceProvider extends ServiceProvider
             Route::post('/', [ReservationController::class, 'change'])->middleware('throttle:apollo-business-write');
             Route::patch('/{id}', [ReservationController::class, 'change'])->where('id', ReservationText::UUID)
                 ->middleware('throttle:apollo-business-write');
-            foreach (['suspend', 'reactivate', 'cancel'] as $action) {
+            foreach (['suspend', 'reactivate', 'cancel', 'restore'] as $action) {
                 Route::post('/{id}/'.$action, [ReservationController::class, $action])->where('id', ReservationText::UUID)
                     ->middleware('throttle:apollo-business-write');
             }

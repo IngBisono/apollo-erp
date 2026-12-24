@@ -605,6 +605,32 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/reservations/{id}/restore": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Restore an earlier revision as a new revision
+         * @description Requires reservations.write. Restores commercial and service fields from an earlier revision of the same reservation as a new revision without changing validity or operational state, revalidating places, agencies, contacts, excursions, shifts, suppliers and rates. Retained transfer routes keep their IDs and removed routes are created anew without reopening withdrawn missions. Rejected for cancelled reservations, invalid source revisions or services in progress. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly post: operations["restoreReservation"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/reservations/{id}/voucher": {
         readonly parameters: {
             readonly query?: never;
@@ -2745,6 +2771,8 @@ export interface components {
             readonly actor_name: string | null;
             readonly before: components["schemas"]["ReservationSnapshot"] | null;
             readonly after: components["schemas"]["ReservationSnapshot"];
+            readonly restored_from_revision?: number | null;
+            readonly reason?: string | null;
             readonly occurred_at: components["schemas"]["UtcInstant"];
         };
         readonly ReservationHistoryPage: {
@@ -2831,11 +2859,17 @@ export interface components {
             readonly expected_revision: number;
             readonly reason: string;
         };
-        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. */
+        readonly ReservationRestoreInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly source_revision: number;
+            readonly reason?: string | null;
+        };
+        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore. */
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past" | "invalid_restore_source";
                 readonly message: string;
             };
         };
@@ -5086,6 +5120,57 @@ export interface operations {
                 };
             };
             /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly restoreReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationRestoreInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Restored reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation, status, source revision, rate or operational service conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid restore input or obsolete reference */
             readonly 422: {
                 headers: {
                     readonly [name: string]: unknown;
