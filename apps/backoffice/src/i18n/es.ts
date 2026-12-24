@@ -2845,6 +2845,7 @@ export const es = {
         periodRange: (start: string, end: string) => `${start} → ${end}`,
         summaryRange: (start: string, end: string, reason: string) =>
           `${start} → ${end} (${reason})`,
+        dispatchOnlyReason: "motivo: solo Despacho",
         countBadge: (count: number) =>
           count === 1 ? "1 periodo registrado" : `${count} periodos registrados`,
         noneLabel: "Sin periodos",
@@ -2887,6 +2888,7 @@ export const es = {
       dispatchOnlyPhoneChanged: "Teléfono: cambió un dato reservado a Despacho.",
       dispatchOnlyReasonChanged:
         "Motivo de no disponibilidad: cambió un dato reservado a Despacho.",
+      dispatchOnlyPhoneValue: "Teléfono: solo Despacho",
       confirmToggleTitle: (active: boolean) => (active ? "Desactivar chofer" : "Reactivar chofer"),
       confirmToggleDescription: (name: string, active: boolean) =>
         active

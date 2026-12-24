@@ -3053,7 +3053,7 @@ test("F29c driver privacy: dispatch sees phone and unavailability reason; operat
   await expect(page.getByText("Carlos Vega")).toBeVisible();
   await expect(page.getByText("809-555-0190")).toBeVisible();
   await expect(page.getByText("Pedro Sin Teléfono")).toBeVisible();
-  await expect(page.getByText("Solo Despacho", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/solo Despacho/i)).toHaveCount(0);
   await captureF29cSnapshot(page, "choferes-detalle-despacho");
 
   await page.getByRole("button", { name: "Historial" }).first().click();
@@ -3067,7 +3067,7 @@ test("F29c driver privacy: dispatch sees phone and unavailability reason; operat
   await expect(page.getByText(/Modo de solo lectura/)).toBeVisible();
   await expect(page.getByText("809-555-0190")).toHaveCount(0);
   await expect(page.getByText("Cita médica privada")).toHaveCount(0);
-  await expect(page.getByText("Solo Despacho", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Teléfono: solo Despacho", { exact: true })).toHaveCount(2);
   await captureF29cSnapshot(page, "choferes-detalle-solo-lectura");
 
   await page.getByRole("button", { name: "Historial" }).first().click();
@@ -3082,6 +3082,8 @@ test("F29c driver privacy: dispatch sees phone and unavailability reason; operat
       "Motivo de no disponibilidad: cambió un dato reservado a Despacho.",
     ),
   ).toBeVisible();
+  await expect(viewOnlyHistoryRegion.getByText("Teléfono (opcional): Solo Despacho")).toBeVisible();
+  await expect(viewOnlyHistoryRegion.getByText(/\(motivo: solo Despacho\)/)).toBeVisible();
   await expect(viewOnlyHistoryRegion.getByText("809-555-0190")).toHaveCount(0);
   await expect(viewOnlyHistoryRegion.getByText("Cita médica privada")).toHaveCount(0);
   await captureF29cSnapshot(page, "choferes-historial-solo-lectura");

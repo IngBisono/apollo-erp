@@ -270,7 +270,7 @@ describe("F29b Choferes & Vehículos UI", () => {
 
     renderFleetApp(viewOnlyMembership, "/app/operaciones/choferes");
     expect(await screen.findByText("Carlos Vega")).toBeTruthy();
-    expect(screen.getByText(es.operations.fleet.dispatchOnlyValue)).toBeTruthy();
+    expect(screen.getByText(es.operations.drivers.dispatchOnlyPhoneValue)).toBeTruthy();
     expect(screen.queryByText("Sin teléfono")).toBeNull();
     expect(screen.getByText(es.operations.fleet.readOnlyNotice)).toBeTruthy();
     expect(screen.getByText(es.operations.drivers.license.missing)).toBeTruthy();
@@ -2389,9 +2389,18 @@ describe("F29c privacidad del chofer", () => {
       occurred_at: "2026-12-20T14:00:00Z",
     };
     const initialLines = formatDriverChangeSummary(initialRedacted);
-    expect(initialLines.some((line) => line.includes(es.operations.fleet.dispatchOnlyValue))).toBe(
-      true,
-    );
+    expect(
+      initialLines.some(
+        (line) =>
+          line.includes(es.operations.drivers.fields.phone) &&
+          line.includes(es.operations.fleet.dispatchOnlyValue),
+      ),
+    ).toBe(true);
+    expect(
+      initialLines.some((line) =>
+        line.includes(`(${es.operations.fleet.unavailability.dispatchOnlyReason})`),
+      ),
+    ).toBe(true);
     expect(initialLines.some((line) => line.includes("Sin dato"))).toBe(false);
 
     const phoneOnlyRedacted: OperationDriverChange = {
@@ -2592,7 +2601,7 @@ describe("F29c privacidad del chofer", () => {
     const user = userEvent.setup();
     renderFleetApp(viewOnlyMembership, "/app/operaciones/choferes");
     expect(await screen.findByText("Carlos Vega")).toBeTruthy();
-    expect(screen.getByText(es.operations.fleet.dispatchOnlyValue)).toBeTruthy();
+    expect(screen.getByText(es.operations.drivers.dispatchOnlyPhoneValue)).toBeTruthy();
     expect(screen.queryByText("Sin teléfono")).toBeNull();
     expect(screen.queryByText("Permiso médico")).toBeNull();
     expect(screen.queryByText("809-555-0188")).toBeNull();
@@ -2600,7 +2609,16 @@ describe("F29c privacidad del chofer", () => {
     await user.click(screen.getByRole("button", { name: es.catalog.actions.history }));
     expect(await screen.findByText(es.operations.drivers.dispatchOnlyReasonChanged)).toBeTruthy();
     expect(screen.getByText(es.operations.drivers.dispatchOnlyPhoneChanged)).toBeTruthy();
-    expect(screen.getAllByText(/Solo Despacho/).length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText(
+        `${es.operations.drivers.fields.phone}: ${es.operations.fleet.dispatchOnlyValue}`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        new RegExp(`\\(${es.operations.fleet.unavailability.dispatchOnlyReason}\\)`),
+      ),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Cerrar historial/ }));
 
     // Vehicles retain unavailability reason for operations.view

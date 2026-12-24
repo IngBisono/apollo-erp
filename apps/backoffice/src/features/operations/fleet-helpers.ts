@@ -222,7 +222,7 @@ export function formatUnavailabilityPeriodSummary(
   return es.operations.fleet.unavailability.summaryRange(
     formatSantoDomingoDateTime(period.starts_at),
     formatSantoDomingoDateTime(period.ends_at),
-    period.reason ?? es.operations.fleet.dispatchOnlyValue,
+    period.reason ?? es.operations.fleet.unavailability.dispatchOnlyReason,
   );
 }
 

@@ -523,7 +523,7 @@ export function DriversSection({
         <div className="place-name-cell">
           <strong>{row.name}</strong>
           {row.phone === undefined ? (
-            <span className="help">{es.operations.fleet.dispatchOnlyValue}</span>
+            <span className="help">{es.operations.drivers.dispatchOnlyPhoneValue}</span>
           ) : row.phone ? (
             <span className="help">{row.phone}</span>
           ) : null}
