@@ -436,6 +436,20 @@ function ReservationFormInner({
         }
         if (prepared.body.type === "excursion") {
           if (
+            prepared.mode === "edit" &&
+            error instanceof ApiRequestError &&
+            error.code === "service_in_progress"
+          ) {
+            void queryClient.invalidateQueries({
+              queryKey: scopedQueryKey(
+                membership,
+                "reservations",
+                "operational-status",
+                prepared.reservationId,
+              ),
+            });
+          }
+          if (
             error instanceof ApiRequestError &&
             (error.status === 422 ||
               error.code === "excursion_unavailable" ||
@@ -449,6 +463,14 @@ function ReservationFormInner({
           let candidates: number[] = [];
           if (error.code === "service_in_progress") {
             if (prepared.mode === "edit") {
+              void queryClient.invalidateQueries({
+                queryKey: scopedQueryKey(
+                  membership,
+                  "reservations",
+                  "operational-status",
+                  prepared.reservationId,
+                ),
+              });
               const sentIds = new Set(prepared.body.routes.map((route) => route.id));
               const removed =
                 existingReservation?.type === "transfer"

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-8rnrKqyi58kk6vneing7snKGmO8USI5tXQGcQy8nFj0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-PTY+jlkKBBYs2SoIAQCUte09qONvWdiY0li2RzSkej4='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1099,6 +1099,28 @@ textarea.input {
   margin-block-start: 10px;
 }
 
+.operational-status-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.operational-status-cell .help {
+  margin: 0;
+}
+
+.operational-status-notice {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.operational-status-notice p {
+  margin: 0;
+}
+
 .reservation-detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -2095,6 +2117,7 @@ pre {
 <li><a href="#cancelReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/cancel</a></li>
 <li><a href="#restoreReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/restore</a></li>
 <li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
+<li><a href="#getReservationOperationalStatus"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/operational-status</a></li>
 <li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
 <li><a href="#listExcursionRates"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions</a></li>
 <li><a href="#createExcursionRate"><span class="api-method">POST</span> /api/apollo/v1/rates/excursions</a></li>
@@ -4066,6 +4089,42 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getReservationOperationalStatus">
+<h2 id="getReservationOperationalStatus" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/operational-status</h2>
+<p><code>getReservationOperationalStatus</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view and respects the membership branch (404 outside branch). Returns mission, planning_status and execution_status per transfer route or for the excursion, using none when no mission exists. Never exposes driver, vehicle, supplier, evidence, no-show reason or actor.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationOperationalStatusResponse">ReservationOperationalStatusResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operational status of the reservation services&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationOperationalStatusResponse&quot;
       }
     }
   }
@@ -15615,6 +15674,95 @@ pre {
       }
     }
   ]
+}</code></pre></details></div>
+<div id="schemas-ReservationTransferRouteOperationalStatus" tabindex="-1"><details><summary>ReservationTransferRouteOperationalStatus</summary><p>Referencias: <a href="#schemas-ReservationServiceOperationalState">ReservationServiceOperationalState</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationTransferRouteOperationalStatus: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;route_id&quot;,
+    &quot;operational&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;route_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;operational&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationServiceOperationalState&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-TransferReservationOperationalStatus" tabindex="-1"><details><summary>TransferReservationOperationalStatus</summary><p>Referencias: <a href="#schemas-ReservationTransferRouteOperationalStatus">ReservationTransferRouteOperationalStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="TransferReservationOperationalStatus: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;reservation_id&quot;,
+    &quot;type&quot;,
+    &quot;routes&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;reservation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;const&quot;: &quot;transfer&quot;
+    },
+    &quot;routes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationTransferRouteOperationalStatus&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionReservationOperationalStatus" tabindex="-1"><details><summary>ExcursionReservationOperationalStatus</summary><p>Referencias: <a href="#schemas-ReservationServiceOperationalState">ReservationServiceOperationalState</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionReservationOperationalStatus: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;reservation_id&quot;,
+    &quot;type&quot;,
+    &quot;operational&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;reservation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;const&quot;: &quot;excursion&quot;
+    },
+    &quot;operational&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationServiceOperationalState&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationOperationalStatus" tabindex="-1"><details><summary>ReservationOperationalStatus</summary><p>Referencias: <a href="#schemas-ExcursionReservationOperationalStatus">ExcursionReservationOperationalStatus</a> · <a href="#schemas-TransferReservationOperationalStatus">TransferReservationOperationalStatus</a></p>
+<pre tabindex="0" aria-label="ReservationOperationalStatus: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/TransferReservationOperationalStatus&quot;
+    },
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionReservationOperationalStatus&quot;
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationOperationalStatusResponse" tabindex="-1"><details><summary>ReservationOperationalStatusResponse</summary><p>Referencias: <a href="#schemas-ReservationOperationalStatus">ReservationOperationalStatus</a></p>
+<pre tabindex="0" aria-label="ReservationOperationalStatusResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationOperationalStatus&quot;
+    }
+  }
 }</code></pre></details></div>
 <div id="schemas-ReservationCalendarTransfer" tabindex="-1"><details><summary>ReservationCalendarTransfer</summary><p>Referencias: <a href="#schemas-ReservationServiceOperationalState">ReservationServiceOperationalState</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationCalendarTransfer: JSON" lang="en"><code>{

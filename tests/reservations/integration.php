@@ -1374,4 +1374,101 @@ fails(fn () => $book(RateChoice::authorized($forGroup, 1)), AccessDenied::class)
 $reservationAccess->capabilities = null;
 $reservationAccess->operator = RES_OPERATOR;
 
+// Operational status endpoint parity: multi-route mixed states, no-show, withdrawn, no-mission, excursion, branch/operator/permission isolation, and no leakage.
+$multiOpsRes = $transfer((string) Str::uuid(), 0, [
+    [null, '2032-03-01T08:00:00-04:00'],
+    [null, '2032-03-01T12:00:00-04:00'],
+    [null, '2032-03-01T16:00:00-04:00'],
+    [null, '2032-03-01T20:00:00-04:00'],
+]);
+[$opsRouteA, $opsRouteB, $opsRouteC, $opsRouteD] = array_column($multiOpsRes['routes'], 'id');
+$missionOf = static fn (string $column, string $value): string => (string) DB::table('apollo_operations_services as svc')
+    ->join('apollo_operations_mission_services as ms', function ($join): void {
+        $join->on('ms.operator_id', '=', 'svc.operator_id')->on('ms.service_id', '=', 'svc.id');
+    })
+    ->where('svc.operator_id', RES_OPERATOR)
+    ->where('svc.'.$column, $value)
+    ->value('ms.mission_id');
+DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $missionOf('route_id', $opsRouteA))
+    ->update([
+        'planning_status'  => 'assigned',
+        'assignment_kind'  => 'own',
+        'driver_name'      => 'PRIVATE-DRIVER',
+        'vehicle_label'    => 'PRIVATE-VEHICLE',
+        'execution_status' => 'completed',
+    ]);
+DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $missionOf('route_id', $opsRouteB))
+    ->update([
+        'planning_status'  => 'assigned',
+        'assignment_kind'  => 'own',
+        'driver_name'      => 'PRIVATE-DRIVER-B',
+        'vehicle_label'    => 'PRIVATE-VEHICLE-B',
+        'execution_status' => 'no_show',
+        'no_show_evidence' => json_encode(['reason' => 'PRIVATE-NOSHOW-REASON', 'wait_minutes' => 15, 'contact_attempts' => []], JSON_THROW_ON_ERROR),
+    ]);
+DB::table('apollo_operations_missions')->where('operator_id', RES_OPERATOR)->where('id', $missionOf('route_id', $opsRouteC))
+    ->update([
+        'planning_status'  => 'assigned',
+        'assignment_kind'  => 'own',
+        'driver_name'      => 'PRIVATE-DRIVER-C',
+        'vehicle_label'    => 'PRIVATE-VEHICLE-C',
+        'execution_status' => 'in_progress',
+    ]);
+DB::beginTransaction();
+DB::statement('SET LOCAL session_replication_role = replica');
+DB::table('apollo_operations_services')->where('operator_id', RES_OPERATOR)->where('route_id', $opsRouteD)->delete();
+$multiOpsResult = $reservations->operationalStatus($multiOpsRes['id']);
+check($multiOpsResult === [
+    'reservation_id' => $multiOpsRes['id'],
+    'type'           => 'transfer',
+    'routes'         => [
+        ['route_id' => $opsRouteA, 'operational' => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'completed']],
+        ['route_id' => $opsRouteB, 'operational' => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show']],
+        ['route_id' => $opsRouteC, 'operational' => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'in_progress']],
+        ['route_id' => $opsRouteD, 'operational' => ['mission' => 'none', 'planning_status' => null, 'execution_status' => null]],
+    ],
+], 'Operational status returns distinct states per transfer route including none when no mission exists');
+$multiOpsJson = json_encode($multiOpsResult, JSON_THROW_ON_ERROR);
+check(! str_contains($multiOpsJson, 'PRIVATE-') && ! str_contains($multiOpsJson, 'driver') && ! str_contains($multiOpsJson, 'vehicle')
+    && ! str_contains($multiOpsJson, 'supplier') && ! str_contains($multiOpsJson, 'evidence') && ! str_contains($multiOpsJson, 'reason'),
+    'Operational status never leaks driver, vehicle, supplier, evidence or reason');
+$detailJson = json_encode($reservations->find($multiOpsRes['id']), JSON_THROW_ON_ERROR);
+$voucherJson = json_encode($reservations->voucher($multiOpsRes['id']), JSON_THROW_ON_ERROR);
+$historyJson = json_encode($reservations->history($multiOpsRes['id'], 1), JSON_THROW_ON_ERROR);
+check(! str_contains($detailJson, 'execution_status') && ! str_contains($voucherJson, 'execution_status') && ! str_contains($historyJson, 'execution_status'),
+    'Reservation detail, voucher and history never include operational status');
+DB::rollBack();
+
+$excOpsId = (string) Str::uuid();
+$excursionOnOps = $reservations->apply(new ReservationCommand(
+    $excOpsId, $excOpsId, 0,
+    new ReservationHeaderInput('Excursion Ops Holder', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, '2032-03-03', $shiftId, null, $supplierId, true, '07:20', null, null),
+));
+check($reservations->operationalStatus($excOpsId) === [
+    'reservation_id' => $excOpsId,
+    'type'           => 'excursion',
+    'operational'    => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+], 'Operational status returns open state for an active excursion');
+$changeStatus($excOpsId, 1, ReservationStatus::Suspended);
+check($reservations->operationalStatus($excOpsId) === [
+    'reservation_id' => $excOpsId,
+    'type'           => 'excursion',
+    'operational'    => ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+], 'Operational status reports withdrawn state when suspended');
+
+$reservationAccess->capabilities = ['rates.view'];
+fails(fn () => $reservations->operationalStatus($excOpsId), AccessDenied::class);
+$reservationAccess->capabilities = ['reservations.view'];
+check($reservations->operationalStatus($excOpsId)['type'] === 'excursion', 'reservations.view can read operational status');
+$reservationAccess->branch = 'branch-other';
+fails(fn () => $reservations->operationalStatus($excOpsId), ReservationNotFound::class);
+$reservationAccess->branch = null;
+$reservationAccess->operator = 'operator-other';
+fails(fn () => $reservations->operationalStatus($excOpsId), ReservationNotFound::class);
+$reservationAccess->operator = RES_OPERATOR;
+fails(fn () => $reservations->operationalStatus((string) Str::uuid()), ReservationNotFound::class);
+fails(fn () => $reservations->operationalStatus('not-a-uuid'), ReservationNotFound::class);
+$reservationAccess->capabilities = null;
+
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

@@ -125,6 +125,15 @@ final readonly class ReservationController
         });
     }
 
+    public function operationalStatus(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $this->query($request, []);
+
+            return ['data' => $this->reservations->operationalStatus($id)];
+        });
+    }
+
     public function voucher(Request $request, string $id): JsonResponse
     {
         return $this->respond(function () use ($request, $id): array {

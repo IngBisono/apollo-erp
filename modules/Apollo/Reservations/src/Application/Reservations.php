@@ -15,6 +15,7 @@ use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
+use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
@@ -22,6 +23,7 @@ use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\OperationalStatusProjection;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
@@ -69,6 +71,7 @@ final readonly class Reservations
         private ResolveExcursionRate $resolveExcursionRate,
         private SupplierRead $supplierRead,
         private ReservationClock $clock,
+        private OperationalStatusDirectory $operations,
     ) {}
 
     /** @return list<array{id: int, name: string}> */
@@ -125,6 +128,21 @@ final readonly class Reservations
         $row = $this->store->find($actor->operatorId, $actor->branchId, $id) ?? throw new ReservationNotFound;
 
         return $this->enrichBatch($actor->operatorId, [$row])[0];
+    }
+
+    /** @return array<string, mixed> */
+    public function operationalStatus(string $id): array
+    {
+        $actor = $this->access->authorizeAny(self::READ);
+        if (! ReservationText::isId($id)) {
+            throw new ReservationNotFound;
+        }
+        $row = $this->store->find($actor->operatorId, $actor->branchId, $id) ?? throw new ReservationNotFound;
+        $statuses = $row['type'] === 'transfer'
+            ? $this->operations->byRouteIds($actor->operatorId, array_column($row['routes'], 'id'))
+            : $this->operations->byExcursionReservationIds($actor->operatorId, [$row['id']]);
+
+        return OperationalStatusProjection::forReservation($row, $statuses);
     }
 
     /** @return array<string, mixed> */

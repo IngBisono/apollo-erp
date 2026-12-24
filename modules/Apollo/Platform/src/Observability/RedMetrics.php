@@ -41,7 +41,7 @@ final class RedMetrics
         // The rolling metrics file has a fixed size budget across all labels.
         $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers)|rates/(?:transfers|excursions)|reservations)';
         $catalogPath = match ($method) {
-            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|reservations/calendar/[^/]+|operations/services(?:/[^/]+(?:/events)?)?',
+            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|reservations/(?:calendar/[^/]+|[^/]+/operational-status)|operations/services(?:/[^/]+(?:/events)?)?',
             'POST'  => $catalog.'|reservations/[^/]+/(?:suspend|reactivate|cancel|restore)|operations/missions/[^/]+/(?:assignment|transitions|route-review|no-show)',
             'PATCH' => $catalog.'/[^/]+',
             default => null,

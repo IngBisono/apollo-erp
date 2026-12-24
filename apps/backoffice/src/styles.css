@@ -1061,6 +1061,28 @@ textarea.input {
   margin-block-start: 10px;
 }
 
+.operational-status-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.operational-status-cell .help {
+  margin: 0;
+}
+
+.operational-status-notice {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.operational-status-notice p {
+  margin: 0;
+}
+
 .reservation-detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

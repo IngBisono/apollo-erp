@@ -47,9 +47,11 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/calendar', 'GET') =
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/calendar/private', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/calendar/private', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/operational-status', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', 'POST') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/operational-status', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/suspend', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/reactivate', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/cancel', 'POST') === 'catalog');
