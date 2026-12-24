@@ -45,6 +45,7 @@ const SUPPLIER_1_ID = "eeee1111-1111-4111-8111-111111111111";
 type MockOpCommon = {
   id: string;
   mission_id: string;
+  origin: "reservation";
   revision: number;
   reservation_id: string;
   branch_id: string | null;
@@ -82,6 +83,7 @@ type MockOpCommon = {
 
 type MockTransferService = MockOpCommon & {
   type: "transfer";
+  unplanned: null;
   route_id: string;
   kind?: "arrival";
   lead_name?: string;
@@ -144,6 +146,8 @@ function withdrawnService(
     revision: 3,
     reservation_id: `cccc333${index}-3333-4333-8333-333333333333`,
     type: "transfer",
+    origin: "reservation",
+    unplanned: null,
     route_id: `dddd333${index}-3333-4333-8333-333333333333`,
     branch_id: "puj-01",
     code: `R-030${index}`,
@@ -208,6 +212,8 @@ async function installMockOperationsBackend(
       revision: 1,
       reservation_id: "cccc1111-1111-4111-8111-111111111111",
       type: "transfer",
+      origin: "reservation",
+      unplanned: null,
       route_id: "dddd1111-1111-4111-8111-111111111111",
       branch_id: "puj-01",
       code: "R-0101",
@@ -252,6 +258,8 @@ async function installMockOperationsBackend(
       revision: 2,
       reservation_id: "cccc2222-2222-4222-8222-222222222222",
       type: "transfer",
+      origin: "reservation",
+      unplanned: null,
       route_id: "dddd2222-2222-4222-8222-222222222222",
       branch_id: "puj-01",
       code: "R-0102",
@@ -1096,6 +1104,8 @@ function createExcursionFixtureData() {
     revision: 1,
     reservation_id: "cccc1111-1111-4111-8111-111111111111",
     type: "transfer",
+    origin: "reservation",
+    unplanned: null,
     route_id: "dddd1111-1111-4111-8111-111111111111",
     branch_id: "puj-01",
     code: "R-0101",
@@ -1143,6 +1153,7 @@ function createExcursionFixtureData() {
     revision: 1,
     reservation_id: "cccc4444-1111-4111-8111-111111111111",
     type: "excursion",
+    origin: "reservation",
     branch_id: "puj-01",
     code: "R-EX-101",
     holder_name: "Sofía Rey",
@@ -1630,6 +1641,8 @@ test("F33a no-show flow: dialog, validation, Now button, contacts, detail, filte
     revision: 2,
     reservation_id: "cccc1111-1111-4111-8111-111111111111",
     type: "transfer",
+    origin: "reservation",
+    unplanned: null,
     route_id: "dddd1111-1111-4111-8111-111111111111",
     branch_id: "puj-01",
     code: "R-0101",

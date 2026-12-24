@@ -18,6 +18,8 @@ import type {
   OperationService,
   OperationSupplier,
   OperationsApi,
+  OperationTransferService,
+  OperationUnregularizedService,
 } from "../src/api/operations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
@@ -143,12 +145,37 @@ const activeSuppliers: readonly OperationSupplier[] = [
   { id: SUPPLIER_ACTIVE_ID, name: "Transporte Este" },
 ];
 
-const baseService: OperationService = {
+const rejectedUnplanned: OperationUnregularizedService["unplanned"] = {
+  declared: {
+    lead_name: "Pasajero sin reserva",
+    adults: 2,
+    children: 0,
+    infants: 0,
+    origin_name: "Aeropuerto",
+    destination_name: "Hotel",
+    scheduled_at: "2033-01-15T14:00:00-04:00",
+    mode: "private",
+    flight: null,
+    phone: null,
+    language: null,
+    internal_note: null,
+  },
+  declared_applies: false,
+  differences: [],
+  claimed_agency: null,
+  authorization: { authorized_by: "Despacho", reason: "Vuelo esperando" },
+  evidence: { available: false, kinds: [], note: null },
+  regularization: { status: "rejected", resolution: "Sin respaldo", revision: 2 },
+};
+
+const baseService: OperationTransferService = {
   id: SERVICE_1_ID,
+  origin: "reservation",
   mission_id: MISSION_1_ID,
   revision: 1,
   reservation_id: RES_1_ID,
   type: "transfer",
+  unplanned: null,
   route_id: ROUTE_1_ID,
   branch_id: "puj-01",
   code: "R-0101",
@@ -1604,6 +1631,19 @@ describe("F25b withdrawn services", () => {
               withdrawn,
               { ...withdrawn, id: "w-2", code: "R-0102", closed_cause: "route_removed" },
               { ...withdrawn, id: "w-3", code: "R-0103", closed_cause: "reservation_cancelled" },
+              { ...withdrawn, id: "w-4", code: "R-0104", closed_cause: "unplanned_linked" },
+              {
+                ...withdrawn,
+                id: "w-5",
+                origin: "go_show",
+                reservation_id: null,
+                route_id: null,
+                code: null,
+                holder_name: null,
+                public_notes: null,
+                closed_cause: "unplanned_rejected",
+                unplanned: rejectedUnplanned,
+              },
             ]
           : [baseService],
         page: 1,
@@ -1629,7 +1669,8 @@ describe("F25b withdrawn services", () => {
     }
     expect(listServices.mock.lastCall?.[1].closed).toBe(true);
     expect(screen.getByRole("columnheader", { name: copy.assignmentLabel })).toBeTruthy();
-    expect(screen.getAllByText(/Luis Soto/)).toHaveLength(3);
+    expect(screen.getAllByText(/Luis Soto/)).toHaveLength(5);
+    expect(screen.getAllByText(es.operations.noReservation).length).toBeGreaterThan(0);
     for (const name of [
       es.operations.actions.assign,
       es.operations.actions.changeAssignment,
@@ -1685,6 +1726,7 @@ describe("F27b excursion operations UI", () => {
 
   const baseExcursion: OperationExcursionService = {
     id: EXC_SERVICE_ID,
+    origin: "reservation",
     mission_id: EXC_MISSION_ID,
     revision: 1,
     reservation_id: "cccc4444-4444-4444-8444-444444444441",

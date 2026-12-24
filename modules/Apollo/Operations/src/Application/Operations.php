@@ -16,6 +16,7 @@ use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use DateTimeImmutable;
@@ -45,6 +46,7 @@ final readonly class Operations
         private ExcursionDirectory $excursions,
         private OperationClock $clock,
         private FleetAssignments $fleet,
+        private ServicePresenter $services,
     ) {}
 
     /** @return list<array{id: string, name: string}> */
@@ -85,7 +87,7 @@ final readonly class Operations
         if ($bundle['mission']['closed'] || ! in_array($bundle['mission']['execution_status'], ['pending', 'in_progress'], true)) {
             throw new OperationConflict('invalid_transition');
         }
-        $route = $this->loadDetail($actor->operatorId, $actor->branchId, $bundle['service']);
+        $route = $this->services->detail($actor->operatorId, $actor->branchId, $bundle['service']);
 
         return [
             'mission_id'      => $missionId,
@@ -107,78 +109,32 @@ final readonly class Operations
         $asOf = $this->clock->now();
         $type = $filters['type'] ?? null;
         $mode = $filters['mode'] ?? null;
-        $withdrawn = $filters['closed'] ?? false;
-        $combined = [];
 
-        if ($withdrawn) {
-            $bundles = $this->store->withdrawnOn($actor->operatorId, $actor->branchId, $date, $filters);
-            $routeIds = [];
-            $excursionResIds = [];
-            foreach ($bundles as $bundle) {
-                if ($bundle['service']['service_type'] === 'excursion') {
-                    if ($mode === null) {
-                        $excursionResIds[] = $bundle['service']['reservation_id'];
-                    }
-                } elseif ($bundle['service']['route_id'] !== null) {
-                    $routeIds[] = $bundle['service']['route_id'];
-                }
-            }
-            $routes = $routeIds === [] ? [] : $this->routes->byRouteIds($actor->operatorId, $actor->branchId, $routeIds);
-            $excursions = $excursionResIds === [] ? [] : $this->routes->excursionsByReservationIds($actor->operatorId, $actor->branchId, $excursionResIds);
-
-            foreach ($bundles as $bundle) {
-                $isExcursion = $bundle['service']['service_type'] === 'excursion';
-                if ($isExcursion) {
-                    if ($mode !== null) {
-                        continue;
-                    }
-                    $detail = $excursions[$bundle['service']['reservation_id']] ?? null;
-                } else {
-                    $detail = $routes[$bundle['service']['route_id'] ?? ''] ?? null;
-                }
-                if ($detail === null) {
-                    continue;
-                }
-                $detail = self::atWithdrawal($detail, $bundle['mission']);
-                if ($detail['business_date'] !== $date || (! $isExcursion && $mode !== null && $detail['mode'] !== $mode)) {
-                    continue;
-                }
-                $combined[] = [
-                    'detail'  => $detail,
-                    'service' => $bundle['service'],
-                    'mission' => $bundle['mission'],
-                    'stops'   => $bundle['stops'],
-                ];
-            }
+        if ($filters['closed'] ?? false) {
+            $combined = array_values(array_filter(
+                $this->services->withDetails($actor->operatorId, $actor->branchId,
+                    $this->store->withdrawnOn($actor->operatorId, $actor->branchId, $date, $filters)),
+                static fn (array $item): bool => $item['detail']['business_date'] === $date
+                    && ($mode === null || ($item['detail']['mode'] ?? null) === $mode),
+            ));
         } else {
+            $combined = [];
             if ($type !== 'excursion') {
                 $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $mode);
-                $transferBundles = $this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters);
-                foreach ($transferBundles as $routeId => $bundle) {
-                    if (! isset($routes[$routeId])) {
-                        continue;
+                foreach ($this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters) as $routeId => $bundle) {
+                    $combined[] = [...$bundle, 'detail' => $routes[$routeId]];
+                }
+                foreach ($this->services->withDetails($actor->operatorId, $actor->branchId,
+                    $this->store->unlinkedOn($actor->operatorId, $actor->branchId, [$date], $filters)) as $item) {
+                    if ($mode === null || $item['detail']['mode'] === $mode) {
+                        $combined[] = $item;
                     }
-                    $combined[] = [
-                        'detail'  => $routes[$routeId],
-                        'service' => $bundle['service'],
-                        'mission' => $bundle['mission'],
-                        'stops'   => $bundle['stops'],
-                    ];
                 }
             }
             if ($type !== 'transfer' && $mode === null) {
                 $excursions = $this->routes->excursionsByBusinessDate($actor->operatorId, $actor->branchId, $date);
-                $excursionBundles = $this->store->byExcursionReservationIds($actor->operatorId, $actor->branchId, array_keys($excursions), $filters);
-                foreach ($excursionBundles as $reservationId => $bundle) {
-                    if (! isset($excursions[$reservationId])) {
-                        continue;
-                    }
-                    $combined[] = [
-                        'detail'  => $excursions[$reservationId],
-                        'service' => $bundle['service'],
-                        'mission' => $bundle['mission'],
-                        'stops'   => $bundle['stops'],
-                    ];
+                foreach ($this->store->byExcursionReservationIds($actor->operatorId, $actor->branchId, array_keys($excursions), $filters) as $reservationId => $bundle) {
+                    $combined[] = [...$bundle, 'detail' => $excursions[$reservationId]];
                 }
             }
         }
@@ -191,26 +147,8 @@ final readonly class Operations
         $hasMore = $page < self::MAX_PAGE && count($window) > self::PAGE_SIZE;
         $visible = array_slice($window, 0, self::PAGE_SIZE);
 
-        $supplierIds = [];
-        foreach ($visible as $item) {
-            if ($item['mission']['supplier_id'] !== null) {
-                $supplierIds[$item['mission']['supplier_id']] = true;
-            }
-        }
-        $supplierNames = $this->suppliers->supplierNames($actor->operatorId, array_keys($supplierIds));
-
-        $conflicts = $this->fleet->conflicts($actor->operatorId, $visible);
-
         return [
-            'data'     => array_map(static fn (array $item): array => OperationServiceProjection::project(
-                $item['detail'],
-                $item['service'],
-                $item['mission'],
-                $item['stops'],
-                $supplierNames,
-                $asOf,
-                isset($conflicts[$item['mission']['id']]),
-            ), $visible),
+            'data'     => $this->services->project($actor->operatorId, $visible, $asOf),
             'page'     => $page,
             'has_more' => $hasMore,
             'as_of'    => OperationText::formatBusinessInstant($asOf),
@@ -225,9 +163,8 @@ final readonly class Operations
             throw new OperationNotFound;
         }
         $bundle = $this->store->findByServiceId($actor->operatorId, $actor->branchId, $serviceId) ?? throw new OperationNotFound;
-        $detail = $this->loadDetail($actor->operatorId, $actor->branchId, $bundle['service']);
 
-        return $this->projectSingle($actor->operatorId, $detail, $bundle['service'], $bundle['mission'], $bundle['stops']);
+        return $this->services->one($actor->operatorId, $actor->branchId, $bundle);
     }
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
@@ -309,7 +246,7 @@ final readonly class Operations
                     $after = MissionState::applyAssignment($mission,
                         $assignment->withNames($resources['driver']['name'], $resources['vehicle']['name']), $reason);
                     $overlapAccepted = $this->fleet->ensureAssignable($operator, $mission['id'], $resources,
-                        $this->loadDetail($operator, $branchId, $service), $reason, $acceptOverlap);
+                        $this->services->detail($operator, $branchId, $service), $reason, $acceptOverlap);
 
                     return ['assigned', $reason, [...$after, 'overlap_accepted' => $overlapAccepted]];
                 }
@@ -370,8 +307,9 @@ final readonly class Operations
             $fingerprint,
             function (string $operator, ?string $branchId, array $service, array $mission) use ($input): array {
                 $now = $this->clock->now();
-                $detail = $this->loadDetail($operator, $branchId, $service);
-                $input->validateAgainstService(new DateTimeImmutable((string) $detail['sort_instant']), $now);
+                $detail = $this->services->detail($operator, $branchId, $service);
+                $input->validateAgainstService(
+                    UnplannedServiceProjection::operationalInstant($service, $mission['execution_status'], $detail), $now);
 
                 $evidence = $input->toEvidenceArray();
                 $occurredAt = $now->setTimezone(new DateTimeZone('UTC'))->format('c');
@@ -410,7 +348,7 @@ final readonly class Operations
                 if ($mission['driver_id'] !== null) {
                     $resources = $this->fleet->lock($operator, $mission['driver_id'], $mission['vehicle_id']);
                     $after['overlap_accepted'] = $this->fleet->ensureAssignable($operator, $mission['id'], $resources,
-                        $this->loadDetail($operator, $branchId, $service), $reason, $acceptOverlap);
+                        $this->services->detail($operator, $branchId, $service), $reason, $acceptOverlap);
                 }
 
                 return ['route_reviewed', $reason, $after];
@@ -531,66 +469,7 @@ final readonly class Operations
             ];
         });
 
-        $detail = $this->loadDetail($operator, $actor->branchId, $result['service']);
-
-        return $this->projectSingle($operator, $detail, $result['service'], $result['mission'], $result['stops']);
-    }
-
-    /**
-     * @param  array<string, mixed>  $service
-     * @return array<string, mixed>
-     */
-    private function loadDetail(string $operator, ?string $branchId, array $service): array
-    {
-        if ($service['service_type'] === 'excursion') {
-            return $this->routes->excursionsByReservationIds($operator, $branchId, [$service['reservation_id']])[$service['reservation_id']]
-                ?? throw new OperationNotFound;
-        }
-
-        return $this->routes->byRouteIds($operator, $branchId, [$service['route_id']])[$service['route_id']]
-            ?? throw new OperationNotFound;
-    }
-
-    /**
-     * @param  array<string, mixed>  $route
-     * @param  array<string, mixed>  $service
-     * @param  array<string, mixed>  $mission
-     * @param  list<array<string, mixed>>  $stops
-     * @return array<string, mixed>
-     */
-    private function projectSingle(string $operator, array $route, array $service, array $mission, array $stops): array
-    {
-        $supplierNames = $mission['supplier_id'] === null
-            ? []
-            : $this->suppliers->supplierNames($operator, [(string) $mission['supplier_id']]);
-
-        return OperationServiceProjection::project(
-            self::atWithdrawal($route, $mission), $service, $mission, $stops, $supplierNames, $this->clock->now(),
-            $this->fleet->conflicts($operator, [['mission' => $mission, 'detail' => $route]]) !== [],
-        );
-    }
-
-    /**
-     * Keeps a withdrawn service on the schedule Operations knew, even if the suspended reservation is edited later.
-     *
-     * @param  array<string, mixed>  $route
-     * @param  array<string, mixed>  $mission
-     * @return array<string, mixed>
-     */
-    private static function atWithdrawal(array $route, array $mission): array
-    {
-        if (($mission['closed_scheduled_at'] ?? null) === null) {
-            return $route;
-        }
-        $scheduledAt = new DateTimeImmutable($mission['closed_scheduled_at']);
-        $formatted = OperationText::formatBusinessInstant($scheduledAt);
-
-        return [
-            ...$route,
-            'scheduled_at'  => $formatted,
-            'sort_instant'  => $scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'),
-            'business_date' => substr($formatted, 0, 10),
-        ];
+        return $this->services->one($operator, $actor->branchId, $result);
     }
 
     /**

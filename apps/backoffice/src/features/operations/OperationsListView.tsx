@@ -37,6 +37,7 @@ import {
   formatOperationDateHeading,
   formatOperationExecutionStatus,
   formatOperationModeSummary,
+  formatOperationServiceCode,
   formatOperationTime,
   formatOperationWithdrawal,
 } from "./operations-helpers";
@@ -269,14 +270,14 @@ export function OperationsListView({
           const hasNotes = Boolean(row.internal_notes || row.public_notes);
           return (
             <div className="place-name-cell">
-              <span className="reservation-code">{row.code}</span>
+              <span className="reservation-code">{formatOperationServiceCode(row)}</span>
               {hasNotes && (
                 <span className="badge">
                   <StickyNote aria-hidden="true" />
                   <span>{es.operations.notesBadge}</span>
                 </span>
               )}
-              <span>{row.holder_name}</span>
+              <span>{row.holder_name ?? es.operations.noReservation}</span>
               {row.type === "transfer" && row.lead_name && row.lead_name !== row.holder_name && (
                 <span className="help">
                   {es.reservations.routes.lead} · {row.lead_name}

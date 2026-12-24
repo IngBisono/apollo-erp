@@ -46,6 +46,7 @@ import {
   formatOperationExecutionStatus,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
+  formatOperationServiceCode,
   formatOperationTime,
   type NoShowFormValues,
   type ReasonFormValues,
@@ -88,9 +89,9 @@ function OperationServiceSummary({
   return (
     <dl className="context-details">
       <dt>{es.operations.columns.code}</dt>
-      <dd>{service.code}</dd>
+      <dd>{formatOperationServiceCode(service)}</dd>
       <dt>{es.operations.columns.holder}</dt>
-      <dd>{service.holder_name}</dd>
+      <dd>{service.holder_name ?? es.operations.noReservation}</dd>
       {service.type === "transfer" ? (
         <>
           <dt>{es.operations.detail.scheduledAtLabel}</dt>
@@ -1508,7 +1509,7 @@ function getDialogTitleAndDescription(
   action: OperationActionRequest,
   service?: OperationService,
 ): { title: string; description: string } {
-  const code = service?.code ?? "…";
+  const code = service ? formatOperationServiceCode(service) : "…";
   const isExcursion = service?.type === "excursion";
   switch (action.kind) {
     case "assign":

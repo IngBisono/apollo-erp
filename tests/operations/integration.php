@@ -15,11 +15,14 @@ use Apollo\Operations\Application\FleetCommand;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\OperationNotFound;
 use Apollo\Operations\Application\Operations;
+use Apollo\Operations\Application\UnplannedServices;
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\DriverInput;
 use Apollo\Operations\Domain\FleetKind;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationClock;
+use Apollo\Operations\Domain\UnplannedOrigin;
+use Apollo\Operations\Domain\UnplannedServiceInput;
 use Apollo\Operations\Domain\VehicleInput;
 use Apollo\Parties\Application\Parties;
 use Apollo\Parties\Application\PartyCommand;
@@ -111,6 +114,7 @@ $app->instance(OperationClock::class, new class($clockRef) implements OperationC
 $reservations = $app->make(Reservations::class);
 $operations = $app->make(Operations::class);
 $fleet = $app->make(Fleet::class);
+$unplanned = $app->make(UnplannedServices::class);
 
 if (($argv[1] ?? '') === 'assign-contender') {
     $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
@@ -153,6 +157,22 @@ if (($argv[1] ?? '') === 'no-show-contender') {
             ),
         );
         echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+    } catch (OperationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+if (($argv[1] ?? '') === 'regularize-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    $clockRef->now = new DateTimeImmutable($input['now']);
+    $capabilitiesRef->userId = $input['actor_user_id'];
+    try {
+        $result = $unplanned->regularize($input['service_id'], $input['operation_id'], (int) $input['expected_revision'],
+            $input['target'], 'Regularización concurrente', null, $input['route_id']);
+        echo json_encode(['status' => $result['unplanned']['regularization']['status']], JSON_THROW_ON_ERROR);
     } catch (OperationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
@@ -352,10 +372,15 @@ check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['ch
 
 // Other suites share this database and may leave history that the rollback guard rejects by design.
 // Set it aside only inside a transaction that is always rolled back, triggers and schema included.
+$unplannedMissions = static fn () => DB::table('apollo_operations_mission_services as ms')
+    ->join('apollo_operations_services as svc', static fn ($join) => $join->on('svc.operator_id', '=', 'ms.operator_id')->on('svc.id', '=', 'ms.service_id'))
+    ->where('svc.origin', '<>', 'reservation')->select('ms.mission_id');
 $incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
     ->where(static fn ($query) => $query
         ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated', 'no_show_recorded'])
         ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier','details'])")
+        ->orWhereRaw("event_type LIKE 'unplanned\\_%'")
+        ->orWhereIn('mission_id', $unplannedMissions())
         ->orWhereIn('mission_id', static function ($sub): void {
             $sub->select('id')->from('apollo_operations_missions')->where('service_type', 'excursion')->orWhere('execution_status', 'no_show');
         }));
@@ -364,24 +389,31 @@ $incompatibleHistory = static fn (): array => [
     $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
     DB::table('apollo_operations_services')->where('service_type', 'excursion')->orderBy('id')->pluck('id')->all(),
     DB::table('apollo_operations_missions')->where('execution_status', 'no_show')->orderBy('id')->pluck('id')->all(),
+    DB::table('apollo_operations_services')->where('origin', '<>', 'reservation')->orderBy('id')->pluck('id')->all(),
 ];
-$withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory): void {
+$withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory, $unplannedMissions): void {
     DB::beginTransaction();
     try {
+        $unplannedMissionIds = $unplannedMissions()->pluck('mission_id')->all();
         DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
         $incompatibleEvents()->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
+        foreach (['mission_stops' => 'immutable', 'regularization_events' => 'append_only', 'regularizations' => 'retain', 'unplanned_services' => 'immutable'] as $table => $trigger) {
+            DB::statement("ALTER TABLE apollo_operations_$table DISABLE TRIGGER apollo_operations_{$table}_$trigger");
+            DB::table('apollo_operations_'.$table)->when($table === 'mission_stops', static fn ($query) => $query->whereIn('mission_id', $unplannedMissionIds))->delete();
+            DB::statement("ALTER TABLE apollo_operations_$table ENABLE TRIGGER apollo_operations_{$table}_$trigger");
+        }
         DB::statement('ALTER TABLE apollo_operations_mission_services DISABLE TRIGGER apollo_operations_mission_services_immutable');
         DB::table('apollo_operations_mission_services')->whereIn('service_id', static function ($query): void {
-            $query->select('id')->from('apollo_operations_services')->where('service_type', 'excursion');
+            $query->select('id')->from('apollo_operations_services')->where('service_type', 'excursion')->orWhere('origin', '<>', 'reservation');
         })->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_services ENABLE TRIGGER apollo_operations_mission_services_immutable');
         DB::statement('ALTER TABLE apollo_operations_services DISABLE TRIGGER apollo_operations_services_immutable');
-        DB::table('apollo_operations_services')->where('service_type', 'excursion')->delete();
+        DB::table('apollo_operations_services')->where('service_type', 'excursion')->orWhere('origin', '<>', 'reservation')->delete();
         DB::statement('ALTER TABLE apollo_operations_services ENABLE TRIGGER apollo_operations_services_immutable');
         DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_withdrawn_final');
         DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_retain');
-        DB::table('apollo_operations_missions')->where('service_type', 'excursion')->delete();
+        DB::table('apollo_operations_missions')->where('service_type', 'excursion')->orWhereIn('id', $unplannedMissionIds)->delete();
         DB::table('apollo_operations_missions')->where('execution_status', 'no_show')
             ->update(['execution_status' => 'pending', 'no_show_evidence' => null]);
         DB::table('apollo_operations_missions')->where('closed', true)
@@ -394,7 +426,7 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
         }
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_retain');
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
-        check($incompatibleHistory() === [[], [], [], []], 'Rollback checks start without incompatible history');
+        check($incompatibleHistory() === [[], [], [], [], []], 'Rollback checks start without incompatible history');
         $test();
     } finally {
         DB::rollBack();
@@ -403,7 +435,7 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
 
 $sharedHistory = $incompatibleHistory();
 $operationConstraints = static fn (): array => DB::table('pg_constraint')
-    ->whereRaw("conrelid IN ('apollo_operations_missions'::regclass, 'apollo_operations_mission_events'::regclass)")
+    ->whereRaw("conrelid IN ('apollo_operations_services'::regclass, 'apollo_operations_missions'::regclass, 'apollo_operations_mission_events'::regclass)")
     ->orderByRaw('conrelid::regclass::text, conname')
     ->selectRaw("conrelid::regclass::text || '.' || conname AS name, pg_get_constraintdef(oid) AS definition")
     ->pluck('definition', 'name')->all();
@@ -421,7 +453,11 @@ $excursionServicesMigration = require $root.'/modules/Apollo/Operations/database
 $noShowMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_26_000001_support_mission_no_show.php';
 $detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_27_000001_allow_excursion_details_in_changed_fields.php';
 $fleetMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_28_000001_create_operations_fleet.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unassignedSvcId, $operations, $reapply): void {
+$unplannedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_29_000001_support_unplanned_services.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $unassignedSvcId, $operations, $reapply): void {
+    $unplannedMigration->down();
+    check(! DB::getSchemaBuilder()->hasTable('apollo_operations_unplanned_services') && ! DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'origin'),
+        'Unplanned services rollback removes its tables and origin');
     $fleetMigration->down();
     check(! DB::getSchemaBuilder()->hasTable('apollo_operations_drivers') && ! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'driver_id'),
         'Fleet rollback removes its tables and mission columns');
@@ -439,12 +475,13 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $reapply($noShowMigration, 'No-show');
     $reapply($detailsChangedMigration, 'Excursion details');
     $reapply($fleetMigration, 'Fleet');
+    $reapply($unplannedMigration, 'Unplanned services');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -463,6 +500,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $unplannedMigration->down();
             $fleetMigration->down();
             $detailsChangedMigration->down();
             $noShowMigration->down();
@@ -1486,7 +1524,8 @@ fails(fn () => $fleet->find(FleetKind::Vehicle, $driverA['id']), OperationNotFou
 $driverHistory = $fleet->history(FleetKind::Driver, $driverA['id'], 1)['data'];
 check(array_column(array_column($driverHistory, 'after'), 'revision') === [2, 1] && $driverHistory[1]['before'] === null
     && $driverHistory[0]['before']['phone'] === '809-555-0101' && $driverHistory[0]['after']['phone'] === null
-    && $driverHistory[0]['actor_name'] === 'Ops Integration Actor', 'Driver history keeps both versions and the visible author');
+    && array_unique(array_column($driverHistory, 'occurred_at')) === ['2032-01-19T12:00:00+00:00']
+    && $driverHistory[0]['actor_name'] === 'Ops Integration Actor', 'Driver history keeps both versions the visible author and the injected clock');
 $inactiveDriver = $saveDriver(['name' => 'Ángel Inactivo', 'active' => false]);
 check(array_column($fleet->list(FleetKind::Driver, ['q' => 'angel'], 1)['data'], 'id') === [$inactiveDriver['id']], 'Search ignores accents and case');
 check(array_column($fleet->list(FleetKind::Driver, ['active' => true], 1)['data'], 'id') === [$driverA['id']], 'Active filter excludes inactive drivers');
@@ -1687,5 +1726,342 @@ try {
     check(false, 'Fleet rollback must refuse once there is data');
 } catch (QueryException $error) {
     check(str_contains($error->getMessage(), 'Cannot roll back operations fleet'), 'Fleet rollback explains its refusal');
+}
+
+// 16. Go-show and urgent services: recorded and executed without a reservation, regularized by linking one of its routes.
+$clockRef->now = new DateTimeImmutable('2032-01-27T12:00:00-04:00');
+$capabilitiesRef->capabilities = null;
+$declare = static fn (array $overrides = [], ?string $operation = null): array => $unplanned->register($operation ?? (string) Str::uuid(), new UnplannedServiceInput(...[
+    'origin'              => UnplannedOrigin::GoShow, 'leadName' => 'Pasajera Sin Reserva', 'adults' => 2, 'children' => 0, 'infants' => 0,
+    'originId'            => OPS_AIRPORT, 'destinationId' => OPS_LODGING, 'scheduledAt' => '2032-01-27T13:30:00-04:00', 'mode' => 'private', 'flight' => null,
+    'phone'               => null, 'language' => null, 'claimedAgencyName' => 'Agencia Que Dice', 'internalNote' => null, 'authorizedBy' => 'Jefa de turno',
+    'authorizationReason' => 'Vuelo ya en tierra', 'evidenceKinds' => [], 'evidenceNote' => null, ...$overrides,
+]));
+$regularize = static fn (array $service, string $target, ?string $route = null, ?string $resolution = null, ?string $operation = null, ?int $revision = null): array => $unplanned->regularize(
+    $service['id'], $operation ?? (string) Str::uuid(), $revision ?? $service['unplanned']['regularization']['revision'], $target, 'Seguimiento sintético', $resolution, $route);
+$listed = static fn (string $date, array $filters = []): array => array_column($operations->listServices($date, $filters, 1)['data'], null, 'id');
+$operational = static fn (array $service): array => $statuses->byRouteIds(OPS_OPERATOR, [$service['route_id']])[$service['route_id']];
+$openPending = ['mission' => 'open', 'planning_status' => 'unassigned', 'execution_status' => 'pending'];
+
+// 16a. Registration: what is known, what is only claimed, who authorized it and nothing invented.
+$goShowOperation = (string) Str::uuid();
+$goShow = $declare(operation: $goShowOperation);
+check($goShow['id'] === $goShowOperation && $goShow['origin'] === 'go_show' && $goShow['type'] === 'transfer' && $goShow['kind'] === 'arrival'
+    && [$goShow['reservation_id'], $goShow['route_id'], $goShow['code'], $goShow['holder_name'], $goShow['public_notes']] === [null, null, null, null, null]
+    && $goShow['lead_name'] === 'Pasajera Sin Reserva' && $goShow['scheduled_at'] === '2032-01-27T13:30:00-04:00'
+    && array_column($goShow['stops'], 'place_name') === ['Ops Airport One', 'Ops Hotel']
+    && $goShow['attention'] === ['unassigned', 'unregularized', 'next_120'], 'A go-show is recorded without reservation, route, code or holder');
+check($goShow['unplanned']['claimed_agency'] === ['name' => 'Agencia Que Dice', 'verified' => false]
+    && $goShow['unplanned']['evidence'] === ['available' => false, 'kinds' => [], 'note' => null]
+    && $goShow['unplanned']['authorization'] === ['authorized_by' => 'Jefa de turno', 'reason' => 'Vuelo ya en tierra']
+    && $goShow['unplanned']['regularization'] === ['status' => 'pending', 'resolution' => null, 'revision' => 1]
+    && $goShow['unplanned']['declared_applies'] === false && $goShow['unplanned']['differences'] === [], 'Missing evidence and the claimed agency are explicit');
+check($declare(operation: $goShowOperation) == $goShow
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('origin', 'go_show')->count() === 1, 'Registration retry creates nothing');
+$conflicts(fn () => $declare(['adults' => 3], $goShowOperation), 'conflict', 'Altered registration retry conflicts');
+$conflicts(fn () => $declare(operation: $assignOperation), 'conflict', 'An operation id already used by a mission cannot record a service');
+$inactivePlace = (string) Str::uuid();
+DB::table('apollo_catalog_places')->insert(['operator_id' => OPS_OPERATOR, 'id' => $inactivePlace, 'name' => 'Ops Closed', 'type' => 'lodging', 'aliases' => '[]', 'active' => false, 'revision' => 1]);
+foreach ([
+    ['originId' => $inactivePlace], ['originId' => (string) Str::uuid()], ['scheduledAt' => '2032-01-28T12:00:01-04:00'], ['scheduledAt' => '2032-01-20T11:59:59-04:00'],
+    ['origin' => UnplannedOrigin::AgencyUrgent, 'scheduledAt' => '2032-02-03T12:00:01-04:00'],
+] as $invalid) {
+    fails(fn () => $declare($invalid), InvalidArgumentException::class);
+}
+$urgent = $declare(['origin' => UnplannedOrigin::AgencyUrgent, 'scheduledAt' => '2032-01-27T14:15:00-04:00', 'evidenceKinds' => ['voucher', 'email'], 'evidenceNote' => 'Voucher a nombre distinto']);
+check($urgent['origin'] === 'agency_urgent' && $urgent['unplanned']['evidence'] === ['available' => true, 'kinds' => ['email', 'voucher'], 'note' => 'Voucher a nombre distinto'],
+    'Urgent service keeps the evidence it has');
+foreach ([['operations.view'], ['operations.transition'], ['reservations.manage', 'reservations.view']] as $caps) {
+    $capabilitiesRef->capabilities = $caps;
+    fails(fn () => $declare(), AccessDenied::class);
+    fails(fn () => $regularize($goShow, 'investigating'), AccessDenied::class);
+}
+fails(fn () => $unplanned->list(null, 1), AccessDenied::class);
+fails(fn () => $unplanned->events($goShow['id'], 1), AccessDenied::class);
+$capabilitiesRef->capabilities = null;
+
+// 16b. Same board, same fleet rules, same transitions and no-show as a reserved service.
+$booked = $bookMission('2032-01-27T13:45:00-04:00');
+check(array_keys($listed('2032-01-27')) === [$goShow['id'], $booked['id'], $urgent['id']], 'The daily list mixes both origins in schedule order');
+check(array_keys($listed('2032-01-27', ['mode' => 'shared'])) === [] && $listed('2032-01-27', ['type' => 'excursion']) === []
+    && $listed('2032-01-26', ['planning_status' => 'unassigned', 'execution_status' => 'completed']) === [], 'Daily filters reach unplanned services');
+$bookedAssigned = $assignFleet($booked, $driverA['id'], $vehicleB['id']);
+$conflicts(fn () => $assignFleet($goShow, $driverA['id'], $vehicleA['id']), 'resource_overlap', 'An unplanned service sees the overlap of a reserved one');
+$goShow = $assignFleet($goShow, $saveDriver(['name' => 'Turno Go-show'])['id'], $vehicleA['id']);
+$goShowDriver = $goShow['assignment']['driver_id'];
+$conflicts(fn () => $assignFleet($bookedAssigned, $goShowDriver, $vehicleB['id']), 'resource_overlap', 'A reserved service sees the overlap of an unplanned one');
+$clockRef->now = new DateTimeImmutable('2032-01-27T14:00:00-04:00');
+$goShow = $operations->transition($goShow['mission_id'], (string) Str::uuid(), $goShow['revision'], 'in_progress', null);
+$goShow = $operations->transition($goShow['mission_id'], (string) Str::uuid(), $goShow['revision'], 'completed', null);
+check($goShow['execution_status'] === 'completed' && $goShow['attention'] === ['unregularized'] && $goShow['unplanned']['declared_applies'] === true,
+    'A completed go-show still asks for its regularization');
+$absent = $declare(['scheduledAt' => '2032-01-27T13:00:00-04:00', 'leadName' => 'Ausente']);
+$absent = $operations->assign($absent['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, null, null), null);
+$absent = $operations->recordNoShow($absent['mission_id'], (string) Str::uuid(), $absent['revision'], NoShowInput::create(
+    '2032-01-27T13:00:00-04:00', '2032-01-27T13:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2032-01-27T13:10:00-04:00', 'result' => 'no_answer']], 'No apareció'));
+check($absent['execution_status'] === 'no_show' && $absent['attention'] === ['unregularized'], 'No-show works without a reservation');
+check(array_column($operations->events($goShow['id'], 1)['data'], 'event_type') === ['execution_transition', 'execution_transition', 'assigned', 'mission_created'], 'Mission history is the usual one');
+
+// 16c. Regularization is separate from execution, with its own revision and immutable history.
+$investigateOperation = (string) Str::uuid();
+$investigated = $regularize($urgent, 'investigating', operation: $investigateOperation);
+check($investigated['unplanned']['regularization'] === ['status' => 'investigating', 'resolution' => null, 'revision' => 2] && $investigated['revision'] === $urgent['revision'],
+    'Investigating does not touch the mission');
+check($regularize($urgent, 'investigating', operation: $investigateOperation) == $investigated, 'Regularization retry is idempotent');
+$conflicts(fn () => $regularize($urgent, 'rejected', resolution: 'Otra', operation: $investigateOperation), 'conflict', 'Altered regularization retry conflicts');
+$conflicts(fn () => $regularize($urgent, 'rejected', resolution: 'Tarde'), 'conflict', 'Stale regularization revision conflicts');
+$conflicts(fn () => $regularize($investigated, 'investigating'), 'invalid_transition', 'Investigating twice is not a transition');
+fails(fn () => $regularize($investigated, 'rejected'), InvalidArgumentException::class);
+fails(fn () => $regularize($investigated, 'regularized'), InvalidArgumentException::class);
+fails(fn () => $regularize($investigated, 'pending'), InvalidArgumentException::class);
+fails(fn () => $regularize([...$booked, 'unplanned' => $goShow['unplanned']], 'investigating'), OperationNotFound::class);
+$assignedUrgent = $operations->assign($urgent['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer Urgente', 'Van U'), null);
+$rejected = $regularize($assignedUrgent, 'rejected', resolution: 'La agencia no reconoce el pedido');
+check($rejected['closed'] === true && $rejected['closed_cause'] === 'unplanned_rejected' && $rejected['attention'] === []
+    && $rejected['unplanned']['regularization']['resolution'] === 'La agencia no reconoce el pedido'
+    && ! isset($listed('2032-01-27')[$urgent['id']]) && isset($listed('2032-01-27', ['closed' => true])[$urgent['id']]), 'Rejecting withdraws a service that never started');
+$reopened = $regularize($rejected, 'investigating');
+check($reopened['closed'] === false && $reopened['planning_status'] === 'unassigned' && $reopened['assignment'] === null && $reopened['unplanned']['regularization']['resolution'] === null
+    && isset($listed('2032-01-27')[$urgent['id']]), 'Reopening returns it pending and unassigned');
+$rejectedDone = $regularize($goShow, 'rejected', resolution: 'Se asume como cortesía');
+check($rejectedDone['closed'] === false && $rejectedDone['execution_status'] === 'completed' && $rejectedDone['revision'] === $goShow['revision'] && $rejectedDone['attention'] === [],
+    'Rejecting a performed service keeps what happened');
+$goShow = $regularize($rejectedDone, 'investigating');
+$urgentHistory = $unplanned->events($urgent['id'], 1)['data'];
+check(array_column(array_column($urgentHistory, 'after'), 'status') === ['investigating', 'rejected', 'investigating', 'pending'] && end($urgentHistory)['before'] === null
+    && $urgentHistory[1]['after']['resolution'] === 'La agencia no reconoce el pedido' && $urgentHistory[0]['actor_name'] === 'Ops Integration Actor'
+    && array_values(array_unique(array_column([...$urgentHistory, ...$operations->events($urgent['id'], 1)['data']], 'occurred_at'))) === ['2032-01-27T18:00:00+00:00', '2032-01-27T16:00:00+00:00']
+    && ! array_key_exists('fingerprint', $urgentHistory[0]), 'Every step keeps its reason, resolution and author');
+
+// 16d. Linking a performed service: the reservation is not touched and one trip has one mission.
+$sameRoute = $bookMission('2032-01-27T15:00:00-04:00', 3);
+$reservationBefore = $reservations->find($sameRoute['reservation']);
+$conflicts(fn () => $regularize($goShow, 'regularized', $bookMission('2032-01-28T00:00:00-04:00')['route_id']), 'route_date_mismatch', 'The route must be of the same business date');
+$conflicts(fn () => $regularize($goShow, 'regularized', $bookedAssigned['route_id']), 'route_not_linkable', 'An assigned automatic mission is never discarded');
+fails(fn () => $regularize($goShow, 'regularized', (string) Str::uuid()), InvalidArgumentException::class);
+$linkOperation = (string) Str::uuid();
+$linked = $regularize($goShow, 'regularized', $sameRoute['route_id'], operation: $linkOperation);
+check($linked['reservation_id'] === $sameRoute['reservation'] && $linked['route_id'] === $sameRoute['route_id'] && $linked['code'] === $reservationBefore['code']
+    && $linked['holder_name'] === 'Titular Ops' && $linked['adults'] === 3 && $linked['origin'] === 'go_show' && $linked['attention'] === []
+    && $linked['unplanned']['declared']['adults'] === 2 && $linked['unplanned']['declared']['scheduled_at'] === '2032-01-27T13:30:00-04:00'
+    && $linked['unplanned']['declared_applies'] === true && $linked['unplanned']['differences'] === ['scheduled_at', 'passengers'], 'Linked service shows the reservation and what was declared');
+check($regularize($goShow, 'regularized', $sameRoute['route_id'], operation: $linkOperation) == $linked, 'Link retry is idempotent');
+check($reservations->find($sameRoute['reservation']) == $reservationBefore, 'Linking does not modify the reservation');
+$withdrawnAutomatic = $operations->findService($sameRoute['id']);
+check($withdrawnAutomatic['closed'] === true && $withdrawnAutomatic['closed_cause'] === 'unplanned_linked' && $withdrawnAutomatic['attention'] === []
+    && ! isset($listed('2032-01-27')[$sameRoute['id']]) && isset($listed('2032-01-27', ['closed' => true])[$sameRoute['id']]), 'The automatic mission is withdrawn');
+$conflicts(fn () => $operations->assign($sameRoute['mission_id'], (string) Str::uuid(), $withdrawnAutomatic['revision'], AssignmentInput::own('Doble', 'Van'), null), 'invalid_transition', 'The same trip cannot be dispatched twice');
+check($operational($linked) === ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'completed'], 'Reservations sees the state of the service that was performed');
+$conflicts(fn () => $regularize($reopened, 'regularized', $sameRoute['route_id']), 'route_not_linkable', 'A route regularizes only one service');
+foreach ([ReservationStatus::Suspended, ReservationStatus::Cancelled] as $target) {
+    try {
+        $setStatus($sameRoute['reservation'], 1, $target);
+        check(false, 'A performed service must block the reservation change');
+    } catch (ReservationConflict $conflict) {
+        check($conflict->errorCode === 'service_in_progress', 'The performed service blocks '.$target->value);
+    }
+}
+try {
+    $reservations->apply(opsReservationCommand($sameRoute['reservation'], (string) Str::uuid(), 1, '2032-01-27T16:00:00-04:00', 3));
+    check(false, 'A performed service must block the reservation edit');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'The performed service blocks editing the route');
+}
+$unlinkOperation = (string) Str::uuid();
+$unlinked = $regularize($linked, 'investigating', operation: $unlinkOperation);
+check($unlinked['reservation_id'] === null && $unlinked['code'] === null && $unlinked['adults'] === 2 && $unlinked['execution_status'] === 'completed' && $unlinked['attention'] === ['unregularized'],
+    'Undoing the link restores the unplanned service');
+check($regularize($linked, 'investigating', operation: $unlinkOperation) == $unlinked, 'Undo retry is idempotent');
+check($operational($sameRoute) === $openPending && $eventTypes($sameRoute) === ['unplanned_unlinked', 'unplanned_linked', 'mission_created'], 'The automatic mission comes back with its history');
+$linkHistory = $unplanned->events($goShow['id'], 1)['data'];
+check($linkHistory[0]['before']['route_id'] === $sameRoute['route_id'] && $linkHistory[0]['after']['route_id'] === null
+    && $linkHistory[1]['after']['reservation_id'] === $sameRoute['reservation'], 'Undoing deletes no link history');
+
+// 16e. A pending linked service follows its reservation exactly like the mission it replaced.
+$pendingLink = static function (string $instant, string $declaredAt, bool $assign = true) use ($bookMission, $declare, $regularize, $operations): array {
+    $reserved = $bookMission($instant);
+    $service = $declare(['scheduledAt' => $declaredAt]);
+    if ($assign) {
+        $service = $operations->assign($service['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer Enlace', 'Van E'), null);
+    }
+
+    return [$reserved, $regularize($service, 'regularized', $reserved['route_id'])];
+};
+[$editable, $follower] = $pendingLink('2032-01-27T18:00:00-04:00', '2032-01-27T17:30:00-04:00');
+check($follower['scheduled_at'] === '2032-01-27T18:00:00-04:00' && $follower['route_changed'] === true && $follower['attention'] === ['route_changed']
+    && $follower['unplanned']['declared_applies'] === false && $operations->events($follower['id'], 1)['data'][0]['changed_fields'] === ['scheduled_at', 'flight', 'lead_name'],
+    'A pending assigned service asks for a review of what the reservation says');
+$follower = $operations->reviewRoute($follower['mission_id'], (string) Str::uuid(), $follower['revision'], 'Hora de la reserva');
+$reservations->apply(opsReservationCommand($editable['reservation'], (string) Str::uuid(), 1, '2032-01-27T19:00:00-04:00'));
+$edited = $operations->findService($follower['id']);
+check($edited['scheduled_at'] === '2032-01-27T19:00:00-04:00' && $edited['route_changed'] === true && $operations->findService($editable['id'])['closed_cause'] === 'unplanned_linked',
+    'Editing the reservation reaches the linked service and not the withdrawn mission');
+$reservations->restore(new ReservationRestoreCommand($editable['reservation'], (string) Str::uuid(), 2, 1, 'Vuelve a la primera hora'));
+$restored = $operations->findService($follower['id']);
+check($restored['scheduled_at'] === '2032-01-27T18:00:00-04:00' && $restored['revision'] === $edited['revision'] + 1 && $restored['route_id'] === $editable['route_id'], 'Restoring a version reaches the linked service');
+$setStatus($editable['reservation'], 3, ReservationStatus::Suspended);
+$suspended = $operations->findService($follower['id']);
+check($suspended['closed'] === true && $suspended['closed_cause'] === 'reservation_suspended' && $operational($editable)['mission'] === 'withdrawn'
+    && array_keys(array_filter($listed('2032-01-27'), static fn (array $row): bool => $row['route_id'] === $editable['route_id'])) === [], 'Suspending withdraws the linked service');
+$conflicts(fn () => $regularize($suspended, 'investigating'), 'invalid_transition', 'Undoing never revives the trip of a suspended reservation');
+$reservations->apply($lifecycleCommand($editable['reservation'], 4, [[$editable['route_id'], '2032-01-27T18:30:00-04:00']], true));
+check($operational($editable) === $openPending && $operations->findService($follower['id'])['closed'] === false
+    && $operations->findService($editable['id'])['closed_cause'] === 'unplanned_linked', 'Reactivating returns only the linked service, unassigned');
+$setStatus($editable['reservation'], 5, ReservationStatus::Cancelled);
+check($operations->findService($follower['id'])['closed_cause'] === 'reservation_cancelled' && $operations->findService($follower['id'])['attention'] === [], 'Cancelling withdraws the linked service');
+$conflicts(fn () => $regularize($operations->findService($follower['id']), 'investigating'), 'invalid_transition', 'A cancelled reservation keeps its link');
+
+$twoRoutesId = (string) Str::uuid();
+$twoRoutes = $reservations->apply($lifecycleCommand($twoRoutesId, 0, [[null, '2032-01-27T20:00:00-04:00'], [null, '2032-01-27T21:00:00-04:00']]));
+[$stays, $removed] = array_column($twoRoutes['routes'], 'id');
+$onRemoved = $regularize($declare(['scheduledAt' => '2032-01-27T21:00:00-04:00']), 'regularized', $removed);
+check($onRemoved['route_changed'] === false && $onRemoved['planning_status'] === 'unassigned', 'An unassigned linked service needs no review');
+$reservations->apply($lifecycleCommand($twoRoutesId, 1, [[$stays, '2032-01-27T20:00:00-04:00']]));
+check($operations->findService($onRemoved['id'])['closed_cause'] === 'route_removed' && $serviceOf($stays)['closed'] === false, 'Removing the route withdraws the linked service');
+$conflicts(fn () => $regularize($onRemoved, 'investigating'), 'invalid_transition', 'A removed route is not revived');
+$cancelledRoute = $bookMission('2032-01-27T22:00:00-04:00');
+$setStatus($cancelledRoute['reservation'], 1, ReservationStatus::Cancelled);
+$conflicts(fn () => $regularize($unlinked, 'regularized', $cancelledRoute['route_id']), 'route_not_linkable', 'A cancelled reservation regularizes nothing');
+
+// 16f. Branches: the recording branch rules until the reservation does, in the list, the detail, the tray and the events.
+$inBranch = static function (?string $branch, callable $work) use ($capabilitiesRef): mixed {
+    $capabilitiesRef->branch = $branch;
+    try {
+        return $work();
+    } finally {
+        $capabilitiesRef->branch = null;
+    }
+};
+$seenIn = static fn (string $branch, string $id): array => $inBranch($branch, static function () use ($operations, $unplanned, $listed, $id): array {
+    $visible = static function (callable $read): bool {
+        try {
+            $read();
+        } catch (OperationNotFound) {
+            return false;
+        }
+
+        return true;
+    };
+
+    return [
+        isset($listed('2032-01-28')[$id]), $visible(fn ()             => $operations->findService($id)), in_array($id, array_column($unplanned->list(null, 1)['data'], 'id'), true),
+        $visible(fn () => $unplanned->events($id, 1)), $visible(fn () => $operations->events($id, 1)),
+    ];
+});
+$everywhere = array_fill(0, 5, true);
+$nowhere = array_fill(0, 5, false);
+$clockRef->now = new DateTimeImmutable('2032-01-28T08:00:00-04:00');
+$local = $inBranch('branch-a', fn () => $declare(['scheduledAt' => '2032-01-28T09:00:00-04:00']));
+$routeA = $inBranch('branch-a', fn () => $bookMission('2032-01-28T09:00:00-04:00'));
+$routeB = $inBranch('branch-b', fn () => $bookMission('2032-01-28T09:30:00-04:00'));
+check($local['branch_id'] === 'branch-a' && $seenIn('branch-a', $local['id']) === $everywhere && $seenIn('branch-b', $local['id']) === $nowhere, 'An unplanned service belongs to the branch that recorded it');
+fails(fn () => $inBranch('branch-b', fn () => $regularize($local, 'investigating')), OperationNotFound::class);
+fails(fn () => $inBranch('branch-a', fn () => $regularize($local, 'regularized', $routeB['route_id'])), InvalidArgumentException::class);
+$local = $inBranch('branch-a', fn () => $regularize($local, 'regularized', $routeA['route_id']));
+$local = $inBranch('branch-a', fn () => $regularize($local, 'investigating'));
+$local = $regularize($local, 'regularized', $routeB['route_id']);
+check($local['branch_id'] === 'branch-b' && $seenIn('branch-b', $local['id']) === $everywhere && $seenIn('branch-a', $local['id']) === $nowhere, 'Once linked, the branch of the reservation rules');
+fails(fn () => $inBranch('branch-b', fn () => $regularize($local, 'investigating')), AccessDenied::class);
+check($unplanned->events($local['id'], 1)['data'][0]['after']['status'] === 'regularized', 'A refused undo writes nothing');
+$local = $regularize($local, 'investigating');
+check($local['branch_id'] === 'branch-a' && $seenIn('branch-a', $local['id']) === $everywhere && $seenIn('branch-b', $local['id']) === $nowhere, 'Undoing returns the service to its original branch');
+
+// 16g. Pagination over both origins, and the tray with the oldest unresolved first.
+$mixed = [$local['id'], $routeA['id'], $routeB['id'], ...array_column($listed('2032-01-28'), 'id')];
+for ($i = 0; $i < 52; $i++) {
+    $mixed[] = $declare(['scheduledAt' => '2032-01-28T10:'.str_pad((string) ($i % 5), 2, '0', STR_PAD_LEFT).':00-04:00'])['id'];
+    if ($i % 13 === 0) {
+        $mixed[] = $bookMission('2032-01-28T10:02:00-04:00')['id'];
+    }
+}
+$mixed = array_values(array_unique($mixed));
+$pages = [$operations->listServices('2032-01-28', [], 1), $operations->listServices('2032-01-28', [], 2)];
+$rows = array_merge(...array_column($pages, 'data'));
+$expectedRows = $rows;
+usort($expectedRows, static fn (array $a, array $b): int => [$a['scheduled_at'], $a['id']] <=> [$b['scheduled_at'], $b['id']]);
+$seenIds = array_column($rows, 'id');
+check(count($pages[0]['data']) === 50 && $pages[0]['has_more'] === true && $pages[1]['has_more'] === false && $rows === $expectedRows
+    && count(array_unique($seenIds)) === count($mixed) && array_diff($mixed, $seenIds) === [], 'Daily pages mix both origins without gaps or duplicates');
+$tray = [];
+for ($page = 1; $page === 1 || $previousPage['has_more']; $page++) {
+    $previousPage = $unplanned->list(null, $page);
+    $tray = [...$tray, ...$previousPage['data']];
+}
+$trayKey = static fn (array $row): array => [
+    in_array($row['unplanned']['regularization']['status'], ['pending', 'investigating'], true) ? 0 : 1, $row['unplanned']['declared']['scheduled_at'], $row['id'],
+];
+$orderedTray = $tray;
+usort($orderedTray, static fn (array $a, array $b): int => $trayKey($a) <=> $trayKey($b));
+check(array_column($tray, 'id') === array_column($orderedTray, 'id') && $page > 2 && count(array_unique(array_column($tray, 'id')))
+    === DB::table('apollo_operations_unplanned_services')->where('operator_id', OPS_OPERATOR)->count(), 'The tray lists every unplanned service once, oldest unresolved first');
+check(array_unique(array_map(static fn (array $row): string => $row['unplanned']['regularization']['status'], $unplanned->list('regularized', 1)['data'])) === ['regularized']
+    && $unplanned->list('rejected', 1)['data'] === [], 'The tray filters by regularization status');
+
+// 16h. Real races: the automatic mission is the lock that every path takes first.
+$raceClock = '2032-01-28T08:00:00-04:00';
+$contend = static function (string $mode, array $input, callable $winner, string $wait = 'transactionid'): array {
+    $connection = 'apollo-ops-unplanned-'.Str::uuid();
+    $process = new Process([PHP_BINARY, __FILE__, $mode], input: json_encode(['operation_id' => (string) Str::uuid(), ...$input, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
+
+    return json_decode(postgresContender($process, $connection, $winner, $wait), true, flags: JSON_THROW_ON_ERROR);
+};
+$linkInput = static fn (array $service, ?string $route, array $extra = []): array => [
+    'service_id' => $service['id'], 'route_id' => $route, 'expected_revision' => $service['unplanned']['regularization']['revision'],
+    'target'     => $route === null ? 'investigating' : 'regularized', 'now' => $raceClock, 'actor_user_id' => $actorUserId, ...$extra,
+];
+$race = static fn (): array => [$bookMission('2032-01-28T16:00:00-04:00'), $declare(['origin' => UnplannedOrigin::GoShow, 'scheduledAt' => '2032-01-28T07:00:00-04:00'])];
+
+[$target, $one] = $race();
+$two = $declare(['scheduledAt' => '2032-01-28T07:10:00-04:00']);
+check($contend('regularize-contender', $linkInput($two, $target['route_id']), fn () => $regularize($one, 'regularized', $target['route_id'])) === ['error' => 'route_not_linkable']
+    && $operations->findService($one['id'])['route_id'] === $target['route_id'] && $operations->findService($two['id'])['route_id'] === null
+    && count($unplanned->events($two['id'], 1)['data']) === 1, 'Two simultaneous links of a route leave exactly one');
+
+[$target, $one] = $race();
+$shared = (string) Str::uuid();
+check($contend('regularize-contender', $linkInput($one, $target['route_id'], ['operation_id' => $shared]),
+    fn () => $unplanned->regularize($one['id'], $shared, 1, 'regularized', 'Regularización concurrente', null, $target['route_id']), 'advisory') === ['status' => 'regularized']
+    && count($unplanned->events($one['id'], 1)['data']) === 2, 'A simultaneous identical retry links once');
+
+[$target, $one] = $race();
+check($contend('regularize-contender', $linkInput($one, $target['route_id']),
+    fn () => $operations->assign($target['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Gana', 'Van G'), null)) === ['error' => 'route_not_linkable']
+    && $operational($target)['planning_status'] === 'assigned', 'An assignment that arrives first keeps the automatic mission');
+[$target, $one] = $race();
+check(in_array($contend('assign-contender', ['mission_id' => $target['mission_id'], 'expected_revision' => 1], fn () => $regularize($one, 'regularized', $target['route_id']))['error'],
+    ['conflict', 'invalid_transition'], true) && $operations->findService($target['id'])['assignment'] === null, 'A link that arrives first prevents the assignment');
+
+[$target, $one] = $race();
+check($contend('regularize-contender', $linkInput($one, $target['route_id']), fn () => $setStatus($target['reservation'], 1, ReservationStatus::Cancelled)) === ['error' => 'route_not_linkable']
+    && $operations->findService($one['id'])['reservation_id'] === null, 'A cancellation that arrives first prevents the link');
+[$target, $one] = $race();
+check($contend('cancel-contender', ['reservation_id' => $target['reservation'], 'expected_revision' => 1], fn () => $regularize($one, 'regularized', $target['route_id'])) === ['ok' => true]
+    && $operations->findService($one['id'])['closed_cause'] === 'reservation_cancelled' && $operations->findService($target['id'])['closed_cause'] === 'unplanned_linked',
+    'A cancellation that waits for the link withdraws the linked service');
+[$target, $one] = $race();
+$one = $regularize($one, 'regularized', $target['route_id']);
+check($contend('cancel-contender', ['reservation_id' => $target['reservation'], 'expected_revision' => 1], fn () => $regularize($one, 'investigating')) === ['ok' => true]
+    && $operations->findService($one['id'])['closed'] === false && $operations->findService($target['id'])['closed_cause'] === 'reservation_cancelled',
+    'A cancellation that waits for the undo withdraws the automatic mission');
+
+// 16i. SQL invariants, privacy of the events and protected rollback.
+[$target, $one] = $race();
+$one = $regularize($one, 'regularized', $target['route_id']);
+$linkRow = static fn () => DB::table('apollo_operations_regularizations')->where('operator_id', OPS_OPERATOR)->where('service_id', $two['id']);
+foreach ([['status' => 'regularized'], ['status' => 'rejected'], ['status' => 'regularized', 'linked_service_id' => $target['id']], ['resolution' => 'Sin rechazar']] as $invalid) {
+    fails(fn () => DB::transaction(fn () => $linkRow()->update($invalid)), QueryException::class);
+}
+foreach (["UPDATE apollo_operations_unplanned_services SET lead_name = 'Otra'", 'DELETE FROM apollo_operations_unplanned_services', 'DELETE FROM apollo_operations_regularizations',
+    "UPDATE apollo_operations_regularization_events SET reason = 'Otro'", 'DELETE FROM apollo_operations_regularization_events'] as $statement) {
+    fails(fn () => DB::transaction(fn () => DB::statement($statement)), QueryException::class);
+}
+check(! str_contains(json_encode([$operations->events($goShow['id'], 1), $operations->events($follower['id'], 1)], JSON_THROW_ON_ERROR), 'Pasajera Sin Reserva'), 'Mission events never copy the passenger');
+$reservationSide = json_encode([$reservations->find($target['reservation']), $reservations->voucher($target['reservation']), $statuses->byRouteIds(OPS_OPERATOR, [$target['route_id']])], JSON_THROW_ON_ERROR);
+check(! preg_match('/Pasajera Sin Reserva|Agencia Que Dice|Jefa de turno|go_show|evidence/', $reservationSide), 'Reservations never receives the provisional record');
+try {
+    $unplannedMigration->down();
+    check(false, 'Unplanned services rollback must refuse once there is data');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back unplanned operations services'), 'Unplanned services rollback explains its refusal');
 }
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

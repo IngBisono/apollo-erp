@@ -876,6 +876,51 @@ route('get', operationsPath + '/missions/{id}/resources', async local => {
   }
 });
 
+const unplannedPath = operationsPath + '/unplanned-services';
+const yesterdayAt = time => `${new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' })}T${time}:00-04:00`;
+const unplannedBody = (places, overrides = {}) => ({
+  operation_id: randomUUID(), expected_revision: 0, origin: 'go_show', lead_name: 'Pasajero aislado', adults: 1, children: 0, infants: 0,
+  origin_id: places.origin, destination_id: places.destination, scheduled_at: yesterdayAt('15:00'), mode: 'private', flight: null, phone: null, language: null,
+  claimed_agency_name: null, internal_note: null, authorized_by: 'Despacho', authorization_reason: 'Aislamiento',
+  evidence: { available: false, kinds: [], note: null }, ...overrides,
+});
+const regularizationBody = (target, extra = {}, revision = 1) => ({
+  operation_id: randomUUID(), expected_revision: revision, target_status: target, reason: 'Aislamiento', ...extra,
+});
+route('post', unplannedPath, async local => {
+  local.unplanned = expect(await admin(local, 'post', unplannedPath, unplannedBody(local.reservations)), 200).id;
+}, async (local, other) => {
+  await foreignActor('post', unplannedPath, installation => unplannedBody(installation.reservations))(local, other);
+  await equivalent(id => admin(local, 'post', unplannedPath, unplannedBody({ ...local.reservations, destination: id })),
+    other.reservations.destination, absent.membership, 422, 'validation_failed');
+});
+route('get', unplannedPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', unplannedPath), 200).map(row => row.id), [local.unplanned]);
+}, foreignActor('get', unplannedPath));
+route('post', unplannedPath + '/{id}/regularization', async local => {
+  const base = reservationBody(local.reservations);
+  const reserved = expect(await admin(local, 'post', reservationPath, {
+    ...base, routes: [{ ...base.routes[0], scheduled_at: yesterdayAt('16:00'), rate: { choice: 'pending' } }],
+  }), 200);
+  local.unplannedRoute = reserved.routes[0].id;
+  const linked = expect(await admin(local, 'post', `${unplannedPath}/${local.unplanned}/regularization`,
+    regularizationBody('regularized', { route_id: local.unplannedRoute })), 200);
+  assert.equal(linked.reservation_id, reserved.id);
+  const undone = expect(await admin(local, 'post', `${unplannedPath}/${local.unplanned}/regularization`, regularizationBody('investigating', {}, 2)), 200);
+  assert.equal(undone.reservation_id, null);
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'post', `${unplannedPath}/${id}/regularization`, regularizationBody('investigating', {}, 3)),
+    other.unplanned, absent.membership, 404, 'not_found');
+  // A foreign route is indistinguishable from one that does not exist.
+  await equivalent(id => admin(local, 'post', `${unplannedPath}/${local.unplanned}/regularization`, regularizationBody('regularized', { route_id: id }, 3)),
+    other.unplannedRoute, absent.membership, 422, 'validation_failed');
+});
+route('get', unplannedPath + '/{id}/regularization-events', async local => {
+  const events = expect(await admin(local, 'get', `${unplannedPath}/${local.unplanned}/regularization-events`), 200);
+  assert.deepEqual(events.map(event => event.after.status), ['investigating', 'regularized', 'pending']);
+  assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
+}, (local, other) => equivalent(id => admin(local, 'get', `${unplannedPath}/${id}/regularization-events`), other.unplanned, absent.membership, 404, 'not_found'));
+
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);
 const statusBody = (revision, reason) => ({ operation_id: randomUUID(), expected_revision: revision, ...(reason ? { reason } : {}) });
