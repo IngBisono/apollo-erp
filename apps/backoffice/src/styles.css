@@ -937,6 +937,27 @@ textarea.input {
 .place-aliases-summary {
   margin: 0;
 }
+.rate-amount-cell {
+  justify-items: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rate-amount-cell .help {
+  margin: 0;
+}
+.excursion-checker-options {
+  display: grid;
+  gap: 16px;
+}
+.excursion-checker-options h3,
+.excursion-checker-options h4,
+.rate-quote-total {
+  margin: 0;
+}
+.rate-quote-total {
+  font-weight: 650;
+  text-align: right;
+}
 .party-services-fieldset {
   border: 1px solid var(--line);
   border-radius: 5px;

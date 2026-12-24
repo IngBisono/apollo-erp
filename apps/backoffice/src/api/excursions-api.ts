@@ -320,3 +320,33 @@ export function createExcursionsApi(
 }
 
 export type ExcursionsApi = ReturnType<typeof createExcursionsApi>;
+
+const MAX_EXCURSION_DIRECTORY_PAGES = 20;
+
+export type ExcursionDirectory = {
+  excursions: readonly Excursion[];
+  byId: ReadonlyMap<string, Excursion>;
+  truncated: boolean;
+};
+
+/** Loads active and inactive excursions, with their shifts, so rates can name what they reference. */
+export async function loadExcursionsDirectory(
+  excursionsApi: Pick<ExcursionsApi, "listExcursions">,
+  actor: Membership,
+  signal?: AbortSignal,
+): Promise<ExcursionDirectory> {
+  const byId = new Map<string, Excursion>();
+  let page = 1;
+  let hasMore = true;
+
+  while (hasMore && page <= MAX_EXCURSION_DIRECTORY_PAGES) {
+    const response = await excursionsApi.listExcursions(actor, { page }, signal);
+    for (const excursion of response.data) {
+      byId.set(excursion.id, excursion);
+    }
+    hasMore = response.has_more;
+    page += 1;
+  }
+
+  return { excursions: [...byId.values()], byId, truncated: hasMore };
+}

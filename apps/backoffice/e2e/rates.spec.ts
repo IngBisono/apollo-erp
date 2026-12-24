@@ -89,6 +89,8 @@ async function installMockRatesBackend(page: Page) {
     charge_unit: string;
     currency: string;
     amount: string;
+    child_amount: string | null;
+    infant_amount: string | null;
     starts_on: string;
     ends_on: string | null;
     agency_id: string | null;
@@ -106,6 +108,8 @@ async function installMockRatesBackend(page: Page) {
       charge_unit: "service",
       currency: "USD",
       amount: "45.00",
+      child_amount: null,
+      infant_amount: null,
       starts_on: "2026-12-01",
       ends_on: null,
       agency_id: null,
@@ -182,6 +186,8 @@ async function installMockRatesBackend(page: Page) {
           charge_unit: String(body.charge_unit),
           currency: String(body.currency),
           amount: String(body.amount),
+          child_amount: (body.child_amount as string | null) ?? null,
+          infant_amount: (body.infant_amount as string | null) ?? null,
           starts_on: String(body.starts_on),
           ends_on: (body.ends_on as string | null) ?? null,
           agency_id: (body.agency_id as string | null) ?? null,
@@ -318,6 +324,28 @@ test("transfer rates: list, create, nueva vigencia, history, axe WCAG AA, 320px 
   expect(createResponse.status()).toBe(200);
   await expect(page.getByText("18.00 USD por vehículo")).toBeVisible();
 
+  // A rate per person declares its child and infant prices
+  await page.getByRole("button", { name: "Nueva tarifa" }).click();
+  await createEditor.getByLabel("Origen").selectOption("11111111-1111-4111-8111-111111111111");
+  await createEditor
+    .getByLabel("Zona operativa activa")
+    .selectOption("22222222-2222-4222-8222-222222222221");
+  await createEditor.getByLabel("Vehículo").fill("Bus");
+  await createEditor.getByLabel("Máximo de pasajeros").fill("40");
+  await createEditor.getByLabel("Unidad de cobro").selectOption("person");
+  await createEditor.getByLabel("Importe por adulto").fill("12");
+  await createEditor.getByLabel("Precio de niño").selectOption("amount");
+  await createEditor.getByLabel("Importe por niño").fill("6.5");
+  await createEditor.getByLabel("Precio de infante").selectOption("free");
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-rates-person-form-1440.png"),
+    fullPage: true,
+  });
+  await createEditor.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("12.00 USD por persona")).toBeVisible();
+  await expect(page.getByText("Niño: 6.50 USD")).toBeVisible();
+  await expect(page.getByText("Infante: Gratis")).toBeVisible();
+
   // Apply Nueva vigencia (step 1 closes old rate day before, step 2 creates new price)
   await page.getByRole("button", { name: "Nueva vigencia" }).first().click();
   await page.getByLabel(/Importe/i).fill("55.5");
@@ -347,7 +375,7 @@ test("transfer rates: list, create, nueva vigencia, history, axe WCAG AA, 320px 
   // Switch to Operations profile -> Tarifas hidden & zero API requests sent
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("banner").getByLabel("Perfil").selectOption(operationsMembership.id);
-  await expect(page.getByRole("link", { name: "Tarifas" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Tarifas/ })).toHaveCount(0);
   await page.goto("/app/catalogo?tab=tarifas");
   await page.getByLabel("Perfil disponible").selectOption(operationsMembership.id);
   await expect(page.getByText("No tienes permiso para ver este apartado")).toBeVisible();

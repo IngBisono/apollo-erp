@@ -755,6 +755,121 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
     },
   );
 
+  describe("child and infant prices", () => {
+    const personRate: TransferRate = {
+      ...baseRate,
+      charge_unit: "person",
+      amount: "18.00",
+      child_amount: "9.00",
+      infant_amount: null,
+    };
+    const age = es.catalog.rates.age;
+
+    function renderPersonRate() {
+      const mocks = buildMockApis({
+        rates: {
+          listTransferRates: vi
+            .fn()
+            .mockResolvedValue({ data: [personRate], page: 1, has_more: false }),
+          reviseTransferRate: vi
+            .fn()
+            .mockResolvedValue({ ...personRate, ends_on: "2027-02-01", revision: 2 }),
+          createTransferRate: vi.fn().mockResolvedValue(personRate),
+        },
+      });
+      renderWithRatesRouter(({ search, setSearch }) => (
+        <TransferRatesSection
+          {...mocks}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+      return mocks.ratesApi;
+    }
+
+    it("lists them and sends the edited values", async () => {
+      const ratesApi = renderPersonRate();
+      expect(await screen.findByText("Niño: 9.00 USD")).toBeTruthy();
+      expect(screen.getByText("Infante: Sin declarar")).toBeTruthy();
+      await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+      const editor = within(await screen.findByRole("region", { name: /Editar tarifa:/ }));
+      expect(editor.getByLabelText<HTMLInputElement>(age.childAmount).value).toBe("9.00");
+      await userEvent.selectOptions(editor.getByLabelText(age.infantKind), "free");
+      await userEvent.click(editor.getByRole("button", { name: es.catalog.actions.save }));
+      await waitFor(() => expect(ratesApi.reviseTransferRate).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(ratesApi.reviseTransferRate).mock.calls[0]?.[3]).toMatchObject({
+        child_amount: "9.00",
+        infant_amount: "0.00",
+      });
+    });
+
+    it("clears them when the rate is charged per vehicle", async () => {
+      const ratesApi = renderPersonRate();
+      await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.edit }));
+      const editor = within(await screen.findByRole("region", { name: /Editar tarifa:/ }));
+      await userEvent.selectOptions(
+        editor.getByLabelText(es.catalog.rates.fields.charge_unit),
+        "service",
+      );
+      expect(editor.queryByLabelText(age.childKind)).toBeNull();
+      await userEvent.click(editor.getByRole("button", { name: es.catalog.actions.save }));
+      await waitFor(() => expect(ratesApi.reviseTransferRate).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(ratesApi.reviseTransferRate).mock.calls[0]?.[3]).toMatchObject({
+        charge_unit: "service",
+        child_amount: null,
+        infant_amount: null,
+      });
+    });
+
+    it("carries them to the new validity, where they can be changed", async () => {
+      const ratesApi = renderPersonRate();
+      await userEvent.click(
+        await screen.findByRole("button", { name: es.catalog.actions.newValidity }),
+      );
+      const panel = within(await screen.findByRole("region", { name: /Nueva vigencia:/ }));
+      await userEvent.type(panel.getByLabelText(/^Importe \(/), "20");
+      const child = panel.getByLabelText<HTMLInputElement>(age.childAmount);
+      expect(child.value).toBe("9.00");
+      await userEvent.clear(child);
+      await userEvent.type(child, "10");
+      fireEvent.change(panel.getByLabelText(es.catalog.rates.fields.starts_on), {
+        target: { value: "2027-02-01" },
+      });
+      await userEvent.click(
+        panel.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+      );
+      await waitFor(() => expect(ratesApi.createTransferRate).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(ratesApi.createTransferRate).mock.calls[0]?.[2]).toMatchObject({
+        amount: "20.00",
+        child_amount: "10.00",
+        infant_amount: null,
+      });
+    });
+
+    it("records their changes in the history", () => {
+      expect(
+        formatTransferRateChangeSummary(
+          {
+            operation_id: "55555555-5555-4555-8555-555555555551",
+            entity_id: baseRate.id,
+            actor_user_id: 9,
+            actor_name: null,
+            before: personRate,
+            after: { ...personRate, child_amount: "0.00" },
+            occurred_at: "2026-12-17T10:00:00Z",
+          },
+          {
+            resolveOriginName: () => "",
+            resolveZoneName: () => "",
+            resolveAgencyName: () => "",
+          },
+        ),
+      ).toEqual(["Precio de niño: 9.00 USD → Gratis"]);
+    });
+  });
+
   it("executes two-step Nueva vigencia: preserves same operation_id when Step 2 fails & shows that Step 1 closed clearly", async () => {
     const step2OpIds: string[] = [];
     const reviseRateMock = vi.fn().mockResolvedValue({
