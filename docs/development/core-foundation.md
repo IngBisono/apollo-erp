@@ -116,6 +116,26 @@ La composición fija `league/commonmark` en `2.11.1` (BSD-3-Clause) para corregi
 Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
 la composición y el lock resultantes.
 
+### Excepción de audit vigente — `openspout/openspout` 4.32.0
+
+El mantenedor (Javier) decidió el 2026-12-23 conservar la librería y aceptar un
+único aviso: [GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg)
+(`PKSA-fzw3-cjhk-3239`, sin CVE, severidad alta), un agotamiento de memoria al
+leer un ODS o XLSX manipulado en las versiones `3.4.0–5.16.0`.
+
+No aplica al uso actual: solo se escribe, no se lee. `filament/actions` usa el
+Writer en la exportación XLSX. `verify-core.mjs integrity` falla si aparece
+`OpenSpout\Reader` en `modules/`, `apps/apollo/` o los plugins de `apps/core`.
+
+`verify-core.mjs audit` solo pasa si el informe de Composer contiene exactamente
+ese aviso con `4.32.0` en el lock. Falla con cualquier otro aviso, otra versión,
+paquetes abandonados o filtrados, repositorios inaccesibles o cuando el aviso
+desaparece. `composer audit` ejecutado a mano seguirá informando el aviso.
+
+Retirar la excepción (`scripts/core/openspout-exception.mjs`, sus pruebas y este
+apartado) cuando el runtime use PHP 8.4 con un Filament compatible con
+`openspout/openspout >= 5.16.1`, o cuando exista un parche en la rama 4.
+
 ## Verificación
 
 Las pruebas de actualización leen los parches históricos desde
@@ -133,7 +153,7 @@ node scripts/verify-core.mjs integrity
 - Integridad del pin, árbol Git de la composición autorizada, versiones instaladas contra `composer.lock` y archivos públicos registrados por Filament frente a su fuente instalada.
 - Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
-- Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.
+- Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos distintos de la excepción vigente.
 - Integración de la suite upstream de contactos y permisos, contexto de empresas y workflows contables. Verifica el provider Apollo, las tablas esperadas en PostgreSQL 16 y la entrega HTTP del JS del repetidor. Para ejecutar solo los controles de assets, usa `node scripts/verify-core.mjs assets`.
 
 La integración crea un contenedor `apollo-test-<uuid>` con contraseña aleatoria y puerto dinámico solo en `127.0.0.1`. Fuerza las coordenadas de esa base; no acepta una base externa. Rechaza configuración/rutas Laravel cacheadas. Crea `.env.testing` de forma exclusiva y lo elimina únicamente si conserva su marcador; si ya existe un archivo del desarrollador, se detiene sin sobrescribirlo. No ejecutar dos integraciones simultáneas sobre el mismo checkout.
