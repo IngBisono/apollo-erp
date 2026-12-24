@@ -136,18 +136,15 @@ final readonly class FleetAssignments
     /**
      * @param  array<string, mixed>  $resource
      * @param  array<string, mixed>  $route
-     * @param  list<array{mission_id: string, drivers: string, vehicles: string, at: DateTimeImmutable}>  $nearby
+     * @param  array<string, array<string, array<string, DateTimeImmutable>>>  $nearby  See nearby().
      * @return array{eligibility: 'eligible'|'reason_required'|'blocked', reasons: list<string>, warnings: list<string>}
      */
     private function evaluate(FleetKind $kind, array $resource, string $missionId, array $route, array $nearby): array
     {
         $serviceAt = new DateTimeImmutable((string) $route['sort_instant']);
-        $others = [];
-        foreach ($nearby as $other) {
-            if ($other['mission_id'] !== $missionId && $other[$kind->value] === $resource['id']) {
-                $others[] = $other['at'];
-            }
-        }
+        $others = $nearby[$kind->value][$resource['id']] ?? [];
+        unset($others[$missionId]);
+        $others = array_values($others);
 
         return $kind === FleetKind::Driver
             ? ResourceEligibility::driver($resource, $serviceAt, $others)
@@ -155,10 +152,11 @@ final readonly class FleetAssignments
     }
 
     /**
-     * Open missions with own fleet on the business dates that an overlap with these instants can reach.
+     * Start of the open missions of each driver and vehicle, by kind, resource and mission, on the business dates that
+     * an overlap with these instants can reach.
      *
      * @param  list<DateTimeImmutable>  $instants
-     * @return list<array{mission_id: string, drivers: string, vehicles: string, at: DateTimeImmutable}>
+     * @return array<string, array<string, array<string, DateTimeImmutable>>>
      */
     private function nearby(string $operator, array $instants): array
     {
@@ -169,28 +167,22 @@ final readonly class FleetAssignments
                 $dates[substr(OperationText::formatBusinessInstant($edge), 0, 10)] = true;
             }
         }
-        $routes = [];
-        foreach (array_keys($dates) as $date) {
-            $routes += $this->routes->byBusinessDate($operator, null, $date);
-        }
+        $routes = $dates === [] ? [] : $this->routes->byBusinessDates($operator, null, array_keys($dates));
 
         $services = [];
-        foreach ($this->missions->byRouteIds($operator, null, array_keys($routes), []) as $routeId => $bundle) {
+        foreach ($this->missions->byRouteIds($operator, null, array_keys($routes)) as $routeId => $bundle) {
             $services[] = [...$bundle, 'detail' => $routes[$routeId]];
         }
-        foreach ($this->missions->unlinkedOn($operator, null, array_keys($dates), []) as $bundle) {
+        foreach ($this->missions->unlinkedOn($operator, null, array_keys($dates)) as $bundle) {
             $services[] = [...$bundle, 'detail' => UnplannedServiceProjection::detail($bundle['service']['unplanned'])];
         }
 
         $nearby = [];
         foreach ($services as ['service' => $service, 'mission' => $mission, 'detail' => $detail]) {
             if ($mission['driver_id'] !== null && in_array($mission['execution_status'], ['pending', 'in_progress'], true)) {
-                $nearby[] = [
-                    'mission_id' => $mission['id'],
-                    'drivers'    => $mission['driver_id'],
-                    'vehicles'   => $mission['vehicle_id'],
-                    'at'         => UnplannedServiceProjection::operationalInstant($service, $mission['execution_status'], $detail),
-                ];
+                $at = UnplannedServiceProjection::operationalInstant($service, $mission['execution_status'], $detail);
+                $nearby[FleetKind::Driver->value][$mission['driver_id']][$mission['id']] = $at;
+                $nearby[FleetKind::Vehicle->value][$mission['vehicle_id']][$mission['id']] = $at;
             }
         }
 

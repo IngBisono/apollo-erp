@@ -13,6 +13,8 @@ import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Membership } from "../src/api/identity-response";
 import type {
+  OperationDayIndicators,
+  OperationDayPage,
   OperationExcursionService,
   OperationMissionEvent,
   OperationService,
@@ -346,6 +348,18 @@ function renderWithOpsRouter(
   };
 }
 
+const noIndicators: OperationDayIndicators = {
+  next_60: 0,
+  next_120: 0,
+  unassigned: 0,
+  route_changed: 0,
+  resource_conflict: 0,
+  overdue: 0,
+  unregularized: 0,
+  no_show: 0,
+  unplanned: 0,
+};
+const quietDay = { indicators: noIndicators, assignees: [] };
 const DRIVER_LUIS_ID = "55555555-5555-4555-8555-555555555555";
 const DRIVER_PEDRO_ID = "77777777-7777-4777-8777-777777777777";
 const VEHICLE_VAN04_ID = "66666666-6666-4666-8666-666666666666";
@@ -356,6 +370,7 @@ function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
       data: [baseService],
       page: 1,
       has_more: false,
+      ...quietDay,
       as_of: baseService.as_of,
     }),
     getService: vi.fn().mockResolvedValue(baseService),
@@ -613,6 +628,7 @@ describe("Operations daily board and detail UI (#17)", () => {
           data: [service],
           page: 1,
           has_more: false,
+          ...quietDay,
           as_of: service.as_of,
         }),
         getService: vi.fn().mockResolvedValue(service),
@@ -674,6 +690,9 @@ describe("Operations daily board and detail UI (#17)", () => {
       planning_status: "assigned",
       execution_status: "in_progress",
       mode: "shared",
+      indicator: "all",
+      sort: "time",
+      assignee: "all",
       closed: false,
       page: 2,
     });
@@ -719,6 +738,9 @@ describe("Operations daily board and detail UI (#17)", () => {
         planning_status: "all",
         execution_status: "all",
         mode: "all",
+        indicator: "all",
+        sort: "time",
+        assignee: "all",
         closed: false,
         page: 1,
       },
@@ -780,6 +802,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         data: [first, second, third],
         page: 1,
         has_more: true,
+        ...quietDay,
         as_of: baseService.as_of,
       }),
     });
@@ -820,11 +843,11 @@ describe("Operations daily board and detail UI (#17)", () => {
       within(rows[1] as HTMLElement).queryByRole("button", { name: es.operations.actions.start }),
     ).toBeNull();
 
-    // Row 2: R-SECOND -> overdue hides En 60 min / En 120 min on this row; only Iniciar + Detalle
+    // Row 2: R-SECOND -> overdue hides En 60 min / Entre 60 y 120 min on this row; only Iniciar + Detalle
     expect(rows[2]?.textContent).toContain("R-SECOND");
     expect(within(rows[2] as HTMLElement).getByText("Atrasado")).toBeTruthy();
     expect(within(rows[2] as HTMLElement).queryByText("En 60 min")).toBeNull();
-    expect(within(rows[2] as HTMLElement).queryByText("En 120 min")).toBeNull();
+    expect(within(rows[2] as HTMLElement).queryByText("Entre 60 y 120 min")).toBeNull();
     expect(
       within(rows[2] as HTMLElement).getByRole("button", { name: es.operations.actions.start }),
     ).toBeTruthy();
@@ -1333,6 +1356,7 @@ describe("Operations daily board and detail UI (#17)", () => {
               data: [assignable],
               page: 1,
               has_more: false,
+              ...quietDay,
               as_of: baseService.as_of,
             }),
             getService: getStartServiceMock,
@@ -1375,6 +1399,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         data: [baseService],
         page: 1,
         has_more: false,
+        ...quietDay,
         as_of: "2026-12-20T18:05:00Z",
       })
       .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Temporal"))
@@ -1382,6 +1407,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         data: [baseService],
         page: 1,
         has_more: false,
+        ...quietDay,
         as_of: "2026-12-20T18:06:00Z",
       });
 
@@ -1421,6 +1447,9 @@ describe("Operations daily board and detail UI (#17)", () => {
           planning_status: "all",
           execution_status: "all",
           mode: "all",
+          indicator: "all",
+          sort: "time",
+          assignee: "all",
           closed: false,
           page: 1,
         },
@@ -1514,6 +1543,7 @@ describe("Operations daily board and detail UI (#17)", () => {
       data: [assignable],
       page: 1,
       has_more: false,
+      ...quietDay,
       as_of: baseService.as_of,
     });
     const transitionMock = vi
@@ -1611,6 +1641,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         data: [],
         page: 1,
         has_more: false,
+        ...quietDay,
         as_of: `${filters.date}T18:05:00Z`,
       }));
 
@@ -1697,6 +1728,7 @@ describe("F25b withdrawn services", () => {
           : [baseService],
         page: 1,
         has_more: false,
+        ...quietDay,
         as_of: baseService.as_of,
       }));
     renderWithOpsRouter(({ search, setSearch }) => (
@@ -1824,6 +1856,9 @@ describe("F27b excursion operations UI", () => {
       planning_status: "all",
       execution_status: "all",
       mode: "all",
+      indicator: "all",
+      sort: "time",
+      assignee: "all",
       closed: false,
       page: 1,
     });
@@ -1846,6 +1881,7 @@ describe("F27b excursion operations UI", () => {
       data: [baseExcursion, baseService],
       page: 1,
       has_more: false,
+      ...quietDay,
       as_of: baseExcursion.as_of,
     });
     const onNavigate = vi.fn();
@@ -2399,6 +2435,7 @@ describe("F27b excursion operations UI", () => {
               data: [assignedExcursion],
               page: 1,
               has_more: false,
+              ...quietDay,
               as_of: assignedExcursion.as_of,
             }),
             getService: vi.fn().mockResolvedValue(assignedExcursion),
@@ -2781,6 +2818,7 @@ describe("F33a no-show UI", () => {
       ],
       page: 1,
       has_more: false,
+      ...quietDay,
       as_of: baseService.as_of,
     });
 
@@ -2798,7 +2836,9 @@ describe("F33a no-show UI", () => {
       { ...createDefaultOperationsUrlSearch(), execution_status: "no_show" },
     );
 
-    expect(await screen.findByText(es.operations.executionStatuses.no_show)).toBeTruthy();
+    expect(
+      await screen.findByRole("option", { name: es.operations.executionStatuses.no_show }),
+    ).toBeTruthy();
     expect(listMock).toHaveBeenLastCalledWith(
       fullOpsMembership,
       expect.objectContaining({ execution_status: "no_show" }),
@@ -3193,6 +3233,7 @@ describe("F33a no-show UI", () => {
       data: [baseService],
       page: 1,
       has_more: false,
+      ...quietDay,
       as_of: baseService.as_of,
     });
     const view = renderWithOpsRouter(
@@ -3248,6 +3289,7 @@ describe("F33a no-show UI", () => {
               data: [baseService],
               page: 1,
               has_more: false,
+              ...quietDay,
               as_of: baseService.as_of,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
@@ -3330,5 +3372,165 @@ describe("F33a no-show UI", () => {
     expect(modeSelect.disabled).toBe(true);
     expect(modeSelect.value).toBe("all");
     expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull();
+  });
+
+  describe("control tower", () => {
+    const copy = es.operations.indicators;
+    const DRIVER_ID = "0c0b8a3e-1d5f-4d0e-9a51-4f1f4f9f0a01";
+    const day = (overrides: Partial<OperationDayPage> = {}): OperationDayPage => ({
+      data: [baseService],
+      page: 1,
+      has_more: false,
+      ...quietDay,
+      assignees: [
+        { kind: "driver", id: DRIVER_ID, name: "Carlos Vega" },
+        { kind: "supplier", id: "0c0b8a3e-1d5f-4d0e-9a51-4f1f4f9f0a02", name: null },
+      ],
+      as_of: baseService.as_of,
+      ...overrides,
+    });
+    const board = (
+      listServices: OperationsApi["listServices"],
+      initial: Partial<OperationsUrlSearch> = {},
+    ) => {
+      const onNavigate = vi.fn();
+      const view = renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsListView
+            operationsApi={buildMockOpsApi({ listServices })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            search={search}
+            onSearchChange={(next) => {
+              onNavigate(next);
+              setSearch(next);
+            }}
+          />
+        ),
+        "/app/operaciones",
+        { ...createDefaultOperationsUrlSearch(), ...initial },
+      );
+      return { ...view, onNavigate };
+    };
+    const pressed = (name: RegExp) =>
+      screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+    it("keeps valid indicator, order and assignee in the URL and drops what does not apply", () => {
+      const query = `indicator=overdue&sort=priority&assignee=driver-${DRIVER_ID}`;
+      expect(serializeOperationsUrlSearch(parseOperationsUrlSearch(query))).toEqual({
+        indicator: "overdue",
+        sort: "priority",
+        assignee: `driver-${DRIVER_ID}`,
+      });
+      // Withdrawn services have neither indicators nor priority.
+      expect(
+        serializeOperationsUrlSearch(parseOperationsUrlSearch(`${query}&closed=true`)),
+      ).toEqual({ closed: true, assignee: `driver-${DRIVER_ID}` });
+      expect(
+        serializeOperationsUrlSearch(
+          parseOperationsUrlSearch("indicator=eta&sort=name&assignee=driver-Carlos%20Vega"),
+        ),
+      ).toEqual({});
+    });
+
+    it("filters by indicator, keeps the figures and the focus while the rows load, and undoes it", async () => {
+      let release: (page: OperationDayPage) => void = () => undefined;
+      const figures = { ...noIndicators, overdue: 3, next_120: 1 };
+      const listServices = vi
+        .fn<OperationsApi["listServices"]>()
+        .mockResolvedValueOnce(day({ indicators: figures }))
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              release = resolve;
+            }),
+        );
+      const { onNavigate } = board(listServices);
+      const overdue = await screen.findByRole("button", { name: "Atrasado 3" });
+      expect(screen.getByRole("button", { name: "Entre 60 y 120 min 1" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "No previstos 0" })).toBeTruthy();
+      expect(overdue.getAttribute("aria-pressed")).toBe("false");
+
+      await userEvent.click(overdue);
+      expect(onNavigate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ indicator: "overdue", page: 1 }),
+      );
+      expect(listServices.mock.lastCall?.[1]).toMatchObject({ indicator: "overdue" });
+      expect(screen.queryByText("Mateo Santana")).toBeNull();
+      expect(screen.getByRole("button", { name: "Atrasado 3" })).toBe(document.activeElement);
+
+      release(day({ data: [], indicators: figures }));
+      expect(await screen.findByText(copy.emptyTitle("Atrasado"))).toBeTruthy();
+      expect(pressed(/^Atrasado/)).toBe("true");
+      await userEvent.click(overdue);
+      expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ indicator: "all" }));
+    });
+
+    it("orders by priority on request and leaves indicator and order when showing withdrawn services", async () => {
+      const listServices = vi
+        .fn<OperationsApi["listServices"]>()
+        .mockImplementation(async (_actor, filters) =>
+          day(filters.closed ? { indicators: null, data: [] } : {}),
+        );
+      const { onNavigate } = board(listServices, { indicator: "unassigned", page: 2 });
+      await screen.findByText("Mateo Santana");
+      expect(pressed(/^Por hora/)).toBe("true");
+      await userEvent.click(screen.getByRole("button", { name: es.operations.sort.priority }));
+      expect(onNavigate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: "priority", indicator: "unassigned", page: 1 }),
+      );
+      expect(await screen.findByText(es.operations.sort.priorityHelp)).toBeTruthy();
+      expect(listServices.mock.lastCall?.[1]).toMatchObject({ sort: "priority" });
+
+      await userEvent.click(screen.getByRole("button", { name: es.operations.withdrawn.show }));
+      expect(onNavigate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ closed: true, indicator: "all", sort: "time" }),
+      );
+      expect(await screen.findByText(es.operations.withdrawn.emptyTitle)).toBeTruthy();
+      expect(screen.queryByText(copy.title)).toBeNull();
+    });
+
+    it("filters by who performs it and says when the chosen one has no services that day", async () => {
+      const listServices = vi.fn<OperationsApi["listServices"]>().mockResolvedValue(day());
+      const { onNavigate } = board(listServices);
+      await screen.findByText("Mateo Santana");
+      const select = screen.getByLabelText<HTMLSelectElement>(es.operations.assignee.label);
+      expect(
+        screen.getByRole("option", { name: es.operations.assignee.unnamedSupplier }),
+      ).toBeTruthy();
+      expect(screen.getByText(es.operations.assignee.handwrittenHelp)).toBeTruthy();
+
+      listServices.mockResolvedValue(day({ data: [], assignees: [] }));
+      await userEvent.selectOptions(select, "Carlos Vega");
+      expect(onNavigate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ assignee: `driver-${DRIVER_ID}` }),
+      );
+      expect(listServices.mock.lastCall?.[1].assignee).toEqual({ kind: "driver", id: DRIVER_ID });
+      expect(await screen.findByText(es.operations.assignee.missingNotice)).toBeTruthy();
+      await userEvent.click(screen.getByRole("button", { name: es.operations.assignee.remove }));
+      expect(select).toBe(document.activeElement);
+      expect(select.value).toBe("all");
+      expect(onNavigate).toHaveBeenLastCalledWith(expect.objectContaining({ assignee: "all" }));
+    });
+
+    it("announces an update only when a figure changes and never takes the focus", async () => {
+      const listServices = vi
+        .fn<OperationsApi["listServices"]>()
+        .mockResolvedValueOnce(day({ indicators: { ...noIndicators, overdue: 1 } }))
+        .mockResolvedValueOnce(
+          day({ indicators: { ...noIndicators, overdue: 1 }, as_of: "2026-12-20T18:06:00Z" }),
+        )
+        .mockResolvedValue(day({ indicators: { ...noIndicators, overdue: 2, no_show: 1 } }));
+      board(listServices);
+      await screen.findByRole("button", { name: "Atrasado 1" });
+      const refresh = screen.getByRole("button", { name: es.operations.refresh.button });
+      await userEvent.click(refresh);
+      expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
+      expect(screen.queryByText(/^Cambiaron los indicadores/)).toBeNull();
+      await userEvent.click(refresh);
+      const notice = await screen.findByText(copy.changed("Atrasado 2, No-show 1"));
+      expect(notice.getAttribute("role")).toBe("status");
+      expect(refresh).toBe(document.activeElement);
+    });
   });
 });

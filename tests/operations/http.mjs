@@ -1183,6 +1183,40 @@ export async function checkOperationsHttp(client, users, fixture) {
   const branchLate = await bookedFor(branchActor, nsDate, '18:00');
   assert.equal((await branchActor(`${unplanned}/${branchGoShow.id}/regularization`, 'POST', follow('regularized', 1, { route_id: branchLate.routes[0].id }))).data.code, branchLate.code);
 
+  // Control tower: figures equal rows, the priority order, who performs it and the branch scope.
+  fixture('clear-limits');
+  const day = `${base}/services?date=${nsDate}`;
+  const whole = await ops(day);
+  assert.deepEqual(Object.keys(whole).sort(), ['as_of', 'assignees', 'data', 'has_more', 'indicators', 'page']);
+  assert.equal(whole.has_more, false);
+  assert.deepEqual(Object.keys(whole.indicators).sort(), ['next_120', 'next_60', 'no_show', 'overdue', 'resource_conflict', 'route_changed', 'unassigned', 'unplanned', 'unregularized']);
+  assert.ok(whole.indicators.unplanned > 0 && whole.indicators.unassigned > 0);
+  for (const [indicator, figure] of Object.entries(whole.indicators)) {
+    const shown = await ops(`${day}&indicator=${indicator}`);
+    assert.equal(shown.data.length, figure, indicator);
+    assert.deepEqual(shown.indicators, whole.indicators);
+  }
+  const sortedIds = rows => rows.map(row => row.id).sort();
+  const prioritized = await ops(`${day}&sort=priority`);
+  assert.deepEqual(sortedIds(prioritized.data), sortedIds(whole.data));
+  const settled = prioritized.data.map(row => ['completed', 'no_show'].includes(row.execution_status));
+  assert.deepEqual(settled, [...settled].sort((a, b) => a - b));
+  assert.deepEqual((await ops(`${day}&sort=time`)).data.map(row => row.id), whole.data.map(row => row.id));
+  assert.ok(whole.assignees.length > 0 && whole.assignees.every(row => Object.keys(row).sort().join(',') === 'id,kind,name'));
+  for (const { kind, id } of whole.assignees) {
+    const own = await ops(`${day}&${kind}_id=${id}`);
+    assert.ok(own.data.length > 0 && own.data.every(row => row.assignment[`${kind}_id`] === id));
+    assert.deepEqual(own.assignees, whole.assignees);
+  }
+  assert.deepEqual((await ops(`${day}&driver_id=${missing}`)).data, []);
+  for (const bad of [`driver_id=${missing}&vehicle_id=${missing}`, 'driver_id=Ana', 'indicator=eta', 'sort=name', 'closed=true&indicator=overdue', 'closed=true&sort=priority', 'driver_name=Ana']) {
+    await ops(`${day}&${bad}`, 'GET', undefined, 422);
+  }
+  assert.equal((await ops(`${day}&closed=true`)).indicators, null);
+  const elsewhere = await opsBranchClient.request(day, 'GET', undefined, 200, inB);
+  assert.deepEqual([elsewhere.data, elsewhere.assignees, Object.values(elsewhere.indicators).every(figure => figure === 0)], [[], [], true]);
+  await actors.sales(`${day}&indicator=overdue&sort=priority`, 'GET', undefined, 403);
+
   // Driver privacy: operations.view without operations.dispatch omits driver phone and unavailability reason on every read.
   fixture('clear-limits');
   const viewOnlyUser = users['operations-view-only'];
@@ -1291,6 +1325,24 @@ export async function checkOperationsHttp(client, users, fixture) {
   const switchedBackDetail = (await viewOnly(`${base}/drivers/${privacyDriver.id}`)).data;
   assert.equal('phone' in switchedBackDetail, false);
   assert.doesNotMatch(JSON.stringify(switchedBackDetail), /809-555-0192|REUNION-PRIVADA-SECRETA/);
+
+  // The day list warns about the driver and offers it as a filter, but never tells the phone nor why it is unavailable.
+  const evening = await fleetMission('20:00');
+  await ops(`${evening.path}/assignment`, 'POST', byId(privacyDriver.id, privacyVehicle.id));
+  await ops(`${base}/drivers/${privacyDriver.id}`, 'PATCH', driverBody({
+    name: 'Chofer Privacidad', phone: '809-555-0192', license_expires_on: '2034-06-30',
+    unavailability: [{ starts_at: '2033-03-05T19:00:00-04:00', ends_at: '2033-03-05T22:00:00-04:00', reason: 'MOTIVO-TORRE-SECRETO' }],
+  }, 3));
+  const towerPath = `${base}/services?date=2033-03-05&indicator=resource_conflict&sort=priority&driver_id=${privacyDriver.id}`;
+  for (const read of [viewOnly, sameUserDispatch]) {
+    const tower = await read(towerPath);
+    assert.deepEqual(tower.data.map(row => row.id), [evening.service.id]);
+    assert.equal(tower.indicators.resource_conflict, 1);
+    assert.deepEqual(tower.assignees.find(row => row.id === privacyDriver.id), { kind: 'driver', id: privacyDriver.id, name: 'Chofer Privacidad' });
+    assert.ok(tower.assignees.every(row => Object.keys(row).sort().join(',') === 'id,kind,name'));
+    assert.deepEqual(Object.keys(tower.data[0].assignment).sort(), ['driver_id', 'driver_name', 'kind', 'vehicle_id', 'vehicle_label']);
+    assert.doesNotMatch(JSON.stringify(tower), /809-555-0177|809-555-0191|809-555-0192|SECRET/);
+  }
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

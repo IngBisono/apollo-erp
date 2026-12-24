@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { dayPage } from "./day-page";
 
 type MembershipFixture = {
   id: string;
@@ -584,12 +585,14 @@ async function installMockOperationsBackend(
         await route.fulfill({
           status: 200,
           headers,
-          body: JSON.stringify({
-            data: filtered,
-            page: 1,
-            has_more: false,
-            as_of: "2026-12-21T03:55:00Z",
-          }),
+          body: JSON.stringify(
+            dayPage(
+              services.filter((s) => Boolean(s.closed) === closed),
+              filtered,
+              url.searchParams,
+              "2026-12-21T03:55:00Z",
+            ),
+          ),
         });
         return;
       }
@@ -1299,8 +1302,8 @@ test("operations board & detail: assign, route review, transitions, corrections,
   // Notes content must only be in Detail, not list
   await expect(page.getByText("Silla infantil confirmada")).toHaveCount(0);
   // Hides next_120 when overdue is present on R-0102, and keeps repeated signals out of list columns
-  await expect(page.getByText("Atrasado")).toBeVisible();
-  await expect(page.getByText("En 120 min")).toHaveCount(0);
+  await expect(page.locator("tbody").getByText("Atrasado")).toBeVisible();
+  await expect(page.locator("tbody").getByText("Entre 60 y 120 min")).toHaveCount(0);
   await expect(page.locator("tbody tr").first().getByText("Sin asignar")).toHaveCount(1);
   await expect(page.locator("tbody tr").first().getByText("—")).toBeVisible();
   await expect(page.locator("tbody tr").nth(1).getByText("Cambió la reservación")).toHaveCount(1);

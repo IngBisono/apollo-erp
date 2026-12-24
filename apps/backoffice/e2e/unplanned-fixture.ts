@@ -10,6 +10,7 @@ import type {
   OperationUnplannedServiceInput,
   OperationUnregularizedService,
 } from "../src/api/operations-api";
+import { dayPage } from "./day-page";
 
 /** Synthetic backend with the published rules, shared by the unit and the browser tests. */
 
@@ -461,18 +462,19 @@ export function createUnplannedBackend(options: {
     const events = /^\/operations\/unplanned-services\/([^/]+)\/regularization-events$/.exec(path);
     if (events?.[1]) return paged(history.get(events[1]) ?? [], search);
     if (path === "/operations/services") {
-      return paged(
-        [...services.values()].filter(
+      const day = [...services.values()]
+        .filter(
           (service) =>
             service.closed === (search.get("closed") === "true") &&
-            service.business_date === search.get("date") &&
-            (!search.get("planning_status") ||
-              service.planning_status === search.get("planning_status")) &&
-            (!search.get("execution_status") ||
-              service.execution_status === search.get("execution_status")),
+            service.business_date === search.get("date"),
+        )
+        .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+      const rows = day.filter((service) =>
+        (["type", "planning_status", "execution_status"] as const).every(
+          (key) => !search.get(key) || service[key] === search.get(key),
         ),
-        search,
       );
+      return { status: 200, body: dayPage(day, rows, search, NOW, pageSize) };
     }
     if (path === "/operations/suppliers") return ok([]);
     if (/^\/operations\/services\/[^/]+\/events$/.test(path)) return paged([], search);

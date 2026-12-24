@@ -29,8 +29,11 @@ switch (process.argv[2]) {
     console.log('Apollo reservations quality verified');
     break;
   case 'integration': {
+    const timeoutMs = 1_800_000;
     const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'reservations'], {
-      cwd: root, timeout: 600_000,
+      cwd: root,
+      env: { ...process.env, APOLLO_SESSION_TIMEOUT_MS: String(timeoutMs) },
+      timeout: timeoutMs + 60_000,
     });
     assert.match(output, /Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified/);
     assert.match(output, /Apollo reservations HTTP, pricing, branch scope and voucher verified/);

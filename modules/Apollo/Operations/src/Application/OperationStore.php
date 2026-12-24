@@ -23,34 +23,30 @@ interface OperationStore
 
     /**
      * @param  list<string>  $routeIds
-     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
      * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
-    public function byRouteIds(string $operator, ?string $branchId, array $routeIds, array $filters): array;
+    public function byRouteIds(string $operator, ?string $branchId, array $routeIds): array;
 
     /**
      * @param  list<string>  $reservationIds
-     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
      * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
-    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds, array $filters): array;
+    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds): array;
 
     /**
      * Withdrawn missions scheduled for a business date when they were withdrawn, plus those without a recorded schedule.
      *
-     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
      * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
-    public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array;
+    public function withdrawnOn(string $operator, ?string $branchId, string $businessDate): array;
 
     /**
      * Open unplanned services without a reservation, declared for these business dates.
      *
      * @param  list<string>  $businessDates
-     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
      * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
-    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates, array $filters): array;
+    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates): array;
 
     /**
      * Unplanned services of any date, unresolved ones first and then the oldest ones first.

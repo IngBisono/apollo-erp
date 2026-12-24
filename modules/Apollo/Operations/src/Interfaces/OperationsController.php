@@ -9,6 +9,7 @@ use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\MissionState;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\ServiceIndicators;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,11 @@ final readonly class OperationsController
                 'execution_status' => ['sometimes', 'required', Rule::in(MissionState::EXECUTION_STATUSES)],
                 'type'             => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
                 'mode'             => ['sometimes', 'required', Rule::in(['private', 'shared'])],
+                'driver_id'        => $this->idRules(),
+                'vehicle_id'       => $this->idRules(),
+                'supplier_id'      => $this->idRules(),
+                'indicator'        => ['sometimes', 'required', Rule::in(ServiceIndicators::ALL)],
+                'sort'             => ['sometimes', 'required', Rule::in(['time', 'priority'])],
                 'closed'           => ['sometimes', 'required', Rule::in(['true', 'false'])],
                 'page'             => $this->pageRules(),
             ]);
@@ -38,7 +44,7 @@ final readonly class OperationsController
                 throw new InvalidArgumentException('Invalid business date filter.');
             }
             $filters = ['closed' => ($params['closed'] ?? 'false') === 'true'];
-            foreach (['planning_status', 'execution_status', 'type', 'mode'] as $key) {
+            foreach (['planning_status', 'execution_status', 'type', 'mode', 'driver_id', 'vehicle_id', 'supplier_id', 'indicator', 'sort'] as $key) {
                 if (isset($params[$key])) {
                     $filters[$key] = $params[$key];
                 }
