@@ -24,7 +24,11 @@ export function createResponseContract(document, { validateRequests = false } = 
   const resolveResponse = response => response.$ref
     ? response.$ref.slice(2).split('/').reduce((node, part) => node[part], document) : response;
   const compileSchema = value => ajv.compile({ $defs: definitions, ...schema(value) });
-  const compile = response => compileSchema(resolveResponse(response).content['application/json'].schema);
+  // A file has no schema to validate: only its media type is part of the contract.
+  const compile = response => {
+    const { content } = resolveResponse(response);
+    return content['application/json'] ? compileSchema(content['application/json'].schema) : Object.keys(content);
+  };
   const observeRequest = validateRequests ? createRequestContract(document, compileSchema) : undefined;
   const entries = Object.entries(document.paths).map(([path, item]) => ({
     match: new RegExp(`^${path.split('/').map(segment => /^\{[^}]+\}$/.test(segment)
@@ -72,7 +76,11 @@ export function createResponseContract(document, { validateRequests = false } = 
         assert.ok((await response.clone().text()).length === 0, 'HEAD must not expose a response body');
         return;
       }
-      validate(check, await json(response), operation.id, response.status);
+      if (Array.isArray(check)) {
+        assert.ok(check.includes(response.headers.get('content-type')), `Undeclared media type: ${operation.id}`);
+      } else {
+        validate(check, await json(response), operation.id, response.status);
+      }
       observations++;
       statuses.add(response.status);
       (response.status < 300 ? successes : failures).add(operation.id);

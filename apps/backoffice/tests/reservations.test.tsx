@@ -10,7 +10,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EXCURSION_DATE,
   EXCURSION_ID,
@@ -47,6 +47,7 @@ import type {
   ReservationSnapshot,
   ReservationsApi,
   ReservationVoucher,
+  ReservationVoucherIssue,
   TransferReservationCreate,
 } from "../src/api/reservations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
@@ -84,6 +85,7 @@ import {
   type ReservationsUrlSearch,
   serializeReservationsUrlSearch,
 } from "../src/lib/url-filters";
+import { voucherDetails } from "./voucher-fixture";
 
 afterEach(() => {
   cleanup();
@@ -319,11 +321,15 @@ const sampleReservation: Reservation = {
 };
 
 const sampleVoucher: ReservationVoucher = {
+  ...voucherDetails,
   type: "transfer",
   code: "R-0001",
   status: "active",
   revision: 1,
   holder_name: "Elena Navarro",
+  holder_phone: "809-555-0177",
+  holder_email: "elena@example.invalid",
+  language: "es",
   members: ["Marco Navarro", "Lucas Navarro"],
   adults: 2,
   children: 1,
@@ -336,11 +342,21 @@ const sampleVoucher: ReservationVoucher = {
       kind: "arrival",
       mode: "private",
       origin_name: airportOrigin.name,
+      origin_zone_name: null,
       destination_name: hotelWithZone.name,
+      destination_zone_name: "Bávaro",
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
+      flight_departure_at: null,
     },
   ],
+};
+
+const sampleIssue: ReservationVoucherIssue = {
+  id: "77777777-7777-4777-8777-777777777777",
+  reservation_id: sampleReservation.id,
+  revision: 1,
+  issued_at: "2026-12-17T12:00:00+00:00",
 };
 
 function requireTransferRevision(command: ReservationRevision) {
@@ -542,6 +558,8 @@ function buildMockApis(overrides?: {
           : [],
     }),
     getReservationVoucher: vi.fn().mockResolvedValue(sampleVoucher),
+    issueReservationVoucher: vi.fn().mockResolvedValue(sampleIssue),
+    downloadReservationVoucher: vi.fn().mockResolvedValue(new Blob(["%PDF-"])),
     getReservationHistory: vi.fn().mockResolvedValue({
       data: [
         {
@@ -2573,7 +2591,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     );
   });
 
-  it("renders voucher preview exclusively from /voucher (no internal notes, prices, or contact emails) with print container isolation", async () => {
+  it("renders voucher preview exclusively from /voucher (with the holder contact, no internal notes or prices) with print container isolation", async () => {
     const mocks = buildMockApis();
     renderWithReservationRouter(
       () => (
@@ -2596,7 +2614,16 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     expect(within(voucherSection).getByText("Cartel con nombre en llegada.")).toBeTruthy();
     expect(within(voucherSection).queryByText("SECRETO INTERNO NO IMPRIMIR")).toBeNull();
     expect(within(voucherSection).queryByText("55.00 USD")).toBeNull();
-    expect(within(voucherSection).queryByText("elena@example.invalid")).toBeNull();
+    for (const [label, value] of [
+      [es.reservations.voucher.phone, "809-555-0177"],
+      [es.reservations.voucher.email, "elena@example.invalid"],
+      [es.reservations.voucher.languages, "Español"],
+      [es.reservations.voucher.members, "Marco Navarro, Lucas Navarro"],
+      [es.reservations.voucher.passengers, "2 Adulto · 1 Niño · 0 Infante"],
+    ])
+      expect(within(voucherSection).getByText(label).nextElementSibling?.textContent).toBe(value);
+    expect(within(voucherSection).getByText(/Por: Usuario Sintético/)).toBeTruthy();
+    expect(within(voucherSection).getByText(voucherDetails.instructions[0])).toBeTruthy();
 
     // History button opens audit log with actor_name
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.history }));
@@ -3766,6 +3793,7 @@ describe("Review points 1 to 10 on #203", () => {
     };
 
     const multiVoucher: ReservationVoucher = {
+      ...voucherDetails,
       type: "transfer",
       code: multiRouteReservation.code,
       status: "active",
@@ -3782,9 +3810,12 @@ describe("Review points 1 to 10 on #203", () => {
         kind: routeItem.kind,
         mode: routeItem.mode,
         origin_name: routeItem.origin_name,
+        origin_zone_name: null,
         destination_name: routeItem.destination_name,
+        destination_zone_name: null,
         scheduled_at: routeItem.scheduled_at,
         flight: routeItem.flight,
+        flight_departure_at: routeItem.flight_departure_at,
       })),
     };
 
@@ -3810,8 +3841,9 @@ describe("Review points 1 to 10 on #203", () => {
     );
 
     expect((await screen.findAllByText("AA 1042")).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Ruta 1").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Ruta 2").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Ruta 1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ruta 2").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Rutas (2)" })).toBeTruthy();
     expect(screen.getAllByText("DL 408").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("55.00 USD")).toBeTruthy();
     expect(screen.getByText("70.00 USD")).toBeTruthy();
@@ -3819,9 +3851,12 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText("125.00 USD")).toBeTruthy();
     expect(screen.getAllByText("Fecha y hora de llegada")).toHaveLength(2);
     expect(screen.getAllByText("Fecha y hora de recogida")).toHaveLength(2);
-    expect(
-      screen.getByText(es.reservations.routes.flightDeparture).nextElementSibling?.textContent,
-    ).toMatch(/14:00/);
+    // The detail and the voucher name it differently.
+    for (const label of [
+      es.reservations.routes.flightDeparture,
+      es.reservations.voucher.flightDeparture,
+    ])
+      expect(screen.getByText(label).nextElementSibling?.textContent).toMatch(/14:00/);
     expect(screen.getByRole("link", { name: es.catalog.actions.edit })).toBeTruthy();
   });
 
@@ -4258,15 +4293,19 @@ describe("Review points 1 to 10 on #203", () => {
       kind: "arrival" as const,
       mode: "private" as const,
       origin_name: airportOrigin.name,
+      origin_zone_name: null,
       destination_name: hotelWithZone.name,
+      destination_zone_name: "Bávaro",
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
+      flight_departure_at: null,
     };
     const errorSpy = vi.spyOn(console, "error");
     try {
       render(
         <ReservationVoucherPreview
           voucher={{
+            ...voucherDetails,
             type: "transfer",
             code: "R-0090",
             status: "active",
@@ -4286,7 +4325,8 @@ describe("Review points 1 to 10 on #203", () => {
 
       const cards = document.querySelectorAll(".voucher-route-card");
       expect(cards).toHaveLength(2);
-      expect(screen.getAllByText(`${airportOrigin.name} → ${hotelWithZone.name}`)).toHaveLength(2);
+      expect(screen.getAllByText(airportOrigin.name)).toHaveLength(2);
+      expect(screen.getAllByText(hotelWithZone.name)).toHaveLength(2);
       const duplicateKeyWarnings = errorSpy.mock.calls.filter((call) =>
         call.some((arg) => String(arg).includes("same key")),
       );
@@ -4972,8 +5012,83 @@ describe("F25b reservation lifecycle", () => {
     });
     const voucher = await screen.findByRole("article", { name: "R-0001" });
     expect(within(voucher).getByText(label)).toBeTruthy();
+    expect(within(voucher).getByRole("note").textContent).toContain("no es un voucher válido");
+    expect(screen.queryByRole("button", { name: es.reservations.voucher.download })).toBeNull();
     expect(voucher.textContent).not.toContain(record.status_reason);
     expect(voucher.textContent).not.toMatch(/motivo/i);
+  });
+
+  describe("voucher download", () => {
+    const downloadCopy = es.reservations.voucher;
+    const saved: string[] = [];
+    beforeEach(() => {
+      saved.length = 0;
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        saved.push(this.download);
+      });
+      // jsdom has neither of them.
+      Object.assign(URL, { createObjectURL: () => "blob:voucher", revokeObjectURL: () => {} });
+    });
+
+    it("issues the previewed revision and saves it without the holder in the file name", async () => {
+      let finish: (file: Blob) => void = () => {};
+      const issue = vi.fn().mockResolvedValue(sampleIssue);
+      const download = vi.fn(
+        () =>
+          new Promise<Blob>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      openDetail(sampleReservation, {
+        issueReservationVoucher: issue,
+        downloadReservationVoucher: download,
+      });
+      await userEvent.click(await screen.findByRole("button", { name: downloadCopy.download }));
+      const busy = await screen.findByRole("button", { name: downloadCopy.downloading });
+      expect((busy as HTMLButtonElement).disabled).toBe(true);
+      await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+      expect(issue.mock.calls[0]?.[2]).toBe(sampleReservation.id);
+      expect(issue.mock.calls[0]?.[3]).toEqual({
+        operation_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        expected_revision: 1,
+      });
+      finish(new Blob(["%PDF-"]));
+      expect(await screen.findByRole("button", { name: downloadCopy.download })).toBeTruthy();
+      expect(saved).toEqual(["voucher-R-0001.pdf"]);
+    });
+
+    it("retries an uncertain download with the same operation", async () => {
+      const issue = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Sin conexión de prueba"))
+        .mockResolvedValue(sampleIssue);
+      openDetail(sampleReservation, { issueReservationVoucher: issue });
+      await userEvent.click(await screen.findByRole("button", { name: downloadCopy.download }));
+      expect((await screen.findByRole("alert")).textContent).toBe("Sin conexión de prueba");
+      await userEvent.click(screen.getByRole("button", { name: downloadCopy.download }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(issue.mock.calls[1]?.[3]).toEqual(issue.mock.calls[0]?.[3]);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: downloadCopy.download }));
+      await waitFor(() => expect(saved).toHaveLength(2));
+      expect(issue.mock.calls[2]?.[3].operation_id).not.toBe(issue.mock.calls[0]?.[3].operation_id);
+    });
+
+    it("reloads the reservation when it changed meanwhile", async () => {
+      const voucher = vi.fn().mockResolvedValue(sampleVoucher);
+      openDetail(sampleReservation, {
+        getReservationVoucher: voucher,
+        issueReservationVoucher: vi
+          .fn()
+          .mockRejectedValue(new ApiRequestError(409, "conflict", "Cambió de prueba")),
+      });
+      await userEvent.click(await screen.findByRole("button", { name: downloadCopy.download }));
+      expect((await screen.findByRole("alert")).textContent).toBe("Cambió de prueba");
+      await waitFor(() => expect(voucher).toHaveBeenCalledTimes(2));
+      expect(saved).toEqual([]);
+    });
   });
 
   it("opens the creation form with the type from ?type=, like the list", async () => {

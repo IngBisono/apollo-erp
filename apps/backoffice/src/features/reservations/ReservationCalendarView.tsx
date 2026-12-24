@@ -320,6 +320,7 @@ export function ReservationCalendarView({
         <ReservationQuickDetail
           reservationId={openService.reservationId}
           code={openService.code}
+          csrfToken={csrfToken}
           date={day}
           service={dayQuery.data?.data.find((item) => calendarServiceKey(item) === openService.key)}
           reservationsApi={reservationsApi}
