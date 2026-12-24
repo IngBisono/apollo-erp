@@ -6,7 +6,7 @@ Estado de dirección: **las decisiones P0 fueron aprobadas el 2026-10-02**. Las 
 
 | Tema | Decisión aprobada | Registro principal |
 | --- | --- | --- |
-| Primer MVP | Back-office interno con plataforma, catálogo/tarifas, traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portales, PWA, B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y e-CF real quedan después. | ADR-0011 |
+| Primer MVP | Back-office interno con plataforma, catálogo/tarifas, traslados y excursiones, operaciones manuales y Finanzas básica sin pasarela (Tramo 2; precisión de 2026-12-24 en ADR-0029/0030). CRM (M5), portales, PWA, B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y e-CF real quedan después. | ADR-0011, ADR-0029 y ADR-0030 |
 | Fuente oficial | Travel Easy sigue oficial hasta una migración aprobada, reconciliada, reversible y autorizada por el propietario. | ADR-0005 |
 | Contabilidad | AureusERP mantiene el único libro; el MVP cubre factura/recibo, CxC, CxP, caja/bancos, gastos y conciliación básica. | ADR-0012 |
 | Fiscalidad dominicana | El adaptador e-CF existe como límite arquitectónico pero permanece desactivado hasta identificar proveedor/modalidad, validar sandbox/certificación y autorizar su activación. | ADR-0012 |

@@ -27,7 +27,7 @@ conexión real de Laravel y rechaza roles administrativos en el runtime dedicado
 Sus pruebas y límites están en `docs/development/database-binding.md`; no completa
 la suite multioperador, backup/restore ni M1.
 
-El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
+El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales y Finanzas básica sin pasarela (precisión de 2026-12-24 en ADR-0029/0030). CRM (M5), portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
 ## Documentos principales
 
@@ -87,7 +87,7 @@ El instalador descarga el commit aprobado en `apps/core` (ignorado por Git), apl
 - Línea base: AureusERP fijado al commit `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`; las actualizaciones entran únicamente mediante revisión de compatibilidad.
 - Frontend operativo: React + TypeScript, separado mediante una API versionada y contratos OpenAPI.
 - Administración/finanzas: Filament puede mantenerse inicialmente donde reduzca costo y riesgo.
-- CRM: ocho módulos propios —captura, cuentas 360°, oportunidades, actividades, cotización, aprobaciones, traspaso y analítica— construidos con patrones/componentes seleccionados de Atomic CRM; Krayin sirve como referencia funcional.
+- CRM: diferido a después del MVP (precisión de 2026-12-24 en ADR-0029/0030). Krayin quedó descartado y `#184` cerrado (`docs/audits/krayin-spike-2026-12.md`); cuando se retome, el punto de partida será CRM propio según ADR-0029 §5 (el diseño completo de ocho módulos permanece como referencia futura).
 - Flujo comercial: una oportunidad y una cotización no son reservas; Reservaciones acepta un traspaso validado e idempotente antes de crear la reserva.
 - B2C: Bagisto queda reservado para una fase posterior, conectado por API y sin duplicar contabilidad ni datos maestros.
 - Diseño: sistema neutral basado en tokens; la identidad visual definitiva queda aplazada.

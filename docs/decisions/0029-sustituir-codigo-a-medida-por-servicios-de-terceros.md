@@ -86,3 +86,10 @@ Varias piezas escritas a mano, o planificadas a mano, ya existen como servicio o
 
 - Con base en [la nota del spike S1](../audits/keycloak-spike-2026-12.md), se **aplaza Keycloak**: `modules/Apollo/Identity` se conserva en el Tramo 1 y lo pendiente de APOLLO-020 sigue detenido hasta que el propietario lo reactive.
 - La adopción de Keycloak se reevalúa únicamente cuando se incorpore Krayin (spike S3, `#184`) o al abrir portales externos (B2B/B2C).
+
+### Precisión del propietario (2026-12-24) — Cierre de S3 (`#184`) y CRM fuera del MVP
+
+- Con base en [la nota del spike S3](../audits/krayin-spike-2026-12.md), se **descarta Krayin CRM** y se cierra `#184` (`APOLLO-068`, aceptando la omisión de la Fase 2 ante los bloqueantes hallados en código).
+- El CRM completo (`M5`, `#36` a `#43`) sale del MVP y pasa a después del MVP (`tras-mvp`). No se elige todavía cómo implementarlo; cuando se retome, el punto de partida es CRM propio según la regla de §5.
+- Keycloak sigue aplazado y, al descartarse Krayin, solo se reevalúa al abrir portales externos (B2B/B2C).
+- El perfil `Ventas` (`Sales`) y sus capacidades ya integrados en `modules/Apollo/Identity` se conservan sin modificar código.

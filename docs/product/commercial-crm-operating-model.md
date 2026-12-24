@@ -1,9 +1,11 @@
 # Modelo operativo de Comercial/Ventas y CRM turístico
 
-- Estado: aprobado para planificación; implementación no iniciada
+- Estado: diferido a después del MVP por decisión del propietario de 2026-12-24 ([ADR-0029](../decisions/0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md) y [ADR-0030](../decisions/0030-mvp-en-dos-tramos-y-gobernanza-ligera.md)); diseño futuro, implementación no iniciada
 - Fecha: 2026-09-24
 - Fuente interna principal: `Alcega Travel → Comercial / Ventas → Funciones`
 - Alcance: captación, calificación, cotización, seguimiento, cierre, traspaso a Reservas, gestión de agencias y desarrollo comercial
+
+> Nota (2026-12-24): el CRM completo (`M5`, `#36` a `#43`) pasa a después del MVP. Krayin queda descartado y `#184` cerrado ([spike S3](../audits/krayin-spike-2026-12.md)); cuando se retome, el punto de partida será CRM propio según ADR-0029 §5. Este documento permanece como especificación de referencia futura.
 
 Este documento fija la propuesta funcional aprobada para adaptar el CRM de Apollo a la realidad de un tour operador. Está incorporado al plan maestro, pero no autoriza ni inicia implementación.
 
@@ -357,7 +359,7 @@ El alta de agencia no concede crédito, tarifa especial ni permiso de reservar a
 | Fuente | Reutilizar/adaptar | No adoptar como autoridad |
 | --- | --- | --- |
 | Atomic CRM | Componentes/patrones de contactos, compañías, tareas, notas, activity feed, deals, filtros y kanban | Supabase, tablas o API como segundo backend |
-| Krayin | Evaluar paquetes MIT de Activity, Contact, Lead, Quote, Attribute, Workflow y ACL; sus límites por paquete son útiles | Instalar el CRM completo si duplica Partes, precios, identidad o finanzas de Apollo |
+| Krayin | Referencia histórica de paquetes (Activity, Contact, Lead, Attribute, Workflow); evaluado y descartado como sistema en `#184` (`docs/audits/krayin-spike-2026-12.md`) | No adoptar como sistema ni copiar código copyleft/duplicado |
 | Frappe CRM | Referencia para Lead→Deal, organización con múltiples contactos, timeline, asignación y forecast | Incorporar otro backend o asumir compatibilidad de licencia/stack sin auditoría |
 | Odoo CRM | Referencia para próxima actividad, planes de actividades y disciplina del pipeline | Copiar módulos o mezclar su ORM con Apollo |
 | Rezdy | Referencia turística para agentes, tarifas negociadas, comisiones, forma de pago, referencia y atribución por canal | Usarlo como sistema maestro o copiar su lógica propietaria literalmente |
