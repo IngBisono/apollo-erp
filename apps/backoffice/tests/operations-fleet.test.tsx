@@ -247,7 +247,6 @@ describe("F29b Choferes & Vehículos UI", () => {
             {
               id: DRIVER_1_ID,
               name: "Carlos Vega",
-              phone: null,
               languages: ["es"],
               license_expires_on: null,
               active: true,
@@ -271,6 +270,8 @@ describe("F29b Choferes & Vehículos UI", () => {
 
     renderFleetApp(viewOnlyMembership, "/app/operaciones/choferes");
     expect(await screen.findByText("Carlos Vega")).toBeTruthy();
+    expect(screen.getByText(es.operations.fleet.dispatchOnlyValue)).toBeTruthy();
+    expect(screen.queryByText("Sin teléfono")).toBeNull();
     expect(screen.getByText(es.operations.fleet.readOnlyNotice)).toBeTruthy();
     expect(screen.getByText(es.operations.drivers.license.missing)).toBeTruthy();
     expect(screen.queryByRole("button", { name: es.operations.drivers.createAction })).toBeNull();
@@ -2360,5 +2361,264 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
       within(reviewDialog).getAllByText(es.operations.noReservation).length,
     ).toBeGreaterThanOrEqual(2);
     expect(within(reviewDialog).queryByText("null")).toBeNull();
+  });
+});
+
+describe("F29c privacidad del chofer", () => {
+  it("formats omitted driver fields as Solo Despacho, distinguishes phone: null, and explains dispatch-only history changes", () => {
+    const initialRedacted: OperationDriverChange = {
+      operation_id: "op-priv-1",
+      entity_id: DRIVER_1_ID,
+      actor_user_id: 7,
+      actor_name: "Ana Ruiz",
+      before: null,
+      after: {
+        id: DRIVER_1_ID,
+        name: "Carlos Vega",
+        languages: ["es"],
+        license_expires_on: "2027-06-01",
+        active: true,
+        unavailability: [
+          {
+            starts_at: "2026-12-22T08:00:00-04:00",
+            ends_at: "2026-12-22T12:00:00-04:00",
+          },
+        ],
+        revision: 1,
+      },
+      occurred_at: "2026-12-20T14:00:00Z",
+    };
+    const initialLines = formatDriverChangeSummary(initialRedacted);
+    expect(initialLines.some((line) => line.includes(es.operations.fleet.dispatchOnlyValue))).toBe(
+      true,
+    );
+    expect(initialLines.some((line) => line.includes("Sin dato"))).toBe(false);
+
+    const phoneOnlyRedacted: OperationDriverChange = {
+      ...initialRedacted,
+      operation_id: "op-priv-2",
+      before: initialRedacted.after,
+      after: { ...initialRedacted.after, revision: 2 },
+      restricted_changes: ["phone"],
+    };
+    expect(formatDriverChangeSummary(phoneOnlyRedacted)).toEqual([
+      es.operations.drivers.dispatchOnlyPhoneChanged,
+    ]);
+
+    const reasonOnlyRedacted: OperationDriverChange = {
+      ...initialRedacted,
+      operation_id: "op-priv-3",
+      before: { ...initialRedacted.after, revision: 2 },
+      after: { ...initialRedacted.after, revision: 3 },
+      restricted_changes: ["unavailability_reason"],
+    };
+    expect(formatDriverChangeSummary(reasonOnlyRedacted)).toEqual([
+      es.operations.drivers.dispatchOnlyReasonChanged,
+    ]);
+
+    const nullPhoneDispatch: OperationDriverChange = {
+      ...initialRedacted,
+      operation_id: "op-priv-4",
+      after: { ...initialRedacted.after, phone: null, unavailability: [] },
+    };
+    const dispatchLines = formatDriverChangeSummary(nullPhoneDispatch);
+    expect(
+      dispatchLines.some(
+        (line) =>
+          line.includes(es.operations.drivers.fields.phone) &&
+          line.includes(es.operations.fleet.historyFieldEmpty),
+      ),
+    ).toBe(true);
+    expect(dispatchLines.some((line) => line.includes(es.operations.fleet.dispatchOnlyValue))).toBe(
+      false,
+    );
+  });
+
+  it("shows Solo Despacho for operations.view in driver list and history while keeping vehicle reasons visible and showing phone/null correctly for dispatch", async () => {
+    const viewOnlyDriver: OperationDriver = {
+      id: DRIVER_1_ID,
+      name: "Carlos Vega",
+      languages: ["es"],
+      license_expires_on: "2027-06-01",
+      active: true,
+      unavailability: [
+        {
+          starts_at: "2026-12-22T08:00:00-04:00",
+          ends_at: "2026-12-22T12:00:00-04:00",
+        },
+      ],
+      revision: 3,
+    };
+    const viewOnlyHistory: OperationDriverChange[] = [
+      {
+        operation_id: "op-hist-3",
+        entity_id: DRIVER_1_ID,
+        actor_user_id: 7,
+        actor_name: "Ana Ruiz",
+        before: { ...viewOnlyDriver, revision: 2 },
+        after: viewOnlyDriver,
+        restricted_changes: ["unavailability_reason"],
+        occurred_at: "2026-12-20T15:00:00Z",
+      },
+      {
+        operation_id: "op-hist-2",
+        entity_id: DRIVER_1_ID,
+        actor_user_id: 7,
+        actor_name: "Ana Ruiz",
+        before: { ...viewOnlyDriver, revision: 1 },
+        after: { ...viewOnlyDriver, revision: 2 },
+        restricted_changes: ["phone"],
+        occurred_at: "2026-12-20T14:30:00Z",
+      },
+      {
+        operation_id: "op-hist-1",
+        entity_id: DRIVER_1_ID,
+        actor_user_id: 7,
+        actor_name: "Ana Ruiz",
+        before: null,
+        after: { ...viewOnlyDriver, revision: 1 },
+        occurred_at: "2026-12-20T14:00:00Z",
+      },
+    ];
+    const vehicle: OperationVehicle = {
+      id: VEHICLE_1_ID,
+      name: "Bus 12",
+      plate: "P-901",
+      vehicle_type: "Bus",
+      passenger_capacity: 12,
+      luggage_capacity: 10,
+      active: true,
+      unavailability: [
+        {
+          starts_at: "2026-12-22T08:00:00-04:00",
+          ends_at: "2026-12-22T12:00:00-04:00",
+          reason: "Mantenimiento de frenos",
+        },
+      ],
+      revision: 1,
+    };
+
+    let activeHeader: string | null = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      activeHeader = req.headers.get("X-Apollo-Membership");
+      const url = new URL(req.url);
+      if (url.pathname === "/api/apollo/v1/operations/drivers") {
+        if (activeHeader === dispatchMembership.id) {
+          return jsonResponse({
+            data: [
+              {
+                ...viewOnlyDriver,
+                phone: "809-555-0188",
+                unavailability: [
+                  {
+                    starts_at: "2026-12-22T08:00:00-04:00",
+                    ends_at: "2026-12-22T12:00:00-04:00",
+                    reason: "Permiso médico",
+                  },
+                ],
+              },
+              {
+                id: DRIVER_2_ID,
+                name: "Pedro Sin Teléfono",
+                phone: null,
+                languages: ["es"],
+                license_expires_on: null,
+                active: true,
+                unavailability: [],
+                revision: 1,
+              },
+            ],
+            page: 1,
+            has_more: false,
+          });
+        }
+        return jsonResponse({ data: [viewOnlyDriver], page: 1, has_more: false });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/drivers/${DRIVER_1_ID}/history`) {
+        return jsonResponse({
+          data:
+            activeHeader === dispatchMembership.id
+              ? [
+                  {
+                    operation_id: "op-disp-1",
+                    entity_id: DRIVER_1_ID,
+                    actor_user_id: 7,
+                    actor_name: "Ana Ruiz",
+                    before: null,
+                    after: {
+                      ...viewOnlyDriver,
+                      phone: "809-555-0188",
+                      unavailability: [
+                        {
+                          starts_at: "2026-12-22T08:00:00-04:00",
+                          ends_at: "2026-12-22T12:00:00-04:00",
+                          reason: "Permiso médico",
+                        },
+                      ],
+                    },
+                    occurred_at: "2026-12-20T14:00:00Z",
+                  },
+                ]
+              : viewOnlyHistory,
+          page: 1,
+          has_more: false,
+        });
+      }
+      if (url.pathname === "/api/apollo/v1/operations/vehicles") {
+        return jsonResponse({ data: [vehicle], page: 1, has_more: false });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/vehicles/${VEHICLE_1_ID}/history`) {
+        return jsonResponse({
+          data: [
+            {
+              operation_id: "op-veh-1",
+              entity_id: VEHICLE_1_ID,
+              actor_user_id: 7,
+              actor_name: "Ana Ruiz",
+              before: null,
+              after: vehicle,
+              occurred_at: "2026-12-20T14:00:00Z",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(viewOnlyMembership, "/app/operaciones/choferes");
+    expect(await screen.findByText("Carlos Vega")).toBeTruthy();
+    expect(screen.getByText(es.operations.fleet.dispatchOnlyValue)).toBeTruthy();
+    expect(screen.queryByText("Sin teléfono")).toBeNull();
+    expect(screen.queryByText("Permiso médico")).toBeNull();
+    expect(screen.queryByText("809-555-0188")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(es.operations.drivers.dispatchOnlyReasonChanged)).toBeTruthy();
+    expect(screen.getByText(es.operations.drivers.dispatchOnlyPhoneChanged)).toBeTruthy();
+    expect(screen.getAllByText(/Solo Despacho/).length).toBeGreaterThanOrEqual(2);
+    await user.click(screen.getByRole("button", { name: /Cerrar historial/ }));
+
+    // Vehicles retain unavailability reason for operations.view
+    await user.click(screen.getByRole("link", { name: es.operations.views.vehicles }));
+    expect(await screen.findByText("Bus 12")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(/Mantenimiento de frenos/)).toBeTruthy();
+
+    cleanup();
+
+    // Dispatch membership renders real phone, unavailability reason, and never Solo Despacho for phone: null
+    renderFleetApp(dispatchMembership, "/app/operaciones/choferes");
+    expect(await screen.findByText("809-555-0188")).toBeTruthy();
+    expect(screen.getByText("Pedro Sin Teléfono")).toBeTruthy();
+    expect(screen.queryByText(es.operations.fleet.dispatchOnlyValue)).toBeNull();
+    const historyBtns = screen.getAllByRole("button", { name: es.catalog.actions.history });
+    await user.click(historyBtns[0]);
+    expect(await screen.findByText(/Permiso médico/)).toBeTruthy();
+    expect(screen.queryByText(es.operations.fleet.dispatchOnlyValue)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ namespace Apollo\Operations\Application;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Operations\Domain\DriverProjection;
 use Apollo\Operations\Domain\FleetKind;
 use Apollo\Operations\Domain\OperationText;
 
@@ -34,30 +35,47 @@ final readonly class Fleet
      */
     public function list(FleetKind $kind, array $filters, int $page): array
     {
-        return $this->store->list($this->access->authorizeAny(self::VIEW)->operatorId, $kind, $filters, $page);
+        $actor = $this->access->authorizeAny(self::VIEW);
+        $result = $this->store->list($actor->operatorId, $kind, $filters, $page);
+        if ($kind === FleetKind::Driver) {
+            $canDispatch = $actor->allows('operations.dispatch');
+            $result['data'] = array_map(
+                static fn (array $driver): array => DriverProjection::forReader($driver, $canDispatch),
+                $result['data'],
+            );
+        }
+
+        return $result;
     }
 
     /** @return array<string, mixed> */
     public function find(FleetKind $kind, string $id): array
     {
-        $operator = $this->access->authorizeAny(self::VIEW)->operatorId;
+        $actor = $this->access->authorizeAny(self::VIEW);
+        $record = (OperationText::isId($id) ? $this->store->find($actor->operatorId, $kind, $id) : null) ?? throw new OperationNotFound;
 
-        return (OperationText::isId($id) ? $this->store->find($operator, $kind, $id) : null) ?? throw new OperationNotFound;
+        return $kind === FleetKind::Driver ? DriverProjection::forReader($record, $actor->allows('operations.dispatch')) : $record;
     }
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(FleetKind $kind, string $id, int $page): array
     {
-        $operator = $this->access->authorizeAny(self::VIEW)->operatorId;
+        $actor = $this->access->authorizeAny(self::VIEW);
+        $operator = $actor->operatorId;
         if (! OperationText::isId($id) || $this->store->find($operator, $kind, $id) === null) {
             throw new OperationNotFound;
         }
         $result = $this->store->history($operator, $kind, $id, $page);
         $names = $this->actors->lookup(array_values(array_unique(array_column($result['data'], 'actor_user_id'))));
-        $result['data'] = array_map(static fn (array $change): array => [
-            ...$change,
-            'actor_name' => $names[$change['actor_user_id']] ?? null,
-        ], $result['data']);
+        $canDispatch = $actor->allows('operations.dispatch');
+        $result['data'] = array_map(static function (array $change) use ($kind, $names, $canDispatch): array {
+            $withActor = [
+                ...$change,
+                'actor_name' => $names[$change['actor_user_id']] ?? null,
+            ];
+
+            return $kind === FleetKind::Driver ? DriverProjection::historyForReader($withActor, $canDispatch) : $withActor;
+        }, $result['data']);
 
         return $result;
     }

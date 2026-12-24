@@ -387,7 +387,7 @@ export function VehiclesSection({
         unavailability: vars.vehicle.unavailability.map((period) => ({
           starts_at: period.starts_at,
           ends_at: period.ends_at,
-          reason: period.reason,
+          reason: period.reason ?? "",
         })),
       });
     },

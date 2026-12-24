@@ -2826,6 +2826,7 @@ export const es = {
       historyPeriodAdded: (summary: string) => `Periodo añadido: ${summary}`,
       historyPeriodRemoved: (summary: string) => `Periodo quitado: ${summary}`,
       historyFieldEmpty: "Sin dato",
+      dispatchOnlyValue: "Solo Despacho",
       unavailability: {
         legend: "Periodos de no disponibilidad (hora de Santo Domingo)",
         description:
@@ -2883,6 +2884,9 @@ export const es = {
       updatedNotice: (name: string) => `Chofer "${name}" actualizado correctamente.`,
       reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
       activeCheckboxLabel: "Chofer activo para asignaciones operativas",
+      dispatchOnlyPhoneChanged: "Teléfono: cambió un dato reservado a Despacho.",
+      dispatchOnlyReasonChanged:
+        "Motivo de no disponibilidad: cambió un dato reservado a Despacho.",
       confirmToggleTitle: (active: boolean) => (active ? "Desactivar chofer" : "Reactivar chofer"),
       confirmToggleDescription: (name: string, active: boolean) =>
         active
