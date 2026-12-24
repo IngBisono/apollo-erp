@@ -11,6 +11,11 @@ use Apollo\Operations\Domain\OperationText;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Operations\\', $root.'/modules/Apollo/Operations/src');
+$loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
+
+use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteWithdrawalCause;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 
 $id = '00000000-0000-4000-8000-000000000021';
 $missionId = '00000000-0000-4000-8000-000000000022';
@@ -132,12 +137,87 @@ $projected = OperationServiceProjection::project(
 );
 $json = json_encode($projected, JSON_THROW_ON_ERROR);
 check(! str_contains($json, '99.99') && ! str_contains($json, 'forbidden-email@example.invalid'), 'Projection excludes pricing and email even if present in source map');
-check(array_keys($projected) === [
-    'id', 'mission_id', 'revision', 'reservation_id', 'route_id', 'branch_id', 'code', 'holder_name', 'lead_name', 'kind',
-    'adults', 'children', 'infants', 'language', 'phone', 'flight', 'mode', 'origin_name',
-    'destination_name', 'scheduled_at', 'business_date', 'public_notes', 'internal_notes',
-    'planning_status', 'execution_status', 'route_changed', 'closed', 'closed_cause', 'assignment', 'stops', 'attention', 'as_of',
-], 'Projection key set is exact');
+check($projected['type'] === 'transfer' && array_keys($projected) === [
+    'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
+    'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
+    'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
+    'closed', 'closed_cause', 'assignment', 'attention', 'as_of', 'type', 'route_id', 'lead_name',
+    'kind', 'flight', 'mode', 'origin_name', 'destination_name', 'stops',
+], 'Transfer projection key set is exact');
+
+// Excursion mission rejects own fleet and projects product, shift, pickup and supplier without pricing/email.
+$excursionMission = ['service_type' => 'excursion', ...$unassigned];
+fails(fn () => MissionState::applyAssignment($excursionMission, $own, null), InvalidArgumentException::class);
+$excursionAssigned = MissionState::applyAssignment($excursionMission, $supplier, null);
+check($excursionAssigned['assignment_kind'] === 'supplier' && $excursionAssigned['planning_status'] === 'assigned',
+    'Excursion mission accepts supplier assignment');
+
+$projectedExcursion = OperationServiceProjection::project(
+    [
+        'reservation_id'      => $id,
+        'branch_id'           => 'branch-a',
+        'code'                => 'R-000010',
+        'holder_name'         => 'Carlos Mora',
+        'adults'              => 2,
+        'children'            => 0,
+        'infants'             => 1,
+        'language'            => 'es',
+        'phone'               => '809-555-0199',
+        'excursion_id'        => $id,
+        'excursion_name'      => 'Isla Saona',
+        'shift_id'            => $missionId,
+        'shift_name'          => 'Mañana',
+        'shift_time'          => '08:00',
+        'lodging_id'          => $supplierId,
+        'lodging_name'        => 'Hotel Sol',
+        'pickup_time'         => '07:15',
+        'pickup_location'     => 'Lobby',
+        'pickup_instructions' => 'Estar 10 min antes',
+        'pickup_pending'      => false,
+        'details'             => 'Sin alérgicos',
+        'scheduled_at'        => '2030-01-15T07:15:00-04:00',
+        'sort_instant'        => '2030-01-15T11:15:00.000000Z',
+        'business_date'       => '2030-01-15',
+        'public_notes'        => 'Public note',
+        'internal_notes'      => 'Internal note',
+        'email'               => 'forbidden-email@example.invalid',
+        'total'               => '150.00',
+    ],
+    ['id' => $id, 'service_type' => 'excursion', 'route_id' => null, 'reservation_id' => $id, 'branch_id' => 'branch-a'],
+    ['id' => $missionId, ...$excursionAssigned],
+    [],
+    [$supplierId => 'Operadora Saona'],
+    new DateTimeImmutable('2030-01-15T06:30:00-04:00'),
+);
+$excJson = json_encode($projectedExcursion, JSON_THROW_ON_ERROR);
+check(! str_contains($excJson, '150.00') && ! str_contains($excJson, 'forbidden-email@example.invalid'),
+    'Excursion projection excludes pricing and email');
+check($projectedExcursion['type'] === 'excursion' && $projectedExcursion['attention'] === ['next_60']
+    && $projectedExcursion['pickup'] === [
+        'lodging_id'   => $supplierId,
+        'lodging_name' => 'Hotel Sol',
+        'time'         => '07:15',
+        'location'     => 'Lobby',
+        'instructions' => 'Estar 10 min antes',
+        'pending'      => false,
+    ]
+    && array_keys($projectedExcursion) === [
+        'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
+        'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
+        'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
+        'closed', 'closed_cause', 'assignment', 'attention', 'as_of', 'type', 'excursion_id',
+        'excursion_name', 'shift_id', 'shift_name', 'shift_time', 'pickup', 'details',
+    ], 'Excursion projection key set and pickup are exact');
+
+// RouteSyncRequest::forExcursion invariants.
+$excSync = RouteSyncRequest::forExcursion(
+    'operator-a', $id, 1, $missionId, null, $id, false, ['excursion', 'supplier'], '2030-01-15T00:00:00Z', $supplierId,
+);
+check($excSync->serviceType === 'excursion' && $excSync->routeId === null && $excSync->kind === null && $excSync->supplierId === $supplierId,
+    'Excursion sync request preserves type and supplier');
+fails(fn () => RouteSyncRequest::forExcursion('operator-a', $id, 1, $missionId, null, $id, false, ['flight'], '2030-01-15T00:00:00Z'), InvalidArgumentException::class);
+fails(fn () => RouteSyncRequest::forExcursion('operator-a', $id, 1, $missionId, null, $id, false, [], '2030-01-15T00:00:00Z', null, RouteWithdrawalCause::RouteRemoved, false, '2030-01-15T08:00:00-04:00'), InvalidArgumentException::class);
+fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $missionId, null, $id, $id, true, [], '2030-01-15T00:00:00Z', TransferRouteKind::Arrival, supplierId: $supplierId), InvalidArgumentException::class);
 
 // History event enrichment: resolved supplier, own fleet (null) and unresolvable supplier (null).
 check(OperationServiceProjection::enrichEventState(null, [$supplierId => 'Transporte Caribe']) === null, 'Null event before stays null');

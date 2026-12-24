@@ -142,6 +142,7 @@ const baseService: OperationService = {
   mission_id: MISSION_1_ID,
   revision: 1,
   reservation_id: RES_1_ID,
+  type: "transfer",
   route_id: ROUTE_1_ID,
   branch_id: "puj-01",
   code: "R-0101",

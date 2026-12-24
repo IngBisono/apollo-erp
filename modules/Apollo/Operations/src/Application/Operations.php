@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Operations\Application;
 
+use Apollo\Excursions\Contracts\ExcursionDirectory;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
@@ -39,51 +40,119 @@ final readonly class Operations
         private OperationStore $store,
         private OperationalRouteDirectory $routes,
         private SupplierDirectory $suppliers,
+        private ExcursionDirectory $excursions,
         private OperationClock $clock,
     ) {}
 
     /** @return list<array{id: string, name: string}> */
-    public function suppliers(): array
+    public function suppliers(string $service = 'transport', ?string $excursionId = null): array
     {
         $operator = $this->access->authorizeAny(self::DISPATCH)->operatorId;
+        if ($excursionId !== null && ($service !== 'excursion' || ! OperationText::isId($excursionId))) {
+            throw new InvalidArgumentException('Excursion filter requires excursion supplier service and a valid ID.');
+        }
 
-        return $this->suppliers->transportSuppliers($operator);
+        $suppliers = $this->suppliers->suppliersForService($operator, $service);
+        if ($excursionId === null) {
+            return $suppliers;
+        }
+
+        $allowed = $this->excursions->supplierIds($operator, $excursionId) ?? throw new OperationNotFound;
+        $allowedSet = array_flip($allowed);
+
+        return array_values(array_filter(
+            $suppliers,
+            static fn (array $supplier): bool => isset($allowedSet[$supplier['id']]),
+        ));
     }
 
     /**
-     * @param  array{planning_status?: string, execution_status?: string, mode?: string, closed?: bool}  $filters
+     * @param  array{planning_status?: string, execution_status?: string, type?: string, mode?: string, closed?: bool}  $filters
      * @return array{data: list<array<string, mixed>>, page: int, has_more: bool, as_of: string}
      */
     public function listServices(string $date, array $filters, int $page): array
     {
         $actor = $this->access->authorizeAny(self::VIEW);
         $asOf = $this->clock->now();
+        $type = $filters['type'] ?? null;
         $mode = $filters['mode'] ?? null;
         $withdrawn = $filters['closed'] ?? false;
+        $combined = [];
+
         if ($withdrawn) {
             $bundles = $this->store->withdrawnOn($actor->operatorId, $actor->branchId, $date, $filters);
-            $routes = $this->routes->byRouteIds($actor->operatorId, $actor->branchId, array_keys($bundles));
+            $routeIds = [];
+            $excursionResIds = [];
+            foreach ($bundles as $bundle) {
+                if ($bundle['service']['service_type'] === 'excursion') {
+                    if ($mode === null) {
+                        $excursionResIds[] = $bundle['service']['reservation_id'];
+                    }
+                } elseif ($bundle['service']['route_id'] !== null) {
+                    $routeIds[] = $bundle['service']['route_id'];
+                }
+            }
+            $routes = $routeIds === [] ? [] : $this->routes->byRouteIds($actor->operatorId, $actor->branchId, $routeIds);
+            $excursions = $excursionResIds === [] ? [] : $this->routes->excursionsByReservationIds($actor->operatorId, $actor->branchId, $excursionResIds);
+
+            foreach ($bundles as $bundle) {
+                $isExcursion = $bundle['service']['service_type'] === 'excursion';
+                if ($isExcursion) {
+                    if ($mode !== null) {
+                        continue;
+                    }
+                    $detail = $excursions[$bundle['service']['reservation_id']] ?? null;
+                } else {
+                    $detail = $routes[$bundle['service']['route_id'] ?? ''] ?? null;
+                }
+                if ($detail === null) {
+                    continue;
+                }
+                $detail = self::atWithdrawal($detail, $bundle['mission']);
+                if ($detail['business_date'] !== $date || (! $isExcursion && $mode !== null && $detail['mode'] !== $mode)) {
+                    continue;
+                }
+                $combined[] = [
+                    'detail'  => $detail,
+                    'service' => $bundle['service'],
+                    'mission' => $bundle['mission'],
+                    'stops'   => $bundle['stops'],
+                ];
+            }
         } else {
-            $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $mode);
-            $bundles = $this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters);
-        }
-        $combined = [];
-        foreach ($bundles as $routeId => $bundle) {
-            if (! isset($routes[$routeId])) {
-                continue;
+            if ($type !== 'excursion') {
+                $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $mode);
+                $transferBundles = $this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters);
+                foreach ($transferBundles as $routeId => $bundle) {
+                    if (! isset($routes[$routeId])) {
+                        continue;
+                    }
+                    $combined[] = [
+                        'detail'  => $routes[$routeId],
+                        'service' => $bundle['service'],
+                        'mission' => $bundle['mission'],
+                        'stops'   => $bundle['stops'],
+                    ];
+                }
             }
-            $route = self::atWithdrawal($routes[$routeId], $bundle['mission']);
-            if ($withdrawn && ($route['business_date'] !== $date || ($mode !== null && $route['mode'] !== $mode))) {
-                continue;
+            if ($type !== 'transfer' && $mode === null) {
+                $excursions = $this->routes->excursionsByBusinessDate($actor->operatorId, $actor->branchId, $date);
+                $excursionBundles = $this->store->byExcursionReservationIds($actor->operatorId, $actor->branchId, array_keys($excursions), $filters);
+                foreach ($excursionBundles as $reservationId => $bundle) {
+                    if (! isset($excursions[$reservationId])) {
+                        continue;
+                    }
+                    $combined[] = [
+                        'detail'  => $excursions[$reservationId],
+                        'service' => $bundle['service'],
+                        'mission' => $bundle['mission'],
+                        'stops'   => $bundle['stops'],
+                    ];
+                }
             }
-            $combined[] = [
-                'route'   => $route,
-                'service' => $bundle['service'],
-                'mission' => $bundle['mission'],
-                'stops'   => $bundle['stops'],
-            ];
         }
-        usort($combined, static fn (array $a, array $b): int => $a['route']['sort_instant'] <=> $b['route']['sort_instant']
+
+        usort($combined, static fn (array $a, array $b): int => $a['detail']['sort_instant'] <=> $b['detail']['sort_instant']
             ?: $a['service']['id'] <=> $b['service']['id']);
 
         $offset = ($page - 1) * self::PAGE_SIZE;
@@ -101,7 +170,7 @@ final readonly class Operations
 
         return [
             'data'     => array_map(static fn (array $item): array => OperationServiceProjection::project(
-                $item['route'],
+                $item['detail'],
                 $item['service'],
                 $item['mission'],
                 $item['stops'],
@@ -122,10 +191,9 @@ final readonly class Operations
             throw new OperationNotFound;
         }
         $bundle = $this->store->findByServiceId($actor->operatorId, $actor->branchId, $serviceId) ?? throw new OperationNotFound;
-        $routes = $this->routes->byRouteIds($actor->operatorId, $actor->branchId, [$bundle['service']['route_id']]);
-        $route = $routes[$bundle['service']['route_id']] ?? throw new OperationNotFound;
+        $detail = $this->loadDetail($actor->operatorId, $actor->branchId, $bundle['service']);
 
-        return $this->projectSingle($actor->operatorId, $route, $bundle['service'], $bundle['mission'], $bundle['stops']);
+        return $this->projectSingle($actor->operatorId, $detail, $bundle['service'], $bundle['mission'], $bundle['stops']);
     }
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
@@ -179,8 +247,20 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            function (string $operator, array $mission) use ($assignment, $reason): array {
-                if (! $assignment->isClear() && $assignment->kind === 'supplier') {
+            function (string $operator, ?string $branchId, array $service, array $mission) use ($assignment, $reason): array {
+                if ($service['service_type'] === 'excursion') {
+                    if ($assignment->kind === 'own') {
+                        throw new InvalidArgumentException('Excursion services only admit supplier assignment.');
+                    }
+                    if (! $assignment->isClear() && $assignment->kind === 'supplier') {
+                        $excursion = $this->routes->excursionsByReservationIds($operator, $branchId, [$service['reservation_id']])[$service['reservation_id']] ?? null;
+                        $supplier = $this->suppliers->supplier($operator, (string) $assignment->supplierId);
+                        if ($supplier === null || ! $supplier['available'] || ! in_array('excursion', $supplier['services'], true)
+                            || $excursion === null || ! $this->excursions->hasSupplier($operator, $excursion['excursion_id'], (string) $assignment->supplierId)) {
+                            throw new InvalidArgumentException('Selected supplier is unavailable or not authorized for this excursion.');
+                        }
+                    }
+                } elseif (! $assignment->isClear() && $assignment->kind === 'supplier') {
                     $supplier = $this->suppliers->supplier($operator, (string) $assignment->supplierId);
                     if ($supplier === null || ! $supplier['available'] || ! in_array('transport', $supplier['services'], true)) {
                         throw new InvalidArgumentException('Selected supplier is unavailable or does not provide transport.');
@@ -210,7 +290,7 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            static fn (string $operator, array $mission): array => [
+            static fn (string $operator, ?string $branchId, array $service, array $mission): array => [
                 'execution_transition',
                 $reason,
                 MissionState::applyTransition($mission, $targetStatus, $reason),
@@ -234,7 +314,7 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            static fn (string $operator, array $mission): array => [
+            static fn (string $operator, ?string $branchId, array $service, array $mission): array => [
                 'route_reviewed',
                 $reason,
                 MissionState::applyRouteReview($mission),
@@ -244,7 +324,7 @@ final readonly class Operations
 
     /**
      * @param  non-empty-list<string>  $capabilities
-     * @param  callable(string, array<string, mixed>): array{0: string, 1: ?string, 2: array<string, mixed>}  $mutate
+     * @param  callable(string, ?string, array<string, mixed>, array<string, mixed>): array{0: string, 1: ?string, 2: array<string, mixed>}  $mutate
      * @return array<string, mixed>
      */
     private function mutateMission(
@@ -290,7 +370,7 @@ final readonly class Operations
 
                 return [
                     'service' => $bundle['service'],
-                    'mission' => self::missionFromEventSnapshot($missionId, $previous['after']),
+                    'mission' => self::missionFromEventSnapshot($missionId, $previous['after'], $bundle['service']['service_type']),
                     'stops'   => $bundle['stops'],
                 ];
             }
@@ -304,7 +384,7 @@ final readonly class Operations
             }
 
             try {
-                [$eventType, $reason, $afterMission] = $mutate($operator, $bundle['mission']);
+                [$eventType, $reason, $afterMission] = $mutate($operator, $current->branchId, $bundle['service'], $bundle['mission']);
             } catch (OperationStateConflict $conflict) {
                 throw new OperationConflict($conflict->errorCode);
             }
@@ -326,10 +406,24 @@ final readonly class Operations
             ];
         });
 
-        $routes = $this->routes->byRouteIds($operator, $actor->branchId, [$result['service']['route_id']]);
-        $route = $routes[$result['service']['route_id']] ?? throw new OperationNotFound;
+        $detail = $this->loadDetail($operator, $actor->branchId, $result['service']);
 
-        return $this->projectSingle($operator, $route, $result['service'], $result['mission'], $result['stops']);
+        return $this->projectSingle($operator, $detail, $result['service'], $result['mission'], $result['stops']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $service
+     * @return array<string, mixed>
+     */
+    private function loadDetail(string $operator, ?string $branchId, array $service): array
+    {
+        if ($service['service_type'] === 'excursion') {
+            return $this->routes->excursionsByReservationIds($operator, $branchId, [$service['reservation_id']])[$service['reservation_id']]
+                ?? throw new OperationNotFound;
+        }
+
+        return $this->routes->byRouteIds($operator, $branchId, [$service['route_id']])[$service['route_id']]
+            ?? throw new OperationNotFound;
     }
 
     /**
@@ -377,12 +471,13 @@ final readonly class Operations
      * @param  array<string, mixed>  $snapshot
      * @return array<string, mixed>
      */
-    private static function missionFromEventSnapshot(string $missionId, array $snapshot): array
+    private static function missionFromEventSnapshot(string $missionId, array $snapshot, string $serviceType = 'transfer'): array
     {
         $assignment = $snapshot['assignment'] ?? null;
 
         return [
             'id'               => $missionId,
+            'service_type'     => $serviceType,
             'planning_status'  => $snapshot['planning_status'],
             'execution_status' => $snapshot['execution_status'],
             'route_changed'    => (bool) $snapshot['route_changed'],
