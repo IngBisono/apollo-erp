@@ -74,7 +74,11 @@ if (deadline.timeoutMs !== null) {
 function runBounded(executable, args, options = {}) {
   deadline.throwIfAborted();
   const boundedTimeout = deadline.remainingMs(options.timeout ?? 300_000);
-  return run(executable, args, { ...options, timeout: boundedTimeout });
+  try { return run(executable, args, { ...options, timeout: boundedTimeout }); }
+  catch (error) {
+    deadline.remainingMs(); // Synchronous children block the timer: report the expired deadline, not ETIMEDOUT.
+    throw error;
+  }
 }
 async function drainMail() {
   deadline.throwIfAborted();
@@ -120,6 +124,7 @@ async function port() {
   return result;
 }
 async function start(base, enabled = '1') {
+  deadline.throwIfAborted(); // Cleanup may already be running: never spawn a server it cannot see.
   server = spawn(php, ['-d', 'display_errors=0', '-S', new URL(base).host, resolve(root, 'apps/apollo/session-test-router.php')], {
     cwd: root, env: { ...env, APP_URL: base, APOLLO_AUTH_TEST_ENABLED: enabled },
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
