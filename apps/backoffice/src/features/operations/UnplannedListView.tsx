@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, Eye, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Eye, Plus, RefreshCw } from "lucide-react";
 import { type RefObject, useMemo } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { OperationsApi, OperationUnplannedService } from "../../api/operations-api";
@@ -12,6 +12,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { es } from "../../i18n/es";
 import { REGULARIZATION_STATUSES, type UnplannedUrlSearch } from "../../lib/url-filters";
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
+import { OperationsViewNav } from "./OperationsViewNav";
 import {
   formatOperationAsOf,
   formatOperationDateTime,
@@ -143,10 +144,6 @@ export function UnplannedListView({
             <RefreshCw aria-hidden="true" />
             {es.operations.refresh.button}
           </Button>
-          <Link to="/app/operaciones" className="button-link">
-            <ArrowLeft aria-hidden="true" />
-            {es.operations.actions.backToBoard}
-          </Link>
           {hasCapability(membership, "operations.dispatch") && (
             <Link to="/app/operaciones/registrar" className="button-link">
               <Plus aria-hidden="true" />
@@ -155,6 +152,8 @@ export function UnplannedListView({
           )}
         </div>
       </div>
+
+      <OperationsViewNav current="unplanned" />
 
       <FilterBar
         hideSearch

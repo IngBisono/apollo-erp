@@ -252,7 +252,13 @@ export function formatOperationEventLines(
   }
 
   if (event.event_type === "route_reviewed") {
-    return [serviceType === "excursion" ? copy.routeReviewedExcursion : copy.routeReviewed];
+    const lines: string[] = [
+      serviceType === "excursion" ? copy.routeReviewedExcursion : copy.routeReviewed,
+    ];
+    if (after.overlap_accepted) {
+      lines.push(copy.overlapAccepted);
+    }
+    return lines;
   }
 
   if (event.event_type === "unassigned") {
@@ -265,12 +271,15 @@ export function formatOperationEventLines(
 
   if (event.event_type === "assigned") {
     const nextLabel = formatOperationEventAssignment(after.assignment, serviceType);
-    if (before?.assignment) {
-      return [`${formatOperationEventAssignment(before.assignment, serviceType)} → ${nextLabel}`];
-    }
-    return [
-      `${serviceType === "excursion" ? es.operations.actions.assignSupplier : es.operations.actions.assign}: ${nextLabel}`,
+    const lines = [
+      before?.assignment
+        ? `${formatOperationEventAssignment(before.assignment, serviceType)} → ${nextLabel}`
+        : `${serviceType === "excursion" ? es.operations.actions.assignSupplier : es.operations.actions.assign}: ${nextLabel}`,
     ];
+    if (after.overlap_accepted) {
+      lines.push(copy.overlapAccepted);
+    }
+    return lines;
   }
 
   if (event.event_type === "no_show_recorded") {
@@ -344,9 +353,17 @@ export function formatOperationModeSummary(mode: "private" | "shared"): string {
 
 export type AssignFormValues = {
   kind: "own" | "supplier";
+  driver_id: string;
+  vehicle_id: string;
+  accept_overlap: boolean;
   driver_name: string;
   vehicle_label: string;
   supplier_id: string;
+  reason: string;
+};
+
+export type RouteReviewFormValues = {
+  accept_overlap: boolean;
   reason: string;
 };
 
@@ -358,25 +375,36 @@ export function validateAssignDraft(
   values: AssignFormValues,
   requireReason: boolean,
   serviceType: OperationServiceType = "transfer",
+  requireOverlapAcceptance = false,
 ): {
   fieldErrors: Partial<Record<keyof AssignFormValues, string>>;
+  driverId: string;
+  vehicleId: string;
+  acceptOverlap: boolean;
   driverName: string;
   vehicleLabel: string;
   supplierId: string;
   reason: string | null;
 } {
   const fieldErrors: Partial<Record<keyof AssignFormValues, string>> = {};
+  const driverId = values.driver_id.trim();
+  const vehicleId = values.vehicle_id.trim();
   const driverName = values.driver_name.trim();
   const vehicleLabel = values.vehicle_label.trim();
   const supplierId = values.supplier_id.trim();
   const cleanReason = values.reason.trim();
+  const isOwnTransfer = serviceType === "transfer" && values.kind === "own";
+  const acceptOverlap = Boolean(isOwnTransfer && requireOverlapAcceptance && values.accept_overlap);
 
-  if (serviceType === "transfer" && values.kind === "own") {
-    if (!driverName || driverName.length > 80) {
-      fieldErrors.driver_name = es.operations.validation.driverRequired;
+  if (isOwnTransfer) {
+    if (!driverId) {
+      fieldErrors.driver_id = es.operations.validation.ownDriverRequired;
     }
-    if (!vehicleLabel || vehicleLabel.length > 80) {
-      fieldErrors.vehicle_label = es.operations.validation.vehicleRequired;
+    if (!vehicleId) {
+      fieldErrors.vehicle_id = es.operations.validation.ownVehicleRequired;
+    }
+    if (requireOverlapAcceptance && !values.accept_overlap) {
+      fieldErrors.accept_overlap = es.operations.validation.acceptOverlapRequired;
     }
   } else {
     if (!supplierId) {
@@ -395,7 +423,7 @@ export function validateAssignDraft(
     }
   }
 
-  if (requireReason && !cleanReason) {
+  if ((requireReason || (isOwnTransfer && requireOverlapAcceptance)) && !cleanReason) {
     fieldErrors.reason = es.operations.validation.reasonRequired;
   } else if (cleanReason.length > 500) {
     fieldErrors.reason = es.operations.validation.reasonMaxLength;
@@ -403,9 +431,40 @@ export function validateAssignDraft(
 
   return {
     fieldErrors,
+    driverId,
+    vehicleId,
+    acceptOverlap,
     driverName,
     vehicleLabel,
     supplierId,
+    reason: cleanReason || null,
+  };
+}
+
+export function validateRouteReviewDraft(
+  values: RouteReviewFormValues,
+  requireOverlapAcceptance: boolean,
+): {
+  fieldErrors: Partial<Record<keyof RouteReviewFormValues, string>>;
+  acceptOverlap: boolean;
+  reason: string | null;
+} {
+  const fieldErrors: Partial<Record<keyof RouteReviewFormValues, string>> = {};
+  const cleanReason = values.reason.trim();
+  const acceptOverlap = Boolean(requireOverlapAcceptance && values.accept_overlap);
+
+  if (requireOverlapAcceptance && !values.accept_overlap) {
+    fieldErrors.accept_overlap = es.operations.validation.acceptOverlapRequired;
+  }
+  if (requireOverlapAcceptance && !cleanReason) {
+    fieldErrors.reason = es.operations.validation.reasonRequired;
+  } else if (cleanReason.length > 500) {
+    fieldErrors.reason = es.operations.validation.reasonMaxLength;
+  }
+
+  return {
+    fieldErrors,
+    acceptOverlap,
     reason: cleanReason || null,
   };
 }
@@ -432,6 +491,9 @@ export function buildAssignCommandBody(options: {
   expectedRevision: number;
   serviceType?: OperationServiceType;
   kind: "own" | "supplier";
+  driverId: string;
+  vehicleId: string;
+  acceptOverlap?: boolean;
   driverName: string;
   vehicleLabel: string;
   supplierId: string;
@@ -441,6 +503,9 @@ export function buildAssignCommandBody(options: {
     expectedRevision,
     serviceType = "transfer",
     kind,
+    driverId,
+    vehicleId,
+    acceptOverlap = false,
     driverName,
     vehicleLabel,
     supplierId,
@@ -451,9 +516,10 @@ export function buildAssignCommandBody(options: {
       expected_revision: expectedRevision,
       assignment: {
         kind: "own",
-        driver_name: driverName,
-        vehicle_label: vehicleLabel,
+        driver_id: driverId,
+        vehicle_id: vehicleId,
       },
+      ...(acceptOverlap ? { accept_overlap: true } : {}),
       ...(reason ? { reason } : {}),
     };
   }
@@ -505,9 +571,11 @@ export function buildTransitionCommandBody(
 export function buildRouteReviewCommandBody(
   expectedRevision: number,
   reason: string | null,
+  acceptOverlap = false,
 ): RouteReviewCommandBody {
   return {
     expected_revision: expectedRevision,
+    ...(acceptOverlap ? { accept_overlap: true } : {}),
     ...(reason ? { reason } : {}),
   };
 }

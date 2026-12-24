@@ -44,6 +44,9 @@ export type ReservationCalendarDay = components["schemas"]["ReservationCalendarD
 export type ReservationCalendarSummary = components["schemas"]["ReservationCalendarSummary"];
 export type ReservationCalendarService = components["schemas"]["ReservationCalendarService"];
 export type ReservationCalendarPage = components["schemas"]["ReservationCalendarPage"];
+export type ReservationServiceOperationalState =
+  components["schemas"]["ReservationServiceOperationalState"];
+export type ReservationOperationalStatus = components["schemas"]["ReservationOperationalStatus"];
 
 export type ReservationSource = Reservation["source"];
 export type ReservationRateStatus = "authorized" | "pending";
@@ -202,6 +205,26 @@ export function createReservationsApi(
             signal: bounded,
           }),
         es.reservations.errors.loadVoucherFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async getReservationOperationalStatus(
+      actor: Membership,
+      id: string,
+      signal?: AbortSignal,
+    ): Promise<ReservationOperationalStatus> {
+      const result = await runPlatformCall<{ readonly data: ReservationOperationalStatus }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/{id}/operational-status", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadOperationalStatusFailed,
         signal,
       );
       return result.data;

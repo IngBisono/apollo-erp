@@ -2,12 +2,18 @@ import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
 import { createOperationsApi } from "../../api/operations-api";
 import { StatePanel } from "../../components/StatePanel";
+import { DriversSection } from "../../features/operations/DriversSection";
 import { OperationDetailView } from "../../features/operations/OperationDetailView";
 import { OperationsListView } from "../../features/operations/OperationsListView";
 import { UnplannedListView } from "../../features/operations/UnplannedListView";
 import { UnplannedRegisterView } from "../../features/operations/UnplannedRegisterView";
+import { VehiclesSection } from "../../features/operations/VehiclesSection";
 import { es } from "../../i18n/es";
-import type { OperationsUrlSearch, UnplannedUrlSearch } from "../../lib/url-filters";
+import type {
+  FleetUrlSearch,
+  OperationsUrlSearch,
+  UnplannedUrlSearch,
+} from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasCapability } from "../navigation";
@@ -24,7 +30,17 @@ export type OperationsPageView =
       search: UnplannedUrlSearch;
       onNavigateSearch: (next: UnplannedUrlSearch) => void;
     }
-  | { kind: "register" };
+  | { kind: "register" }
+  | {
+      kind: "drivers";
+      search: FleetUrlSearch;
+      onNavigateSearch: (next: FleetUrlSearch) => void;
+    }
+  | {
+      kind: "vehicles";
+      search: FleetUrlSearch;
+      onNavigateSearch: (next: FleetUrlSearch) => void;
+    };
 
 export function OperationsPage({
   authGateway,
@@ -46,7 +62,11 @@ export function OperationsPage({
       ? es.operations.unplanned.list.title
       : view.kind === "register"
         ? es.operations.unplanned.register.title
-        : es.routes.operations.title;
+        : view.kind === "drivers"
+          ? es.routes.operations.driversTitle
+          : view.kind === "vehicles"
+            ? es.routes.operations.vehiclesTitle
+            : es.routes.operations.title;
   const headingRef = useRouteMetadata(authorized ? title : es.routes.forbidden.title);
 
   const operationsApi = useMemo(() => createOperationsApi(), []);
@@ -121,6 +141,26 @@ export function OperationsPage({
           catalogApi={catalogApi}
           membership={membership}
           csrfToken={csrfToken}
+          headingRef={headingRef}
+        />
+      )}
+      {view.kind === "drivers" && (
+        <DriversSection
+          operationsApi={operationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+          headingRef={headingRef}
+        />
+      )}
+      {view.kind === "vehicles" && (
+        <VehiclesSection
+          operationsApi={operationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
           headingRef={headingRef}
         />
       )}

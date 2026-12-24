@@ -22,6 +22,7 @@ use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\OperationalStatusProjection;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -141,8 +142,8 @@ $frozen = FrozenRate::authorized($id, [
 ], 2, 0, 0);
 check($frozen->total === '50.00' && $frozen->totalStatus === 'calculated', 'Frozen rate computes total');
 $aged = static fn (?string $child, ?string $infant, int ...$ages): FrozenRate => FrozenRate::authorized($id, [
-    'id'             => $id, 'revision' => 1, 'amount' => '50.00', 'child_amount' => $child, 'infant_amount' => $infant,
-    'charge_unit'    => 'person', 'currency' => 'USD', 'vehicle' => 'SUV', 'max_passengers' => 9,
+    'id'          => $id, 'revision' => 1, 'amount' => '50.00', 'child_amount' => $child, 'infant_amount' => $infant,
+    'charge_unit' => 'person', 'currency' => 'USD', 'vehicle' => 'SUV', 'max_passengers' => 9,
 ], ...$ages);
 check($aged('20.50', '0.00', 2, 2, 1)->total === '141.00' && $aged('20.50', '0.00', 2, 2, 1)->rate['child_amount'] === '20.50', 'Declared ages are charged and frozen');
 check($aged('20.50', '0.00', 0, 0, 1)->total === '0.00' && $aged('20.50', '0.00', 0, 0, 1)->totalStatus === 'calculated', 'A free total is a calculated amount');
@@ -315,8 +316,8 @@ $rateCatalog = new class implements ExcursionRateOptions
     }
 };
 $excursionRate = static fn (array $changes): array => [...[
-    'id'             => $id, 'revision' => 1, 'shift_id' => null, 'charge_unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child_amount' => null,
-    'infant_amount'  => null, 'max_passengers' => null, 'unit_name' => null, 'unit_capacity' => null,
+    'id'            => $id, 'revision' => 1, 'shift_id' => null, 'charge_unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child_amount' => null,
+    'infant_amount' => null, 'max_passengers' => null, 'unit_name' => null, 'unit_capacity' => null,
 ], ...$changes];
 $excursionPricing = new ResolveExcursionRate($rateCatalog);
 $price = static fn (?RateChoice $choice, ReservationHeaderInput $who, ?array $before = null, bool $reactivate = false, string $date = '2031-01-01'): array => $excursionPricing->resolve('operator', $chosen($choice, $date), $who, $before, $reactivate);
@@ -454,5 +455,32 @@ foreach ([
 ] as $invalidSearch) {
     fails(fn () => new ReservationSearch(...$invalidSearch), InvalidArgumentException::class);
 }
+
+$transferOps = OperationalStatusProjection::forReservation([
+    'id'     => $id,
+    'type'   => 'transfer',
+    'routes' => [['id' => $id], ['id' => $otherId]],
+], [
+    $id => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show'],
+]);
+check($transferOps === [
+    'reservation_id' => $id,
+    'type'           => 'transfer',
+    'routes'         => [
+        ['route_id' => $id, 'operational' => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show']],
+        ['route_id' => $otherId, 'operational' => OperationalStatusProjection::NO_MISSION],
+    ],
+], 'OperationalStatusProjection formats multi-route transfer statuses and falls back to NO_MISSION');
+$excursionOps = OperationalStatusProjection::forReservation([
+    'id'   => $id,
+    'type' => 'excursion',
+], [
+    $id => ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+]);
+check($excursionOps === [
+    'reservation_id' => $id,
+    'type'           => 'excursion',
+    'operational'    => ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+], 'OperationalStatusProjection formats excursion status without private fields');
 
 echo "Apollo reservations domain verified\n";

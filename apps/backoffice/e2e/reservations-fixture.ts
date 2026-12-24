@@ -6,6 +6,7 @@ import type {
   ReservationCalendarService,
   ReservationCreate,
   ReservationRevision,
+  ReservationServiceOperationalState,
   TransferReservationCreate,
   TransferReservationRevision,
 } from "../src/api/reservations-api";
@@ -77,6 +78,8 @@ export async function installMockReservationsBackend(page: Page) {
       reason?: string;
     };
   }[] = [];
+  const operationalOverrides = new Map<string, ReservationServiceOperationalState>();
+  let operationalFailure = false;
   const suspendedSchedules = new Map<string, string>();
   const historyByReservation = new Map<
     string,
@@ -855,6 +858,54 @@ export async function installMockReservationsBackend(page: Page) {
       return;
     }
 
+    const operationalMatch = /^\/api\/apollo\/v1\/reservations\/([^/]+)\/operational-status$/.exec(
+      url.pathname,
+    );
+    if (operationalMatch && request.method() === "GET") {
+      if (operationalFailure) {
+        await route.fulfill({
+          status: 503,
+          headers,
+          body: JSON.stringify({
+            error: { code: "unavailable", message: "Estado operativo no disponible" },
+          }),
+        });
+        return;
+      }
+      const found = records.find((item) => item.id === operationalMatch[1]);
+      if (!found) {
+        await route.fulfill({
+          status: 404,
+          headers,
+          body: JSON.stringify({ error: { code: "not_found", message: "No encontrada" } }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({
+          data: {
+            reservation_id: found.id,
+            type: "transfer",
+            routes: found.routes.map((routeItem) => ({
+              route_id: routeItem.id,
+              operational:
+                operationalOverrides.get(routeItem.id) ??
+                (found.status === "active"
+                  ? { mission: "open", planning_status: "unassigned", execution_status: "pending" }
+                  : {
+                      mission: "withdrawn",
+                      planning_status: "unassigned",
+                      execution_status: "pending",
+                    }),
+            })),
+          },
+        }),
+      });
+      return;
+    }
+
     const voucherMatch = /^\/api\/apollo\/v1\/reservations\/([^/]+)\/voucher$/.exec(url.pathname);
     if (voucherMatch && request.method() === "GET") {
       const found = records.find((item) => item.id === voucherMatch[1]);
@@ -921,6 +972,12 @@ export async function installMockReservationsBackend(page: Page) {
     revisions,
     statusCommands,
     restoreCommands,
+    setRouteOperationalState: (routeId: string, state: ReservationServiceOperationalState) => {
+      operationalOverrides.set(routeId, state);
+    },
+    setOperationalFailure: (fail: boolean) => {
+      operationalFailure = fail;
+    },
   };
 }
 
@@ -1083,6 +1140,12 @@ export async function installExcursionReservationBackend(page: Page) {
   let rates: readonly ExcursionRateTerms[] = [];
   let rejection: string | undefined;
   let saved: ExcursionReservation | undefined;
+  let operationalState: ReservationServiceOperationalState = {
+    mission: "open",
+    planning_status: "assigned",
+    execution_status: "pending",
+  };
+  let operationalFailure = false;
   let previous: ExcursionReservation | null = null;
   const endpoint = "/api/apollo/v1";
   const prefix = `${endpoint}/reservations`;
@@ -1254,6 +1317,21 @@ export async function installExcursionReservationBackend(page: Page) {
         has_more: false,
       });
     }
+    if (saved && path === `${prefix}/${saved.id}/operational-status`) {
+      if (operationalFailure) {
+        return respond(
+          { error: { code: "unavailable", message: "Estado operativo no disponible" } },
+          503,
+        );
+      }
+      return respond({
+        data: {
+          reservation_id: saved.id,
+          type: "excursion",
+          operational: operationalState,
+        },
+      });
+    }
     if (saved && path === `${prefix}/${saved.id}/voucher`) {
       const {
         code,
@@ -1307,6 +1385,12 @@ export async function installExcursionReservationBackend(page: Page) {
     },
     rejectNextWrite: (code: string) => {
       rejection = code;
+    },
+    setOperationalState: (next: ReservationServiceOperationalState) => {
+      operationalState = next;
+    },
+    setOperationalFailure: (fail: boolean) => {
+      operationalFailure = fail;
     },
   };
 }

@@ -18,6 +18,8 @@ export const NOW = "2026-12-20T14:15:00-04:00";
 export const TODAY = "2026-12-20";
 export const AIRPORT_ID = "11111111-1111-4111-8111-111111111111";
 export const HOTEL_ID = "11111111-1111-4111-8111-111111111122";
+export const DRIVER_ID = "11111111-1111-4111-8111-000000000001";
+export const VEHICLE_ID = "22222222-2222-4222-8222-000000000001";
 export const GO_SHOW_ID = "aaaa7777-7777-4777-8777-777777777701";
 export const ROUTE_ID = "dddd1111-1111-4111-8111-111111111111";
 export const RESERVATION_ID = "cccc1111-1111-4111-8111-111111111111";
@@ -401,12 +403,20 @@ export function createUnplannedBackend(options: {
           declared_applies: command.target_status !== "pending",
         };
       }
-    } else if (command.assignment?.kind === "own" && "driver_name" in command.assignment) {
+    } else if (command.assignment?.kind === "own") {
+      const own = command.assignment as {
+        driver_id?: string;
+        vehicle_id?: string;
+        driver_name?: string;
+        vehicle_label?: string;
+      };
       next.planning_status = "assigned";
       next.assignment = {
         kind: "own",
-        driver_name: command.assignment.driver_name,
-        vehicle_label: command.assignment.vehicle_label,
+        ...(own.driver_id ? { driver_id: own.driver_id } : {}),
+        ...(own.vehicle_id ? { vehicle_id: own.vehicle_id } : {}),
+        driver_name: own.driver_name ?? "Luis Soto",
+        vehicle_label: own.vehicle_label ?? "Van 04",
       };
     }
     services.set(service.id, next as typeof service);
@@ -468,6 +478,40 @@ export function createUnplannedBackend(options: {
     }
     if (path === "/operations/suppliers") return ok([]);
     if (/^\/operations\/services\/[^/]+\/events$/.test(path)) return paged([], search);
+    const resources = /^\/operations\/missions\/([^/]+)\/resources$/.exec(path);
+    if (resources?.[1]) {
+      const service = [...services.values()].find((item) => item.mission_id === resources[1]);
+      return ok({
+        mission_id: resources[1],
+        revision: service?.revision ?? 1,
+        scheduled_at: service?.scheduled_at ?? NOW,
+        passengers: service ? service.adults + service.children + service.infants : 2,
+        overlap_minutes: 60,
+        drivers: [
+          {
+            id: DRIVER_ID,
+            name: "Luis Soto",
+            languages: ["es", "en"],
+            eligibility: "eligible",
+            reasons: [],
+            warnings: [],
+          },
+        ],
+        vehicles: [
+          {
+            id: VEHICLE_ID,
+            name: "Van 04",
+            plate: "P-401",
+            vehicle_type: "van",
+            passenger_capacity: 12,
+            luggage_capacity: 12,
+            eligibility: "eligible",
+            reasons: [],
+            warnings: [],
+          },
+        ],
+      });
+    }
     const detail = /^\/operations\/services\/([^/]+)$/.exec(path);
     if (detail?.[1]) {
       const service = services.get(detail[1]);
