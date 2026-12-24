@@ -22,15 +22,20 @@ final readonly class ResolveExcursion
         private SupplierRead $supplierRead,
     ) {}
 
-    /** @param array<string, mixed>|null $before @return array<string, mixed> */
-    public function resolve(string $operator, ExcursionReservationInput $input, ReservationHeaderInput $header, ?array $before): array
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @param  bool  $asNew  Revalidates every selection even when it matches the stored reservation.
+     * @return array<string, mixed>
+     */
+    public function resolve(string $operator, ExcursionReservationInput $input, ReservationHeaderInput $header, ?array $before, bool $asNew = false): array
     {
-        $existing = $before['excursion'] ?? null;
+        $stored = $before['excursion'] ?? null;
+        $existing = $asNew ? null : $stored;
         $excursionChanged = $input->excursionId !== ($existing['excursion_id'] ?? null);
         $shiftChanged = $input->shiftId !== ($existing['shift_id'] ?? null);
         $dateChanged = $input->serviceDate !== ($existing['service_date'] ?? null);
         $lodgingChanged = $input->lodgingId !== ($existing['lodging_id'] ?? null);
-        $supplier = $input->hasSupplier ? $input->supplierId : ($existing['supplier_id'] ?? null);
+        $supplier = $input->hasSupplier ? $input->supplierId : ($stored['supplier_id'] ?? null);
         $supplierChanged = $supplier !== ($existing['supplier_id'] ?? null);
         if ($input->hasSupplier && ! $this->supplierRead->allowed()) {
             throw new AccessDenied;

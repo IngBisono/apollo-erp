@@ -9,6 +9,7 @@ use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -38,7 +39,7 @@ final readonly class PostgresRouteSync implements RouteSync
             ->where('route_id', $request->routeId)
             ->value('id');
         if ($serviceId === null) {
-            if ($request->isRemoval) {
+            if ($request->withdrawal !== null) {
                 return false;
             }
             // Backfill legacy routes created before Operations was installed.
@@ -50,7 +51,7 @@ final readonly class PostgresRouteSync implements RouteSync
         if ($request->isCreate) {
             throw new RouteSyncConflict;
         }
-        if ($request->changedFields === [] && ! $request->isRemoval) {
+        if ($request->changedFields === [] && $request->withdrawal === null && ! $request->isReactivation) {
             return false;
         }
 
@@ -71,7 +72,13 @@ final readonly class PostgresRouteSync implements RouteSync
             return false;
         }
 
-        if ($mission->closed && ! $request->isRemoval) {
+        $suspended = $mission->closed_cause === RouteWithdrawalCause::ReservationSuspended->value;
+        if ($request->withdrawal !== null) {
+            // Only a suspension may still turn into a definitive withdrawal.
+            if ($mission->closed && (! $suspended || $request->withdrawal === RouteWithdrawalCause::ReservationSuspended)) {
+                return false;
+            }
+        } elseif ($request->isReactivation ? ! $suspended : (bool) $mission->closed) {
             throw new RouteSyncConflict;
         }
 
@@ -91,25 +98,34 @@ final readonly class PostgresRouteSync implements RouteSync
             'revision'         => (int) $mission->revision,
         ];
         // Unassigned missions must keep route_changed = false, yet advance revision to fence stale views.
-        $nextRouteChanged = ! $request->isRemoval && $mission->planning_status === 'assigned';
-        $afterState = [
-            ...$beforeState,
-            'closed'        => $request->isRemoval,
-            'route_changed' => $nextRouteChanged,
-            'revision'      => $beforeState['revision'] + 1,
-        ];
+        $changes = match (true) {
+            $request->withdrawal !== null => ['closed' => true, 'route_changed' => false],
+            $request->isReactivation      => [
+                'closed'           => false,
+                'planning_status'  => 'unassigned',
+                'execution_status' => 'pending',
+                'route_changed'    => false,
+                'assignment_kind'  => null,
+                'supplier_id'      => null,
+                'driver_name'      => null,
+                'vehicle_label'    => null,
+            ],
+            default => ['route_changed' => $mission->planning_status === 'assigned'],
+        };
+        $changes['revision'] = $beforeState['revision'] + 1;
+        $afterState = [...$beforeState, ...$changes];
 
         $this->database->table('apollo_operations_missions')
             ->where('operator_id', $request->operatorId)
             ->where('id', $missionId)
             ->where('revision', $beforeState['revision'])
             ->update([
-                'closed'        => $request->isRemoval,
-                'route_changed' => $nextRouteChanged,
-                'revision'      => $afterState['revision'],
+                ...$changes,
+                'closed_cause'        => $request->withdrawal?->value,
+                'closed_scheduled_at' => $request->withdrawal === null ? null : ($mission->closed_scheduled_at ?? $request->scheduledAt),
             ]);
 
-        $eventType = $request->isRemoval ? 'route_removed' : 'route_changed';
+        $eventType = $request->withdrawal->value ?? ($request->isReactivation ? 'reservation_reactivated' : 'route_changed');
         $this->database->table('apollo_operations_mission_events')->insert([
             'operator_id'         => $request->operatorId,
             'operation_id'        => $request->operationId,

@@ -24,6 +24,14 @@ interface OperationStore
      */
     public function byRouteIds(string $operator, ?string $branchId, array $routeIds, array $filters): array;
 
+    /**
+     * Withdrawn missions scheduled for a business date when they were withdrawn, plus those without a recorded schedule.
+     *
+     * @param  array{planning_status?: string, execution_status?: string}  $filters
+     * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     */
+    public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array;
+
     /** @return array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}|null */
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array;
 

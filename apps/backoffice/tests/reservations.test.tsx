@@ -11,14 +11,27 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  EXCURSION_DATE,
+  EXCURSION_ID,
+  EXCURSION_NAME,
+  EXCURSION_SHIFT,
+  excursionProduct,
+  SHIFT_ID,
+  SUPPLIERS,
+} from "../e2e/reservations-fixture";
 import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
+import type { ExcursionsApi, ExcursionUnavailabilityReason } from "../src/api/excursions-api";
+import { createExcursionsApi } from "../src/api/excursions-api";
 import type { Membership } from "../src/api/identity-response";
 import type { PartiesApi, PartyAgencyRead, PartyContactRead } from "../src/api/parties-api";
 import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
 import type {
+  ExcursionReservation,
   Reservation,
   ReservationRepresentative,
   ReservationRevision,
+  ReservationRoute,
   ReservationSnapshot,
   ReservationsApi,
   ReservationVoucher,
@@ -30,6 +43,7 @@ import { ReservationsPage } from "../src/app/pages/ReservationsPage";
 import { scopedQueryKey } from "../src/app/query-client";
 import { createBusinessRouter } from "../src/app/router";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import { LodgingPicker } from "../src/features/reservations/LodgingPicker";
 import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
 import { ReservationsListView } from "../src/features/reservations/ReservationsListView";
@@ -37,6 +51,7 @@ import { ReservationVoucherPreview } from "../src/features/reservations/Reservat
 import {
   buildReservationConflictComparison,
   formatReservationChangeSummary,
+  formatReservationTotal,
   reservationRouteScheduleLabel,
   reservationToFormValues,
 } from "../src/features/reservations/reservation-helpers";
@@ -49,10 +64,11 @@ import {
   todayInSantoDomingo,
 } from "../src/features/reservations/santo-domingo-time";
 import { es } from "../src/i18n/es";
-import { ApiRequestError } from "../src/lib/server-errors";
+import { ApiRequestError, parseApiFailure } from "../src/lib/server-errors";
 import {
   createDefaultReservationsUrlSearch,
   parseReservationsUrlSearch,
+  parseReservationType,
   type ReservationsUrlSearch,
   serializeReservationsUrlSearch,
 } from "../src/lib/url-filters";
@@ -233,6 +249,8 @@ const inheritedRouteTravelers = {
 const sampleReservation: Reservation = {
   id: "77777777-7777-4777-8777-777777777771",
   code: "R-0001",
+  status: "active",
+  status_reason: null,
   type: "transfer",
   branch_id: "puj-01",
   holder_name: "Elena Navarro",
@@ -286,6 +304,7 @@ const sampleReservation: Reservation = {
 const sampleVoucher: ReservationVoucher = {
   type: "transfer",
   code: "R-0001",
+  status: "active",
   revision: 1,
   holder_name: "Elena Navarro",
   members: ["Marco Navarro", "Lucas Navarro"],
@@ -507,6 +526,817 @@ function buildMockApis(overrides?: {
   return { catalogApi, partiesApi, ratesApi, reservationsApi };
 }
 
+describe("F22c excursion reservations", () => {
+  const c = es.reservations.excursion;
+  const { routes: _routes, ...header } = sampleReservation;
+  const reservation: ExcursionReservation = {
+    ...header,
+    type: "excursion",
+    source: "office",
+    channel: "b2c",
+    adults: 1,
+    children: 0,
+    agency_id: null,
+    agency_name: null,
+    agency_reference: null,
+    contact_id: null,
+    members: [],
+    excursion: {
+      excursion_id: EXCURSION_ID,
+      excursion_name: EXCURSION_NAME,
+      service_date: EXCURSION_DATE,
+      shift_id: SHIFT_ID,
+      shift_name: "Mañana",
+      shift_time: "08:00",
+      lodging_id: hotelWithZone.id,
+      supplier_id: SUPPLIERS[0].id,
+      details: "Muestra inicial",
+      pickup: {
+        time: "07:30",
+        location: "Lobby",
+        instructions: "Recepción",
+        configured_time: "07:30",
+        configured_location: "Lobby",
+        time_overridden: false,
+        location_overridden: false,
+        configuration_id: null,
+        configuration_revision: null,
+        pending: false,
+      },
+      rate_status: "pending",
+      total: null,
+    },
+  };
+  function open(
+    options: {
+      edit?: boolean;
+      noType?: boolean;
+      hidden?: boolean;
+      inactive?: boolean;
+      reasons?: ExcursionUnavailabilityReason[];
+      error?: ApiRequestError;
+    } = {},
+  ) {
+    const { edit, noType, hidden, inactive, reasons = [], error } = options;
+    const backend = buildMockApis({
+      reservations: {
+        getReservation: vi
+          .fn()
+          .mockResolvedValueOnce(reservation)
+          .mockResolvedValue({
+            ...reservation,
+            revision: 2,
+            excursion: { ...reservation.excursion, details: "Muestra del servidor" },
+          }),
+        createReservation: error
+          ? vi.fn().mockRejectedValue(error)
+          : vi.fn().mockResolvedValue(reservation),
+        reviseReservation: error
+          ? vi.fn().mockRejectedValue(error)
+          : vi.fn().mockResolvedValue({ ...reservation, revision: 2 }),
+      },
+    });
+    const product = { ...excursionProduct, active: !inactive };
+    const excursionsApi: ExcursionsApi = {
+      ...createExcursionsApi(),
+      listExcursions: vi
+        .fn()
+        .mockResolvedValue({ data: inactive ? [] : [product], page: 1, has_more: false }),
+      getExcursion: vi.fn().mockResolvedValue(product),
+      checkAvailability: vi
+        .fn()
+        .mockResolvedValue({ available: !reasons.length, reasons, shifts: [EXCURSION_SHIFT] }),
+      resolvePickup: vi
+        .fn()
+        .mockImplementation(async (_actor, _id, input) =>
+          input.supplier_id === SUPPLIERS[1].id
+            ? { pickup_time: "08:10", location: "Entrada exterior" }
+            : { pickup_time: "07:30", location: "Lobby" },
+        ),
+    };
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode={edit ? "edit" : "create"}
+          initialType={noType ? undefined : "excursion"}
+          reservationId={reservation.id}
+          catalogApi={backend.catalogApi}
+          ratesApi={backend.ratesApi}
+          partiesApi={backend.partiesApi}
+          reservationsApi={backend.reservationsApi}
+          excursionsApi={excursionsApi}
+          membership={hidden ? salesMembership : adminMembership}
+          csrfToken="test-token"
+        />
+      ),
+      edit ? `/app/reservaciones/${reservation.id}/editar` : "/app/reservaciones/nueva",
+    );
+    return { ...backend.reservationsApi, excursionsApi, user: userEvent.setup() };
+  }
+  const productField = () => screen.findByRole<HTMLSelectElement>("combobox", { name: c.label });
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label, { exact: true });
+  const save = () => screen.getByRole("button", { name: es.catalog.actions.save });
+  const confirmation = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: c.pendingConfirm });
+
+  async function fill(user: ReturnType<typeof userEvent.setup>, contact = true) {
+    await screen.findByRole("option", { name: EXCURSION_NAME });
+    await user.selectOptions(await productField(), EXCURSION_ID);
+    fireEvent.change(field(c.date), { target: { value: EXCURSION_DATE } });
+    await screen.findByRole("option", { name: /Mañana/ });
+    await user.selectOptions(field(c.shift), SHIFT_ID);
+    await user.type(field(es.reservations.form.fields.holder_name), "Persona de prueba");
+    if (contact) await user.type(field(c.email), "prueba@example.invalid");
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await user.click(confirmation());
+  }
+
+  it("sends the creation body, preserves manual pickup on supplier change and reconfirms pending price", async () => {
+    const { user, createReservation } = open();
+    await fill(user);
+    fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
+    expect(confirmation().checked).toBe(false);
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    await user.click(confirmation());
+    await user.selectOptions(field(c.lodging), hotelWithZone.id);
+    await waitFor(() => expect(field(c.pickupTime).value).toBe("07:30"));
+    expect(field(c.pickupTime).readOnly).toBe(true);
+    await user.click(screen.getByRole("checkbox", { name: c.modifyTime }));
+    fireEvent.change(field(c.pickupTime), { target: { value: "07:45" } });
+    await user.selectOptions(field(c.supplier), SUPPLIERS[1].id);
+    await waitFor(() => expect(field(c.pickupLocation).value).toBe("Entrada exterior"));
+    expect(field(c.pickupTime).value).toBe("07:45");
+    await user.type(field(c.details), "Muestra nueva");
+    await user.click(save());
+    await waitFor(() =>
+      expect(createReservation).toHaveBeenCalledWith(
+        adminMembership,
+        "test-token",
+        expect.objectContaining({
+          type: "excursion",
+          source: "office",
+          adults: 2,
+          email: "prueba@example.invalid",
+          operation_id: expect.any(String),
+          expected_revision: 0,
+          excursion: {
+            excursion_id: EXCURSION_ID,
+            shift_id: SHIFT_ID,
+            service_date: EXCURSION_DATE,
+            lodging_id: hotelWithZone.id,
+            supplier_id: SUPPLIERS[1].id,
+            pickup: { time: "07:45", location: null },
+            details: "Muestra nueva",
+            rate: { choice: "pending" },
+          },
+        }),
+      ),
+    );
+  });
+
+  it("focuses the missing contact field", async () => {
+    const { user, createReservation } = open();
+    await fill(user, false);
+    await user.click(save());
+    const email = field(c.email);
+    await waitFor(() => expect(email.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.activeElement).toBe(email);
+    expect(createReservation).not.toHaveBeenCalled();
+  });
+
+  it("maps restrictions to children, date and quantities", async () => {
+    const { user, createReservation } = open({
+      reasons: ["children_not_allowed", "weekday", "below_minimum"],
+    });
+    await fill(user);
+    for (const label of [
+      es.reservations.form.fields.children,
+      c.date,
+      es.reservations.form.fields.adults,
+    ]) {
+      expect(field(label).getAttribute("aria-invalid")).toBe("true");
+    }
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+  });
+
+  it("clears a restriction once its cause is corrected, even after a blocked save", async () => {
+    const { user, createReservation, excursionsApi } = open();
+    vi.mocked(excursionsApi.checkAvailability).mockImplementation(async (_actor, id, query) => ({
+      excursion_id: id,
+      date: query.date,
+      available: query.children === 0,
+      reasons: query.children === 0 ? [] : ["above_maximum"],
+      shifts: [EXCURSION_SHIFT],
+    }));
+    await fill(user);
+    const adults = field(es.reservations.form.fields.adults);
+    const children = field(es.reservations.form.fields.children);
+    fireEvent.change(children, { target: { value: "1" } });
+    await waitFor(() => expect(adults.getAttribute("aria-invalid")).toBe("true"));
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    fireEvent.change(children, { target: { value: "0" } });
+    await waitFor(() => expect(adults.getAttribute("aria-invalid")).not.toBe("true"));
+    await user.click(confirmation());
+    await user.click(save());
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the configured pickup on screen while availability reloads", async () => {
+    const { user, excursionsApi } = open();
+    await fill(user);
+    await user.selectOptions(field(c.lodging), hotelWithZone.id);
+    await waitFor(() => expect(field(c.pickupTime).value).toBe("07:30"));
+    vi.mocked(excursionsApi.checkAvailability).mockReturnValue(new Promise(() => {}));
+    fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
+    expect(await screen.findByText(c.checking)).toBeTruthy();
+    expect(field(c.pickupTime).value).toBe("07:30");
+    expect(field(c.shift).value).toBe(SHIFT_ID);
+    expect(screen.queryByText(c.pickupPending)).toBeNull();
+  });
+
+  it("saves with only a phone and a pending pickup", async () => {
+    const { user, createReservation } = open();
+    await fill(user, false);
+    await user.click(save());
+    const email = field(c.email);
+    await waitFor(() => expect(email.getAttribute("aria-invalid")).toBe("true"));
+    await user.type(field(c.phone), "809-555-0100");
+    expect(email.getAttribute("aria-invalid")).not.toBe("true");
+    expect(screen.getByText(c.pickupPending)).toBeTruthy();
+    await user.click(save());
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    expect(vi.mocked(createReservation).mock.calls[0][2]).toMatchObject({
+      email: null,
+      phone: "809-555-0100",
+      excursion: { lodging_id: null, pickup: { time: null, location: null } },
+    });
+  });
+
+  it("clears the shift and an unauthorized supplier when the excursion changes", async () => {
+    const other = {
+      ...excursionProduct,
+      id: "a1111111-1111-4111-8111-111111111120",
+      name: "Cueva Clara",
+      supplier_ids: [SUPPLIERS[1].id],
+      suppliers: [SUPPLIERS[1]],
+    };
+    const { user, excursionsApi } = open({ edit: true });
+    vi.mocked(excursionsApi.listExcursions).mockResolvedValue({
+      data: [excursionProduct, other],
+      page: 1,
+      has_more: false,
+    });
+    vi.mocked(excursionsApi.getExcursion).mockImplementation(async (_actor, id) =>
+      id === other.id ? other : excursionProduct,
+    );
+    const product = await productField();
+    await screen.findByRole("option", { name: other.name });
+    await user.selectOptions(product, other.id);
+    expect(await screen.findByText(c.supplierCleared)).toBeTruthy();
+    expect(field(c.supplier).value).toBe("");
+    expect(field(c.shift).value).toBe("");
+    expect(confirmation().checked).toBe(false);
+  });
+
+  it("explains and focuses a lodging rejected by the server", async () => {
+    const { user } = open({
+      edit: true,
+      error: new ApiRequestError(422, "validation_failed", "Datos no válidos", {
+        fieldErrors: { "excursion.lodging_id": "Datos no válidos" },
+      }),
+    });
+    await user.type(await screen.findByLabelText(c.details, { exact: true }), " ampliada");
+    await user.click(save());
+    expect(await screen.findByText(c.lodgingUnavailable)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(field(c.lodging)));
+  });
+
+  it("shows the excursion in detail and hides the supplier from an actor who cannot read it", async () => {
+    const { supplier_id: _hidden, ...excursion } = reservation.excursion;
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue({ ...reservation, excursion }),
+        getReservationVoucher: vi.fn().mockRejectedValue(new Error("Sin voucher de prueba")),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationId={reservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={salesMembership}
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    expect(await screen.findByText(EXCURSION_NAME)).toBeTruthy();
+    expect(screen.getByText("15 feb 2027")).toBeTruthy();
+    expect(screen.getByText("Muestra inicial")).toBeTruthy();
+    expect(await screen.findByText(hotelWithZone.name)).toBeTruthy();
+    expect(screen.queryByText(c.supplier)).toBeNull();
+  });
+
+  it("maps the single field named by a server 422", () => {
+    const body = { error: { code: "validation_failed", field: "excursion.lodging_id" } };
+    expect(parseApiFailure(422, body, "Datos no válidos").fieldErrors).toEqual({
+      "excursion.lodging_id": "Datos no válidos",
+    });
+  });
+
+  it("reads the requested type from the address without guessing one", () => {
+    expect(parseReservationType("excursión")).toBe("excursion");
+    expect(parseReservationType("excursion")).toBe("excursion");
+    expect(parseReservationType("traslado")).toBe("transfer");
+    expect(parseReservationType("otro")).toBeUndefined();
+    expect(parseReservationType(undefined)).toBeUndefined();
+  });
+
+  it("handles a server availability rejection while preserving the draft", async () => {
+    const { user } = open({
+      error: new ApiRequestError(409, "excursion_unavailable", "Unavailable"),
+    });
+    await fill(user);
+    await user.click(save());
+    expect(await screen.findByText(c.unavailable)).toBeTruthy();
+    expect(field(es.reservations.form.fields.holder_name).value).toBe("Persona de prueba");
+  });
+
+  it("edits notes on an inactive excursion with its frozen name and service", async () => {
+    const { user, reviseReservation } = open({ edit: true, inactive: true, reasons: ["inactive"] });
+    expect((await productField()).selectedOptions[0].textContent).toBe(EXCURSION_NAME);
+    const notes = field(es.reservations.form.fields.internal_notes);
+    await user.clear(notes);
+    await user.type(notes, "Nota nueva");
+    await user.click(save());
+    await waitFor(() =>
+      expect(reviseReservation).toHaveBeenCalledWith(
+        adminMembership,
+        "test-token",
+        reservation.id,
+        expect.objectContaining({
+          expected_revision: reservation.revision,
+          type: "excursion",
+          internal_notes: "Nota nueva",
+          excursion: expect.objectContaining({
+            excursion_id: EXCURSION_ID,
+            details: "Muestra inicial",
+            pickup: { time: null, location: null },
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("compares excursion fields on edit conflict", async () => {
+    const { user } = open({
+      edit: true,
+      error: new ApiRequestError(409, "conflict", "Conflicto", { currentRevision: 2 }),
+    });
+    const details = await screen.findByLabelText<HTMLInputElement>(c.details, { exact: true });
+    await user.clear(details);
+    await user.type(details, "Borrador");
+    await user.click(save());
+    expect(await screen.findByText("Muestra del servidor")).toBeTruthy();
+    expect(details.value).toBe("Borrador");
+  });
+
+  it("defers hidden pickup preview in edit and omits supplier_id", async () => {
+    const { user, reviseReservation, excursionsApi } = open({ edit: true, hidden: true });
+    expect((await screen.findByLabelText<HTMLInputElement>(c.pickupTime)).value).toBe("07:30");
+    expect(screen.queryByLabelText(c.supplier, { exact: true })).toBeNull();
+    await screen.findByRole("option", { name: hotelWithoutZone.name });
+    await user.selectOptions(field(c.lodging), hotelWithoutZone.id);
+    expect(await screen.findByText(c.recalculated)).toBeTruthy();
+    expect(excursionsApi.resolvePickup).not.toHaveBeenCalled();
+    await user.click(save());
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledOnce());
+    const body = vi.mocked(reviseReservation).mock.calls[0][3];
+    if (body.type !== "excursion") throw new Error("Expected an excursion revision");
+    expect(body.excursion).not.toHaveProperty("supplier_id");
+  });
+
+  it("shows an assignment 422 by the excursion without exposing the supplier", async () => {
+    const { user } = open({
+      edit: true,
+      hidden: true,
+      error: new ApiRequestError(422, "validation_failed", "Proveedor incompatible", {
+        fieldErrors: { "excursion.supplier_id": "Proveedor incompatible" },
+      }),
+    });
+    const details = await screen.findByLabelText<HTMLInputElement>(c.details, { exact: true });
+    await user.type(details, " ampliada");
+    await user.click(save());
+    expect(await screen.findByText(c.assignmentConflict)).toBeTruthy();
+    expect(screen.queryByText("Proveedor incompatible")).toBeNull();
+    expect(details.value).toBe("Muestra inicial ampliada");
+  });
+
+  it("starts without a type and preserves shared fields on a confirmed switch", async () => {
+    const { user } = open({ noType: true });
+    const transfer = await screen.findByRole<HTMLInputElement>("radio", { name: "Traslado" });
+    const excursion = screen.getByRole<HTMLInputElement>("radio", { name: "Excursión" });
+    expect(transfer.checked || excursion.checked).toBe(false);
+    await user.click(excursion);
+    await user.type(field(es.reservations.form.fields.holder_name), "Titular común");
+    await user.click(transfer);
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: es.reservations.changeType }));
+    expect(transfer.checked).toBe(true);
+    expect(field(es.reservations.form.fields.holder_name).value).toBe("Titular común");
+  });
+});
+
+function PickerHarness({ catalogApi }: { catalogApi: CatalogApi }) {
+  const [placeType, setPlaceType] = useState<"lodging" | "airport">("lodging");
+  const [value, setValue] = useState("");
+  return (
+    <>
+      <button type="button" onClick={() => setPlaceType("airport")}>
+        Cambiar tipo
+      </button>
+      <LodgingPicker
+        catalogApi={catalogApi}
+        membership={adminMembership}
+        placeType={placeType}
+        value={value}
+        onChange={setValue}
+        label="Lugar"
+      />
+    </>
+  );
+}
+
+describe("F22c fix1 lodging picker, block numbers and combined total", () => {
+  it("restarts the picker search when the place type changes, not when the value does", async () => {
+    const listPlaces = vi
+      .fn<CatalogApi["listPlaces"]>()
+      .mockImplementation(async (_actor, filters) => ({
+        data: filters?.type === "airport" ? [airportOrigin] : [hotelWithZone, hotelWithoutZone],
+        page: filters?.page ?? 1,
+        has_more: filters?.type === "lodging",
+      }));
+    const mocks = buildMockApis({ catalog: { listPlaces } });
+    const user = userEvent.setup();
+    renderWithReservationRouter(() => <PickerHarness catalogApi={mocks.catalogApi} />);
+    const search = await screen.findByRole<HTMLInputElement>("searchbox");
+    await user.type(search, "hotel");
+    await waitFor(() =>
+      expect(listPlaces.mock.lastCall?.[1]).toEqual({
+        type: "lodging",
+        active: "true",
+        q: "hotel",
+        page: 1,
+      }),
+    );
+    const next = screen.getByRole("button", { name: es.catalog.places.zonePickerNext });
+    await waitFor(() => expect(next).toHaveProperty("disabled", false));
+    await user.click(next);
+    await waitFor(() => expect(listPlaces.mock.lastCall?.[1]).toMatchObject({ page: 2 }));
+    await screen.findByText(es.reservations.lodgingPicker.pageInfo(2));
+
+    const calls = listPlaces.mock.calls.length;
+    await user.selectOptions(screen.getByLabelText("Lugar"), hotelWithZone.id);
+    expect(search.value).toBe("hotel");
+    expect(screen.getByText(es.reservations.lodgingPicker.pageInfo(2))).toBeTruthy();
+    expect(listPlaces).toHaveBeenCalledTimes(calls);
+
+    await user.click(screen.getByRole("button", { name: "Cambiar tipo" }));
+    expect(search.value).toBe("");
+    // The previous type's places must not be offered while the new list loads.
+    expect(screen.queryByRole("option", { name: hotelWithoutZone.name })).toBeNull();
+    await screen.findByRole("option", { name: airportOrigin.name });
+    expect(listPlaces.mock.calls.slice(calls).map(([, filters]) => filters)).toEqual([
+      { type: "airport", active: "true", page: 1 },
+    ]);
+  });
+
+  it.each([
+    [
+      "transfer",
+      ["1. Rutas del traslado", "2. Titular", "3. Pasajeros", "4. Procedencia", "5. Notas"],
+    ],
+    [
+      "excursion",
+      [
+        "1. Excursión",
+        "2. Recogida",
+        "3. Tarifa",
+        "4. Titular",
+        "5. Pasajeros",
+        "6. Procedencia",
+        "7. Notas",
+      ],
+    ],
+  ] as const)("numbers every %s block in one sequence", async (initialType, expected) => {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="create"
+          initialType={initialType}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    await screen.findByRole("group", { name: expected[0] });
+    const numbered = [...document.querySelectorAll("legend")]
+      .map((legend) => legend.textContent ?? "")
+      .filter((text) => /^\d/.test(text));
+    expect(numbered).toHaveLength(expected.length);
+    for (const [index, prefix] of expected.entries())
+      expect(numbered[index].startsWith(prefix)).toBe(true);
+  });
+
+  it("adds route totals only when every amount has exactly two decimals", () => {
+    const [route] = sampleReservation.type === "transfer" ? sampleReservation.routes : [];
+    const total = (...amounts: string[]) =>
+      formatReservationTotal(amounts.map((amount) => ({ ...route, total: amount })));
+    expect(total("55.00", "70.05")).toBe("125.05 USD");
+    for (const amount of ["10.125", "10.5", "10", "-1.00", "1,000.00", "abc"])
+      expect(total("55.00", amount)).toBeNull();
+    expect(
+      formatReservationTotal([route, { ...route, total: null, total_status: "rate_pending" }]),
+    ).toBeNull();
+  });
+});
+
+describe("F22c fix1 transfers with several routes", () => {
+  const conflicts = es.reservations.form.conflicts;
+  const routesCopy = es.reservations.routes;
+  const [arrival] = sampleReservation.type === "transfer" ? sampleReservation.routes : [];
+  const departure: ReservationRoute = {
+    ...arrival,
+    id: "88888888-8888-4888-8888-888888888882",
+    origin_id: hotelWithZone.id,
+    origin_name: hotelWithZone.name,
+    destination_id: airportOrigin.id,
+    destination_name: airportOrigin.name,
+    kind: "departure",
+    scheduled_at: "2026-12-27T11:15:00-04:00",
+    business_date: "2026-12-27",
+    flight: "DL 408",
+  };
+  const local: ReservationRoute = {
+    ...departure,
+    id: "88888888-8888-4888-8888-888888888883",
+    destination_id: hotelWithoutZone.id,
+    destination_name: hotelWithoutZone.name,
+    kind: "local",
+    rate_status: "pending",
+    rate: null,
+    total: null,
+    total_status: "rate_pending",
+  };
+  const group = (number: number) => screen.getByRole("group", { name: routesCopy.title(number) });
+  const offer = (number: number) =>
+    within(group(number)).findByRole<HTMLInputElement>("radio", { name: /Van Ejecutiva/ });
+  const kept = (number: number) =>
+    within(group(number)).queryByText(es.reservations.form.keepFrozenNotice);
+
+  async function edit(routes: ReservationRoute[], code: string, options: Partial<RatesApi> = {}) {
+    const record = { ...sampleReservation, routes } as Reservation;
+    const revise = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockImplementationOnce(async () => {
+        // A real response never arrives in the same task, so the pending state gets rendered.
+        await new Promise((resolve) => window.setTimeout(resolve));
+        throw new ApiRequestError(409, code, "Conflicto");
+      })
+      .mockResolvedValue(record);
+    const mocks = buildMockApis({
+      rates: options,
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(record),
+        reviseReservation: revise,
+      },
+    });
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={record.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${record.id}/editar`,
+    );
+    await screen.findByRole("group", { name: routesCopy.title(routes.length) });
+    const consult = (number: number) =>
+      user.click(
+        within(group(number)).getByRole("button", {
+          name: es.reservations.actions.consultCurrentRates,
+        }),
+      );
+    const save = () => user.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    const sentRates = (call: number) =>
+      requireTransferRevision(revise.mock.calls[call][3]).routes.map((route) => route.rate.choice);
+    return { user, revise, consult, save, sentRates, rates: mocks.ratesApi };
+  }
+
+  it("rate_changed refreshes and focuses the authorized route, keeping the frozen one", async () => {
+    const { user, consult, save, sentRates, revise } = await edit(
+      [arrival, departure],
+      "rate_changed",
+    );
+    await consult(2);
+    await user.click(await offer(2));
+    await save();
+    await screen.findByText(conflicts.rate_changed);
+    expect(sentRates(0)).toEqual(["keep", "authorized"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect(kept(1)).toBeTruthy();
+    await user.click(await offer(2));
+    await save();
+    await waitFor(() => expect(revise).toHaveBeenCalledTimes(2));
+    expect(sentRates(1)).toEqual(["keep", "authorized"]);
+  });
+
+  it("rate_changed keeps the still valid choice of another authorized route", async () => {
+    let stale = false;
+    const { user, consult, save } = await edit([arrival, departure], "rate_changed", {
+      getTransferRateOptions: vi.fn().mockImplementation(async (_actor, filters) => ({
+        data: [
+          stale && filters.direction === "departure"
+            ? { ...singleRateOption, revision: 2 }
+            : singleRateOption,
+        ],
+      })),
+    });
+    await consult(1);
+    await user.click(await offer(1));
+    await consult(2);
+    await user.click(await offer(2));
+    stale = true;
+    await save();
+    await screen.findByText(conflicts.rate_changed);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(1)).checked).toBe(true);
+    expect((await offer(2)).checked).toBe(false);
+  });
+
+  it("rate_available refreshes and focuses the priced route, keeping a confirmed local one", async () => {
+    let published = false;
+    const { user, consult, save, sentRates } = await edit([local, departure], "rate_available", {
+      getTransferRateOptions: vi
+        .fn()
+        .mockImplementation(async () => ({ data: published ? [singleRateOption] : [] })),
+    });
+    await consult(1);
+    const confirmed = await within(group(1)).findByRole<HTMLInputElement>("checkbox", {
+      name: routesCopy.pendingConfirm,
+    });
+    await user.click(confirmed);
+    await consult(2);
+    await within(group(2)).findByText(es.reservations.form.optionsEmptyPendingNotice);
+    published = true;
+    await save();
+    await screen.findByText(conflicts.rate_available);
+    expect(sentRates(0)).toEqual(["pending", "pending"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect(confirmed.checked).toBe(true);
+  });
+
+  it("rate_selection_required refreshes and focuses the kept route, not the authorized one", async () => {
+    const { user, consult, save, sentRates } = await edit(
+      [arrival, departure],
+      "rate_selection_required",
+    );
+    await consult(1);
+    await user.click(await offer(1));
+    await save();
+    await screen.findByText(conflicts.rate_selection_required);
+    expect(sentRates(0)).toEqual(["authorized", "keep"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect((await offer(1)).checked).toBe(true);
+  });
+
+  it("service_in_progress focuses the changed route and leaves every rate as it was", async () => {
+    const { user, save, sentRates, rates } = await edit(
+      [arrival, departure],
+      "service_in_progress",
+    );
+    const flight = within(group(2)).getByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.flight,
+    );
+    await user.clear(flight);
+    await user.type(flight, "DL 999");
+    await save();
+    await screen.findByText(conflicts.service_in_progress);
+    expect(sentRates(0)).toEqual(["keep", "keep"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect(flight.value).toBe("DL 999");
+    expect(kept(1)).toBeTruthy();
+    expect(kept(2)).toBeTruthy();
+    expect(rates.getTransferRateOptions).not.toHaveBeenCalled();
+  });
+
+  it("service_in_progress focuses the notice of a removed route", async () => {
+    const { user, save } = await edit([arrival, departure], "service_in_progress");
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    await save();
+    await screen.findByText(conflicts.service_in_progress);
+    await waitFor(() => expect(document.activeElement?.id).toBe(`${departure.id}-removed`));
+  });
+
+  function create() {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="create"
+          initialType="transfer"
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    return { ...mocks, user: userEvent.setup() };
+  }
+
+  it("stops at 20 routes and allows adding again after removing one", async () => {
+    create();
+    const add = await screen.findByRole<HTMLButtonElement>("button", { name: routesCopy.add });
+    for (let count = 1; count < 20; count++) {
+      expect(add.disabled).toBe(false);
+      fireEvent.click(add);
+    }
+    expect(group(20)).toBeTruthy();
+    expect(add.disabled).toBe(true);
+    expect(screen.getByText(routesCopy.max)).toBeTruthy();
+    fireEvent.click(add);
+    expect(screen.queryByRole("group", { name: routesCopy.title(21) })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: `${routesCopy.remove} Ruta 20` }));
+    expect(add.disabled).toBe(false);
+    expect(screen.queryByText(routesCopy.max)).toBeNull();
+  }, 20_000);
+
+  it("drops the rate choice of a new route when it is removed", async () => {
+    const { user, reservationsApi } = create();
+    const fillArrival = async (scope: ReturnType<typeof within>) => {
+      await scope.findByRole("option", { name: airportOrigin.name });
+      await user.selectOptions(
+        scope.getByLabelText(es.reservations.form.fields.origin_id),
+        airportOrigin.id,
+      );
+      await scope.findByRole("option", { name: hotelWithZone.name });
+      await user.selectOptions(
+        scope.getByLabelText(es.reservations.lodgingPicker.selectLabel),
+        hotelWithZone.id,
+      );
+    };
+    await user.click(await screen.findByRole("button", { name: routesCopy.add }));
+    await user.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Titular sintético",
+    );
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await fillArrival(within(group(1)));
+    await fillArrival(within(group(2)));
+    await user.click(await offer(1));
+    await user.click(await offer(2));
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    // A route that was never saved leaves nothing to undo.
+    expect(screen.queryByRole("button", { name: routesCopy.undo })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: routesCopy.add }));
+    await fillArrival(within(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect((await offer(1)).checked).toBe(true);
+    const save = screen.getByRole("button", { name: es.catalog.actions.save });
+    await user.click(save);
+    expect(
+      await within(group(2)).findByText(es.reservations.form.rateSelectionRequiredError),
+    ).toBeTruthy();
+    expect(reservationsApi.createReservation).not.toHaveBeenCalled();
+
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    await user.click(save);
+    await waitFor(() => expect(reservationsApi.createReservation).toHaveBeenCalledOnce());
+    const body = vi.mocked(reservationsApi.createReservation).mock
+      .calls[0][2] as TransferReservationCreate;
+    expect(body.routes.map((route) => route.rate.choice)).toEqual(["authorized"]);
+  }, 20_000);
+});
+
 describe("F16c pure timezone converter & privacy URL filters", () => {
   it("handles 23:59, 00:00 and UTC vs UTC-4 day-rollover boundaries in America/Santo_Domingo", () => {
     expect(composeSantoDomingoInstant("2026-12-20", "23:59")).toBe("2026-12-20T23:59:00-04:00");
@@ -564,6 +1394,7 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
     expect(parsedDefault).toEqual({
       date_from: "",
       all_dates: false,
+      type: "all",
       date_to: "",
       code: "R-0001",
       agency_id: "all",
@@ -707,7 +1538,9 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -839,7 +1672,9 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -911,6 +1746,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -988,6 +1824,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -1083,7 +1920,9 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -1144,7 +1983,9 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks2.reservationsApi}
           catalogApi={mocks2.catalogApi}
           partiesApi={mocks2.partiesApi}
@@ -1197,6 +2038,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -1264,6 +2106,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -1368,7 +2211,9 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -1478,6 +2323,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={pendingWithSeconds.id}
           reservationsApi={editMocks.reservationsApi}
@@ -1531,6 +2377,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={pendingWithSeconds.id}
           reservationsApi={editMocks2.reservationsApi}
@@ -1619,6 +2466,8 @@ describe("Review points 1 to 10 on #203", () => {
     const baseSnapshot: ReservationSnapshot = {
       id: sampleReservation.id,
       code: sampleReservation.code,
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: sampleReservation.holder_name,
@@ -1716,6 +2565,31 @@ describe("Review points 1 to 10 on #203", () => {
       true,
     );
 
+    const suspensionLines = formatReservationChangeSummary(
+      {
+        operation_id: "op-status",
+        entity_id: baseSnapshot.id,
+        actor_user_id: 7,
+        actor_name: "Sofía Peña",
+        before: baseSnapshot,
+        after: {
+          ...baseSnapshot,
+          status: "suspended",
+          status_reason: "Vuelo cancelado",
+          revision: 2,
+        },
+        occurred_at: "2026-12-17T12:00:00Z",
+      },
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => "Agencia",
+        resolveRepresentativeName: () => "—",
+      },
+    );
+    expect(suspensionLines).toHaveLength(2);
+    expect(suspensionLines[0]).toContain("Vigente → Suspendida");
+    expect(suspensionLines[1]).toContain("Vuelo cancelado");
+
     // Same-source representative change
     const repBefore: ReservationSnapshot = {
       ...baseSnapshot,
@@ -1781,6 +2655,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -1931,6 +2806,7 @@ describe("Review points 1 to 10 on #203", () => {
     const viewA = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocksA.reservationsApi}
@@ -1987,6 +2863,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
           reservationsApi={mocksB.reservationsApi}
@@ -2145,6 +3022,7 @@ describe("Review points 1 to 10 on #203", () => {
     const multiVoucher: ReservationVoucher = {
       type: "transfer",
       code: multiRouteReservation.code,
+      status: "active",
       revision: multiRouteReservation.revision,
       holder_name: multiRouteReservation.holder_name,
       members: multiRouteReservation.members,
@@ -2198,6 +3076,61 @@ describe("Review points 1 to 10 on #203", () => {
   });
 
   it.each([
+    ["active", null, true],
+    ["suspended", "Vuelo cancelado", true],
+    ["cancelled", "Solicitud del cliente", false],
+  ] as const)(
+    "shows the %s status in list and detail, with edit only while it can change",
+    async (status, status_reason, editable) => {
+      const reservation: Reservation = { ...sampleReservation, status, status_reason };
+      const mocks = buildMockApis({
+        reservations: {
+          getReservation: vi.fn().mockResolvedValue(reservation),
+          listReservations: vi
+            .fn()
+            .mockResolvedValue({ data: [reservation], page: 1, has_more: false }),
+        },
+      });
+      const list = renderWithReservationRouter(({ search, setSearch }) => (
+        <ReservationsListView
+          reservationsApi={mocks.reservationsApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+      const row = within(await screen.findByRole("row", { name: /R-0001/ }));
+      expect(row.getByText(es.reservations.statusNames[status])).toBeTruthy();
+      expect(row.queryByRole("link", { name: es.reservations.actions.edit }) !== null).toBe(
+        editable,
+      );
+      list.unmount();
+
+      renderWithReservationRouter(
+        () => (
+          <ReservationDetailView
+            reservationsApi={mocks.reservationsApi}
+            catalogApi={mocks.catalogApi}
+            partiesApi={mocks.partiesApi}
+            membership={adminMembership}
+            reservationId={reservation.id}
+          />
+        ),
+        `/app/reservaciones/${reservation.id}`,
+      );
+      expect(await screen.findByText(es.reservations.statusNames[status])).toBeTruthy();
+      expect(screen.queryByText(es.reservations.statusReason) !== null).toBe(
+        status_reason !== null,
+      );
+      if (status_reason) expect(screen.getByText(status_reason)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: es.reservations.actions.edit }) !== null).toBe(
+        editable,
+      );
+    },
+  );
+
+  it.each([
     ["arrival", "de llegada"],
     ["departure", "de recogida"],
     ["local", "de recogida"],
@@ -2215,7 +3148,9 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -2341,7 +3276,9 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="create"
+          initialType="transfer"
           reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
@@ -2455,6 +3392,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={multiRouteReservation.id}
           reservationsApi={mocks.reservationsApi}
@@ -2571,6 +3509,7 @@ describe("Review points 1 to 10 on #203", () => {
           voucher={{
             type: "transfer",
             code: "R-0090",
+            status: "active",
             revision: 1,
             holder_name: "Elena Navarro",
             members: [],

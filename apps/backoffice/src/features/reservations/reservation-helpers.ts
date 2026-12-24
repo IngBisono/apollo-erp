@@ -1,19 +1,22 @@
 import type { TransferRateOption } from "../../api/rates-api";
 import type {
+  ExcursionReservation,
   Reservation,
   ReservationChange,
+  ReservationCreate,
+  ReservationExcursionInput,
   ReservationFrozenRate,
+  ReservationRevision,
   ReservationRoute,
   ReservationRouteInput,
   ReservationRouteRevisionInput,
   ReservationSource,
   TransferReservation,
-  TransferReservationCreate,
-  TransferReservationRevision,
   TransferRouteKind,
 } from "../../api/reservations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
+import { formatCalendarDate } from "../../lib/calendar-date";
 import { formatChargeUnitLong, formatTransferModeLabel } from "../catalog/rates-helpers";
 import {
   composeSantoDomingoInstant,
@@ -60,6 +63,7 @@ export type TransferRouteDraft = {
 };
 
 export type ReservationFormValues = {
+  excursion: ExcursionDraft;
   routes: TransferRouteDraft[];
   holder_name: string;
   email: string;
@@ -78,8 +82,63 @@ export type ReservationFormValues = {
   internal_notes: string;
 };
 
+export type ExcursionDraft = {
+  excursion_id: string;
+  service_date: string;
+  shift_id: string;
+  lodging_id: string;
+  supplier_id: string;
+  details: string;
+  pickup: { time: string; location: string };
+  modifyTime: boolean;
+  modifyLocation: boolean;
+  pendingSignature: string;
+};
+
+export function excursionToDraft(reservation?: ExcursionReservation): ExcursionDraft {
+  const saved = reservation?.excursion;
+  return {
+    excursion_id: saved?.excursion_id ?? "",
+    service_date: saved?.service_date ?? "",
+    shift_id: saved?.shift_id ?? "",
+    lodging_id: saved?.lodging_id ?? "",
+    supplier_id: saved?.supplier_id ?? "",
+    details: saved?.details ?? "",
+    pickup: {
+      time: saved?.pickup.time_overridden ? (saved.pickup.time ?? "") : "",
+      location: saved?.pickup.location_overridden ? (saved.pickup.location ?? "") : "",
+    },
+    modifyTime: saved?.pickup.time_overridden ?? false,
+    modifyLocation: saved?.pickup.location_overridden ?? false,
+    pendingSignature:
+      reservation && saved
+        ? excursionRateSignature({
+            ...saved,
+            adults: String(reservation.adults),
+            children: String(reservation.children),
+            infants: String(reservation.infants),
+          })
+        : "",
+  };
+}
+
+export function excursionRateSignature(
+  input: Pick<ExcursionDraft, "excursion_id" | "service_date" | "shift_id"> &
+    Pick<ReservationFormValues, "adults" | "children" | "infants">,
+) {
+  return JSON.stringify([
+    input.excursion_id,
+    input.service_date,
+    input.shift_id,
+    input.adults,
+    input.children,
+    input.infants,
+  ]);
+}
+
 export type ReservationConflictComparisonResolvers = {
   resolvePlaceName: (placeId: string) => string;
+  resolveSupplierName?: (supplierId: string) => string;
   resolveAgencyName: (agencyId: string | null) => string;
   resolveContactName?: (contactId: string | null, agencyId: string | null) => string;
   resolveRepresentativeName: (userId: number | null) => string;
@@ -216,29 +275,58 @@ export function validateReservationFormDraft(
   };
 }
 
+export function buildExcursionCreateBody(
+  values: ReservationFormValues,
+  header: HeaderPayload,
+  excursion: ReservationExcursionInput,
+  policy: "required" | "optional" | "unused" | null,
+): ReservationCreateBody {
+  return {
+    expected_revision: 0,
+    ...buildCommonReservationBody(values, header, policy),
+    type: "excursion",
+    excursion,
+  };
+}
+
+export function buildExcursionRevisionBody(
+  values: ReservationFormValues,
+  header: HeaderPayload,
+  excursion: ReservationExcursionInput,
+  policy: "required" | "optional" | "unused" | null,
+  revision: number,
+): ReservationRevisionBody {
+  return {
+    expected_revision: revision,
+    ...buildCommonReservationBody(values, header, policy),
+    type: "excursion",
+    excursion,
+  };
+}
+
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-export type ReservationCreateBody = DistributiveOmit<TransferReservationCreate, "operation_id">;
-export type ReservationRevisionBody = DistributiveOmit<TransferReservationRevision, "operation_id">;
+export type ReservationCreateBody = DistributiveOmit<ReservationCreate, "operation_id">;
+export type ReservationRevisionBody = DistributiveOmit<ReservationRevision, "operation_id">;
 
 export function attachOperationIdToCreateBody(
   body: ReservationCreateBody,
   operationId: string,
-): TransferReservationCreate {
+): ReservationCreate {
   return {
     operation_id: operationId,
     ...body,
-  } as TransferReservationCreate;
+  } as ReservationCreate;
 }
 
 export function attachOperationIdToRevisionBody(
   body: ReservationRevisionBody,
   operationId: string,
-): TransferReservationRevision {
+): ReservationRevision {
   return {
     operation_id: operationId,
     ...body,
-  } as TransferReservationRevision;
+  } as ReservationRevision;
 }
 
 type HeaderPayload = Pick<
@@ -338,12 +426,9 @@ export function formatReservationChangeSummary(
       ...(after.language ? [es.catalog.history.fieldInitial(fields.language, after.language)] : []),
       ...(after.type === "transfer"
         ? after.routes.map((route, index) => summarizeHistoryRoute(route, index, resolvers))
-        : [
-            es.catalog.history.fieldInitial(
-              es.reservations.excursion.label,
-              after.excursion.excursion_name,
-            ),
-          ]),
+        : excursionSnapshotFields(after.excursion, resolvers).map(([label, value]) =>
+            es.catalog.history.fieldInitial(label, value),
+          )),
       es.catalog.history.fieldInitial(
         es.reservations.columns.passengers,
         formatPassengersCompact(after.adults, after.children, after.infants),
@@ -370,6 +455,20 @@ export function formatReservationChangeSummary(
 
   const lines: string[] = [];
 
+  if (before.status !== after.status) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.reservations.statusLabel,
+        es.reservations.statusNames[before.status],
+        es.reservations.statusNames[after.status],
+      ),
+    );
+    if (after.status_reason) {
+      lines.push(
+        es.catalog.history.fieldInitial(es.reservations.statusReason, after.status_reason),
+      );
+    }
+  }
   if (before.holder_name !== after.holder_name) {
     lines.push(
       es.catalog.history.fieldChange(fields.holder_name, before.holder_name, after.holder_name),
@@ -469,6 +568,25 @@ export function formatReservationChangeSummary(
     );
   }
 
+  if (before.type === "excursion" && after.type === "excursion") {
+    const previous = new Map(excursionSnapshotFields(before.excursion, resolvers));
+    for (const [label, value] of excursionSnapshotFields(after.excursion, resolvers)) {
+      const original = previous.get(label) ?? es.catalog.history.valueEmpty;
+      if (original !== value) lines.push(es.catalog.history.fieldChange(label, original, value));
+    }
+    for (const key of ["public_notes", "internal_notes"] as const) {
+      if (before[key] !== after[key]) {
+        lines.push(
+          es.catalog.history.fieldChange(
+            fields[key],
+            before[key] ?? es.catalog.history.valueEmpty,
+            after[key] ?? es.catalog.history.valueEmpty,
+          ),
+        );
+      }
+    }
+    return lines;
+  }
   if (before.type !== "transfer" || after.type !== "transfer") return lines;
 
   const beforeById = new Map(before.routes.map((route) => [route.id, route]));
@@ -652,6 +770,7 @@ export function buildReservationConflictComparison(
   resolvers: ReservationConflictComparisonResolvers,
   options?: {
     draftRateLabels?: readonly string[];
+    excursionFields?: ReadonlyMap<string, string>;
   },
 ): readonly ConflictFieldComparison[] {
   const fields = es.reservations.form.fields;
@@ -749,7 +868,46 @@ export function buildReservationConflictComparison(
     },
     ...(serverRecord.type === "transfer"
       ? compareReservationRoutes(draft, serverRecord, resolvers, options?.draftRateLabels ?? [])
+      : excursionSnapshotFields(serverRecord.excursion, resolvers)
+          .filter(([label]) => options?.excursionFields?.has(label))
+          .map(([label, serverValue]) => ({
+            label,
+            serverValue,
+            draftValue: options?.excursionFields?.get(label) ?? es.catalog.history.valueEmpty,
+          }))),
+  ];
+}
+
+export function excursionSnapshotFields(
+  excursion: ExcursionReservation["excursion"],
+  resolvers: Pick<
+    ReservationConflictComparisonResolvers,
+    "resolvePlaceName" | "resolveSupplierName"
+  >,
+): readonly (readonly [string, string])[] {
+  const copy = es.reservations.excursion;
+  const empty = es.catalog.history.valueEmpty;
+  const manual = (value: string | null, overridden: boolean) =>
+    value ? (overridden ? `${value} · ${copy.manualTag}` : value) : empty;
+  return [
+    [copy.label, excursion.excursion_name],
+    [copy.date, formatCalendarDate(excursion.service_date)],
+    [copy.shift, `${excursion.shift_name} · ${excursion.shift_time}`],
+    [copy.lodging, excursion.lodging_id ? resolvers.resolvePlaceName(excursion.lodging_id) : empty],
+    ...(excursion.supplier_id !== undefined && resolvers.resolveSupplierName
+      ? [
+          [
+            copy.supplier,
+            excursion.supplier_id
+              ? resolvers.resolveSupplierName(excursion.supplier_id)
+              : copy.unassigned,
+          ] as const,
+        ]
       : []),
+    [copy.pickupTime, manual(excursion.pickup.time, excursion.pickup.time_overridden)],
+    [copy.pickupLocation, manual(excursion.pickup.location, excursion.pickup.location_overridden)],
+    [copy.pickupInstructions, excursion.pickup.instructions ?? empty],
+    [copy.details, excursion.details ?? empty],
   ];
 }
 
@@ -871,14 +1029,20 @@ function summarizeHistoryRoute(
 }
 
 export function formatReservationTotal(routes: TransferReservation["routes"]): string | null {
+  // Anything else would add up wrong: the caller then shows the total of each route instead.
+  const twoDecimals = /^\d+\.\d{2}$/;
   const currency = routes[0]?.rate?.currency;
   if (!currency) return null;
   let minorUnits = 0n;
   for (const route of routes) {
-    if (route.rate?.currency !== currency || route.total_status !== "calculated" || !route.total)
+    if (
+      route.rate?.currency !== currency ||
+      route.total_status !== "calculated" ||
+      !route.total ||
+      !twoDecimals.test(route.total)
+    )
       return null;
-    const [whole, fraction = ""] = route.total.split(".");
-    minorUnits += BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+    minorUnits += BigInt(route.total.replace(".", ""));
   }
   return (
     (minorUnits / 100n).toString() +
@@ -889,33 +1053,57 @@ export function formatReservationTotal(routes: TransferReservation["routes"]): s
   );
 }
 
+/** Mirrors the fields Reservations reports to Operations, which rejects them once under way. */
+export function hasOperationalChange(
+  base: ReservationRoute,
+  route: ReservationRouteRevisionInput,
+  header: Pick<ReservationRevision, "holder_name" | "adults" | "children" | "infants">,
+): boolean {
+  return (
+    base.origin_id !== route.origin_id ||
+    base.destination_id !== route.destination_id ||
+    base.scheduled_at !== route.scheduled_at ||
+    base.mode !== route.mode ||
+    base.flight !== route.flight ||
+    base.effective.lead_name !== (route.lead_name ?? header.holder_name) ||
+    base.effective.adults !== (route.adults ?? header.adults) ||
+    base.effective.children !== (route.children ?? header.children) ||
+    base.effective.infants !== (route.infants ?? header.infants)
+  );
+}
+
 export function formatRouteTraveler(value: string, own: boolean): string {
   return own ? es.reservations.routes.ownValue(value) : value;
 }
 
-export function reservationToFormValues(reservation: TransferReservation): ReservationFormValues {
+export function reservationToFormValues(reservation: Reservation): ReservationFormValues {
   return {
-    routes: reservation.routes.map((route) => {
-      const extracted = extractSantoDomingoDateTime(route.scheduled_at);
-      return {
-        routeId: route.id,
-        consultRates: false,
-        rateSelection: null,
-        pendingSignature: "",
-        origin_id: route.origin_id,
-        destination_id: route.destination_id,
-        date: extracted?.date ?? route.business_date,
-        time: extracted?.time ?? "12:00",
-        flight: route.flight ?? "",
-        mode: route.mode,
-        leadOverride: route.lead_name != null,
-        leadName: route.lead_name ?? "",
-        passengerOverride: route.adults != null || route.children != null || route.infants != null,
-        adults: route.adults == null ? "" : String(route.adults),
-        children: route.children == null ? "" : String(route.children),
-        infants: route.infants == null ? "" : String(route.infants),
-      };
-    }),
+    excursion: excursionToDraft(reservation.type === "excursion" ? reservation : undefined),
+    routes:
+      reservation.type === "transfer"
+        ? reservation.routes.map((route) => {
+            const extracted = extractSantoDomingoDateTime(route.scheduled_at);
+            return {
+              routeId: route.id,
+              consultRates: false,
+              rateSelection: null,
+              pendingSignature: "",
+              origin_id: route.origin_id,
+              destination_id: route.destination_id,
+              date: extracted?.date ?? route.business_date,
+              time: extracted?.time ?? "12:00",
+              flight: route.flight ?? "",
+              mode: route.mode,
+              leadOverride: route.lead_name != null,
+              leadName: route.lead_name ?? "",
+              passengerOverride:
+                route.adults != null || route.children != null || route.infants != null,
+              adults: route.adults == null ? "" : String(route.adults),
+              children: route.children == null ? "" : String(route.children),
+              infants: route.infants == null ? "" : String(route.infants),
+            };
+          })
+        : [],
     holder_name: reservation.holder_name,
     email: reservation.email ?? "",
     phone: reservation.phone ?? "",

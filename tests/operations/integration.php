@@ -25,13 +25,16 @@ use Apollo\Rates\RatesServiceProvider;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\ReservationsServiceProvider;
 use Illuminate\Contracts\Console\Kernel;
@@ -289,7 +292,9 @@ check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['ch
 // Other suites share this database and may leave history that the rollback guard rejects by design.
 // Set it aside only inside a transaction that is always rolled back, triggers and schema included.
 $incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
-    ->where(static fn ($query) => $query->where('event_type', 'route_removed')->orWhereJsonContains('changed_fields', 'lead_name'));
+    ->where(static fn ($query) => $query
+        ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated'])
+        ->orWhereJsonContains('changed_fields', 'lead_name'));
 $incompatibleHistory = static fn (): array => [
     DB::table('apollo_operations_missions')->where('closed', true)->orderBy('id')->pluck('id')->all(),
     $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
@@ -300,7 +305,10 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
         DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
         $incompatibleEvents()->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
-        DB::table('apollo_operations_missions')->where('closed', true)->update(['closed' => false]);
+        DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_withdrawn_final');
+        DB::table('apollo_operations_missions')->where('closed', true)
+            ->update(['closed' => false, 'closed_cause' => null, 'closed_scheduled_at' => null]);
+        DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
         check($incompatibleHistory() === [[], []], 'Rollback checks start without incompatible history');
         $test();
     } finally {
@@ -310,19 +318,22 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
 
 $sharedHistory = $incompatibleHistory();
 $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
-$withCompatibleHistory(function () use ($syncMigration, $unassignedSvcId, $operations): void {
+$withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $unassignedSvcId, $operations): void {
+    $withdrawalMigration->down();
     $syncMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'), 'Rollback restores the previous mission schema');
     $syncMigration->up();
+    $withdrawalMigration->up();
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
-                ->update(['closed' => true, 'route_changed' => false]);
+                ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
         } else {
             DB::table('apollo_operations_mission_events')->insert([
                 'operator_id'         => OPS_OPERATOR,
@@ -338,6 +349,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $withdrawalMigration->down();
             $syncMigration->down();
             check(false, 'Rollback must reject incompatible operations history: '.$history);
         } catch (QueryException $error) {
@@ -498,7 +510,7 @@ $closedServiceId = (string) DB::table('apollo_operations_services')
 $removalSync = new RouteSyncRequest(
     OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314',
     null, $closedReservationId, $closedRouteId, false, [], '2032-01-19T00:00:00+00:00',
-    TransferRouteKind::Arrival, isRemoval: true,
+    TransferRouteKind::Arrival, RouteWithdrawalCause::RouteRemoved, scheduledAt: '2032-01-19T10:00:00-04:00',
 );
 check(DB::transaction(fn () => $originalSync->syncRoute($removalSync)), 'Removal sync closes the mission');
 $closedService = $operations->findService($closedServiceId);
@@ -606,6 +618,129 @@ foreach ([
     } catch (QueryException $error) {
         check($error->getCode() === '23514', 'Operations append-only SQL trigger');
     }
+}
+
+// 12. Suspending, reactivating and cancelling a reservation withdraws and returns its missions.
+/** @param list<array{0: ?string, 1: string}> $routes */
+$lifecycleCommand = static fn (string $id, int $revision, array $routes, bool $reactivate = false): ReservationCommand => new ReservationCommand(
+    $id, $revision === 0 ? $id : (string) Str::uuid(), $revision,
+    new ReservationHeaderInput('Titular Vigencia', null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    array_map(static fn (array $route): ReservationRouteInput => new ReservationRouteInput(
+        OPS_AIRPORT, OPS_LODGING, ReservationText::parseInstant($route[1]), 'private', null, RateChoice::authorized(OPS_RATE, 1), $route[0],
+    ), $routes),
+    reactivate: $reactivate,
+);
+$setStatus = static fn (string $id, int $revision, ReservationStatus $target): array => $reservations->changeStatus(
+    new ReservationStatusCommand($id, (string) Str::uuid(), $revision, $target, 'Motivo sintético'),
+);
+$routeIds = static fn (array $page): array => array_column($page['data'], 'route_id');
+$serviceOf = static fn (string $routeId): array => $operations->findService((string) DB::table('apollo_operations_services')
+    ->where('operator_id', OPS_OPERATOR)->where('route_id', $routeId)->value('id'));
+$eventTypes = static fn (array $service): array => array_column($operations->events($service['id'], 1)['data'], 'event_type');
+
+$lifeId = (string) Str::uuid();
+$life = $reservations->apply($lifecycleCommand($lifeId, 0, [[null, '2032-01-22T09:00:00-04:00'], [null, '2032-01-22T11:00:00-04:00']]));
+[$keptRoute, $droppedRoute] = array_column($life['routes'], 'id');
+$kept = $serviceOf($keptRoute);
+$operations->assign($kept['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Chofer previo', null), null);
+$setStatus($lifeId, 1, ReservationStatus::Suspended);
+check($operations->listServices('2032-01-22', [], 1)['data'] === [], 'Suspended services leave the active daily list');
+$withdrawn = $operations->listServices('2032-01-22', ['closed' => true], 1)['data'];
+check(array_column($withdrawn, 'route_id') === [$keptRoute, $droppedRoute]
+    && array_unique(array_column($withdrawn, 'closed_cause')) === ['reservation_suspended']
+    && $withdrawn[0]['assignment']['supplier_name'] === 'Transporte Activo' && $withdrawn[1]['assignment'] === null
+    && $withdrawn[0]['attention'] === [], 'The withdrawn list shows the cause and the previous assignment');
+check($routeIds($operations->listServices('2032-01-22', ['closed' => true, 'planning_status' => 'assigned'], 1)) === [$keptRoute]
+    && $routeIds($operations->listServices('2032-01-22', ['closed' => true, 'mode' => 'shared'], 1)) === [], 'Withdrawn services accept the daily filters');
+check($eventTypes($withdrawn[0]) === ['reservation_suspended', 'assigned', 'mission_created'], 'Withdrawal keeps the mission history');
+try {
+    $operations->assign($kept['mission_id'], (string) Str::uuid(), $withdrawn[0]['revision'], AssignmentInput::clear(), null);
+    check(false, 'Operations cannot act on a withdrawn mission');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Withdrawn mission rejects assignment');
+}
+
+// Editing while suspended never reaches Operations and does not move the notice to another date.
+$editedLife = $reservations->apply($lifecycleCommand($lifeId, 2, [[$keptRoute, '2032-01-23T09:00:00-04:00'], [null, '2032-01-23T12:00:00-04:00']]));
+$addedRoute = $editedLife['routes'][1]['id'];
+$withoutClock = static fn (array $rows): array => array_map(static fn (array $row): array => array_diff_key($row, ['as_of' => null]), $rows);
+check($withoutClock($operations->listServices('2032-01-22', ['closed' => true], 1)['data']) === $withoutClock($withdrawn)
+    && $operations->listServices('2032-01-23', [], 1)['data'] === [] && $operations->listServices('2032-01-23', ['closed' => true], 1)['data'] === []
+    && DB::table('apollo_operations_services')->where('route_id', $addedRoute)->doesntExist(), 'Editing a suspended reservation leaves Operations untouched');
+
+$reactivatedLife = $reservations->apply($lifecycleCommand($lifeId, 3, [
+    [$keptRoute, '2032-01-24T09:00:00-04:00'], [$addedRoute, '2032-01-24T12:00:00-04:00'], [null, '2032-01-24T15:00:00-04:00'],
+], true));
+$newRoute = $reactivatedLife['routes'][2]['id'];
+$returned = $operations->listServices('2032-01-24', [], 1)['data'];
+check(array_column($returned, 'route_id') === [$keptRoute, $addedRoute, $newRoute]
+    && array_unique(array_column($returned, 'planning_status')) === ['unassigned']
+    && array_unique(array_column($returned, 'execution_status')) === ['pending']
+    && $returned[0]['mission_id'] === $kept['mission_id'] && $returned[0]['assignment'] === null && $returned[0]['closed_cause'] === null,
+    'Reactivation returns the surviving mission unassigned and creates one per added route');
+check($eventTypes($returned[0]) === ['reservation_reactivated', 'reservation_suspended', 'assigned', 'mission_created']
+    && $eventTypes($returned[1]) === ['mission_created'], 'Reactivation is audited without losing the previous assignment');
+$dropped = $serviceOf($droppedRoute);
+check($dropped['closed_cause'] === 'route_removed' && $dropped['scheduled_at'] === '2032-01-22T11:00:00-04:00'
+    && $eventTypes($dropped) === ['route_removed', 'reservation_suspended', 'mission_created'], 'A route removed while suspended is never reopened');
+check($routeIds($operations->listServices('2032-01-22', ['closed' => true], 1)) === [$droppedRoute], 'Returned missions leave the withdrawn list');
+DB::table('apollo_operations_missions')->where('id', $dropped['mission_id'])->update(['closed_scheduled_at' => null]);
+check($routeIds($operations->listServices('2032-01-22', ['closed' => true], 1)) === [$droppedRoute]
+    && ! in_array($droppedRoute, $routeIds($operations->listServices('2032-01-24', ['closed' => true], 1)), true), 'Earlier withdrawals fall back to the route date');
+
+// Suspended then cancelled: the cause becomes definitive and keeps its original date.
+$setStatus($lifeId, 4, ReservationStatus::Suspended);
+$setStatus($lifeId, 5, ReservationStatus::Cancelled);
+$cancelledServices = $operations->listServices('2032-01-24', ['closed' => true], 1)['data'];
+check(array_column($cancelledServices, 'route_id') === [$keptRoute, $addedRoute, $newRoute]
+    && array_unique(array_column($cancelledServices, 'closed_cause')) === ['reservation_cancelled']
+    && array_slice($eventTypes($cancelledServices[1]), 0, 2) === ['reservation_cancelled', 'reservation_suspended'], 'Cancelling a suspended reservation closes its missions for good');
+check($serviceOf($droppedRoute)['closed_cause'] === 'route_removed', 'Cancellation preserves an earlier route removal');
+$reopenSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314', null, $lifeId, $keptRoute, false, [],
+    '2032-01-24T00:00:00+00:00', TransferRouteKind::Arrival, isReactivation: true,
+);
+fails(fn () => DB::transaction(fn () => $originalSync->syncRoute($reopenSync)), RouteSyncConflict::class);
+
+// One started or completed service blocks the whole change.
+$busyId = (string) Str::uuid();
+$busy = $reservations->apply($lifecycleCommand($busyId, 0, [[null, '2032-01-25T09:00:00-04:00'], [null, '2032-01-25T11:00:00-04:00']]));
+$busyMission = $serviceOf($busy['routes'][1]['id'])['mission_id'];
+$operations->assign($busyMission, (string) Str::uuid(), 1, AssignmentInput::own('Chofer', 'Van'), null);
+foreach (['in_progress' => 2, 'completed' => 3] as $execution => $revision) {
+    $operations->transition($busyMission, (string) Str::uuid(), $revision, $execution, null);
+    foreach ([ReservationStatus::Suspended, ReservationStatus::Cancelled] as $target) {
+        try {
+            $setStatus($busyId, 1, $target);
+            check(false, 'A started service must block the change');
+        } catch (ReservationConflict $conflict) {
+            check($conflict->errorCode === 'service_in_progress', 'Started service conflict');
+        }
+        check($reservations->find($busyId)['status'] === 'active' && count($reservations->history($busyId, 1)['data']) === 1
+            && $operations->listServices('2032-01-25', ['closed' => true], 1)['data'] === []
+            && count($operations->listServices('2032-01-25', [], 1)['data']) === 2, 'A blocked change leaves reservation and missions intact');
+    }
+}
+
+$missions = DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR);
+foreach ([
+    fn () => (clone $missions)->where('id', $dropped['mission_id'])->update(['closed' => false, 'closed_cause' => null]),
+    fn () => (clone $missions)->where('id', $kept['mission_id'])->update(['closed_cause' => 'reservation_suspended']),
+    fn () => (clone $missions)->where('id', $histMissionId)->update(['closed' => true]),
+    fn () => (clone $missions)->where('id', $histMissionId)->update(['closed_scheduled_at' => '2032-01-25T00:00:00Z']),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Withdrawal state must hold in PostgreSQL');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Withdrawal SQL constraint');
+    }
+}
+try {
+    $withdrawalMigration->down();
+    check(false, 'Rollback must reject withdrawal history');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back reservation withdrawals'), 'Withdrawal rollback explains its refusal');
 }
 
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

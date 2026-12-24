@@ -12,12 +12,14 @@ import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
 import { Input } from "../../components/Input";
 import { es } from "../../i18n/es";
+import { formatCalendarDate } from "../../lib/calendar-date";
 import {
   createDefaultReservationsUrlSearch,
   type ReservationsUrlSearch,
 } from "../../lib/url-filters";
 import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
@@ -113,6 +115,7 @@ export function ReservationsListView({
       appliedHolder,
       search.agency_id,
       search.mode,
+      search.type,
       search.rate_status,
       search.page,
     ),
@@ -120,6 +123,7 @@ export function ReservationsListView({
       reservationsApi.listReservations(
         membership,
         {
+          type: search.type === "all" ? undefined : search.type,
           date_from: effectiveDateFrom || undefined,
           date_to: search.date_to || undefined,
           code: search.code || undefined,
@@ -138,6 +142,18 @@ export function ReservationsListView({
 
   const extraSelects = useMemo<readonly FilterSelectConfig[]>(
     () => [
+      {
+        key: "type",
+        label: es.reservations.typeLabel,
+        value: search.type ?? "all",
+        options: [
+          { value: "all", label: es.reservations.allTypes },
+          { value: "transfer", label: es.reservations.typeNames.transfer },
+          { value: "excursion", label: es.reservations.typeNames.excursion },
+        ],
+        onChange: (value) =>
+          commitSearch({ type: value === "transfer" || value === "excursion" ? value : "all" }),
+      },
       {
         key: "agency_id",
         label: es.reservations.filters.agency,
@@ -183,7 +199,7 @@ export function ReservationsListView({
           }),
       },
     ],
-    [agencies, commitSearch, search.agency_id, search.mode, search.rate_status],
+    [agencies, commitSearch, search.agency_id, search.mode, search.type, search.rate_status],
   );
 
   const extraActiveCount =
@@ -206,19 +222,30 @@ export function ReservationsListView({
       ),
     },
     {
+      key: "status",
+      header: es.reservations.statusLabel,
+      render: (item) => <ReservationStatusBadge status={item.status} />,
+    },
+    {
       key: "holder",
       header: es.reservations.columns.holder,
       render: (item) => item.holder_name,
     },
     {
+      key: "type",
+      header: es.reservations.typeLabel,
+      render: (item) => es.reservations.typeNames[item.type],
+    },
+    {
       key: "route",
-      header: es.reservations.columns.route,
+      header: es.reservations.columns.service,
       render: (item) =>
         item.type === "excursion" ? (
           <div className="place-name-cell">
             <strong>{item.excursion.excursion_name}</strong>
             <span>
-              {item.excursion.service_date} {item.excursion.shift_time}
+              {formatCalendarDate(item.excursion.service_date)} · {item.excursion.shift_name} ·{" "}
+              {item.excursion.shift_time}
             </span>
           </div>
         ) : item.routes.length ? (
@@ -289,7 +316,7 @@ export function ReservationsListView({
             <Eye aria-hidden="true" />
             {es.reservations.actions.view}
           </Link>
-          {canWrite && item.type === "transfer" && (
+          {canWrite && item.status !== "cancelled" && (
             <Link
               to="/app/reservaciones/$reservationId/editar"
               params={{ reservationId: item.id }}

@@ -1592,3 +1592,26 @@ textarea.input {
 .reservation-form-stack .catalog-form-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
 }
+
+.reservation-form-stack .input:read-only:not(select) {
+  background: var(--canvas);
+}
+
+.reservation-form-stack .catalog-checkbox input {
+  flex: none;
+}
+
+.reservation-form-stack .field {
+  min-width: 0;
+}
+
+/* Keeps the override checkboxes level when only one field shows its help or error. */
+.excursion-pickup-grid .field {
+  display: flex;
+  flex-direction: column;
+}
+
+.excursion-pickup-grid .catalog-checkbox {
+  align-self: flex-start;
+  margin-top: auto;
+}

@@ -148,7 +148,7 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Exact key sets & complete exclusion of sentinel rate/price/commercial/email fields.
   const expectedRowKeys = [
-    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'code',
+    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
     'kind', 'language', 'lead_name', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
     'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops',
@@ -396,6 +396,49 @@ export async function checkOperationsHttp(client, users, fixture) {
   const refused = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
   assert.equal(refused.error.code, 'service_in_progress');
   assert.deepEqual((await resActor(resBase + '/' + multi.id)).data, expanded);
+
+  // Suspension, reactivation and cancellation as Operations sees them.
+  const lifeRoutes = [firstRoute, { ...secondRoute, scheduled_at: '2033-01-25T12:00:00-04:00' }]
+    .map(route => ({ ...route, scheduled_at: route.scheduled_at.replace('-25T', '-27T') }));
+  const life = (await resActor(resBase, 'POST', cmd({ ...resPayload(), routes: lifeRoutes }))).data;
+  const lifePath = resBase + '/' + life.id;
+  const onDay = (day, extra = '') => ops(`${base}/services?date=2033-01-${day}${extra}`).then(body => body.data);
+  const [lifeFirst, lifeSecond] = await onDay(27);
+  await ops(`${base}/missions/${lifeFirst.mission_id}/assignment`, 'POST', cmd({ assignment }, 1));
+  assert.equal((await resActor(`${lifePath}/suspend`, 'POST', cmd({ reason: 'MOTIVO-INTERNO' }, 1))).data.status, 'suspended');
+  assert.deepEqual(await onDay(27), []);
+  assert.deepEqual(await onDay(27, '&closed=false'), []);
+  await ops(`${base}/services?date=2033-01-27&closed=1`, 'GET', undefined, 422);
+  const withdrawn = await onDay(27, '&closed=true');
+  assert.deepEqual(withdrawn.map(row => [row.id, row.closed, row.closed_cause, row.assignment]), [
+    [lifeFirst.id, true, 'reservation_suspended', assignment], [lifeSecond.id, true, 'reservation_suspended', null],
+  ]);
+  assert.doesNotMatch(JSON.stringify(withdrawn), /MOTIVO-INTERNO/);
+  assert.deepEqual((await branchActor(`${base}/services?date=2033-01-27&closed=true`)).data, []);
+  const moved = (route, day) => route.scheduled_at.replace('-27T', `-${day}T`);
+  const reactivated = (await resActor(`${lifePath}/reactivate`, 'POST', cmd({
+    ...patchResPayload(life), routes: [
+      { ...lifeRoutes[0], id: lifeFirst.route_id, scheduled_at: moved(lifeRoutes[0], 28) },
+      { ...lifeRoutes[1], scheduled_at: moved(lifeRoutes[1], 28) },
+    ],
+  }, 2))).data;
+  assert.equal(reactivated.status, 'active');
+  const returned = await onDay(28);
+  assert.deepEqual(returned.map(row => [row.route_id, row.assignment, row.planning_status]),
+    reactivated.routes.map(route => [route.id, null, 'unassigned']));
+  assert.equal(returned[0].id, lifeFirst.id);
+  assert.deepEqual((await onDay(27, '&closed=true')).map(row => [row.id, row.closed_cause]), [[lifeSecond.id, 'route_removed']]);
+  assert.equal((await ops(`${base}/services/${lifeFirst.id}/events`)).data[0].event_type, 'reservation_reactivated');
+  await ops(`${base}/missions/${returned[0].mission_id}/assignment`, 'POST', cmd({ assignment }, returned[0].revision));
+  await ops(`${base}/missions/${returned[0].mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, returned[0].revision + 1));
+  for (const [action, body] of [['suspend', {}], ['cancel', { reason: 'Solicitud' }]]) {
+    assert.equal((await resActor(`${lifePath}/${action}`, 'POST', cmd(body, 3), 409)).error.code, 'service_in_progress');
+  }
+  assert.deepEqual((await resActor(lifePath)).data, reactivated);
+  await ops(`${base}/missions/${returned[0].mission_id}/transitions`, 'POST', cmd({ target_status: 'pending', reason: 'Salida pospuesta' }, returned[0].revision + 2));
+  assert.equal((await resActor(`${lifePath}/cancel`, 'POST', cmd({ reason: 'Solicitud' }, 3))).data.status, 'cancelled');
+  assert.deepEqual(await onDay(28), []);
+  assert.deepEqual((await onDay(28, '&closed=true')).map(row => row.closed_cause), ['reservation_cancelled', 'reservation_cancelled']);
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

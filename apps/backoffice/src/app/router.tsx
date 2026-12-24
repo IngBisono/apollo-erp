@@ -19,6 +19,7 @@ import {
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsUrlSearch,
+  parseReservationType,
   type ReservationsUrlSearch,
   serializeOperationsUrlSearch,
   serializeReservationsUrlSearch,
@@ -201,9 +202,18 @@ export function createBusinessRouter(options: {
   const reservationsCreateRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones/nueva",
-    component: () => (
-      <ReservationsRouteView authGateway={authGateway} buildView={() => ({ kind: "create" })} />
-    ),
+    validateSearch: (search: Record<string, unknown>) => ({
+      tipo: parseReservationType(search.tipo),
+    }),
+    component: function ReservationCreateRouteComp() {
+      const { tipo } = reservationsCreateRoute.useSearch();
+      return (
+        <ReservationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({ kind: "create", initialType: tipo })}
+        />
+      );
+    },
   });
 
   const reservationsDetailRoute = createRoute({

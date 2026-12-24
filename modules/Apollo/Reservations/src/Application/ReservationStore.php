@@ -30,6 +30,12 @@ interface ReservationStore
      */
     public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array;
 
+    /** @param array<string, mixed> $before @return array<string, mixed> */
+    public function saveStatus(AuthorizedActor $actor, ReservationStatusCommand $command, array $before): array;
+
+    /** @return array<string, mixed>|null The reservation exactly as it was when last suspended. */
+    public function lastSuspension(string $operator, string $id): ?array;
+
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(string $operator, string $id, int $page): array;
 }

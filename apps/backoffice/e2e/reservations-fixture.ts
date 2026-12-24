@@ -1,5 +1,9 @@
 import type { Page } from "@playwright/test";
+import type { Excursion } from "../src/api/excursions-api";
 import type {
+  ExcursionReservation,
+  ReservationCreate,
+  ReservationRevision,
   TransferReservationCreate,
   TransferReservationRevision,
 } from "../src/api/reservations-api";
@@ -132,6 +136,8 @@ export async function installMockReservationsBackend(page: Page) {
   type MockReservationRecord = {
     id: string;
     code: string;
+    status: "active" | "suspended" | "cancelled";
+    status_reason: string | null;
     type: "transfer";
     branch_id: string | null;
     holder_name: string;
@@ -159,6 +165,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: RES_ID,
       code: "R-0001",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Elena Navarro",
@@ -202,6 +210,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: "77777777-7777-4777-8777-777777777772",
       code: "R-0002",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Roberto Díaz",
@@ -245,6 +255,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: LONG_VOUCHER_ID,
       code: "R-0003",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Mateo Jiménez",
@@ -296,6 +308,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: MULTI_ROUTE_ID,
       code: "R-0004",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Lucía Herrera",
@@ -622,6 +636,7 @@ export async function installMockReservationsBackend(page: Page) {
           data: {
             type: found.type,
             code: found.code,
+            status: found.status,
             revision: found.revision,
             holder_name: found.holder_name,
             members: found.members,
@@ -667,4 +682,227 @@ export async function installMockReservationsBackend(page: Page) {
     directions,
     revisions,
   };
+}
+
+export const EXCURSION_ID = "a1111111-1111-4111-8111-111111111111";
+export const SHIFT_ID = "a1111111-1111-4111-8111-111111111112";
+export const SUPPLIERS = [
+  { id: "a1111111-1111-4111-8111-111111111113", name: "Operador Mar Azul" },
+  { id: "a1111111-1111-4111-8111-111111111114", name: "Operador Costa Clara" },
+] as const;
+export const EXCURSION_DATE = "2027-02-15";
+export const EXCURSION_RESERVATION_ID = "a1111111-1111-4111-8111-111111111115";
+export const EXCURSION_NAME = "Isla Serena";
+export const EXCURSION_SHIFT = { id: SHIFT_ID, name: "Mañana", departure_time: "08:00" };
+
+export const excursionProduct = {
+  id: EXCURSION_ID,
+  name: EXCURSION_NAME,
+  description: null,
+  active: true,
+  duration_minutes: 180,
+  transport_included: true,
+  children_allowed: false,
+  infants_allowed: false,
+  min_passengers: 1,
+  max_passengers: 12,
+  weekdays: [1, 2, 3, 4, 5, 6, 7],
+  seasons: [],
+  closed_dates: [],
+  shifts: [{ ...EXCURSION_SHIFT, active: true }],
+  supplier_ids: SUPPLIERS.map((supplier) => supplier.id),
+  suppliers: SUPPLIERS,
+  revision: 1,
+} satisfies Excursion;
+
+function excursionPickup(supplier: string | null) {
+  return supplier === SUPPLIERS[1].id
+    ? {
+        time: "08:10",
+        location: "Entrada exterior",
+        instructions: "Espera junto al letrero de recepción.",
+      }
+    : {
+        time: "07:30",
+        location: "Lobby principal",
+        instructions: "Presenta el voucher al representante.",
+      };
+}
+
+export async function installExcursionReservationBackend(page: Page) {
+  await installMockReservationsBackend(page);
+  type ExcursionWrite = Extract<ReservationCreate | ReservationRevision, { type: "excursion" }>;
+  const writes: ExcursionWrite[] = [];
+  let saved: ExcursionReservation | undefined;
+  let previous: ExcursionReservation | null = null;
+  const endpoint = "/api/apollo/v1";
+  const prefix = `${endpoint}/reservations`;
+  await page.route("**/api/apollo/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const respond = (json: unknown, status = 200) => route.fulfill({ status, json });
+    if (path === `${endpoint}/excursions`) {
+      return respond({ data: [excursionProduct], page: 1, has_more: false });
+    }
+    if (path === `${endpoint}/excursions/${EXCURSION_ID}`)
+      return respond({ data: excursionProduct });
+    if (path === `${endpoint}/excursions/${EXCURSION_ID}/availability`) {
+      const reasons = Number(url.searchParams.get("children")) > 0 ? ["children_not_allowed"] : [];
+      return respond({
+        data: {
+          excursion_id: EXCURSION_ID,
+          date: url.searchParams.get("date"),
+          available: reasons.length === 0,
+          reasons,
+          shifts: [EXCURSION_SHIFT],
+        },
+      });
+    }
+    if (path === `${endpoint}/excursions/${EXCURSION_ID}/pickup`) {
+      const pickup = excursionPickup(url.searchParams.get("supplier_id"));
+      return respond({
+        data: {
+          pickup_time: pickup.time,
+          location: pickup.location,
+          instructions: pickup.instructions,
+        },
+      });
+    }
+    const foundSupplier = SUPPLIERS.find(
+      (supplier) => path === `${endpoint}/parties/suppliers/${supplier.id}`,
+    );
+    if (foundSupplier) return respond({ data: foundSupplier });
+    if (
+      (path === prefix && request.method() === "POST") ||
+      (path === `${prefix}/${EXCURSION_RESERVATION_ID}` && request.method() === "PATCH")
+    ) {
+      const command = request.postDataJSON() as ReservationCreate | ReservationRevision;
+      if (command.type !== "excursion") return route.fallback();
+      writes.push(command);
+      previous = saved ?? null;
+      const input = command.excursion;
+      const pickup = input.lodging_id && excursionPickup(input.supplier_id ?? null);
+      const configuredTime = pickup ? pickup.time : null;
+      const configuredLocation = pickup ? pickup.location : null;
+      const { operation_id: _operation, expected_revision, ...header } = command;
+      saved = {
+        ...header,
+        id: EXCURSION_RESERVATION_ID,
+        code: "R-EX-001",
+        status: "active",
+        status_reason: null,
+        branch_id: null,
+        revision: expected_revision + 1,
+        email: header.email ?? null,
+        phone: header.phone ?? null,
+        language: header.language ?? null,
+        members: header.members ?? [],
+        public_notes: header.public_notes ?? null,
+        internal_notes: header.internal_notes ?? null,
+        channel: command.source === "agency" ? "b2b" : "b2c",
+        agency_id: command.source === "agency" ? command.agency_id : null,
+        agency_name: command.source === "agency" ? "Viajes Caribe" : null,
+        contact_id: command.source === "agency" ? (command.contact_id ?? null) : null,
+        agency_reference: command.source === "agency" ? (command.agency_reference ?? null) : null,
+        representative_user_id:
+          command.source === "representative" ? command.representative_user_id : null,
+        excursion: {
+          excursion_id: input.excursion_id,
+          service_date: input.service_date,
+          excursion_name: EXCURSION_NAME,
+          shift_id: input.shift_id,
+          shift_name: EXCURSION_SHIFT.name,
+          shift_time: EXCURSION_SHIFT.departure_time,
+          lodging_id: input.lodging_id ?? null,
+          supplier_id: input.supplier_id ?? null,
+          details: input.details ?? null,
+          rate_status: "pending",
+          total: null,
+          pickup: {
+            time: input.pickup.time ?? configuredTime,
+            location: input.pickup.location ?? configuredLocation,
+            instructions: pickup ? pickup.instructions : null,
+            pending:
+              !(input.pickup.time ?? configuredTime) ||
+              !(input.pickup.location ?? configuredLocation),
+            configuration_id: null,
+            configuration_revision: null,
+            configured_time: configuredTime,
+            configured_location: configuredLocation,
+            time_overridden: input.pickup.time !== null,
+            location_overridden: input.pickup.location !== null,
+          },
+        },
+      };
+      return respond({ data: saved }, request.method() === "POST" ? 201 : 200);
+    }
+    if (saved && path === prefix && url.searchParams.get("type") === "excursion") {
+      return respond({ data: [saved], page: 1, has_more: false });
+    }
+    if (saved && path === `${prefix}/${saved.id}`) return respond({ data: saved });
+    if (saved && path === `${prefix}/${saved.id}/history`) {
+      return respond({
+        data: [
+          {
+            before: previous,
+            after: saved,
+            operation_id: writes.at(-1)?.operation_id,
+            entity_id: saved.id,
+            actor_user_id: 1,
+            actor_name: "Admin",
+            occurred_at: "2027-02-14T11:00:00Z",
+          },
+        ],
+        page: 1,
+        has_more: false,
+      });
+    }
+    if (saved && path === `${prefix}/${saved.id}/voucher`) {
+      const {
+        code,
+        status,
+        revision,
+        holder_name,
+        adults,
+        children,
+        infants,
+        members,
+        agency_name,
+        agency_reference,
+        public_notes,
+      } = saved;
+      const { excursion_name, service_date, shift_name, shift_time, pickup } = saved.excursion;
+      return respond({
+        data: {
+          type: "excursion",
+          code,
+          status,
+          revision,
+          holder_name,
+          adults,
+          children,
+          infants,
+          members,
+          agency_name,
+          agency_reference,
+          public_notes,
+          excursion: {
+            excursion_name,
+            service_date,
+            shift_name,
+            shift_time,
+            pickup: {
+              time: pickup.time,
+              location: pickup.location,
+              instructions: pickup.instructions,
+              pending: pickup.pending,
+            },
+          },
+        },
+      });
+    }
+    return route.fallback();
+  });
+  return { writes };
 }

@@ -8,6 +8,7 @@ use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Domain\ExcursionPickup;
 use Apollo\Reservations\Domain\ReservationText;
@@ -91,6 +92,9 @@ final readonly class PostgresReservationStore implements ReservationStore
         if (isset($filters['type'])) {
             $query->where('res.type', $filters['type']);
         }
+        if (isset($filters['status'])) {
+            $query->where('res.status', $filters['status']);
+        }
         if (isset($filters['date_from'])) {
             $query->whereRaw('COALESCE(route.business_date, exc.service_date) >= ?', [$filters['date_from']]);
         }
@@ -150,6 +154,7 @@ final readonly class PostgresReservationStore implements ReservationStore
             'agency_reference'       => $header->agencyReference,
             'representative_user_id' => $header->representativeUserId,
             'revision'               => $revision,
+            ...($command->reactivate ? ['status' => 'active', 'status_reason' => null] : []),
         ];
 
         $branchId = $before === null ? $actor->branchId : $before['branch_id'];
@@ -245,19 +250,34 @@ final readonly class PostgresReservationStore implements ReservationStore
 
         $after = $this->find($operator, $branchId, $command->id) ?? throw new ReservationConflict;
 
-        $this->changes($operator)->insert([
-            'operator_id'         => $operator,
-            'operation_id'        => $command->operationId,
-            'entity_id'           => $command->id,
-            'actor_user_id'       => $actor->userId,
-            'actor_membership_id' => $actor->membershipId,
-            'fingerprint'         => $command->fingerprint(),
-            'before'              => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
-            'after'               => json_encode($after, JSON_THROW_ON_ERROR),
-            'occurred_at'         => gmdate('c'),
-        ]);
+        $this->recordChange($actor, $command->operationId, $command->fingerprint(), $before, $after);
 
         return $after;
+    }
+
+    public function saveStatus(AuthorizedActor $actor, ReservationStatusCommand $command, array $before): array
+    {
+        $operator = $actor->operatorId;
+        if ($this->reservations($operator)->where('id', $command->id)->where('revision', $command->expectedRevision)->update([
+            'status'        => $command->target->value,
+            'status_reason' => $command->reason,
+            'revision'      => $command->expectedRevision + 1,
+        ]) !== 1) {
+            throw new ReservationConflict;
+        }
+        $after = $this->find($operator, $before['branch_id'], $command->id) ?? throw new ReservationConflict;
+        $this->recordChange($actor, $command->operationId, $command->fingerprint(), $before, $after);
+
+        return $after;
+    }
+
+    public function lastSuspension(string $operator, string $id): ?array
+    {
+        $row = $this->changes($operator)->where('entity_id', $id)
+            ->whereRaw("after->>'status' = 'suspended' AND COALESCE(before->>'status', 'active') = 'active'")
+            ->orderByDesc('revision')->first();
+
+        return $row === null ? null : $this->event($row)['after'];
     }
 
     public function history(string $operator, string $id, int $page): array
@@ -286,6 +306,22 @@ final readonly class PostgresReservationStore implements ReservationStore
             'operator_id'    => $operator,
             'reservation_id' => $id,
         ], ['operator_id', 'reservation_id'], array_keys($excursion));
+    }
+
+    /** @param array<string, mixed>|null $before @param array<string, mixed> $after */
+    private function recordChange(AuthorizedActor $actor, string $operationId, string $fingerprint, ?array $before, array $after): void
+    {
+        $this->changes($actor->operatorId)->insert([
+            'operator_id'         => $actor->operatorId,
+            'operation_id'        => $operationId,
+            'entity_id'           => $after['id'],
+            'actor_user_id'       => $actor->userId,
+            'actor_membership_id' => $actor->membershipId,
+            'fingerprint'         => $fingerprint,
+            'before'              => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
+            'after'               => json_encode($after, JSON_THROW_ON_ERROR),
+            'occurred_at'         => gmdate('c'),
+        ]);
     }
 
     private function nextCode(string $operator): string
@@ -364,6 +400,8 @@ final readonly class PostgresReservationStore implements ReservationStore
             'id'                     => $row->id,
             'code'                   => $row->code,
             'type'                   => $row->type,
+            'status'                 => $row->status,
+            'status_reason'          => $row->status_reason,
             'branch_id'              => $row->branch_id,
             'holder_name'            => $row->holder_name,
             'email'                  => $row->email,
@@ -434,6 +472,7 @@ final readonly class PostgresReservationStore implements ReservationStore
     private static function normalizeSnapshot(array $reservation): array
     {
         $reservation['type'] ??= 'transfer';
+        $reservation += ['status' => 'active', 'status_reason' => null];
         if ($reservation['type'] === 'excursion') {
             $pickup = $reservation['excursion']['pickup'];
             $reservation['excursion']['pickup']['pending'] = ExcursionPickup::isPending($pickup['time'], $pickup['location']);

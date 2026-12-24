@@ -22,12 +22,16 @@ use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\TransferTerms;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
@@ -61,19 +65,37 @@ $reservationAccess = new class implements OperatorAccess
 
     public bool $showSuppliers = true;
 
+    public ?string $branch = null;
+
+    /** @var list<string>|null */
+    public ?array $capabilities = null;
+
     public function authorizeAny(array $capabilities): AuthorizedActor
     {
         if (! $this->showSuppliers && $capabilities === SupplierRead::CAPABILITIES) {
             throw new AccessDenied;
         }
+        if ($this->capabilities !== null && array_intersect($capabilities, $this->capabilities) === []) {
+            throw new AccessDenied;
+        }
 
-        return new AuthorizedActor(1, 'b518f09e-fe26-4bd0-90a9-be1262486314', $this->operator, null);
+        return new AuthorizedActor(1, 'b518f09e-fe26-4bd0-90a9-be1262486314', $this->operator, $this->branch);
     }
 };
 $app->instance(OperatorAccess::class, $reservationAccess);
+$reservationClock = new class implements ReservationClock
+{
+    public string $now = '2026-12-24T12:00:00-04:00';
+
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable($this->now);
+    }
+};
+$app->instance(ReservationClock::class, $reservationClock);
 $reservations = $app->make(Reservations::class);
 
-function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder'): ReservationCommand
+function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder', bool $reactivate = false): ReservationCommand
 {
     $routeId = $expectedRevision === 0 ? null : DB::table('apollo_reservation_routes')
         ->where('operator_id', RES_OPERATOR)->where('reservation_id', $id)->where('position', 1)->value('id');
@@ -84,6 +106,7 @@ function reservationCommand(string $id, string $operation, int $expectedRevision
         $expectedRevision,
         new ReservationHeaderInput($holder, null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
         [new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice, $routeId)],
+        reactivate: $reactivate,
     );
 }
 
@@ -117,6 +140,19 @@ if (($argv[1] ?? '') === 'edit-contender') {
             'Contender Edit',
         ));
         check(false, 'Competing edit with stale revision must fail');
+    } catch (ReservationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+if (($argv[1] ?? '') === 'suspend-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $reservations->changeStatus(new ReservationStatusCommand($input['target'], $input['operation'], 1, ReservationStatus::Suspended, null));
+        check(false, 'Competing suspension with stale revision must fail');
     } catch (ReservationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
@@ -284,6 +320,65 @@ check($legacyReplay['revision'] === 3 && $legacyReplay['routes'][0] === $legacyE
     'Replay accepts the stored pre-upgrade fingerprint with the existing route ID');
 
 $excursionMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_22_000001_support_excursion_reservations.php';
+$lifecycleMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_24_000001_add_reservation_lifecycle.php';
+
+// Every module shares this database in CI. Rehearse rollbacks only with this suite's reservations,
+// inside a transaction that is always rolled back, triggers and schema included.
+$rehearseRollback = static function (callable $test): void {
+    DB::beginTransaction();
+    try {
+        DB::statement('SET LOCAL session_replication_role = replica');
+        foreach (['changes', 'excursions', 'routes', 'members'] as $table) {
+            DB::table('apollo_reservation_'.$table)->where('operator_id', '<>', RES_OPERATOR)->delete();
+        }
+        DB::table('apollo_reservations')->where('operator_id', '<>', RES_OPERATOR)->delete();
+        DB::statement('SET LOCAL session_replication_role = origin');
+        $test();
+    } finally {
+        DB::rollBack();
+    }
+};
+$multiRouteMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_21_000002_support_multiple_transfer_routes.php';
+$ownRoute = static fn (string $reservationId) => DB::table('apollo_reservation_routes')
+    ->where('operator_id', RES_OPERATOR)->where('reservation_id', $reservationId);
+$transfersBeforeRehearsal = [$reservations->find($firstId), $reservations->find($midnightPendingOp)];
+$rehearseRollback(function () use ($lifecycleMigration, $excursionMigration, $multiRouteMigration, $ownRoute, $reservations, $firstId, $midnightPendingOp): void {
+    $ownRoute($midnightPendingOp)->update(['kind' => 'local']);
+    $before = [$reservations->find($firstId), $reservations->find($midnightPendingOp)];
+    $lifecycleMigration->down();
+    $excursionMigration->down();
+    $multiRouteMigration->down();
+    $schema = DB::getSchemaBuilder();
+    check(! $schema->hasColumn('apollo_reservation_routes', 'kind') && ! $schema->hasColumn('apollo_reservation_routes', 'lead_name')
+        && $ownRoute($firstId)->value('classification') === 'arrival' && $ownRoute($midnightPendingOp)->value('classification') === 'interhotel',
+        'Multiple route rollback restores the previous classification');
+    $multiRouteMigration->up();
+    $excursionMigration->up();
+    $lifecycleMigration->up();
+    check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] === $before, 'Multiple route rollback and reapply preserve transfers');
+});
+foreach ([
+    'retired route'       => ['position' => null],
+    'more than one route' => ['position' => 2],
+    'lead override'       => ['lead_name' => 'Synthetic lead'],
+    'passenger override'  => ['adults' => 1, 'children' => 0, 'infants' => 0],
+] as $case => $incompatible) {
+    $rehearseRollback(function () use ($lifecycleMigration, $excursionMigration, $multiRouteMigration, $ownRoute, $firstId, $case, $incompatible): void {
+        $lifecycleMigration->down();
+        $excursionMigration->down();
+        $ownRoute($firstId)->update($incompatible);
+        try {
+            $multiRouteMigration->down();
+            check(false, 'Multiple route rollback must reject: '.$case);
+        } catch (QueryException $error) {
+            check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with retired routes, multiple routes or overrides'),
+                'Multiple route rollback explains its refusal: '.$case);
+        }
+    });
+}
+check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] === $transfersBeforeRehearsal
+    && DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Rollback rehearsals leave data and schema untouched');
+
 $transferBeforeRollback = $reservations->find($firstId);
 $excursionMigration->down();
 check(! DB::getSchemaBuilder()->hasTable('apollo_reservation_excursions')
@@ -368,5 +463,196 @@ foreach ([['operator_id' => 'operator-res-other'], ['reservation_id' => $firstId
         check($error->getCode() === '23503', 'Discriminated operator-scoped foreign key');
     }
 }
+
+// Lifecycle: suspend, edit, reactivate and cancel.
+$reservationAccess->operator = RES_OPERATOR;
+$changeStatus = static fn (string $id, int $revision, ReservationStatus $target, ?string $reason = null, ?string $operation = null): array => $reservations->changeStatus(
+    new ReservationStatusCommand($id, $operation ?? (string) Str::uuid(), $revision, $target, $reason),
+);
+$conflicts = static function (callable $work, string $code, string $message): void {
+    try {
+        $work();
+    } catch (ReservationConflict $conflict) {
+        check($conflict->errorCode === $code, $message.' (got '.$conflict->errorCode.')');
+
+        return;
+    }
+    check(false, $message);
+};
+$book = static function (string $instant = '2031-01-10T10:00:00-04:00') use ($reservations): string {
+    $id = (string) Str::uuid();
+    $reservations->apply(reservationCommand($id, $id, 0, $instant, RateChoice::authorized(RES_RATE, 1)));
+
+    return $id;
+};
+$reactivate = static fn (string $id, int $revision, string $instant, ?RateChoice $rate = null, ?string $operation = null): array => $reservations->apply(
+    reservationCommand($id, $operation ?? (string) Str::uuid(), $revision, $instant, $rate ?? RateChoice::authorized(RES_RATE, 1), reactivate: true),
+);
+
+check($legacyEvent['before']['status'] === 'active' && $legacyEvent['after']['status'] === 'active' && $legacyEvent['after']['status_reason'] === null,
+    'History recorded before the lifecycle reads as active');
+
+$rehearseRollback(function () use ($lifecycleMigration, $reservations, $bookingId): void {
+    $before = $reservations->find($bookingId);
+    $lifecycleMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Lifecycle rollback removes the status');
+    $lifecycleMigration->up();
+    check($reservations->find($bookingId) === $before, 'Earlier reservations migrate as active');
+});
+
+$lifeId = $book();
+$active = $reservations->find($lifeId);
+$conflicts(fn () => $reactivate($lifeId, 1, '2031-01-11T10:00:00-04:00'), 'invalid_status_change', 'An active reservation cannot be reactivated');
+$conflicts(fn () => $changeStatus($lifeId, 2, ReservationStatus::Suspended), 'conflict', 'Suspending requires the current revision');
+foreach ([
+    [['reservations.write', 'reservations.view'], fn () => $changeStatus($lifeId, 1, ReservationStatus::Suspended)],
+    [['reservations.write', 'reservations.suspend'], fn () => $changeStatus($lifeId, 1, ReservationStatus::Cancelled, 'Motivo')],
+    [['reservations.write', 'reservations.cancel'], fn () => $changeStatus($lifeId, 1, ReservationStatus::Suspended)],
+] as [$capabilities, $forbidden]) {
+    $reservationAccess->capabilities = $capabilities;
+    fails($forbidden, AccessDenied::class);
+}
+$reservationAccess->capabilities = ['reservations.suspend'];
+$suspendOperation = (string) Str::uuid();
+$suspended = $changeStatus($lifeId, 1, ReservationStatus::Suspended, 'Vuelo cancelado', $suspendOperation);
+$reservationAccess->capabilities = null;
+check($suspended === [...$active, 'status' => 'suspended', 'status_reason' => 'Vuelo cancelado', 'revision' => 2]
+    && $reservations->find($lifeId) === $suspended, 'Suspension changes only the status, reason and revision');
+check($changeStatus($lifeId, 1, ReservationStatus::Suspended, 'Vuelo cancelado', $suspendOperation) == $suspended
+    && count($reservations->history($lifeId, 1)['data']) === 2, 'Repeated suspension replays without another revision');
+$conflicts(fn () => $changeStatus($lifeId, 1, ReservationStatus::Suspended, 'Otro motivo', $suspendOperation), 'conflict', 'A reused operation cannot change its intent');
+$conflicts(fn () => $changeStatus($lifeId, 2, ReservationStatus::Suspended), 'invalid_status_change', 'A suspended reservation cannot be suspended again');
+$suspensionEvent = $reservations->history($lifeId, 1)['data'][0];
+check($suspensionEvent['before']['status'] === 'active' && $suspensionEvent['after']['status_reason'] === 'Vuelo cancelado', 'History records the status and reason');
+$suspendedVoucher = $reservations->voucher($lifeId);
+check($suspendedVoucher['status'] === 'suspended' && ! str_contains(json_encode($suspendedVoucher, JSON_THROW_ON_ERROR), 'Vuelo cancelado'), 'Voucher shows the status but never the reason');
+check(array_column($reservations->list(['status' => 'suspended'], 1)['data'], 'id') === [$lifeId]
+    && $reservations->list(['status' => 'cancelled'], 1)['data'] === [], 'List filters by status');
+
+// Scope: another branch or operator cannot see or change it.
+$reservationAccess->branch = 'branch-other';
+foreach ([
+    fn () => $changeStatus($lifeId, 2, ReservationStatus::Cancelled, 'Motivo'),
+    fn () => $reactivate($lifeId, 2, '2031-01-11T10:00:00-04:00'),
+    fn () => $changeStatus($lifeId, 1, ReservationStatus::Suspended, 'Vuelo cancelado', $suspendOperation),
+] as $foreign) {
+    fails($foreign, ReservationNotFound::class);
+}
+$reservationAccess->branch = null;
+$reservationAccess->operator = 'operator-res-other';
+fails(fn () => $changeStatus($lifeId, 2, ReservationStatus::Cancelled, 'Motivo'), ReservationNotFound::class);
+fails(fn () => $reactivate($lifeId, 2, '2031-01-11T10:00:00-04:00'), ReservationNotFound::class);
+$reservationAccess->operator = RES_OPERATOR;
+
+// Reactivation needs both permissions, a reschedule and dates that are not past.
+foreach ([['reservations.write'], ['reservations.suspend']] as $capabilities) {
+    $reservationAccess->capabilities = $capabilities;
+    fails(fn () => $reactivate($lifeId, 2, '2031-01-11T10:00:00-04:00'), AccessDenied::class);
+}
+$reservationAccess->capabilities = null;
+$conflicts(fn () => $reactivate($lifeId, 2, '2031-01-10T14:00:00Z'), 'reschedule_required', 'Reactivation requires a different schedule');
+$reservationClock->now = '2031-01-12T00:00:00-04:00';
+$conflicts(fn () => $reactivate($lifeId, 2, '2031-01-12T03:59:59Z'), 'service_date_past', 'Reactivation rejects yesterday in Santo Domingo');
+$conflicts(fn () => $reactivate($lifeId, 2, '2031-01-10T10:00:00-04:00'), 'reschedule_required', 'An unchanged past date still asks for a reschedule');
+$conflicts(fn () => $reactivate($lifeId, 1, '2031-01-13T10:00:00-04:00'), 'conflict', 'Reactivation requires the current revision');
+
+// Everything is validated as new, even selections an ordinary edit would keep.
+DB::table('apollo_catalog_places')->where('operator_id', RES_OPERATOR)->where('id', RES_LODGING)->update(['active' => false]);
+fails(fn () => $reactivate($lifeId, 2, '2031-01-12T10:00:00-04:00'), InvalidArgumentException::class);
+$editedSuspended = $reservations->apply(reservationCommand($lifeId, (string) Str::uuid(), 2, '2031-01-13T10:00:00-04:00', RateChoice::authorized(RES_RATE, 1), 'Edited suspended'));
+DB::table('apollo_catalog_places')->where('operator_id', RES_OPERATOR)->where('id', RES_LODGING)->update(['active' => true]);
+check($editedSuspended['status'] === 'suspended' && $editedSuspended['status_reason'] === 'Vuelo cancelado' && $editedSuspended['revision'] === 3
+    && $editedSuspended['routes'][0]['business_date'] === '2031-01-13', 'Editing keeps the reservation suspended');
+$app->make(TransferRates::class)->apply(new TransferRateCommand(RES_RATE, (string) Str::uuid(), 1, new TransferTerms(
+    RES_AIRPORT, RES_ZONE, 'private', 'SUV', 4, 'service', 'USD', '80.00', '2031-01-01', '2031-02-01', null, true,
+)));
+$conflicts(fn () => $reactivate($lifeId, 3, '2031-01-13T10:00:00-04:00', RateChoice::keep()), 'rate_changed', 'Reactivation cannot keep a rate that changed');
+$conflicts(fn () => $reactivate($lifeId, 3, '2031-01-13T10:00:00-04:00', RateChoice::pending()), 'rate_available', 'Reactivation cannot skip an available rate');
+check($reservations->find($lifeId) === $editedSuspended, 'Rejected reactivations change nothing');
+$reactivateOperation = (string) Str::uuid();
+$reactivated = $reactivate($lifeId, 3, '2031-01-13T10:00:00-04:00', RateChoice::authorized(RES_RATE, 2), $reactivateOperation);
+check($reactivated['status'] === 'active' && $reactivated['status_reason'] === null && $reactivated['revision'] === 4
+    && $reactivated['routes'][0]['total'] === '80.00', 'The date moved while suspended counts as the reschedule and the new rate applies');
+check($reactivate($lifeId, 3, '2031-01-13T10:00:00-04:00', RateChoice::authorized(RES_RATE, 2), $reactivateOperation) == $reactivated,
+    'Repeated reactivation replays');
+$changeStatus($lifeId, 4, ReservationStatus::Suspended);
+$conflicts(fn () => $reactivate($lifeId, 5, '2031-01-13T10:00:00-04:00', RateChoice::keep()), 'reschedule_required', 'Each suspension sets its own baseline');
+$reservationClock->now = '2026-12-24T12:00:00-04:00';
+
+// Cancellation is final from active and suspended.
+$cancelled = $changeStatus($lifeId, 5, ReservationStatus::Cancelled, 'Solicitud del cliente');
+$cancelActiveId = (string) Str::uuid();
+$reservations->apply(reservationCommand($cancelActiveId, $cancelActiveId, 0, '2031-01-10T10:00:00-04:00', RateChoice::authorized(RES_RATE, 2)));
+check($cancelled['status'] === 'cancelled' && $changeStatus($cancelActiveId, 1, ReservationStatus::Cancelled, 'Duplicada')['status_reason'] === 'Duplicada',
+    'Active and suspended reservations can be cancelled');
+foreach ([
+    fn () => $changeStatus($lifeId, 6, ReservationStatus::Suspended),
+    fn () => $changeStatus($lifeId, 6, ReservationStatus::Cancelled, 'Otra vez'),
+    fn () => $reactivate($lifeId, 6, '2031-01-20T10:00:00-04:00'),
+    fn () => $reservations->apply(reservationCommand($lifeId, (string) Str::uuid(), 6, '2031-01-13T10:00:00-04:00', RateChoice::keep())),
+] as $final) {
+    $conflicts($final, 'reservation_cancelled', 'A cancelled reservation admits no change');
+}
+$header = DB::table('apollo_reservations')->where('operator_id', RES_OPERATOR);
+foreach ([
+    fn () => (clone $header)->where('id', $lifeId)->update(['status' => 'active', 'status_reason' => null]),
+    fn () => (clone $header)->where('id', $lifeId)->update(['holder_name' => 'Tampered']),
+    fn () => (clone $header)->where('id', $firstId)->update(['status' => 'cancelled']),
+    fn () => (clone $header)->where('id', $firstId)->update(['status' => 'cancelled', 'status_reason' => ' ']),
+    fn () => (clone $header)->where('id', $firstId)->update(['status_reason' => 'Active with reason']),
+    fn () => (clone $header)->where('id', $firstId)->update(['status' => 'paused']),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Lifecycle constraints must hold in PostgreSQL');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Lifecycle SQL constraint');
+    }
+}
+try {
+    $lifecycleMigration->down();
+    check(false, 'Rollback must reject lifecycle history');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot downgrade reservations with suspension or cancellation history'), 'Lifecycle rollback explains its refusal');
+}
+
+// A suspension and an edit of the same revision: whichever commits first wins.
+$raceId = (string) Str::uuid();
+$reservations->apply(reservationCommand($raceId, $raceId, 0, '2031-01-01T14:00:00-04:00', RateChoice::authorized(RES_RATE, 2)));
+$otherRaceId = (string) Str::uuid();
+$reservations->apply(reservationCommand($otherRaceId, $otherRaceId, 0, '2031-01-01T14:00:00-04:00', RateChoice::authorized(RES_RATE, 2)));
+foreach ([
+    ['edit-contender', $raceId, fn () => $changeStatus($raceId, 1, ReservationStatus::Suspended), 'suspended'],
+    ['suspend-contender', $otherRaceId, fn () => $reservations->apply(reservationCommand($otherRaceId, (string) Str::uuid(), 1, '2031-01-01T14:00:00-04:00', RateChoice::keep(), 'Winner Edit')), 'active'],
+] as [$contender, $target, $winner, $status]) {
+    $raceConnection = 'apollo-res-status-'.Str::uuid();
+    $raceOperation = (string) Str::uuid();
+    $raceProcess = new Process([PHP_BINARY, __FILE__, $contender], input: json_encode(['target' => $target, 'operation' => $raceOperation, 'connection' => $raceConnection], JSON_THROW_ON_ERROR), timeout: 55);
+    $raceResult = postgresContender($raceProcess, $raceConnection, $winner, 'transactionid');
+    check(json_decode($raceResult, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict']
+        && $reservations->find($target)['status'] === $status && $reservations->find($target)['revision'] === 2, 'Concurrent suspension and edit: '.$contender);
+    check(DB::table('apollo_reservation_changes')->where('operation_id', $raceOperation)->doesntExist(), 'Losing lifecycle change leaves no audit event');
+}
+
+// Excursions follow the same lifecycle without inventing operational services.
+$excursionReactivation = static fn (int $revision, string $date, bool $hasSupplier = false): ReservationCommand => new ReservationCommand(
+    $bookingId, (string) Str::uuid(), $revision,
+    new ReservationHeaderInput('Edited holder', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, $date, $shiftId, RES_LODGING, null, $hasSupplier, null, null, null), reactivate: true,
+);
+$excursionBeforeSuspension = $reservations->find($bookingId)['excursion'];
+check($changeStatus($bookingId, 2, ReservationStatus::Suspended)['excursion'] === $excursionBeforeSuspension, 'Suspending an excursion keeps its details');
+$conflicts(fn () => $reservations->apply($excursionReactivation(3, '2031-01-01')), 'reschedule_required', 'Excursion reactivation requires another date or shift');
+$conflicts(fn () => $reservations->apply($excursionReactivation(3, '2031-01-09')), 'excursion_unavailable', 'Excursion reactivation checks availability');
+$conflicts(fn () => $reservations->apply($excursionReactivation(3, '2026-12-23')), 'service_date_past', 'Excursion reactivation rejects past dates');
+$supplierProfile = DB::table('apollo_parties_profiles')->where('operator_id', RES_OPERATOR)->where('id', $supplierId);
+(clone $supplierProfile)->update(['active' => false]);
+fails(fn () => $reservations->apply($excursionReactivation(3, '2031-01-08')), ReservationFieldInvalid::class);
+(clone $supplierProfile)->update(['active' => true]);
+$excursionReactivated = $reservations->apply($excursionReactivation(3, '2031-01-08'));
+check($excursionReactivated['status'] === 'active' && $excursionReactivated['excursion']['service_date'] === '2031-01-08'
+    && $excursionReactivated['excursion']['supplier_id'] === $supplierId, 'Excursion reactivates on a new date with its revalidated supplier');
+check($changeStatus($bookingId, 4, ReservationStatus::Cancelled, 'Clima')['status'] === 'cancelled'
+    && DB::table('apollo_operations_services')->where('reservation_id', $bookingId)->doesntExist(), 'Cancelling an excursion creates no operational service');
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

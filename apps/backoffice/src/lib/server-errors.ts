@@ -227,6 +227,10 @@ export function parseApiFailure(
   const currentRevision =
     typeof nestedError?.current_revision === "number" ? nestedError.current_revision : undefined;
 
+  if (status === 422 && typeof nestedError?.field === "string" && nestedError.field.trim()) {
+    fieldErrors[nestedError.field] = message;
+  }
+
   return new ApiRequestError(status, code, message, {
     fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
     existingId,

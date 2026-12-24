@@ -148,6 +148,7 @@ const baseService: OperationService = {
   kind: "arrival",
   lead_name: "Titular sintético",
   closed: false,
+  closed_cause: null,
   holder_name: "Mateo Santana",
   adults: 2,
   children: 1,
@@ -573,6 +574,13 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
     expect(formatOperationChangedFields(["flight"])).toBe("Cambió el vuelo");
     expect(formatOperationEventLines(sampleEvents[0])).toContain("Cambió la hora y los pasajeros");
+    for (const [event_type, label] of [
+      ["reservation_suspended", "Retirado: se suspendió la reservación"],
+      ["reservation_cancelled", "Retirado: se canceló la reservación"],
+      ["reservation_reactivated", "Vuelve a la planificación: se reactivó la reservación"],
+    ] as const) {
+      expect(formatOperationEventLines({ ...sampleEvents[0], event_type })).toEqual([label]);
+    }
 
     const api = buildMockOpsApi();
     const onNavigate = vi.fn();

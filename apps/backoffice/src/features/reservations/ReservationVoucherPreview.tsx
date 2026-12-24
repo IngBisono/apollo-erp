@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ReservationVoucher } from "../../api/reservations-api";
 import { es } from "../../i18n/es";
+import { formatCalendarDate } from "../../lib/calendar-date";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import { reservationRouteScheduleLabel } from "./reservation-helpers";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
@@ -71,8 +72,8 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
             <dl className="context-details">
               <dt>{es.reservations.columns.scheduledAt}</dt>
               <dd>
-                {voucher.excursion.service_date} {voucher.excursion.shift_name}{" "}
-                {voucher.excursion.shift_time}
+                {formatCalendarDate(voucher.excursion.service_date)} ·{" "}
+                {voucher.excursion.shift_name} · {voucher.excursion.shift_time}
               </dd>
               <dt>{es.reservations.excursion.pickup}</dt>
               <dd>

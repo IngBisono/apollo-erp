@@ -30,6 +30,7 @@ final class VoucherProjection
         $voucher = [
             'type'             => $type,
             'code'             => $reservation['code'],
+            'status'           => $reservation['status'] ?? 'active',
             'revision'         => $reservation['revision'],
             'holder_name'      => $reservation['holder_name'],
             'members'          => array_values($reservation['members']),
