@@ -2,15 +2,21 @@ import { useQueries } from "@tanstack/react-query";
 import type { CatalogApi } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import type { PartiesApi } from "../../api/parties-api";
-import type { Reservation } from "../../api/reservations-api";
+import type { ExcursionReservation, Reservation } from "../../api/reservations-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
 import type { useExcursionReservation } from "./excursion-reservation";
-import type { ExcursionDraft } from "./reservation-helpers";
+import {
+  type ExcursionDraft,
+  formatExcursionRateLabel,
+  formatExcursionUnits,
+  formatReservationRouteTotal,
+} from "./reservation-helpers";
 
 export function useExcursionConflict({
   server,
+  existing,
   draft,
   model,
   catalogApi,
@@ -18,6 +24,7 @@ export function useExcursionConflict({
   membership,
 }: {
   server: Reservation | null;
+  existing?: ExcursionReservation;
   draft: ExcursionDraft;
   model: ReturnType<typeof useExcursionReservation>;
   catalogApi: CatalogApi;
@@ -61,6 +68,14 @@ export function useExcursionConflict({
   }
   const shift = model.availability.data?.shifts.find((item) => item.id === draft.shift_id);
   const recalculated = model.pickupDeferred ? copy.recalculated : empty;
+  const { pricing } = model;
+  const kept = pricing.keep ? existing?.excursion : undefined;
+  const draftRate = pricing.keep ? kept?.rate : pricing.selected;
+  const draftTotal = pricing.keep ? kept : pricing.quote;
+  const pendingOrEmpty =
+    pricing.pendingConfirmed || kept?.rate_status === "pending"
+      ? es.reservations.pricing.ratePendingBadge
+      : empty;
   const draftFields = new Map<string, string>([
     [
       copy.label,
@@ -89,6 +104,20 @@ export function useExcursionConflict({
     ],
     [copy.pickupInstructions, model.configured?.instructions ?? recalculated],
     [copy.details, draft.details.trim() || empty],
+    [copy.rateHeading, draftRate ? formatExcursionRateLabel(draftRate) : pendingOrEmpty],
+    [
+      copy.units,
+      formatExcursionUnits(
+        draftRate,
+        pricing.keep ? kept?.rate?.units : pricing.quote?.lines[0]?.quantity,
+      ),
+    ],
+    [
+      copy.total,
+      draftTotal && draftRate
+        ? formatReservationRouteTotal({ ...draftTotal, rate: draftRate })
+        : pendingOrEmpty,
+    ],
   ]);
   if (model.canReadSuppliers) {
     draftFields.set(copy.supplier, model.supplier ? supplierName(model.supplier) : copy.unassigned);

@@ -17,10 +17,20 @@ import {
   EXCURSION_NAME,
   EXCURSION_SHIFT,
   excursionProduct,
+  PERSON_RATE_ID,
+  personExcursionRate,
+  quoteExcursionRate,
   SHIFT_ID,
   SUPPLIERS,
+  UNIT_RATE_ID,
+  unitExcursionRate,
 } from "../e2e/reservations-fixture";
 import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
+import {
+  createExcursionRatesApi,
+  type ExcursionRateOption,
+  type ExcursionRatesApi,
+} from "../src/api/excursion-rates-api";
 import type { ExcursionsApi, ExcursionUnavailabilityReason } from "../src/api/excursions-api";
 import { createExcursionsApi } from "../src/api/excursions-api";
 import type { Membership } from "../src/api/identity-response";
@@ -623,9 +633,11 @@ describe("F22c excursion reservations", () => {
       reasons?: ExcursionUnavailabilityReason[];
       error?: ApiRequestError;
       priced?: boolean;
+      saved?: ExcursionReservation;
+      rates?: readonly Omit<ExcursionRateOption, "quote">[];
     } = {},
   ) {
-    const saved = options.priced ? pricedReservation : activeReservation;
+    const saved = options.saved ?? (options.priced ? pricedReservation : activeReservation);
     const { reactivate, noType, hidden, inactive, reasons = [], error } = options;
     const edit = options.edit || reactivate;
     const reservation: ExcursionReservation = reactivate
@@ -670,9 +682,16 @@ describe("F22c excursion reservations", () => {
             : { pickup_time: "07:30", location: "Lobby" },
         ),
     };
+    const getExcursionRateOptions = vi
+      .fn<ExcursionRatesApi["getExcursionRateOptions"]>()
+      .mockImplementation(async (_actor, search) => ({
+        data: (options.rates ?? []).map((rate) => quoteExcursionRate(rate, search)),
+      }));
+    const excursionRatesApi = { ...createExcursionRatesApi(), getExcursionRateOptions };
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={excursionRatesApi}
           mode={edit ? "edit" : "create"}
           reactivate={reactivate}
           initialType={noType ? undefined : "excursion"}
@@ -688,15 +707,20 @@ describe("F22c excursion reservations", () => {
       ),
       edit ? `/app/reservaciones/${reservation.id}/editar` : "/app/reservaciones/nueva",
     );
-    return { ...backend.reservationsApi, excursionsApi, user: userEvent.setup() };
+    return {
+      ...backend.reservationsApi,
+      excursionsApi,
+      getExcursionRateOptions,
+      user: userEvent.setup(),
+    };
   }
   const productField = () => screen.findByRole<HTMLSelectElement>("combobox", { name: c.label });
   const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label, { exact: true });
   const save = () => screen.getByRole("button", { name: es.catalog.actions.save });
   const confirmation = () =>
-    screen.getByRole<HTMLInputElement>("checkbox", { name: c.pendingConfirm });
+    screen.findByRole<HTMLInputElement>("checkbox", { name: c.pendingConfirm });
 
-  async function fill(user: ReturnType<typeof userEvent.setup>, contact = true) {
+  async function fill(user: ReturnType<typeof userEvent.setup>, contact = true, confirm = true) {
     await screen.findByRole("option", { name: EXCURSION_NAME });
     await user.selectOptions(await productField(), EXCURSION_ID);
     fireEvent.change(field(c.date), { target: { value: EXCURSION_DATE } });
@@ -705,7 +729,7 @@ describe("F22c excursion reservations", () => {
     await user.type(field(es.reservations.form.fields.holder_name), "Persona de prueba");
     if (contact) await user.type(field(c.email), "prueba@example.invalid");
     await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
-    await user.click(confirmation());
+    if (confirm) await user.click(await confirmation());
   }
 
   it("revalidates unchanged selections when reactivating and puts the 409 beside the date", async () => {
@@ -736,10 +760,10 @@ describe("F22c excursion reservations", () => {
     const { user, createReservation } = open();
     await fill(user);
     fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
-    expect(confirmation().checked).toBe(false);
+    expect((await confirmation()).checked).toBe(false);
     await user.click(save());
     expect(createReservation).not.toHaveBeenCalled();
-    await user.click(confirmation());
+    await user.click(await confirmation());
     await user.selectOptions(field(c.lodging), hotelWithZone.id);
     await waitFor(() => expect(field(c.pickupTime).value).toBe("07:30"));
     expect(field(c.pickupTime).readOnly).toBe(true);
@@ -820,7 +844,7 @@ describe("F22c excursion reservations", () => {
     expect(createReservation).not.toHaveBeenCalled();
     fireEvent.change(children, { target: { value: "0" } });
     await waitFor(() => expect(adults.getAttribute("aria-invalid")).not.toBe("true"));
-    await user.click(confirmation());
+    await user.click(await confirmation());
     await user.click(save());
     await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
   });
@@ -879,7 +903,8 @@ describe("F22c excursion reservations", () => {
     expect(await screen.findByText(c.supplierCleared)).toBeTruthy();
     expect(field(c.supplier).value).toBe("");
     expect(field(c.shift).value).toBe("");
-    expect(confirmation().checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+    expect(screen.getByText(c.rateNeedsData)).toBeTruthy();
   });
 
   it("explains and focuses a lodging rejected by the server", async () => {
@@ -921,7 +946,7 @@ describe("F22c excursion reservations", () => {
     expect(screen.getByText("Muestra inicial")).toBeTruthy();
     expect(await screen.findByText(hotelWithZone.name)).toBeTruthy();
     expect(screen.queryByText(c.supplier)).toBeNull();
-    expect(screen.getByText(es.reservations.pricing.ratePendingBadge)).toBeTruthy();
+    expect(screen.getAllByText(es.reservations.pricing.ratePendingBadge).length).toBeGreaterThan(0);
   });
 
   it("shows the authorized total of an excursion in detail, even when it is free", async () => {
@@ -944,8 +969,9 @@ describe("F22c excursion reservations", () => {
       ),
       `/app/reservaciones/${reservation.id}`,
     );
-    expect(await screen.findByText("0.00 USD")).toBeTruthy();
+    expect(await screen.findByText("0.00 USD", { selector: "dd strong" })).toBeTruthy();
     expect(screen.queryByText(es.reservations.pricing.ratePendingBadge)).toBeNull();
+    expect(screen.queryByText("Sin importe")).toBeNull();
   });
 
   it("maps the single field named by a server 422", () => {
@@ -1001,7 +1027,7 @@ describe("F22c excursion reservations", () => {
 
   it("keeps the price of an unchanged excursion and asks again when a priced field changes", async () => {
     const { user, reviseReservation } = open({ edit: true, priced: true });
-    expect(await screen.findByText("0.00 USD")).toBeTruthy();
+    expect(await screen.findByText(/· 0\.00 USD$/)).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
     await user.type(field(es.reservations.form.fields.internal_notes), "Nota");
     await user.click(save());
@@ -1012,22 +1038,485 @@ describe("F22c excursion reservations", () => {
 
     cleanup();
     const changed = open({ edit: true, priced: true });
-    await screen.findByText("0.00 USD");
+    await screen.findByText(/· 0\.00 USD$/);
     fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
-    expect(screen.queryByText("0.00 USD")).toBeNull();
-    expect(confirmation().checked).toBe(false);
+    expect(screen.queryByText(/· 0\.00 USD$/)).toBeNull();
+    expect((await confirmation()).checked).toBe(false);
     await changed.user.click(save());
     expect(changed.reviseReservation).not.toHaveBeenCalled();
   });
 
-  it("explains an authorized rate that this screen cannot choose yet", async () => {
-    const { user } = open({
+  const form = es.reservations.form;
+  const adultsField = () => field(form.fields.adults);
+  const unitsField = () => screen.findByRole<HTMLInputElement>("spinbutton", { name: c.units });
+  const option = (name: RegExp) => screen.findByRole<HTMLInputElement>("radio", { name });
+  const both = [personExcursionRate, unitExcursionRate];
+  function sentRate(write: ReservationsApi["createReservation"], call = 0) {
+    const body = vi.mocked(write).mock.calls[call][2];
+    if (body.type !== "excursion") throw new Error("Expected an excursion");
+    return body.excursion.rate;
+  }
+  /** Two buggies frozen at an older price than the current one. */
+  const unitReservation: ExcursionReservation = {
+    ...reservation,
+    adults: 3,
+    excursion: {
+      ...reservation.excursion,
+      rate_status: "authorized",
+      rate: { ...unitExcursionRate, amount: "110.00", units: 2 },
+      lines: [{ concept: "unit", quantity: 2, unit_amount: "110.00", subtotal: "220.00" }],
+      total: "220.00",
+      total_status: "calculated",
+    },
+  };
+
+  it("asks for the missing data before consulting any rate", async () => {
+    const { user, getExcursionRateOptions } = open({ rates: both });
+    expect(await screen.findByText(c.rateNeedsData)).toBeTruthy();
+    expect(getExcursionRateOptions).not.toHaveBeenCalled();
+    await fill(user, true, false);
+    await option(/Por persona/);
+    expect(screen.queryByText(c.rateNeedsData)).toBeNull();
+    expect(getExcursionRateOptions).toHaveBeenCalledTimes(1);
+    expect(getExcursionRateOptions.mock.calls[0][1]).toEqual({
+      excursion_id: EXCURSION_ID,
+      shift_id: SHIFT_ID,
+      agency_id: undefined,
+      date: EXCURSION_DATE,
+      adults: 1,
+      children: 0,
+      infants: 0,
+    });
+  });
+
+  it("offers the rates with their breakdown, without preselecting one or saving as pending", async () => {
+    const { user, createReservation } = open({ rates: both });
+    await fill(user, true, false);
+    fireEvent.change(field(form.fields.infants), { target: { value: "1" } });
+    const person = await option(/Por persona · Todos los turnos · USD/);
+    const unit = await option(/Por unidad · Mañana · 08:00 · USD/);
+    expect(person.checked || unit.checked).toBe(false);
+    expect(
+      screen.getByText(/Precio de niño: 50\.00 USD · Precio de infante: Sin declarar/),
+    ).toBeTruthy();
+    // The infant has no declared price, so the server gives no total and none is made up.
+    expect(screen.getByText(es.catalog.excursionRates.checker.totalPending)).toBeTruthy();
+    expect(screen.getByText(c.estimatedTotal("120.00 USD"))).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+    await user.click(save());
+    expect(await screen.findByText(form.rateSelectionRequiredError)).toBeTruthy();
+    expect(createReservation).not.toHaveBeenCalled();
+    await user.click(person);
+    expect(screen.queryByText(form.rateSelectionRequiredError)).toBeNull();
+    await user.click(save());
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    expect(sentRate(createReservation)).toEqual({
+      choice: "authorized",
+      id: PERSON_RATE_ID,
+      revision: 1,
+    });
+  });
+
+  it("retries a failed consultation without letting the reservation through", async () => {
+    const { user, createReservation, getExcursionRateOptions } = open({ rates: both });
+    getExcursionRateOptions.mockRejectedValueOnce(new ApiRequestError(500, "server", "Fallo"));
+    await fill(user, true, false);
+    const alert = (await screen.findAllByText(form.optionsError))[0].closest("div");
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    if (!alert) throw new Error("Expected the retry block");
+    await user.click(within(alert).getByRole("button", { name: es.catalog.actions.retry }));
+    expect(await option(/Por persona/)).toBeTruthy();
+  });
+
+  it("shows no price and offers no pending save to whom the server denies the rates", async () => {
+    const { user, createReservation, getExcursionRateOptions } = open({ hidden: true });
+    getExcursionRateOptions.mockRejectedValue(new ApiRequestError(403, "forbidden", "Sin permiso"));
+    await fill(user, true, false);
+    expect(await screen.findByText(form.optionsError)).toBeTruthy();
+    expect(screen.queryByText(/USD/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+  });
+
+  it("says that the rates are loading", async () => {
+    const { user, getExcursionRateOptions, createReservation } = open({ rates: both });
+    getExcursionRateOptions.mockReturnValue(new Promise(() => {}));
+    await fill(user, true, false);
+    expect(await screen.findByText(form.optionsLoading)).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+  });
+
+  it("raises the units with the server's total and never goes below the minimum", async () => {
+    const { user, createReservation, getExcursionRateOptions } = open({ rates: both });
+    await fill(user, true, false);
+    fireEvent.change(adultsField(), { target: { value: "3" } });
+    await user.click(await option(/Por unidad/));
+    const units = await unitsField();
+    expect(units.value).toBe("2");
+    expect(screen.getByText(c.estimatedTotal("240.00 USD"))).toBeTruthy();
+
+    fireEvent.change(units, { target: { value: "1" } });
+    expect(units.getAttribute("aria-invalid")).toBe("true");
+    expect(units).toBe(await unitsField());
+    expect(screen.queryByText(c.estimatedTotal("240.00 USD"))).toBeNull();
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(units));
+
+    const before = getExcursionRateOptions.mock.calls.length;
+    for (const value of ["3", "4", "5"]) fireEvent.change(units, { target: { value } });
+    // Neither the old total nor a made-up one while the server prices the new quantity.
+    expect(screen.getByText(c.unitsLoading)).toBeTruthy();
+    expect(screen.queryByText(c.estimatedTotal("240.00 USD"))).toBeNull();
+    expect(screen.getByText(c.estimatedTotal("285.00 USD"))).toBeTruthy();
+    expect(await screen.findByText(c.estimatedTotal("600.00 USD"))).toBeTruthy();
+    expect(screen.getByText(c.estimatedTotal("285.00 USD"))).toBeTruthy();
+    expect(
+      getExcursionRateOptions.mock.calls.slice(before).map(([, query]) => query.units),
+    ).toEqual([5]);
+    await user.click(save());
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    expect(sentRate(createReservation)).toEqual({
+      choice: "authorized",
+      id: UNIT_RATE_ID,
+      revision: 1,
+      units: 5,
+    });
+  });
+
+  it("lets the user retry when the total of a quantity fails", async () => {
+    const { user, createReservation, getExcursionRateOptions } = open({
+      rates: [unitExcursionRate],
+    });
+    await fill(user, true, false);
+    await user.click(await option(/Por unidad/));
+    getExcursionRateOptions.mockRejectedValueOnce(new ApiRequestError(500, "server", "Fallo"));
+    fireEvent.change(await unitsField(), { target: { value: "3" } });
+    const failure = await screen.findByText(c.unitsQuoteError);
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    const block = failure.closest("div");
+    if (!block) throw new Error("Expected the retry block");
+    await user.click(within(block).getByRole("button", { name: es.catalog.actions.retry }));
+    expect(await screen.findByText(c.estimatedTotal("360.00 USD"))).toBeTruthy();
+  });
+
+  it.each([
+    ["date", () => fireEvent.change(field(c.date), { target: { value: "2027-02-22" } })],
+    ["passengers", () => fireEvent.change(adultsField(), { target: { value: "2" } })],
+  ])("invalidates the choice and says so when the %s changes", async (_name, change) => {
+    const { user, createReservation } = open({ rates: [personExcursionRate] });
+    await fill(user, true, false);
+    await user.click(await option(/Por persona/));
+    expect(screen.queryByText(form.rateChangedParamsNotice)).toBeNull();
+    change();
+    expect(await screen.findByText(form.rateChangedParamsNotice)).toBeTruthy();
+    await waitFor(async () => expect((await option(/Por persona/)).checked).toBe(false));
+    await user.click(save());
+    expect(createReservation).not.toHaveBeenCalled();
+    await user.click(await option(/Por persona/));
+    expect(screen.queryByText(form.rateChangedParamsNotice)).toBeNull();
+  });
+
+  it("invalidates the choice when the agency changes and consults that agency's rates", async () => {
+    const { user, getExcursionRateOptions } = open({ rates: [personExcursionRate] });
+    await fill(user, true, false);
+    await user.click(await option(/Por persona/));
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.agency }));
+    expect(await screen.findByText(c.rateNeedsData)).toBeTruthy();
+    const agency = await screen.findByLabelText<HTMLSelectElement>(
+      es.catalog.rates.agencyPickerSelectLabel,
+    );
+    await screen.findByRole("option", { name: agencyRequired.name ?? "" });
+    await user.selectOptions(agency, agencyRequired.id);
+    expect(await screen.findByText(form.rateChangedParamsNotice)).toBeTruthy();
+    expect((await option(/Por persona/)).checked).toBe(false);
+    expect(getExcursionRateOptions.mock.lastCall?.[1].agency_id).toBe(agencyRequired.id);
+  });
+
+  it.each(["rate_changed", "rate_available", "rate_selection_required"] as const)(
+    "refreshes the rates after %s and asks for a new choice without losing the draft",
+    async (code) => {
+      const { user, createReservation, getExcursionRateOptions } = open({
+        rates: [personExcursionRate],
+        error: new ApiRequestError(409, code, "Servidor", { uncertain: false }),
+      });
+      await fill(user, true, false);
+      await user.click(await option(/Por persona/));
+      const before = getExcursionRateOptions.mock.calls.length;
+      await user.click(save());
+      expect((await screen.findAllByText(form.conflicts[code])).length).toBeGreaterThan(0);
+      await waitFor(() =>
+        expect(getExcursionRateOptions.mock.calls.length).toBeGreaterThan(before),
+      );
+      expect((await option(/Por persona/)).checked).toBe(false);
+      expect(field(form.fields.holder_name).value).toBe("Persona de prueba");
+      expect(field(c.email).value).toBe("prueba@example.invalid");
+      await user.click(save());
+      expect(createReservation).toHaveBeenCalledTimes(1);
+      await user.click(await option(/Por persona/));
+      await user.click(save());
+      await waitFor(() => expect(createReservation).toHaveBeenCalledTimes(2));
+    },
+  );
+
+  it("turns a pending excursion into a choice when a rate appears meanwhile", async () => {
+    const { user, getExcursionRateOptions } = open({
       error: new ApiRequestError(409, "rate_available", "Servidor", { uncertain: false }),
     });
     await fill(user);
+    getExcursionRateOptions.mockImplementation(async (_actor, search) => ({
+      data: [quoteExcursionRate(personExcursionRate, search)],
+    }));
     await user.click(save());
-    expect(await screen.findByText(c.rateConflict)).toBeTruthy();
-    expect(field(es.reservations.form.fields.holder_name).value).toBe("Persona de prueba");
+    expect((await option(/Por persona/)).checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: c.pendingConfirm })).toBeNull();
+  });
+
+  it("puts a rejected quantity beside its field", async () => {
+    const { user } = open({
+      rates: [unitExcursionRate],
+      error: new ApiRequestError(422, "validation_failed", "Datos no válidos", {
+        fieldErrors: { "excursion.rate.units": "Datos no válidos" },
+      }),
+    });
+    await fill(user, true, false);
+    await user.click(await option(/Por unidad/));
+    await user.click(save());
+    expect(await screen.findByText(c.unitsRejected)).toBeTruthy();
+    const units = await unitsField();
+    expect(units.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(units));
+    expect(units.value).toBe("1");
+  });
+
+  it("keeps a frozen price until another rate is chosen explicitly", async () => {
+    const { user, reviseReservation, getExcursionRateOptions } = open({
+      edit: true,
+      saved: unitReservation,
+      rates: both,
+    });
+    expect(
+      await screen.findByText(/110\.00 USD por unidad.*Buggy.*2 × Buggy · 220\.00 USD$/),
+    ).toBeTruthy();
+    expect(getExcursionRateOptions).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: es.reservations.actions.consultCurrentRates }),
+    );
+    expect((await option(/Por unidad/)).checked).toBe(false);
+    await user.click(save());
+    expect(reviseReservation).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: es.reservations.actions.keepFrozenRate }));
+    expect(await screen.findByText(/220\.00 USD$/)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: es.reservations.actions.consultCurrentRates }),
+    );
+    await user.click(await option(/Por persona/));
+    await user.click(save());
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledOnce());
+    expect(vi.mocked(reviseReservation).mock.calls[0][3]).toMatchObject({
+      excursion: { rate: { choice: "authorized", id: PERSON_RATE_ID, revision: 1 } },
+    });
+  });
+
+  it("sends another quantity of the saved rate as an explicit choice", async () => {
+    const { user, reviseReservation } = open({
+      edit: true,
+      saved: unitReservation,
+      rates: both,
+    });
+    await user.click(await screen.findByRole("button", { name: c.changeUnits }));
+    expect((await option(/Por unidad/)).checked).toBe(true);
+    const units = await unitsField();
+    expect(units.value).toBe("2");
+    fireEvent.change(units, { target: { value: "3" } });
+    // The current price, not the frozen one.
+    expect(await screen.findByText(c.estimatedTotal("360.00 USD"))).toBeTruthy();
+    expect(screen.queryByText(form.rateChangedParamsNotice)).toBeNull();
+    await user.click(save());
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledOnce());
+    expect(vi.mocked(reviseReservation).mock.calls[0][3]).toMatchObject({
+      excursion: { rate: { choice: "authorized", id: UNIT_RATE_ID, revision: 1, units: 3 } },
+    });
+  });
+
+  it("explains that the saved rate is no longer current when its quantity changes", async () => {
+    const { user, reviseReservation } = open({
+      edit: true,
+      saved: unitReservation,
+      rates: [{ ...unitExcursionRate, revision: 2 }],
+    });
+    await user.click(await screen.findByRole("button", { name: c.changeUnits }));
+    expect(await screen.findByText(c.rateGone)).toBeTruthy();
+    expect((await option(/Por unidad/)).checked).toBe(false);
+    await user.click(save());
+    expect(reviseReservation).not.toHaveBeenCalled();
+  });
+
+  it("uses the reactivation notices of a transfer for the rate of an excursion", async () => {
+    const lifecycle = es.reservations.lifecycle;
+    open({ reactivate: true, saved: unitReservation });
+    expect(await screen.findByText(lifecycle.reactivateKeepRate)).toBeTruthy();
+    cleanup();
+    open({ reactivate: true });
+    expect(await screen.findByText(lifecycle.reactivateKeepPending)).toBeTruthy();
+  });
+
+  it("shows the frozen rate, its lines and quantity in detail, and what changed in the history", async () => {
+    const change = {
+      operation_id: "op-hist-2",
+      entity_id: reservation.id,
+      actor_user_id: 7,
+      actor_name: "Sofía Peña",
+      occurred_at: "2026-12-17T11:00:00Z",
+      restored_from_revision: null,
+      before: { ...unitReservation },
+      after: {
+        ...unitReservation,
+        revision: 2,
+        excursion: {
+          ...unitReservation.excursion,
+          rate: { ...unitExcursionRate, units: 3 },
+          total: "360.00",
+        },
+      },
+    };
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(unitReservation),
+        getReservationVoucher: vi.fn().mockRejectedValue(new Error("Sin voucher de prueba")),
+        getReservationHistory: vi
+          .fn()
+          .mockResolvedValue({ data: [change], page: 1, has_more: false }),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationId={reservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    const table = await screen.findByRole("table", { name: c.breakdown });
+    expect(
+      within(table).getByRole("row", { name: /Buggy.*2.*110\.00 USD.*220\.00 USD/ }),
+    ).toBeTruthy();
+    expect(screen.getByText("220.00 USD", { selector: "dd strong" })).toBeTruthy();
+    expect(screen.getByText("2 × Buggy")).toBeTruthy();
+
+    const summary = formatReservationChangeSummary(change, {
+      resolvePlaceName: (id) => id,
+      resolveAgencyName: () => "",
+      resolveRepresentativeName: () => "",
+    });
+    const all = Array.isArray(summary) ? summary.join(" | ") : String(summary);
+    expect(all).toMatch(/110\.00 USD por unidad.*120\.00 USD por unidad/);
+    expect(all).toMatch(/2 × Buggy.*3 × Buggy/);
+    expect(all).toMatch(/220\.00 USD.*360\.00 USD/);
+  });
+
+  it("compares the price of an excursion before restoring an earlier version", async () => {
+    const after: ExcursionReservation = {
+      ...unitReservation,
+      revision: 2,
+      excursion: {
+        ...unitReservation.excursion,
+        rate: { ...unitExcursionRate, units: 3 },
+        lines: [{ concept: "unit", quantity: 3, unit_amount: "120.00", subtotal: "360.00" }],
+        total: "360.00",
+      },
+    };
+    const event = {
+      entity_id: reservation.id,
+      actor_user_id: 7,
+      actor_name: "Sofía Peña",
+      restored_from_revision: null,
+      occurred_at: "2026-12-18T12:00:00Z",
+    };
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(after),
+        getReservationVoucher: vi.fn().mockRejectedValue(new Error("Sin voucher de prueba")),
+        getReservationHistory: vi.fn().mockResolvedValue({
+          data: [
+            { ...event, operation_id: "op-2", before: unitReservation, after },
+            { ...event, operation_id: "op-1", before: null, after: unitReservation },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationId={reservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.history }));
+    const { actionForRevision, comparisonTitle } = es.reservations.restore;
+    await userEvent.click(
+      await screen.findByRole("button", { name: actionForRevision(unitReservation.revision) }),
+    );
+    const comparison = within(await screen.findByRole("region", { name: comparisonTitle }));
+    expect(
+      comparison.getByRole("row", {
+        name: /Tarifa.*120\.00 USD por unidad.*110\.00 USD por unidad/,
+      }),
+    ).toBeTruthy();
+    expect(comparison.getByRole("row", { name: /3 × Buggy.*2 × Buggy/ })).toBeTruthy();
+    expect(comparison.getByRole("row", { name: /360\.00 USD.*220\.00 USD/ })).toBeTruthy();
+  });
+
+  it("shows the child and infant prices of a person rate in a transfer", async () => {
+    if (sampleReservation.type !== "transfer") throw new Error("Expected a transfer");
+    const [route] = sampleReservation.routes;
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue({
+          ...sampleReservation,
+          routes: [
+            {
+              ...route,
+              rate: { ...route.rate, charge_unit: "person", child_amount: "0.00" },
+            },
+          ],
+        }),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}`,
+    );
+    const age = es.catalog.rates.age;
+    expect((await screen.findByText(age.childKind)).nextElementSibling?.textContent).toBe("Gratis");
+    expect(screen.getByText(age.infantKind).nextElementSibling?.textContent).toBe("Sin declarar");
   });
 
   it("compares excursion fields on edit conflict", async () => {
@@ -1175,6 +1664,7 @@ describe("F22c fix1 lodging picker, block numbers and combined total", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           {...mocks}
           excursionsApi={createExcursionsApi()}
           mode="create"
@@ -1261,6 +1751,7 @@ describe("F22c fix1 transfers with several routes", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           {...mocks}
           excursionsApi={createExcursionsApi()}
           mode="edit"
@@ -1397,6 +1888,7 @@ describe("F22c fix1 transfers with several routes", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           {...mocks}
           excursionsApi={createExcursionsApi()}
           mode="create"
@@ -1685,6 +2177,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -1819,6 +2312,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -1893,6 +2387,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -1971,6 +2466,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -2070,6 +2566,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -2133,6 +2630,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -2188,6 +2686,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -2256,6 +2755,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -2366,6 +2866,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -2478,6 +2979,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={pendingWithSeconds.id}
@@ -2532,6 +3034,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={pendingWithSeconds.id}
@@ -2816,6 +3319,7 @@ describe("Review points 1 to 10 on #203", () => {
     const { queryClient } = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -2968,6 +3472,7 @@ describe("Review points 1 to 10 on #203", () => {
     const viewA = renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -3025,6 +3530,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={sampleReservation.id}
@@ -3317,6 +3823,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -3445,6 +3952,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="create"
           initialType="transfer"
@@ -3563,6 +4071,7 @@ describe("Review points 1 to 10 on #203", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reservationId={multiRouteReservation.id}
@@ -4036,6 +4545,7 @@ describe("F25b reservation lifecycle", () => {
     renderWithReservationRouter(
       () => (
         <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
           excursionsApi={createExcursionsApi()}
           mode="edit"
           reactivate={reactivate}

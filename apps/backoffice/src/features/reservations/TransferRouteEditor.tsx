@@ -15,6 +15,7 @@ import { FormField } from "../../components/FormField";
 import { es } from "../../i18n/es";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import { LodgingPicker } from "./LodgingPicker";
+import { RatePicker } from "./RatePicker";
 import {
   formatPassengersCompact,
   formatPreSaveOptionDisplay,
@@ -492,107 +493,57 @@ export function TransferRouteEditor({
       )}
       <fieldset className="rate-options-box" aria-describedby={pricingId}>
         <legend>{formCopy.blocks.pricing}</legend>
-        <div id={pricingId}>
-          {keep && existing ? (
-            <>
-              <p className="status lab-notice" role="status">
-                {existing.rate_status === "pending"
-                  ? reactivate
-                    ? es.reservations.lifecycle.reactivateKeepPending
-                    : formCopy.keepPendingNotice
-                  : reactivate
-                    ? es.reservations.lifecycle.reactivateKeepRate
-                    : formCopy.keepFrozenNotice}
-              </p>
-              <p>
-                {rateLabel} · {formatReservationRouteTotal(existing)}
-              </p>
-              <Button onClick={() => setConsultRates(true)}>
-                {es.reservations.actions.consultCurrentRates}
-              </Button>
-            </>
-          ) : (
-            <>
-              {canKeep && !reactivate && (
-                <Button
-                  onClick={() => {
-                    setConsultRates(false);
-                    setSelected(null);
-                  }}
-                >
-                  {existing?.rate_status === "pending"
-                    ? es.reservations.actions.keepPendingRate
-                    : es.reservations.actions.keepFrozenRate}
-                </Button>
-              )}
-              {existing && !canKeep && <p className="help">{formCopy.rateChangedParamsNotice}</p>}
-              {pending && (
-                <p className="status lab-notice" role="status">
-                  <strong>{es.reservations.pricing.ratePendingBadge}</strong>{" "}
-                  <span>
-                    {unsupported
-                      ? copy.unsupportedRate
-                      : !zoneId
-                        ? formCopy.lodgingNoZoneNotice
-                        : formCopy.optionsEmptyPendingNotice}
-                  </span>
-                </p>
-              )}
-              {pending && unsupported && (
-                <label className="catalog-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={confirmedPending === signature}
-                    onChange={(event) => setConfirmedPending(event.target.checked ? signature : "")}
-                  />
-                  {copy.pendingConfirm}
-                </label>
-              )}
-              {enabled && options.isFetching && (
-                <p className="help" role="status">
-                  {formCopy.optionsLoading}
-                </p>
-              )}
-              {enabled && options.isError && (
-                <div role="alert">
-                  <p>{formCopy.optionsError}</p>
-                  <Button onClick={() => void options.refetch()}>{es.catalog.actions.retry}</Button>
-                </div>
-              )}
-              {enabled && available.length > 0 && (
-                <div className="rate-options-list">
-                  <p>{formCopy.optionsPromptNotice}</p>
-                  <p className="help">{formCopy.noPreselectedHint}</p>
-                  {available.map((option) => {
-                    const key = optionKey(option);
-                    return (
-                      <label key={key} className="rate-option-card">
-                        <input
-                          type="radio"
-                          name={`${fieldKey}-transfer-rate`}
-                          value={key}
-                          checked={selectedOption === option}
-                          onChange={() => setSelected({ signature, key })}
-                        />
-                        <span>{formatPreSaveOptionDisplay(option)}</span>
-                      </label>
-                    );
-                  })}
-                  {selectedOption && (
-                    <p className="status lab-notice" role="status">
-                      {formCopy.preSaveRateDisplay(formatReservationRateSummary(selectedOption))}
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-          {errors?.message && (
-            <p className="field-error" role="alert">
-              {errors.message}
-            </p>
-          )}
-        </div>
+        <RatePicker
+          id={pricingId}
+          name={`${fieldKey}-transfer-rate`}
+          existing={Boolean(existing)}
+          canKeep={Boolean(canKeep)}
+          keep={keep}
+          keepPending={existing?.rate_status === "pending"}
+          reactivate={reactivate}
+          keepLabel={existing && `${rateLabel} · ${formatReservationRouteTotal(existing)}`}
+          onConsult={() => setConsultRates(true)}
+          onKeep={() => {
+            setConsultRates(false);
+            setSelected(null);
+          }}
+          pendingNotice={
+            pending &&
+            (unsupported
+              ? copy.unsupportedRate
+              : !zoneId
+                ? formCopy.lodgingNoZoneNotice
+                : formCopy.optionsEmptyPendingNotice)
+          }
+          confirmation={
+            pending &&
+            unsupported && (
+              <label className="catalog-checkbox">
+                <input
+                  type="checkbox"
+                  checked={confirmedPending === signature}
+                  onChange={(event) => setConfirmedPending(event.target.checked ? signature : "")}
+                />
+                {copy.pendingConfirm}
+              </label>
+            )
+          }
+          loading={enabled && options.isFetching}
+          failed={enabled && options.isError}
+          onRetry={() => void options.refetch()}
+          options={
+            enabled
+              ? available.map((option) => ({
+                  key: optionKey(option),
+                  label: formatPreSaveOptionDisplay(option),
+                }))
+              : []
+          }
+          selectedKey={selectedOption && optionKey(selectedOption)}
+          onSelect={(key) => setSelected({ signature, key })}
+          selectedSummary={selectedOption && formatReservationRateSummary(selectedOption)}
+          error={errors?.message}
+        />
       </fieldset>
     </>
   );

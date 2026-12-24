@@ -5,6 +5,7 @@ import type {
   ReservationChange,
   ReservationCreate,
   ReservationExcursionRevisionInput,
+  ReservationFrozenExcursionRate,
   ReservationFrozenRate,
   ReservationRevision,
   ReservationRoute,
@@ -17,7 +18,12 @@ import type {
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
-import { formatChargeUnitLong, formatTransferModeLabel } from "../catalog/rates-helpers";
+import { formatExcursionAmount, formatExcursionCapacity } from "../catalog/excursion-rates-helpers";
+import {
+  formatAgeAmount,
+  formatChargeUnitLong,
+  formatTransferModeLabel,
+} from "../catalog/rates-helpers";
 import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
@@ -92,6 +98,9 @@ export type ExcursionDraft = {
   pickup: { time: string; location: string };
   modifyTime: boolean;
   modifyLocation: boolean;
+  consultRates: boolean;
+  rateSelection: { signature: string; key: string } | null;
+  units: string;
   pendingSignature: string;
 };
 
@@ -110,17 +119,21 @@ export function excursionToDraft(reservation?: ExcursionReservation): ExcursionD
     },
     modifyTime: saved?.pickup.time_overridden ?? false,
     modifyLocation: saved?.pickup.location_overridden ?? false,
-    pendingSignature:
-      reservation && saved
-        ? excursionRateSignature({
-            ...saved,
-            adults: String(reservation.adults),
-            children: String(reservation.children),
-            infants: String(reservation.infants),
-            agency_id: reservation.agency_id,
-          })
-        : "",
+    consultRates: false,
+    rateSelection: null,
+    units: "",
+    pendingSignature: "",
   };
+}
+
+export function savedExcursionRateSignature(reservation: ExcursionReservation): string {
+  return excursionRateSignature({
+    ...reservation.excursion,
+    adults: String(reservation.adults),
+    children: String(reservation.children),
+    infants: String(reservation.infants),
+    agency_id: reservation.agency_id,
+  });
 }
 
 export function excursionRateSignature(
@@ -285,12 +298,13 @@ export function buildExcursionCreateBody(
   excursion: ReservationExcursionRevisionInput,
   policy: "required" | "optional" | "unused" | null,
 ): ReservationCreateBody {
+  const { rate } = excursion;
+  if (rate.choice === "keep") throw new Error(es.patterns.form.validationSummary);
   return {
     expected_revision: 0,
     ...buildCommonReservationBody(values, header, policy),
     type: "excursion",
-    // Choosing a rate has no screen yet, so a new excursion is always saved as pending.
-    excursion: { ...excursion, rate: { choice: "pending" } },
+    excursion: { ...excursion, rate },
   };
 }
 
@@ -431,9 +445,11 @@ export function formatReservationChangeSummary(
       ...(after.language ? [es.catalog.history.fieldInitial(fields.language, after.language)] : []),
       ...(after.type === "transfer"
         ? after.routes.map((route, index) => summarizeHistoryRoute(route, index, resolvers))
-        : excursionSnapshotFields(after.excursion, resolvers).map(([label, value]) =>
-            es.catalog.history.fieldInitial(label, value),
-          )),
+        : excursionSnapshotFields(after.excursion, resolvers)
+            .filter(
+              ([label]) => label !== es.reservations.excursion.units || after.excursion.rate?.units,
+            )
+            .map(([label, value]) => es.catalog.history.fieldInitial(label, value))),
       es.catalog.history.fieldInitial(
         es.reservations.columns.passengers,
         formatPassengersCompact(after.adults, after.children, after.infants),
@@ -890,7 +906,70 @@ export function buildReservationConflictComparison(
   ];
 }
 
+type ExcursionRateDisplay = Pick<
+  ReservationFrozenExcursionRate,
+  | "charge_unit"
+  | "amount"
+  | "currency"
+  | "child_amount"
+  | "infant_amount"
+  | "max_passengers"
+  | "unit_name"
+  | "unit_capacity"
+  | "revision"
+>;
+
+/** Declared child and infant prices of a person rate. */
+export function formatAgeAmounts(
+  rate: Pick<ExcursionRateDisplay, "child_amount" | "infant_amount" | "currency">,
+): string {
+  const age = es.catalog.rates.age;
+  return [
+    `${age.childKind}: ${formatAgeAmount(rate.child_amount, rate.currency)}`,
+    `${age.infantKind}: ${formatAgeAmount(rate.infant_amount, rate.currency)}`,
+  ].join(" · ");
+}
+
+export function formatExcursionRateTerms(rate: Omit<ExcursionRateDisplay, "revision">): string {
+  return [
+    formatExcursionAmount(rate),
+    rate.charge_unit === "person" ? formatAgeAmounts(rate) : formatExcursionCapacity(rate),
+  ].join(" · ");
+}
+
+export function formatExcursionRateLabel(rate: ExcursionRateDisplay | null | undefined): string {
+  return rate
+    ? `${formatExcursionRateTerms(rate)} ${es.reservations.pricing.rateRevisionSuffix(rate.revision)}`
+    : es.reservations.pricing.ratePendingBadge;
+}
+
+export function formatExcursionUnits(
+  rate: Pick<ExcursionRateDisplay, "unit_name"> | null | undefined,
+  units: number | null | undefined,
+): string {
+  return rate?.unit_name && units ? `${units} × ${rate.unit_name}` : es.catalog.history.valueEmpty;
+}
+
+function excursionPriceFields({
+  rate,
+  ...excursion
+}: ExcursionReservation["excursion"]): readonly (readonly [string, string])[] {
+  const copy = es.reservations.excursion;
+  return [
+    [copy.rateHeading, formatExcursionRateLabel(rate)],
+    [copy.units, formatExcursionUnits(rate, rate?.units)],
+    [copy.total, formatReservationRouteTotal({ ...excursion, rate })],
+  ];
+}
+
 export function excursionSnapshotFields(
+  excursion: ExcursionReservation["excursion"],
+  resolvers: Parameters<typeof excursionServiceFields>[1],
+): readonly (readonly [string, string])[] {
+  return [...excursionServiceFields(excursion, resolvers), ...excursionPriceFields(excursion)];
+}
+
+export function excursionServiceFields(
   excursion: ExcursionReservation["excursion"],
   resolvers: Pick<
     ReservationConflictComparisonResolvers,

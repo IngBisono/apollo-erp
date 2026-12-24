@@ -17,7 +17,8 @@ import { StatePanel } from "../../components/StatePanel";
 import { es } from "../../i18n/es";
 import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
-import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ExcursionQuoteTable } from "../catalog/ExcursionQuoteTable";
+import { formatAgeAmount, formatTransferModeLabel } from "../catalog/rates-helpers";
 import { ReservationDetailStatusNotice } from "./ReservationLifecycleNotices";
 import { useReservationRestoreDialog } from "./ReservationRestoreDialog";
 import { ReservationStatusActions } from "./ReservationStatusActions";
@@ -25,7 +26,9 @@ import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { useReservationStatusDialog } from "./ReservationStatusDialog";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
-  excursionSnapshotFields,
+  excursionServiceFields,
+  formatExcursionRateLabel,
+  formatExcursionUnits,
   formatPassengersCompact,
   formatReservationChangeSummary,
   formatReservationChannelAgency,
@@ -469,7 +472,7 @@ export function ReservationDetailView({
             {!hasMultipleRoutes && primaryRoute && renderRouteRows(primaryRoute)}
             {reservation.type === "excursion" && (
               <>
-                {excursionSnapshotFields(reservation.excursion, historyResolvers).map(
+                {excursionServiceFields(reservation.excursion, historyResolvers).map(
                   ([label, value]) => (
                     <Fragment key={label}>
                       <dt>{label}</dt>
@@ -512,25 +515,48 @@ export function ReservationDetailView({
             </p>
           )}
           {reservation.type === "excursion" ? (
-            <p>
-              <span
-                className={
-                  reservation.excursion.rate_status === "authorized"
-                    ? "badge badge-active"
-                    : "badge badge-inactive"
-                }
-              >
-                {reservation.excursion.rate_status === "authorized"
-                  ? es.reservations.pricing.rateAuthorized
-                  : es.reservations.pricing.ratePendingBadge}
-              </span>
-              {reservation.excursion.rate_status === "authorized" && (
-                <>
-                  {" "}
+            <>
+              <dl className="context-details">
+                <dt>{es.reservations.filters.rateStatus}</dt>
+                <dd>
+                  <span
+                    className={
+                      reservation.excursion.rate_status === "authorized"
+                        ? "badge badge-active"
+                        : "badge badge-inactive"
+                    }
+                  >
+                    {reservation.excursion.rate_status === "authorized"
+                      ? es.reservations.pricing.rateAuthorized
+                      : es.reservations.pricing.ratePendingBadge}
+                  </span>
+                </dd>
+                <dt>{es.reservations.detail.appliedRateLabel}</dt>
+                <dd>{formatExcursionRateLabel(reservation.excursion.rate)}</dd>
+                {reservation.excursion.rate?.units && (
+                  <>
+                    <dt>{es.reservations.excursion.units}</dt>
+                    <dd>
+                      {formatExcursionUnits(
+                        reservation.excursion.rate,
+                        reservation.excursion.rate.units,
+                      )}
+                    </dd>
+                  </>
+                )}
+                <dt>{es.reservations.detail.totalLabel}</dt>
+                <dd>
                   <strong>{formatReservationRouteTotal(reservation.excursion)}</strong>
-                </>
+                </dd>
+              </dl>
+              {reservation.excursion.rate && (
+                <ExcursionQuoteTable
+                  quote={reservation.excursion}
+                  rate={reservation.excursion.rate}
+                  aria-label={es.reservations.excursion.breakdown}
+                />
               )}
-            </p>
+            </>
           ) : routes.length > 0 ? (
             routes.map((routeItem, index) => (
               <div
@@ -565,6 +591,18 @@ export function ReservationDetailView({
                         )
                       : es.reservations.pricing.ratePendingBadge}
                   </dd>
+                  {routeItem.rate?.charge_unit === "person" && (
+                    <>
+                      <dt>{es.catalog.rates.age.childKind}</dt>
+                      <dd>
+                        {formatAgeAmount(routeItem.rate.child_amount, routeItem.rate.currency)}
+                      </dd>
+                      <dt>{es.catalog.rates.age.infantKind}</dt>
+                      <dd>
+                        {formatAgeAmount(routeItem.rate.infant_amount, routeItem.rate.currency)}
+                      </dd>
+                    </>
+                  )}
                   <dt>{es.reservations.detail.totalLabel}</dt>
                   <dd>
                     <strong>{formatReservationRouteTotal(routeItem)}</strong>
