@@ -68,7 +68,7 @@ integradas ni cierre de M1.
 
 Los tres componentes son código propio de Apollo. `FormField` consume la adaptación
 Atomic existente sin modificarla. Se conservan sus avisos y las fuentes del sistema
-no se redistribuyen. Storybook y `@storybook/react-vite` 10.6.10 son herramientas de
+no se redistribuyen. Storybook y `@storybook/react-vite` 10.6.11 son herramientas de
 desarrollo MIT fijadas en el lock, separadas del bundle de producción.
 
 El ledger incluye el grafo completo de herramientas. Los paquetes que omiten
@@ -106,7 +106,7 @@ documenta por separado las pantallas pendientes de integrar.
 
 Fuentes: [React/Vite en Storybook](https://storybook.js.org/docs/get-started/frameworks/react-vite),
 [telemetría](https://storybook.js.org/docs/configure/telemetry),
-[MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/faf4fd8abe2ca638c7a3693bca7b666f404e2bcf/LICENSE),
+[MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/96b3398350ce2cdc9b881dc207659f05a39b6bbe/LICENSE),
 [Blue Oak 1.0.0](https://blueoakcouncil.org/license/1.0.0),
 [datos caniuse-lite](https://github.com/browserslist/caniuse-lite/blob/main/LICENSE).
 Avisos de Undici: [SRI](https://github.com/advisories/GHSA-f72v-6w45-q472),
