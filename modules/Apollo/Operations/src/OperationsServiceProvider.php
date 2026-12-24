@@ -29,9 +29,9 @@ final class OperationsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bindIf(OperationClock::class, SystemOperationClock::class);
-        $this->app->bind(OperationStore::class, fn (): PostgresOperationStore => new PostgresOperationStore(DB::connection()));
-        $this->app->bind(FleetStore::class, fn (): PostgresFleetStore => new PostgresFleetStore(DB::connection()));
-        $this->app->bind(UnplannedServiceStore::class, fn (): PostgresUnplannedServiceStore => new PostgresUnplannedServiceStore(DB::connection()));
+        $this->app->bind(OperationStore::class, fn (): PostgresOperationStore => new PostgresOperationStore(DB::connection(), $this->app->make(OperationClock::class)));
+        $this->app->bind(FleetStore::class, fn (): PostgresFleetStore => new PostgresFleetStore(DB::connection(), $this->app->make(OperationClock::class)));
+        $this->app->bind(UnplannedServiceStore::class, fn (): PostgresUnplannedServiceStore => new PostgresUnplannedServiceStore(DB::connection(), $this->app->make(OperationClock::class)));
         $this->app->bind(RouteSync::class, fn (): PostgresRouteSync => new PostgresRouteSync(DB::connection()));
         $this->app->bind(OperationalStatusDirectory::class, fn (): PostgresOperationalStatusDirectory => new PostgresOperationalStatusDirectory(DB::connection()));
     }

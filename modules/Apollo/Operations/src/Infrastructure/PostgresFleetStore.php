@@ -10,6 +10,7 @@ use Apollo\Operations\Application\FleetCommand;
 use Apollo\Operations\Application\FleetStore;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Domain\FleetKind;
+use Apollo\Operations\Domain\OperationClock;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
@@ -23,7 +24,7 @@ final readonly class PostgresFleetStore implements FleetStore
 {
     private const JSON_COLUMNS = ['languages', 'unavailability'];
 
-    public function __construct(private ConnectionInterface $database) {}
+    public function __construct(private ConnectionInterface $database, private OperationClock $clock) {}
 
     public function atomic(string $operator, string $operationId, callable $work): array
     {
@@ -133,7 +134,7 @@ final readonly class PostgresFleetStore implements FleetStore
                 'fingerprint'         => $command->fingerprint(),
                 'before'              => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
                 'after'               => json_encode($after, JSON_THROW_ON_ERROR),
-                'occurred_at'         => gmdate('c'),
+                'occurred_at'         => $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('c'),
             ]);
         } catch (QueryException $error) {
             if ($error->getCode() === '23505') {

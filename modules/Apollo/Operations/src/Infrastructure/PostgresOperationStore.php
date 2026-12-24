@@ -8,6 +8,7 @@ use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Application\OperationStore;
+use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -23,7 +24,7 @@ final readonly class PostgresOperationStore implements OperationStore
     /** Once linked, an unplanned service belongs to the branch of its reservation. */
     private const BRANCH = 'CASE WHEN linked.id IS NULL THEN svc.branch_id ELSE linked.branch_id END';
 
-    public function __construct(private ConnectionInterface $database) {}
+    public function __construct(private ConnectionInterface $database, private OperationClock $clock) {}
 
     public function atomic(string $operator, string $operationId, callable $work): array
     {
@@ -208,7 +209,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'before'              => json_encode(OperationServiceProjection::eventState($beforeMission), JSON_THROW_ON_ERROR),
                 'after'               => json_encode(OperationServiceProjection::eventState($afterMission), JSON_THROW_ON_ERROR),
                 'evidence'            => $evidence === null ? null : json_encode($evidence, JSON_THROW_ON_ERROR),
-                'occurred_at'         => $occurredAt ?? gmdate('c'),
+                'occurred_at'         => $occurredAt ?? $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('c'),
             ]);
         } catch (QueryException $error) {
             if ($error->getCode() === '23505') {

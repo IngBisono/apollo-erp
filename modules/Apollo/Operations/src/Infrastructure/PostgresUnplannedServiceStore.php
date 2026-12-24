@@ -9,6 +9,7 @@ use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Application\UnplannedServiceStore;
 use Apollo\Operations\Domain\MissionState;
+use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\UnplannedServiceInput;
 use DateTimeImmutable;
@@ -21,7 +22,7 @@ use stdClass;
 
 final readonly class PostgresUnplannedServiceStore implements UnplannedServiceStore
 {
-    public function __construct(private ConnectionInterface $database) {}
+    public function __construct(private ConnectionInterface $database, private OperationClock $clock) {}
 
     public function register(AuthorizedActor $actor, string $operationId, string $fingerprint, UnplannedServiceInput $input, string $kind): void
     {
@@ -34,7 +35,7 @@ final readonly class PostgresUnplannedServiceStore implements UnplannedServiceSt
             'actor_user_id'       => $actor->userId,
             'actor_membership_id' => $actor->membershipId,
             'fingerprint'         => $fingerprint,
-            'occurred_at'         => gmdate('c'),
+            'occurred_at'         => $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
 
         $this->unique(function () use ($actor, $operationId, $input, $kind, $keys, $missionId, $mission, $event): void {
@@ -124,7 +125,7 @@ final readonly class PostgresUnplannedServiceStore implements UnplannedServiceSt
                 'reason'              => $reason,
                 'before'              => json_encode(self::state($before, $linkBefore), JSON_THROW_ON_ERROR),
                 'after'               => json_encode(self::state($after, $linkAfter), JSON_THROW_ON_ERROR),
-                'occurred_at'         => gmdate('c'),
+                'occurred_at'         => $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('c'),
             ]);
         });
     }

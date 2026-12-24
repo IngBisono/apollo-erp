@@ -168,6 +168,7 @@ if (($argv[1] ?? '') === 'regularize-contender') {
     DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
     DB::statement("SET lock_timeout = '35s'");
     $clockRef->now = new DateTimeImmutable($input['now']);
+    $capabilitiesRef->userId = $input['actor_user_id'];
     try {
         $result = $unplanned->regularize($input['service_id'], $input['operation_id'], (int) $input['expected_revision'],
             $input['target'], 'Regularización concurrente', null, $input['route_id']);
@@ -1523,7 +1524,8 @@ fails(fn () => $fleet->find(FleetKind::Vehicle, $driverA['id']), OperationNotFou
 $driverHistory = $fleet->history(FleetKind::Driver, $driverA['id'], 1)['data'];
 check(array_column(array_column($driverHistory, 'after'), 'revision') === [2, 1] && $driverHistory[1]['before'] === null
     && $driverHistory[0]['before']['phone'] === '809-555-0101' && $driverHistory[0]['after']['phone'] === null
-    && $driverHistory[0]['actor_name'] === 'Ops Integration Actor', 'Driver history keeps both versions and the visible author');
+    && array_unique(array_column($driverHistory, 'occurred_at')) === ['2032-01-19T12:00:00+00:00']
+    && $driverHistory[0]['actor_name'] === 'Ops Integration Actor', 'Driver history keeps both versions the visible author and the injected clock');
 $inactiveDriver = $saveDriver(['name' => 'Ángel Inactivo', 'active' => false]);
 check(array_column($fleet->list(FleetKind::Driver, ['q' => 'angel'], 1)['data'], 'id') === [$inactiveDriver['id']], 'Search ignores accents and case');
 check(array_column($fleet->list(FleetKind::Driver, ['active' => true], 1)['data'], 'id') === [$driverA['id']], 'Active filter excludes inactive drivers');
@@ -1828,6 +1830,7 @@ $goShow = $regularize($rejectedDone, 'investigating');
 $urgentHistory = $unplanned->events($urgent['id'], 1)['data'];
 check(array_column(array_column($urgentHistory, 'after'), 'status') === ['investigating', 'rejected', 'investigating', 'pending'] && end($urgentHistory)['before'] === null
     && $urgentHistory[1]['after']['resolution'] === 'La agencia no reconoce el pedido' && $urgentHistory[0]['actor_name'] === 'Ops Integration Actor'
+    && array_values(array_unique(array_column([...$urgentHistory, ...$operations->events($urgent['id'], 1)['data']], 'occurred_at'))) === ['2032-01-27T18:00:00+00:00', '2032-01-27T16:00:00+00:00']
     && ! array_key_exists('fingerprint', $urgentHistory[0]), 'Every step keeps its reason, resolution and author');
 
 // 16d. Linking a performed service: the reservation is not touched and one trip has one mission.
@@ -1901,7 +1904,7 @@ $suspended = $operations->findService($follower['id']);
 check($suspended['closed'] === true && $suspended['closed_cause'] === 'reservation_suspended' && $operational($editable)['mission'] === 'withdrawn'
     && array_keys(array_filter($listed('2032-01-27'), static fn (array $row): bool => $row['route_id'] === $editable['route_id'])) === [], 'Suspending withdraws the linked service');
 $conflicts(fn () => $regularize($suspended, 'investigating'), 'invalid_transition', 'Undoing never revives the trip of a suspended reservation');
-$reservations->apply($lifecycleCommand($editable['reservation'], 4, [[$editable['route_id'], '2032-01-27T18:00:00-04:00']], true));
+$reservations->apply($lifecycleCommand($editable['reservation'], 4, [[$editable['route_id'], '2032-01-27T18:30:00-04:00']], true));
 check($operational($editable) === $openPending && $operations->findService($follower['id'])['closed'] === false
     && $operations->findService($editable['id'])['closed_cause'] === 'unplanned_linked', 'Reactivating returns only the linked service, unassigned');
 $setStatus($editable['reservation'], 5, ReservationStatus::Cancelled);
@@ -2004,7 +2007,7 @@ $contend = static function (string $mode, array $input, callable $winner, string
 };
 $linkInput = static fn (array $service, ?string $route, array $extra = []): array => [
     'service_id' => $service['id'], 'route_id' => $route, 'expected_revision' => $service['unplanned']['regularization']['revision'],
-    'target'     => $route === null ? 'investigating' : 'regularized', 'now' => $raceClock, ...$extra,
+    'target'     => $route === null ? 'investigating' : 'regularized', 'now' => $raceClock, 'actor_user_id' => $actorUserId, ...$extra,
 ];
 $race = static fn (): array => [$bookMission('2032-01-28T16:00:00-04:00'), $declare(['origin' => UnplannedOrigin::GoShow, 'scheduledAt' => '2032-01-28T07:00:00-04:00'])];
 
