@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
+        "value": "8a71479326541d5d22ab9ddf2190bbada854bf404b5c3384ebc4add5f8027e60"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
+        "value": "8cab38c8cb7badbfd4bd6c9f91b5b12c1ee423e77acf9ed360030b9c5999eb76"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -3739,8 +3739,8 @@
     {
       "type": "library",
       "name": "kirschbaum-development/eloquent-power-joins",
-      "version": "4.3.3",
-      "bom-ref": "composer:kirschbaum-development/eloquent-power-joins@4.3.3",
+      "version": "4.4.1",
+      "bom-ref": "composer:kirschbaum-development/eloquent-power-joins@4.4.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3749,7 +3749,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/c609dbbe4ad2051b667e937f1ab554067519d64b"
+          "url": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/97a26f306ada019b1f41d89ede48337318e0de7f"
         },
         {
           "type": "vcs",

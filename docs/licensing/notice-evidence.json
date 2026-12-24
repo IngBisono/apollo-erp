@@ -1087,8 +1087,8 @@
       ]
     },
     {
-      "id": "composer:kirschbaum-development/eloquent-power-joins@4.3.3",
-      "distribution": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/c609dbbe4ad2051b667e937f1ab554067519d64b",
+      "id": "composer:kirschbaum-development/eloquent-power-joins@4.4.1",
+      "distribution": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/97a26f306ada019b1f41d89ede48337318e0de7f",
       "declaredLicense": "(MIT)",
       "notices": [
         {
