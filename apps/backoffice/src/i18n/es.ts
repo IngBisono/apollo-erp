@@ -2074,6 +2074,8 @@ export const es = {
       allExecution: "Todos",
       mode: "Modalidad",
       allModes: "Todas",
+      modeTransfersOnlyNotice:
+        "La modalidad solo aplica a traslados; las excursiones no se incluyen mientras este filtro esté activo.",
     },
     planningStatuses: {
       unassigned: "Sin asignar",

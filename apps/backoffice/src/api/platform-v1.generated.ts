@@ -2505,6 +2505,7 @@ export interface components {
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
             readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            /** @description 0.00 is a free total. Null means there is no amount yet. */
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";

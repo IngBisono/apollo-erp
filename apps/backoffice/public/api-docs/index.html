@@ -11509,12 +11509,13 @@ pre {
       &quot;anyOf&quot;: [
         {
           &quot;type&quot;: &quot;string&quot;,
-          &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,12}\\.[0-9]{2})$&quot;
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,13})\\.[0-9]{2}$&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
         }
-      ]
+      ],
+      &quot;description&quot;: &quot;0.00 is a free total. Null means there is no amount yet.&quot;
     },
     &quot;total_status&quot;: {
       &quot;type&quot;: &quot;string&quot;,

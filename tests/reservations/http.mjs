@@ -844,6 +844,13 @@ async function checkExcursionPricing(admin, resActor, operations, { agency, seap
   }))).data;
   assert.equal(transfer.routes[0].total, '1126.25');
   assert.equal(transfer.routes[0].rate.child_amount, '225.25');
+  const freeTransfer = (await resActor(base, 'POST', cmd({
+    type: 'transfer', holder_name: 'Infante gratuito', adults: 0, children: 0, infants: 1, source: 'office',
+    routes: [{ origin_id: seaport, destination_id: lodging, scheduled_at: '2030-01-15T15:30:00-04:00', mode: 'shared', rate: choose(aged) }],
+  }))).data;
+  assert.equal(freeTransfer.routes[0].total, '0.00');
+  assert.equal(freeTransfer.routes[0].total_status, 'calculated');
+  assert.equal((await resActor(`${base}/${freeTransfer.id}`)).data.routes[0].total, '0.00');
   await resActor(base, 'POST', cmd({
     type: 'transfer', holder_name: 'Synthetic family', adults: 2, children: 1, infants: 1, source: 'office',
     routes: [{ origin_id: seaport, destination_id: lodging, scheduled_at: '2030-01-15T14:30:00-04:00', mode: 'shared', rate: choose(aged, { units: 1 }) }],

@@ -6,23 +6,26 @@ import {
   createRoute,
   createRouter,
   type RouterHistory,
+  type SearchMiddleware,
   stripSearchParams,
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { StatePanel } from "../components/StatePanel";
+import { todayInSantoDomingo } from "../features/catalog/catalog-format";
 import { es } from "../i18n/es";
 import {
+  createDefaultOperationsUrlSearch,
   defaultCatalogUrlSearch,
   isPrivateReservationSearch,
+  type OperationsUrlSearch,
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
   parseReservationType,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
-  serializeOperationsUrlSearch,
   serializeReservationsRouteSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
@@ -172,13 +175,24 @@ function OperationsListRouteView({ authGateway }: { authGateway: AuthGateway }) 
         onNavigateSearch: (next) =>
           void navigate({
             to: "/app/operaciones",
-            search: serializeOperationsUrlSearch(next) as never,
+            search: () => next,
             replace: true,
           }),
       })}
     />
   );
 }
+
+const normalizeOperationsSearchMiddleware: SearchMiddleware<OperationsUrlSearch> = ({
+  search,
+  next,
+}) => {
+  const normalized = parseOperationsUrlSearch(next(search));
+  return stripSearchParams<OperationsUrlSearch>({
+    ...createDefaultOperationsUrlSearch(),
+    date: todayInSantoDomingo(),
+  })({ search: normalized, next: () => normalized });
+};
 
 export function createBusinessRouter(options: {
   authGateway: AuthGateway;
@@ -300,10 +314,7 @@ export function createBusinessRouter(options: {
     path: "/operaciones",
     validateSearch: parseOperationsUrlSearch,
     search: {
-      middlewares: [
-        ({ search, next }) =>
-          serializeOperationsUrlSearch(parseOperationsUrlSearch(next(search))) as never,
-      ],
+      middlewares: [normalizeOperationsSearchMiddleware],
     },
     component: () => <OperationsListRouteView authGateway={authGateway} />,
   });
