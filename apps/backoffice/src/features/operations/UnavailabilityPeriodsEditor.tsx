@@ -9,6 +9,7 @@ import {
   type UseFormSetFocus,
   useFieldArray,
 } from "react-hook-form";
+import type { OperationUnavailability } from "../../api/operations-api";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { es } from "../../i18n/es";
@@ -16,6 +17,7 @@ import {
   emptyUnavailabilityPeriodDraft,
   FLEET_MAX_REASON_LENGTH,
   FLEET_MAX_UNAVAILABILITY_PERIODS,
+  formatUnavailabilityPeriodRange,
   type UnavailabilityPeriodDraft,
 } from "./fleet-helpers";
 
@@ -219,5 +221,22 @@ export function UnavailabilityPeriodsEditor<TFieldValues extends WithUnavailabil
         <p className="help">{copy.maxPeriodsHint}</p>
       )}
     </fieldset>
+  );
+}
+
+/** Shows only the count badge and date-time range in fleet tables; reason stays in the form and history. */
+export function UnavailabilitySummaryCell({
+  periods,
+}: {
+  periods: readonly Pick<OperationUnavailability, "starts_at" | "ends_at">[];
+}) {
+  if (periods.length === 0) {
+    return <span className="muted">{copy.noneLabel}</span>;
+  }
+  return (
+    <div className="place-name-cell">
+      <span className="badge">{copy.countBadge(periods.length)}</span>
+      <span className="help">{formatUnavailabilityPeriodRange(periods[0])}</span>
+    </div>
   );
 }

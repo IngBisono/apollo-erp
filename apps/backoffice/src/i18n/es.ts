@@ -2600,6 +2600,7 @@ export const es = {
         removePeriod: (index: number) => `Quitar periodo ${index}`,
         emptyHint: "Sin periodos registrados. Añade uno solo si corresponde.",
         maxPeriodsHint: "Máximo 100 periodos por registro.",
+        periodRange: (start: string, end: string) => `${start} → ${end}`,
         summaryRange: (start: string, end: string, reason: string) =>
           `${start} → ${end} (${reason})`,
         countBadge: (count: number) =>

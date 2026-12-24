@@ -20,7 +20,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { FormField } from "../../components/FormField";
 import { UncertainOperationBanner, useServerValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { ApiRequestError } from "../../lib/server-errors";
+import { ApiRequestError, isRevisionConflictError } from "../../lib/server-errors";
 import type { FleetUrlSearch } from "../../lib/url-filters";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import {
@@ -32,14 +32,16 @@ import {
 import {
   buildVehicleConflictComparison,
   FLEET_MAX_UNAVAILABILITY_PERIODS,
-  formatUnavailabilityPeriodSummary,
   formatVehicleChangeSummary,
   periodToDraft,
   type VehicleFormValues,
   validateVehicleForm,
 } from "./fleet-helpers";
 import { OperationsViewNav } from "./OperationsViewNav";
-import { UnavailabilityPeriodsEditor } from "./UnavailabilityPeriodsEditor";
+import {
+  UnavailabilityPeriodsEditor,
+  UnavailabilitySummaryCell,
+} from "./UnavailabilityPeriodsEditor";
 
 type VehicleEditorState =
   | { mode: "closed" }
@@ -413,6 +415,11 @@ export function VehiclesSection({
       setNotice(es.operations.vehicles.updatedNotice(updated.name));
       void invalidateVehiclesCache(updated.id);
     },
+    onError: (error) => {
+      if (isRevisionConflictError(error)) {
+        void invalidateVehiclesCache();
+      }
+    },
   });
 
   function restoreEditorFocus() {
@@ -479,17 +486,7 @@ export function VehiclesSection({
     {
       key: "unavailability",
       header: es.operations.vehicles.columns.unavailability,
-      render: (row) =>
-        row.unavailability.length === 0 ? (
-          <span className="muted">{es.operations.fleet.unavailability.noneLabel}</span>
-        ) : (
-          <div className="place-name-cell">
-            <span className="badge">
-              {es.operations.fleet.unavailability.countBadge(row.unavailability.length)}
-            </span>
-            <span className="help">{formatUnavailabilityPeriodSummary(row.unavailability[0])}</span>
-          </div>
-        ),
+      render: (row) => <UnavailabilitySummaryCell periods={row.unavailability} />,
     },
     {
       key: "status",

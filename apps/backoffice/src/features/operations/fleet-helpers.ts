@@ -208,6 +208,16 @@ export function periodToDraft(period: OperationUnavailability): UnavailabilityPe
   };
 }
 
+/** Formats only the start and end period in Santo Domingo time for fleet list cells. */
+export function formatUnavailabilityPeriodRange(
+  period: Pick<OperationUnavailability, "starts_at" | "ends_at">,
+): string {
+  return es.operations.fleet.unavailability.periodRange(
+    formatSantoDomingoDateTime(period.starts_at),
+    formatSantoDomingoDateTime(period.ends_at),
+  );
+}
+
 export function formatUnavailabilityPeriodSummary(
   period: Pick<OperationUnavailability, "starts_at" | "ends_at" | "reason">,
 ): string {

@@ -22,10 +22,15 @@ import {
   evaluateDriverLicenseStatus,
   formatDriverChangeSummary,
   formatResourceReason,
+  formatUnavailabilityPeriodRange,
   formatVehicleChangeSummary,
   resolveDriverLanguageOptions,
 } from "../src/features/operations/fleet-helpers";
-import { formatOperationEventLines } from "../src/features/operations/operations-helpers";
+import {
+  buildRouteReviewCommandBody,
+  formatOperationEventLines,
+  validateRouteReviewDraft,
+} from "../src/features/operations/operations-helpers";
 import { es } from "../src/i18n/es";
 import { parseFleetUrlSearch, serializeFleetUrlSearch } from "../src/lib/url-filters";
 
@@ -1653,5 +1658,508 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
       within(dialog).getByRole("radio", { name: es.operations.assignment.supplierKind }),
     );
     expect(saveButton.disabled).toBe(false);
+  });
+
+  it("validates validateRouteReviewDraft with and without overlap acceptance", () => {
+    expect(validateRouteReviewDraft({ accept_overlap: false, reason: "" }, false)).toEqual({
+      fieldErrors: {},
+      acceptOverlap: false,
+      reason: null,
+    });
+
+    expect(
+      validateRouteReviewDraft({ accept_overlap: true, reason: "  Ruta revisada  " }, false),
+    ).toEqual({
+      fieldErrors: {},
+      acceptOverlap: false,
+      reason: "Ruta revisada",
+    });
+
+    expect(
+      validateRouteReviewDraft({ accept_overlap: false, reason: "a".repeat(501) }, false),
+    ).toMatchObject({
+      fieldErrors: { reason: es.operations.validation.reasonMaxLength },
+      acceptOverlap: false,
+      reason: "a".repeat(501),
+    });
+
+    expect(validateRouteReviewDraft({ accept_overlap: false, reason: "   " }, true)).toEqual({
+      fieldErrors: {
+        accept_overlap: es.operations.validation.acceptOverlapRequired,
+        reason: es.operations.validation.reasonRequired,
+      },
+      acceptOverlap: false,
+      reason: null,
+    });
+
+    expect(validateRouteReviewDraft({ accept_overlap: true, reason: "" }, true)).toEqual({
+      fieldErrors: {
+        reason: es.operations.validation.reasonRequired,
+      },
+      acceptOverlap: true,
+      reason: null,
+    });
+
+    expect(
+      validateRouteReviewDraft({ accept_overlap: false, reason: "Margen suficiente" }, true),
+    ).toEqual({
+      fieldErrors: {
+        accept_overlap: es.operations.validation.acceptOverlapRequired,
+      },
+      acceptOverlap: false,
+      reason: "Margen suficiente",
+    });
+
+    expect(
+      validateRouteReviewDraft({ accept_overlap: true, reason: "  Margen suficiente  " }, true),
+    ).toEqual({
+      fieldErrors: {},
+      acceptOverlap: true,
+      reason: "Margen suficiente",
+    });
+
+    expect(buildRouteReviewCommandBody(3, null, false)).toEqual({ expected_revision: 3 });
+    expect(buildRouteReviewCommandBody(3, "Margen suficiente", true)).toEqual({
+      expected_revision: 3,
+      accept_overlap: true,
+      reason: "Margen suficiente",
+    });
+  });
+
+  it("requires overlap checkbox and reason in Confirmar cambio de ruta for reason_required resources and sends accept_overlap: true", async () => {
+    const routeChangedService = makeTransferService({
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: {
+        kind: "own",
+        driver_id: DRIVER_OVERLAP,
+        vehicle_id: VEHICLE_ELIGIBLE,
+        driver_name: "Carlos Cercano",
+        vehicle_label: "Minibús 08",
+      },
+      attention: ["route_changed"],
+    });
+    const overlapResources: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 4,
+      scheduled_at: routeChangedService.scheduled_at,
+      passengers: 6,
+      overlap_minutes: 45,
+      drivers: [
+        {
+          id: DRIVER_OVERLAP,
+          name: "Carlos Cercano",
+          languages: ["es"],
+          eligibility: "reason_required",
+          reasons: ["resource_overlap"],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_ELIGIBLE,
+          name: "Minibús 08",
+          plate: null,
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: null,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+
+    const routeReviewBodies: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: routeChangedService });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        return jsonResponse({ data: overlapResources });
+      }
+      if (
+        url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/route-review` &&
+        req.method === "POST"
+      ) {
+        const body = JSON.parse(await req.clone().text());
+        routeReviewBodies.push(body);
+        return jsonResponse({
+          data: {
+            ...routeChangedService,
+            revision: 5,
+            route_changed: false,
+            attention: [],
+          },
+        });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    const reviewButtons1 = await screen.findAllByRole("button", {
+      name: es.operations.actions.reviewChange,
+    });
+    await user.click(reviewButtons1[0]);
+    const dialog = await screen.findByRole("alertdialog");
+
+    const checkbox = (await within(dialog).findByRole("checkbox", {
+      name: /Acepto que tiene otro servicio a menos de 45 minutos/,
+    })) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+
+    // Submitting without checkbox and reason blocks client-side and focuses checkbox
+    await user.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+    expect(within(dialog).getByText(es.operations.validation.acceptOverlapRequired)).toBeTruthy();
+    expect(within(dialog).getByText(es.operations.validation.reasonRequired)).toBeTruthy();
+    expect(routeReviewBodies).toHaveLength(0);
+    await waitFor(() => expect(document.activeElement).toBe(checkbox));
+
+    // Checking box without reason still blocks
+    await user.click(checkbox);
+    await user.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+    expect(within(dialog).getByText(es.operations.validation.reasonRequired)).toBeTruthy();
+    expect(routeReviewBodies).toHaveLength(0);
+
+    // Providing reason submits accept_overlap: true
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Motivo/ }),
+      "Salida ajustada con margen suficiente",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+
+    await waitFor(() => expect(routeReviewBodies).toHaveLength(1));
+    expect(routeReviewBodies[0]).toMatchObject({
+      expected_revision: 4,
+      accept_overlap: true,
+      reason: "Salida ajustada con margen suficiente",
+    });
+  });
+
+  it("handles 409 resource_overlap in Confirmar cambio de ruta by refreshing resources without auto-resubmitting and requesting acceptance", async () => {
+    const routeChangedService = makeTransferService({
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: {
+        kind: "own",
+        driver_id: DRIVER_ELIGIBLE,
+        vehicle_id: VEHICLE_ELIGIBLE,
+        driver_name: "Ana Lista",
+        vehicle_label: "Minibús 08",
+      },
+      attention: ["route_changed"],
+    });
+    const initialResources: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 4,
+      scheduled_at: routeChangedService.scheduled_at,
+      passengers: 6,
+      overlap_minutes: 60,
+      drivers: [
+        {
+          id: DRIVER_ELIGIBLE,
+          name: "Ana Lista",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_ELIGIBLE,
+          name: "Minibús 08",
+          plate: null,
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: null,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+    const overlapAppearedResources: OperationMissionResources = {
+      ...initialResources,
+      drivers: [
+        {
+          ...initialResources.drivers[0],
+          eligibility: "reason_required",
+          reasons: ["resource_overlap"],
+        },
+      ],
+    };
+
+    let resourcesCalls = 0;
+    const routeReviewBodies: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: routeChangedService });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        resourcesCalls += 1;
+        return jsonResponse({
+          data: resourcesCalls === 1 ? initialResources : overlapAppearedResources,
+        });
+      }
+      if (
+        url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/route-review` &&
+        req.method === "POST"
+      ) {
+        const body = JSON.parse(await req.clone().text());
+        routeReviewBodies.push(body);
+        if (routeReviewBodies.length === 1) {
+          return jsonResponse({ error: { code: "resource_overlap" } }, 409);
+        }
+        return jsonResponse({
+          data: {
+            ...routeChangedService,
+            revision: 5,
+            route_changed: false,
+            attention: [],
+          },
+        });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    const reviewButtons1 = await screen.findAllByRole("button", {
+      name: es.operations.actions.reviewChange,
+    });
+    await user.click(reviewButtons1[0]);
+    const dialog = await screen.findByRole("alertdialog");
+
+    // Wait for initial eligible resources -> checkbox is hidden
+    await waitFor(() => expect(resourcesCalls).toBe(1));
+    expect(
+      within(dialog).queryByRole("checkbox", { name: /Acepto que tiene otro servicio/ }),
+    ).toBeNull();
+
+    // First submit returns 409 resource_overlap -> refreshes resources, does not auto-resubmit, requests explicit acceptance
+    await user.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+
+    expect(
+      await within(dialog).findByText(es.operations.assignment.eligibility409Title),
+    ).toBeTruthy();
+    expect(resourcesCalls).toBe(2);
+    expect(routeReviewBodies).toHaveLength(1);
+    expect(routeReviewBodies[0]).not.toHaveProperty("accept_overlap");
+
+    const checkbox = within(dialog).getByRole("checkbox", {
+      name: /Acepto que tiene otro servicio a menos de 60 minutos/,
+    }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+
+    // Explicit acceptance + reason succeeds on second submit
+    await user.click(checkbox);
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Motivo/ }),
+      "Horario confirmado con despacho",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+
+    await waitFor(() => expect(routeReviewBodies).toHaveLength(2));
+    expect(routeReviewBodies[1]).toMatchObject({
+      expected_revision: 4,
+      accept_overlap: true,
+      reason: "Horario confirmado con despacho",
+    });
+  });
+
+  it("shows only period range and count in driver/vehicle lists while keeping reason in form and history, and handles 409 + uncertain retry on vehicle deactivation", async () => {
+    expect(
+      formatUnavailabilityPeriodRange({
+        starts_at: "2026-12-25T08:00:00-04:00",
+        ends_at: "2026-12-25T11:00:00-04:00",
+      }),
+    ).toBe("25 dic de 2026 · 08:00 → 25 dic de 2026 · 11:00");
+
+    const driverRecord: OperationDriver = {
+      id: DRIVER_1_ID,
+      name: "Carlos Vega",
+      phone: null,
+      languages: ["es"],
+      license_expires_on: "2028-01-01",
+      active: true,
+      unavailability: [
+        {
+          starts_at: "2026-12-26T09:00:00-04:00",
+          ends_at: "2026-12-26T12:00:00-04:00",
+          reason: "Motivo privado chofer",
+        },
+      ],
+      revision: 1,
+    };
+    const driverHistory: OperationDriverChange[] = [
+      {
+        operation_id: "op-dh-1",
+        entity_id: DRIVER_1_ID,
+        actor_user_id: 7,
+        actor_name: "Despacho",
+        before: null,
+        after: driverRecord,
+        occurred_at: "2026-12-20T12:00:00Z",
+      },
+    ];
+
+    let vehicleListCalls = 0;
+    const initialVehicle: OperationVehicle = {
+      id: VEHICLE_1_ID,
+      name: "Van 04",
+      plate: "I123456",
+      vehicle_type: "Minibús",
+      passenger_capacity: 12,
+      luggage_capacity: 10,
+      active: true,
+      unavailability: [
+        {
+          starts_at: "2026-12-25T08:00:00-04:00",
+          ends_at: "2026-12-25T11:00:00-04:00",
+          reason: "Mantenimiento privado",
+        },
+      ],
+      revision: 1,
+    };
+    let serverVehicle: OperationVehicle = { ...initialVehicle };
+    const vehicleHistory: OperationVehicleChange[] = [
+      {
+        operation_id: "op-vh-1",
+        entity_id: VEHICLE_1_ID,
+        actor_user_id: 7,
+        actor_name: "Despacho",
+        before: null,
+        after: initialVehicle,
+        occurred_at: "2026-12-20T12:00:00Z",
+      },
+    ];
+    let vehiclePatchAttempt = 0;
+    const vehiclePatchOperationIds: string[] = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      const url = new URL(req.url);
+      if (url.pathname === "/api/apollo/v1/operations/drivers" && req.method === "GET") {
+        return jsonResponse({ data: [driverRecord], page: 1, has_more: false });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/drivers/${DRIVER_1_ID}/history`) {
+        return jsonResponse({ data: driverHistory, page: 1, has_more: false });
+      }
+      if (url.pathname === "/api/apollo/v1/operations/vehicles" && req.method === "GET") {
+        vehicleListCalls += 1;
+        return jsonResponse({ data: [serverVehicle], page: 1, has_more: false });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/vehicles/${VEHICLE_1_ID}/history`) {
+        return jsonResponse({ data: vehicleHistory, page: 1, has_more: false });
+      }
+      if (
+        url.pathname === `/api/apollo/v1/operations/vehicles/${VEHICLE_1_ID}` &&
+        req.method === "PATCH"
+      ) {
+        vehiclePatchAttempt += 1;
+        const body = JSON.parse(await req.clone().text());
+        vehiclePatchOperationIds.push(body.operation_id);
+        if (vehiclePatchAttempt === 1) {
+          serverVehicle = { ...serverVehicle, revision: 2 };
+          return jsonResponse({ error: { code: "conflict", message: "El vehículo cambió" } }, 409);
+        }
+        if (vehiclePatchAttempt === 2) {
+          return jsonResponse({ error: { code: "server_error", message: "Error temporal" } }, 500);
+        }
+        serverVehicle = {
+          ...serverVehicle,
+          active: body.active,
+          revision: serverVehicle.revision + 1,
+        };
+        return jsonResponse({ data: serverVehicle });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // 1) Drivers list omits reason, while edit form & history display it
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, "/app/operaciones/choferes");
+
+    expect(await screen.findByText("Carlos Vega")).toBeTruthy();
+    expect(screen.getByText("1 periodo registrado")).toBeTruthy();
+    expect(screen.getByText("26 dic de 2026 · 09:00 → 26 dic de 2026 · 12:00")).toBeTruthy();
+    expect(screen.queryByText(/Motivo privado chofer/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    expect((screen.getByLabelText(/Motivo corto/) as HTMLInputElement).value).toBe(
+      "Motivo privado chofer",
+    );
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.cancelForm }));
+
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(/Motivo privado chofer/)).toBeTruthy();
+
+    // 2) Vehicles list omits reason, form & history show it, and vehicle deactivation handles 409 + uncertain retry
+    cleanup();
+    renderFleetApp(dispatchMembership, "/app/operaciones/vehiculos");
+
+    expect(await screen.findByText("Van 04")).toBeTruthy();
+    expect(screen.getByText("1 periodo registrado")).toBeTruthy();
+    expect(screen.getByText("25 dic de 2026 · 08:00 → 25 dic de 2026 · 11:00")).toBeTruthy();
+    expect(screen.queryByText(/Mantenimiento privado/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    expect((screen.getByLabelText(/Motivo corto/) as HTMLInputElement).value).toBe(
+      "Mantenimiento privado",
+    );
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.cancelForm }));
+
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText(/Mantenimiento privado/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.closeHistory }));
+
+    // 409 conflict on deactivate shows alert error and refreshes list revision
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.deactivate }));
+    const confirm1 = await screen.findByRole("alertdialog");
+    await user.click(
+      within(confirm1).getByRole("button", {
+        name: es.operations.vehicles.confirmToggleAction(true),
+      }),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await waitFor(() => expect(vehicleListCalls).toBeGreaterThanOrEqual(2));
+
+    // Uncertain 500 on deactivate shows uncertain banner and retry reuses the same operation_id
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.deactivate }));
+    const confirm2 = await screen.findByRole("alertdialog");
+    await user.click(
+      within(confirm2).getByRole("button", {
+        name: es.operations.vehicles.confirmToggleAction(true),
+      }),
+    );
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }));
+    expect(await screen.findByText(es.operations.vehicles.updatedNotice("Van 04"))).toBeTruthy();
+    expect(vehiclePatchOperationIds).toHaveLength(3);
+    expect(vehiclePatchOperationIds[1]).toBe(vehiclePatchOperationIds[2]);
   });
 });
