@@ -8,6 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { createIntegrationDeadline, IntegrationTimeoutError, parseIntegrationTimeout } from './core/integration-deadline.mjs';
 import { waitForPostgres } from './core/postgres.mjs';
+import { createSessionServerWatch } from './core/session-server.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkCatalogSessions, checkExcursionSessions, checkOperationSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
@@ -71,6 +72,8 @@ const originalPlatformFetch = globalThis.fetch;
 if (deadline.timeoutMs !== null) {
   globalThis.fetch = deadline.wrapFetch(originalPlatformFetch);
 }
+const serverWatch = createSessionServerWatch();
+globalThis.fetch = serverWatch.wrapFetch(globalThis.fetch);
 function runBounded(executable, args, options = {}) {
   deadline.throwIfAborted();
   const boundedTimeout = deadline.remainingMs(options.timeout ?? 300_000);
@@ -107,15 +110,7 @@ async function drainMail() {
     });
   });
 }
-async function stop() {
-  if (!server || server.exitCode !== null) return;
-  const child = server;
-  await new Promise((done, reject) => {
-    const timer = globalThis.setTimeout(() => reject(new Error('Owned PHP server did not stop')), 10000);
-    child.once('close', () => { globalThis.clearTimeout(timer); done(); });
-    child.kill();
-  });
-}
+const stop = () => serverWatch.stop();
 async function port() {
   const listener = createServer();
   await new Promise(done => listener.listen(0, '127.0.0.1', done));
@@ -129,6 +124,7 @@ async function start(base, enabled = '1') {
     cwd: root, env: { ...env, APP_URL: base, APOLLO_AUTH_TEST_ENABLED: enabled },
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
+  serverWatch.watch(server);
   server.stdout.on('data', () => {});
   server.stderr.on('data', data => {
     logFragment += data.toString();
@@ -169,6 +165,7 @@ async function start(base, enabled = '1') {
         signal: AbortSignal.timeout(Math.min(15_000, Math.max(1, startupDeadline - Date.now()))),
       });
       assert.equal(response.status, enabled === '1' ? 200 : 404, `Session startup failed: ${response.status}`);
+      serverWatch.ready();
       return;
     } catch (error) {
       if (deadline.signal?.aborted) throw deadline.signal.reason;
@@ -303,12 +300,17 @@ try {
     await stop(); await start(base, '0');
     assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
     assert.ok(existsSync(resolve(storage, 'app/private/observability/red.json')), 'Session diagnostics must use the owned storage');
+    await stop();
+    assert.equal(serverWatch.exitFailures(), '', 'Session PHP server exited without stop()');
     assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
   })());
 } catch (error) {
-  const details = error instanceof IntegrationTimeoutError
+  await stop().catch(() => {}); // Settles whether the server was still alive; finally reports a failed stop.
+  const serverEvidence = serverWatch.report(error);
+  const failure = error instanceof IntegrationTimeoutError
     ? [error.message, errors].filter(Boolean).join('\n')
     : `${error.stdout ?? ''}\n${error.stderr ?? ''}\n${error.message}\n${errors}`;
+  const details = serverEvidence ? `${failure}\n${serverEvidence}` : failure;
   throw new Error(details.replaceAll(password, '[redacted]').replaceAll(loginPassword, '[redacted]'));
 } finally {
   deadline.dispose();
