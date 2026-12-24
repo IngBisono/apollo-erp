@@ -527,6 +527,9 @@ export async function checkReservationsHttp(client, users, fixture) {
   fixture('clear-limits');
 
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
+
+  fixture('clear-limits');
+
   await checkExcursionPricing(admin, resActor, actors.operations, { agency: agencyUnused, seaport, lodging, personRate });
 
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
