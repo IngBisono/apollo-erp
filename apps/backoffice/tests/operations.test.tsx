@@ -2742,6 +2742,83 @@ describe("F33a no-show UI", () => {
       Date.parse("2026-12-20T10:05:00-04:00"),
     );
     expect(zeroCheck.body).not.toBeNull();
+
+    // Contact attempt before arrival and after wait end are valid when inside service window [-6h, +24h] and non-future.
+    const flexibleContacts = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "04:00", result: "no_answer" },
+          { channel: "agency", date: "2026-12-21", time: "10:00", result: "contacted" },
+        ],
+        reason: "Contacto previo y confirmación posterior de agencia",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-21T12:00:00-04:00"),
+    );
+    expect(flexibleContacts.fieldErrors).toEqual({});
+    expect(flexibleContacts.body?.contact_attempts).toHaveLength(2);
+
+    // Future contact attempt or outside service window [-6h, +24h] fail validation.
+    const futureContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "10:31", result: "no_answer" },
+        ],
+        reason: "Contacto futuro",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-20T10:30:00-04:00"),
+    );
+    expect(futureContact.body).toBeNull();
+    expect(futureContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactFuture,
+    );
+
+    const earlyWindowContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "03:59", result: "no_answer" },
+        ],
+        reason: "Contacto antes de -6h",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-20T10:30:00-04:00"),
+    );
+    expect(earlyWindowContact.body).toBeNull();
+    expect(earlyWindowContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactOutOfWindow,
+    );
+
+    const lateWindowContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "agency", date: "2026-12-21", time: "10:01", result: "contacted" },
+        ],
+        reason: "Contacto tras +24h",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-21T12:00:00-04:00"),
+    );
+    expect(lateWindowContact.body).toBeNull();
+    expect(lateWindowContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactOutOfWindow,
+    );
   });
 
   it("shows Registrar no-show only to Dispatch when eligible, keeps hours unprefilled, adds/removes contacts, retries same operation_id, and supports corrections", async () => {

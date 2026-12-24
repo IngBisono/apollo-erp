@@ -144,13 +144,13 @@ $validNoShow = NoShowInput::create(
     '2030-01-15T14:00:00-04:00',
     '2030-01-15T14:25:00-04:00',
     [
-        ['channel' => 'phone', 'attempted_at' => '2030-01-15T14:05:00-04:00', 'result' => 'no_answer'],
-        ['channel' => 'whatsapp', 'attempted_at' => '2030-01-15T14:15:00-04:00', 'result' => 'left_message'],
+        ['channel' => 'phone', 'attempted_at' => '2030-01-15T08:00:00-04:00', 'result' => 'no_answer'],
+        ['channel' => 'agency', 'attempted_at' => '2030-01-15T14:55:00-04:00', 'result' => 'contacted'],
     ],
     '  Sin respuesta en aeropuerto  ',
 );
 $validNoShow->validateAgainstService($svcScheduled, $svcNow);
-check($validNoShow->waitMinutes === 25 && $validNoShow->reason === 'Sin respuesta en aeropuerto', 'Valid NoShowInput computes wait minutes and trims reason');
+check($validNoShow->waitMinutes === 25 && $validNoShow->reason === 'Sin respuesta en aeropuerto', 'Valid NoShowInput computes wait minutes, trims reason, and accepts contacts before arrival or after wait end within service window');
 $zeroWaitNoShow = NoShowInput::create(
     '2030-01-15T14:00:00-04:00',
     '2030-01-15T14:00:00-04:00',
@@ -165,14 +165,16 @@ fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:2
 fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', array_fill(0, 11, ['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']), 'Motivo'), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'sms', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'passenger_cancelled']], 'Motivo'), InvalidArgumentException::class);
-fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T13:59:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
-fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:21:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], '   '), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], str_repeat('a', 501)), InvalidArgumentException::class);
 
 fails(fn () => NoShowInput::create('2030-01-15T15:01:00-04:00', '2030-01-15T15:02:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T15:01:30-04:00', 'result' => 'no_answer']], 'Futuro')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-15T07:59:59-04:00', '2030-01-15T08:10:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T08:05:00-04:00', 'result' => 'no_answer']], 'Muy temprano')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
 fails(fn () => NoShowInput::create('2030-01-16T14:00:01-04:00', '2030-01-16T14:05:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-16T14:02:00-04:00', 'result' => 'no_answer']], 'Fuera de ventana')->validateAgainstService($svcScheduled, new DateTimeImmutable('2030-01-16T15:00:00-04:00')), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T15:00:01-04:00', 'result' => 'no_answer']], 'Contacto futuro')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T07:59:59-04:00', 'result' => 'no_answer']], 'Contacto muy temprano')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-16T14:00:01-04:00', 'result' => 'no_answer']], 'Contacto tras +24h')->validateAgainstService($svcScheduled, new DateTimeImmutable('2030-01-16T15:00:00-04:00')), InvalidArgumentException::class);
+NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'agency', 'attempted_at' => '2030-01-16T14:00:00-04:00', 'result' => 'contacted']], 'Respuesta exacta a +24h')->validateAgainstService($svcScheduled, new DateTimeImmutable('2030-01-16T15:00:00-04:00'));
 
 // Projection allowlist & pricing exclusion.
 $projected = OperationServiceProjection::project(

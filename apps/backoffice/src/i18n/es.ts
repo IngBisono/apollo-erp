@@ -2305,7 +2305,9 @@ export const es = {
       contactResultRequired: "Selecciona el resultado del contacto.",
       contactDateRequired: "Indica la fecha del intento de contacto.",
       contactTimeRequired: "Indica la hora del intento de contacto.",
-      contactOutOfRange: "La hora del intento debe estar entre la llegada y el fin de la espera.",
+      contactFuture: "La hora del intento de contacto no puede estar en el futuro.",
+      contactOutOfWindow:
+        "El intento de contacto debe estar dentro de la ventana operativa del servicio (desde 6 h antes hasta 24 h después).",
       contactsAtLeastOne: "Registra al menos un intento de contacto.",
       contactsMax: "No puedes registrar más de 10 intentos de contacto.",
     },

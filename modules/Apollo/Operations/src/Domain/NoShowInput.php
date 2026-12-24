@@ -63,10 +63,6 @@ final readonly class NoShowInput
                 throw new InvalidArgumentException('Invalid contact attempt channel or result.');
             }
             $attemptedAt = OperationText::parseInstant($attemptedAtRaw);
-            $attemptTs = $attemptedAt->getTimestamp();
-            if ($attemptTs < $arrivedAt->getTimestamp() || $attemptTs > $waitEndedAt->getTimestamp()) {
-                throw new InvalidArgumentException('Contact attempt time must fall between arrival and wait end.');
-            }
             $normalizedAttempts[] = [
                 'channel'      => $channel,
                 'attempted_at' => OperationText::formatBusinessInstant($attemptedAt),
@@ -102,6 +98,16 @@ final readonly class NoShowInput
         $latest = $scheduledAt->getTimestamp() + self::LATE_WINDOW_SECONDS;
         if ($arrivedTs < $earliest || $arrivedTs > $latest || $waitEndTs > $latest) {
             throw new InvalidArgumentException('No-show timestamps must fall within the service window.');
+        }
+
+        foreach ($this->contactAttempts as $attempt) {
+            $attemptTs = OperationText::parseInstant($attempt['attempted_at'])->getTimestamp();
+            if ($attemptTs > $nowTs) {
+                throw new InvalidArgumentException('Contact attempt timestamps cannot be in the future.');
+            }
+            if ($attemptTs < $earliest || $attemptTs > $latest) {
+                throw new InvalidArgumentException('Contact attempt timestamps must fall within the service window.');
+            }
         }
     }
 

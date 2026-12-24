@@ -1752,7 +1752,7 @@ test("F33a no-show flow: dialog, validation, Now button, contacts, detail, filte
   await selects.nth(0).selectOption("phone");
   await selects.nth(1).selectOption("no_answer");
   await dateInputs.nth(2).fill("2026-12-20");
-  await timeInputs.nth(2).fill("14:05");
+  await timeInputs.nth(2).fill("13:45");
 
   await dialog.getByRole("button", { name: "Añadir intento de contacto" }).click();
   await selects.nth(2).selectOption("whatsapp");

@@ -741,13 +741,14 @@ export async function checkOperationsHttp(client, users, fixture) {
   // No-show over HTTP: transfer & excursion, dispatch-only permissions, validation 422, idempotency, branch scope, Reservations 409 lock & privacy, and corrections.
   const santoDomingoDate = offsetMs => new Date(Date.now() + offsetMs).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });
   const nsDate = santoDomingoDate(-86_400_000);
+  const nsOlderDate = santoDomingoDate(-2 * 86_400_000);
   const futureDate = santoDomingoDate(86_400_000);
   const nsBody = (overrides = {}) => ({
     arrived_at: `${nsDate}T10:00:00-04:00`,
     wait_ended_at: `${nsDate}T10:18:00-04:00`,
     contact_attempts: [
-      { channel: 'phone', attempted_at: `${nsDate}T10:04:00-04:00`, result: 'no_answer' },
-      { channel: 'whatsapp', attempted_at: `${nsDate}T10:12:00-04:00`, result: 'left_message' },
+      { channel: 'phone', attempted_at: `${nsDate}T09:30:00-04:00`, result: 'no_answer' },
+      { channel: 'agency', attempted_at: `${nsDate}T10:25:00-04:00`, result: 'left_message' },
     ],
     reason: 'SENTINEL-NO-SHOW-HTTP-MOTIVO',
     ...overrides,
@@ -787,6 +788,8 @@ export async function checkOperationsHttp(client, users, fixture) {
     nsBody({ arrived_at: `${nsDate}T10:20:00-04:00`, wait_ended_at: `${nsDate}T10:10:00-04:00` }),
     nsBody({ contact_attempts: [{ channel: 'sms', attempted_at: `${nsDate}T10:05:00-04:00`, result: 'no_answer' }] }),
     nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${nsDate}T10:05:00-04:00`, result: 'passenger_cancelled' }] }),
+    nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${nsDate}T03:59:59-04:00`, result: 'no_answer' }] }),
+    nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${futureDate}T10:05:00-04:00`, result: 'no_answer' }] }),
     nsBody({ arrived_at: `${futureDate}T10:00:00-04:00`, wait_ended_at: `${futureDate}T10:15:00-04:00`, contact_attempts: [{ channel: 'phone', attempted_at: `${futureDate}T10:05:00-04:00`, result: 'no_answer' }] }),
     nsBody({ reason: '   ' }),
     nsBody({ reason: 'SENTINEL-SECRETO-422', attachment: 'forbidden' }),
@@ -794,6 +797,22 @@ export async function checkOperationsHttp(client, users, fixture) {
     const err = await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', cmd(badBody, nsAssigned.revision), 422);
     assert.doesNotMatch(JSON.stringify(err), /SENTINEL-SECRETO-422|SENTINEL-NO-SHOW-HTTP-MOTIVO/);
   }
+
+  // Contact attempt past +24h after scheduled_at (while still non-future) returns 422.
+  const nsOlderRes = (await resActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Older NoShow Transfer' },
+    route: { scheduled_at: `${nsOlderDate}T10:00:00-04:00`, rate: { choice: 'pending' } },
+  })))).data;
+  const nsOlderSvc = (await ops(`${base}/services?date=${nsOlderDate}&type=transfer`)).data.find(row => row.reservation_id === nsOlderRes.id);
+  const nsOlderAssigned = (await ops(`${base}/missions/${nsOlderSvc.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Chofer Old', vehicle_label: 'Van Old' },
+  }, 1))).data;
+  await ops(`${base}/missions/${nsOlderSvc.mission_id}/no-show`, 'POST', cmd({
+    arrived_at: `${nsOlderDate}T10:00:00-04:00`,
+    wait_ended_at: `${nsOlderDate}T10:15:00-04:00`,
+    contact_attempts: [{ channel: 'agency', attempted_at: `${nsDate}T10:00:01-04:00`, result: 'contacted' }],
+    reason: 'Contacto excede +24h de ventana',
+  }, nsOlderAssigned.revision), 422);
 
   // Submitting target_status: 'no_show' through /transitions is rejected with 422.
   await ops(`${base}/missions/${nsTransferSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'no_show', reason: 'Directo' }, nsAssigned.revision), 422);

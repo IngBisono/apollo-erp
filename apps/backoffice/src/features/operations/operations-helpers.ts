@@ -628,12 +628,13 @@ export function validateNoShowDraft(
       }
     } else {
       const cMs = Date.parse(cIso);
-      if (
-        Number.isFinite(arrivedMs) &&
-        Number.isFinite(waitEndedMs) &&
-        (cMs < arrivedMs || cMs > waitEndedMs)
+      if (cMs > nowMs) {
+        fieldErrors[`contact_attempts.${index}.time`] = v.contactFuture;
+      } else if (
+        Number.isFinite(scheduledMs) &&
+        (cMs < scheduledMs - NO_SHOW_EARLY_WINDOW_MS || cMs > scheduledMs + NO_SHOW_LATE_WINDOW_MS)
       ) {
-        fieldErrors[`contact_attempts.${index}.time`] = v.contactOutOfRange;
+        fieldErrors[`contact_attempts.${index}.time`] = v.contactOutOfWindow;
       }
     }
 
