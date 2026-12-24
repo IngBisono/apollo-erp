@@ -1975,6 +1975,16 @@ export const es = {
       totalLabel: "Total calculado",
       appliedRateLabel: "Tarifa congelada",
       revisionLabel: (revision: number) => `Revisión ${revision}`,
+      operationalStatusLoading: "Consultando estado operativo…",
+      operationalStatusUnavailable: "No disponible",
+      operationalBlockingReason: {
+        in_progress:
+          "Como el servicio está en curso, no se puede editar la programación, suspender ni cancelar; cualquier corrección la hace Operaciones.",
+        completed:
+          "Como el servicio está completado, no se puede editar la programación, suspender ni cancelar; cualquier corrección la hace Operaciones.",
+        no_show:
+          "Como el servicio tiene no-show, no se puede editar la programación, suspender ni cancelar; cualquier corrección la hace Operaciones.",
+      },
     },
     voucher: {
       heading: "Voucher · Lo que verá el cliente",
@@ -1996,6 +2006,7 @@ export const es = {
       loadCalendarFailed: "No se pudieron cargar los servicios del mes.",
       loadCalendarDayFailed: "No se pudieron cargar los servicios del día.",
       loadDetailFailed: "No se pudo cargar el detalle de la reservación.",
+      loadOperationalStatusFailed: "No se pudo consultar el estado operativo.",
       loadVoucherFailed: "No se pudo cargar el voucher de la reservación.",
       loadRepresentativesFailed: "No se pudieron cargar los representantes internos.",
       saveFailed: "No se pudo guardar la reservación.",

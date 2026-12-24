@@ -8,6 +8,7 @@ import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
 import type {
   ReservationChange,
   ReservationRoute,
+  ReservationServiceOperationalState,
   ReservationsApi,
 } from "../../api/reservations-api";
 import { hasCapability, hasCatalogTabAccess } from "../../app/navigation";
@@ -19,6 +20,7 @@ import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { ExcursionQuoteTable } from "../catalog/ExcursionQuoteTable";
 import { formatAgeAmount, formatTransferModeLabel } from "../catalog/rates-helpers";
+import { CalendarOperationalState } from "./ReservationCalendarService";
 import { ReservationDetailStatusNotice } from "./ReservationLifecycleNotices";
 import { useReservationRestoreDialog } from "./ReservationRestoreDialog";
 import { ReservationStatusActions } from "./ReservationStatusActions";
@@ -88,6 +90,12 @@ export function ReservationDetailView({
     queryKey: scopedQueryKey(membership, "reservations", "voucher", reservationId),
     queryFn: ({ signal }) =>
       reservationsApi.getReservationVoucher(membership, reservationId, signal),
+  });
+
+  const operationalStatusQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "operational-status", reservationId),
+    queryFn: ({ signal }) =>
+      reservationsApi.getReservationOperationalStatus(membership, reservationId, signal),
   });
 
   const originsDirectoryQuery = useQuery({
@@ -262,6 +270,17 @@ export function ReservationDetailView({
     reservation,
   ]);
 
+  const operationalStatus = operationalStatusQuery.data;
+  const operationalByRouteId = useMemo(
+    () =>
+      operationalStatus?.type === "transfer"
+        ? new Map(operationalStatus.routes.map((entry) => [entry.route_id, entry.operational]))
+        : null,
+    [operationalStatus],
+  );
+  const excursionOperationalState =
+    operationalStatus?.type === "excursion" ? operationalStatus.operational : undefined;
+
   if (detailQuery.isError && isNotFoundError(detailQuery.error)) {
     return (
       <div className="business-page">
@@ -312,6 +331,28 @@ export function ReservationDetailView({
       ? zonesDirectoryQuery.data?.byId.get(primaryRoute.zone_id)
       : undefined;
 
+  const renderOperationalValue = (state: ReservationServiceOperationalState | undefined) => {
+    if (state) {
+      const blockingReason =
+        state.mission === "open" &&
+        (state.execution_status === "in_progress" ||
+          state.execution_status === "completed" ||
+          state.execution_status === "no_show")
+          ? es.reservations.detail.operationalBlockingReason[state.execution_status]
+          : null;
+      return (
+        <div className="operational-status-cell">
+          <CalendarOperationalState state={state} />
+          {blockingReason && <p className="help">{blockingReason}</p>}
+        </div>
+      );
+    }
+    if (operationalStatusQuery.isError) {
+      return <span className="muted">{es.reservations.detail.operationalStatusUnavailable}</span>;
+    }
+    return <span className="muted">{es.reservations.detail.operationalStatusLoading}</span>;
+  };
+
   const renderRouteRows = (routeItem: ReservationRoute) => (
     <>
       <dt>{es.reservations.columns.route}</dt>
@@ -331,6 +372,8 @@ export function ReservationDetailView({
       <dd>{formatTransferModeLabel(routeItem.mode)}</dd>
       <dt>{es.reservations.voucher.flightLabel}</dt>
       <dd>{routeItem.flight ?? es.catalog.history.valueEmpty}</dd>
+      <dt>{es.reservations.calendar.columns.operational}</dt>
+      <dd>{renderOperationalValue(operationalByRouteId?.get(routeItem.id))}</dd>
     </>
   );
 
@@ -486,6 +529,8 @@ export function ReservationDetailView({
                     <dd>{es.reservations.excursion.pickupPending}</dd>
                   </>
                 )}
+                <dt>{es.reservations.calendar.columns.operational}</dt>
+                <dd>{renderOperationalValue(excursionOperationalState)}</dd>
               </>
             )}
             {!hasMultipleRoutes && renderChannelRows()}
@@ -500,6 +545,17 @@ export function ReservationDetailView({
               ))}
               <dl className="context-details">{renderChannelRows()}</dl>
             </>
+          )}
+          {operationalStatusQuery.isError && (
+            <div className="status lab-notice operational-status-notice" role="status">
+              <p>{es.reservations.errors.loadOperationalStatusFailed}</p>
+              <Button
+                pending={operationalStatusQuery.isFetching}
+                onClick={() => void operationalStatusQuery.refetch()}
+              >
+                {es.catalog.actions.retry}
+              </Button>
+            </div>
           )}
         </section>
 

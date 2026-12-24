@@ -8,12 +8,11 @@ use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Domain\CalendarRange;
+use Apollo\Reservations\Domain\OperationalStatusProjection;
 
 final readonly class ReservationCalendar
 {
     private const READ = ['reservations.view'];
-
-    private const NO_MISSION = ['mission' => 'none', 'planning_status' => null, 'execution_status' => null];
 
     public function __construct(
         private OperatorAccess $access,
@@ -54,10 +53,10 @@ final readonly class ReservationCalendar
                 $service['destination_name'] = $placeNames[$service['destination_id']] ?? null;
                 unset($service['origin_id'], $service['destination_id']);
 
-                return [...$service, 'operational' => $routeStatuses[$service['route_id']] ?? self::NO_MISSION];
+                return [...$service, 'operational' => OperationalStatusProjection::forKey($routeStatuses, $service['route_id'])];
             }
 
-            return [...$service, 'operational' => $excursionStatuses[$service['reservation_id']] ?? self::NO_MISSION];
+            return [...$service, 'operational' => OperationalStatusProjection::forKey($excursionStatuses, $service['reservation_id'])];
         }, $result['data']);
 
         return $result;

@@ -1,4 +1,7 @@
-import type { ReservationCalendarService } from "../../api/reservations-api";
+import type {
+  ReservationCalendarService,
+  ReservationServiceOperationalState,
+} from "../../api/reservations-api";
 import { es } from "../../i18n/es";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 
@@ -37,11 +40,7 @@ export function CalendarServiceSummary({ service }: { service: ReservationCalend
   );
 }
 
-export function CalendarOperationalState({
-  state,
-}: {
-  state: ReservationCalendarService["operational"];
-}) {
+export function CalendarOperationalState({ state }: { state: ReservationServiceOperationalState }) {
   if (state.mission === "none") return <span className="muted">{copy.noMission}</span>;
   const status = `${es.operations.planningStatuses[state.planning_status]} · ${es.operations.executionStatuses[state.execution_status]}`;
   return state.mission === "open" ? (

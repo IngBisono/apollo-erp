@@ -595,6 +595,12 @@ route('get', reservationPath + '/{id}/voucher', async local => {
   assert.equal(expect(await admin(local, 'get', reservationEntry(local) + '/voucher'), 200).code, local.reservations.code);
 }, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/voucher'),
   other.reservations.id, absent.membership, 404, 'not_found'));
+route('get', reservationPath + '/{id}/operational-status', async local => {
+  const status = expect(await admin(local, 'get', reservationEntry(local) + '/operational-status'), 200);
+  assert.equal(status.reservation_id, local.reservations.id);
+  assert.equal(status.routes[0].route_id, local.reservations.routeId);
+}, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/operational-status'),
+  other.reservations.id, absent.membership, 404, 'not_found'));
 route('get', reservationPath + '/{id}/history', async local => {
   const history = expect(await admin(local, 'get', reservationEntry(local) + '/history'), 200);
   assert.equal(history.length, 2);
