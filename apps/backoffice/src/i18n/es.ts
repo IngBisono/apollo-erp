@@ -2079,9 +2079,11 @@ export const es = {
     },
     columns: {
       time: "Hora (RD)",
+      timeCompact: "Hora",
       attention: "Atención",
       type: "Tipo",
       code: "Código",
+      reservation: "Reserva",
       holder: "Titular",
       passengers: "Pasajeros",
       flight: "Vuelo",

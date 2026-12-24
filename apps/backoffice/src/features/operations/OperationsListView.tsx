@@ -235,9 +235,26 @@ export function OperationsListView({
     () => [
       {
         key: "time",
-        header: es.operations.columns.time,
+        header: es.operations.columns.timeCompact,
         isRowHeader: true,
-        render: (row) => <strong>{formatOperationTime(row.scheduled_at)}</strong>,
+        render: (row) => (
+          <div className="place-name-cell">
+            <strong>{formatOperationTime(row.scheduled_at)}</strong>
+            <span className="badge">
+              {row.type === "transfer" ? (
+                <>
+                  <Bus aria-hidden="true" />
+                  <span>{es.operations.types.transfer}</span>
+                </>
+              ) : (
+                <>
+                  <TreePalm aria-hidden="true" />
+                  <span>{es.operations.types.excursion}</span>
+                </>
+              )}
+            </span>
+          </div>
+        ),
       },
       {
         key: "attention",
@@ -245,27 +262,8 @@ export function OperationsListView({
         render: (row) => <OperationAttentionBadges attention={row.attention} />,
       },
       {
-        key: "type",
-        header: es.operations.columns.type,
-        render: (row) => (
-          <span className="badge">
-            {row.type === "transfer" ? (
-              <>
-                <Bus aria-hidden="true" />
-                <span>{es.operations.types.transfer}</span>
-              </>
-            ) : (
-              <>
-                <TreePalm aria-hidden="true" />
-                <span>{es.operations.types.excursion}</span>
-              </>
-            )}
-          </span>
-        ),
-      },
-      {
-        key: "code",
-        header: es.operations.columns.code,
+        key: "reservation",
+        header: es.operations.columns.reservation,
         render: (row) => {
           const hasNotes = Boolean(row.internal_notes || row.public_notes);
           return (
@@ -277,28 +275,18 @@ export function OperationsListView({
                   <span>{es.operations.notesBadge}</span>
                 </span>
               )}
+              <span>{row.holder_name}</span>
+              {row.type === "transfer" && row.lead_name && row.lead_name !== row.holder_name && (
+                <span className="help">
+                  {es.reservations.routes.lead} · {row.lead_name}
+                </span>
+              )}
+              <span className="help">
+                {formatPassengersCompact(row.adults, row.children, row.infants)}
+              </span>
             </div>
           );
         },
-      },
-      {
-        key: "holder",
-        header: es.operations.columns.holder,
-        render: (row) => (
-          <div className="place-name-cell">
-            <span>{row.holder_name}</span>
-            {row.type === "transfer" && row.lead_name && row.lead_name !== row.holder_name && (
-              <span className="help">
-                {es.reservations.routes.lead} · {row.lead_name}
-              </span>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: "passengers",
-        header: es.operations.columns.passengers,
-        render: (row) => formatPassengersCompact(row.adults, row.children, row.infants),
       },
       {
         key: "service",

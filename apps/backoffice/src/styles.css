@@ -1349,14 +1349,29 @@ textarea.input {
   gap: 4px;
   justify-items: end;
 }
+.operations-board-table thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.operations-board-table tbody th,
+.operations-board-table tbody td {
+  vertical-align: top;
+}
 .operations-board-table .dense-table th,
 .operations-board-table .dense-table td {
-  padding: 8px 6px;
+  padding: 8px 5px;
   font-size: 13px;
+  overflow-wrap: break-word;
+}
+.operations-board-table .badge {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.25;
 }
 .operations-board-table .catalog-row-actions {
-  flex-wrap: wrap;
-  max-width: 170px;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: none;
 }
 .operations-board-table .catalog-row-actions .button-link,
 .operations-board-table .catalog-row-actions button {
@@ -1493,7 +1508,10 @@ textarea.input {
     padding-top: 4px;
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
     justify-content: flex-start;
+    align-items: flex-start;
     max-width: 100%;
   }
   .data-table-responsive td.data-cell-actions .operation-row-actions {
