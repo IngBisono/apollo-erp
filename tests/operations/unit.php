@@ -12,6 +12,8 @@ use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\RegularizationState;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\ServiceIndicators;
+use Apollo\Operations\Domain\ServicePriority;
 use Apollo\Operations\Domain\UnplannedOrigin;
 use Apollo\Operations\Domain\UnplannedServiceInput;
 use Apollo\Operations\Domain\UnplannedServicePolicy;
@@ -220,6 +222,7 @@ $projected = OperationServiceProjection::project(
     ],
     [$supplierId => 'Transporte Caribe'],
     new DateTimeImmutable('2030-01-15T00:00:00-04:00'),
+    [],
 );
 $json = json_encode($projected, JSON_THROW_ON_ERROR);
 check(! str_contains($json, '99.99') && ! str_contains($json, 'forbidden-email@example.invalid'), 'Projection excludes pricing and email even if present in source map');
@@ -274,6 +277,7 @@ $projectedExcursion = OperationServiceProjection::project(
     [],
     [$supplierId => 'Operadora Saona'],
     new DateTimeImmutable('2030-01-15T06:30:00-04:00'),
+    AttentionEvaluator::derive($excursionAssigned, new DateTimeImmutable('2030-01-15T07:15:00-04:00'), new DateTimeImmutable('2030-01-15T06:30:00-04:00')),
 );
 $excJson = json_encode($projectedExcursion, JSON_THROW_ON_ERROR);
 check(! str_contains($excJson, '150.00') && ! str_contains($excJson, 'forbidden-email@example.invalid'),
@@ -330,6 +334,7 @@ $projectedExcursionNoShow = OperationServiceProjection::project(
     [],
     [$supplierId => 'Operadora Saona'],
     new DateTimeImmutable('2030-01-15T08:00:00-04:00'),
+    AttentionEvaluator::derive($excursionNoShow, new DateTimeImmutable('2030-01-15T07:15:00-04:00'), new DateTimeImmutable('2030-01-15T08:00:00-04:00')),
 );
 check($projectedExcursionNoShow['execution_status'] === 'no_show'
     && $projectedExcursionNoShow['no_show'] === $noShowEvidenceSample
@@ -425,6 +430,31 @@ check(AttentionEvaluator::derive([...$baseMission, 'route_changed' => true], $sc
 
 check(AttentionEvaluator::derive(['planning_status' => 'assigned', 'execution_status' => 'completed', 'route_changed' => false], $scheduled, $scheduled, unregularized: true) === ['unregularized'],
     'A completed service still asks for its regularization');
+
+// Priority: the eight tiers from the flags themselves, with the exact limits of each window.
+$tierAt = static fn (int $secondsAhead, array $mission = [], bool $conflict = false, bool $unregularized = false): int => ServicePriority::tier(
+    [...$baseMission, ...$mission]['execution_status'],
+    AttentionEvaluator::derive([...$baseMission, ...$mission], $scheduled, $scheduled->modify((-$secondsAhead).' seconds'), $conflict, $unregularized),
+);
+$problems = [[['planning_status' => 'unassigned'], false], [['route_changed' => true], false], [[], true]];
+foreach ([[-86400, 1, 1], [-1, 1, 1], [0, 4, 2], [3600, 4, 2], [3601, 5, 3], [7200, 5, 3], [7201, 7, 6], [86400, 7, 6]] as [$ahead, $calm, $troubled]) {
+    check($tierAt($ahead) === $calm && $tierAt($ahead, unregularized: true) === $calm, 'Priority without problems at '.$ahead.' seconds');
+    foreach ($problems as [$mission, $conflict]) {
+        check($tierAt($ahead, $mission, $conflict) === $troubled, 'Priority with a problem at '.$ahead.' seconds');
+    }
+}
+check($tierAt(-60, ['execution_status' => 'in_progress']) === 7 && $tierAt(-60, ['execution_status' => 'in_progress', 'route_changed' => true]) === 6, 'In progress follows the upcoming ones');
+foreach (['completed', 'no_show'] as $finished) {
+    check($tierAt(-60, ['execution_status' => $finished, 'route_changed' => true], true, true) === 8, 'Finished services go last: '.$finished);
+}
+
+// Indicators: the flags of the row plus no-show and unplanned; zero is counted too.
+check(ServiceIndicators::of('reservation', 'pending', ['unassigned', 'next_60']) === ['unassigned', 'next_60']
+    && ServiceIndicators::of('go_show', 'no_show', ['unregularized']) === ['unregularized', 'no_show', 'unplanned']
+    && ServiceIndicators::of('agency_urgent', 'completed', []) === ['unplanned'], 'Indicators extend the attention flags');
+check(ServiceIndicators::count([['unassigned', 'overdue'], [], ['overdue']]) === ['unassigned' => 1, 'route_changed' => 0, 'resource_conflict' => 0, 'unregularized' => 0,
+    'next_60'                                                                                  => 0, 'next_120' => 0, 'overdue' => 2, 'no_show' => 0, 'unplanned' => 0]
+    && array_sum(ServiceIndicators::count([])) === 0, 'A service counts in each of its indicators');
 
 // Regularization states: every allowed and every refused step.
 $allowedSteps = ['pending' => ['investigating', 'regularized', 'rejected'], 'investigating' => ['regularized', 'rejected'], 'regularized' => ['investigating'], 'rejected' => ['investigating']];

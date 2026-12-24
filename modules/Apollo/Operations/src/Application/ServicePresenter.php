@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Apollo\Operations\Application;
 
 use Apollo\Catalog\Contracts\CatalogDirectory;
+use Apollo\Operations\Domain\AttentionEvaluator;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\RegularizationState;
 use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
@@ -73,11 +75,66 @@ final readonly class ServicePresenter
      */
     public function one(string $operator, ?string $branchId, array $bundle): array
     {
-        return $this->project($operator, $this->withDetails($operator, $branchId, [$bundle]), $this->clock->now())[0] ?? throw new OperationNotFound;
+        $asOf = $this->clock->now();
+        $items = $this->withAttention($operator, $this->withDetails($operator, $branchId, [$bundle]), $asOf);
+
+        return $this->project($operator, $items, $asOf)[0] ?? throw new OperationNotFound;
     }
 
     /**
+     * Adds the attention flags of each service at one instant. A withdrawn service has none.
+     *
      * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public function withAttention(string $operator, array $items, DateTimeImmutable $asOf): array
+    {
+        $conflicts = $this->fleet->conflicts($operator, $items);
+
+        return array_map(static fn (array $item): array => [
+            ...$item,
+            'attention' => $item['mission']['closed'] ? [] : AttentionEvaluator::derive(
+                $item['mission'],
+                new DateTimeImmutable((string) $item['detail']['sort_instant']),
+                $asOf,
+                isset($conflicts[$item['mission']['id']]),
+                in_array($item['service']['regularization']['status'] ?? null, RegularizationState::UNRESOLVED, true),
+            ),
+        ], $items);
+    }
+
+    /**
+     * Everyone who performs any of these services and can be chosen by id, with the name frozen in the latest one.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array{kind: 'driver'|'supplier'|'vehicle', id: string, name: ?string}>
+     */
+    public function assignees(string $operator, array $items): array
+    {
+        $names = ['driver' => [], 'supplier' => [], 'vehicle' => []];
+        foreach ($items as ['mission' => $mission]) {
+            if ($mission['driver_id'] !== null) {
+                $names['driver'][$mission['driver_id']] = $mission['driver_name'];
+                $names['vehicle'][$mission['vehicle_id']] = $mission['vehicle_label'];
+            } elseif ($mission['supplier_id'] !== null) {
+                $names['supplier'][$mission['supplier_id']] = null;
+            }
+        }
+        $names['supplier'] = [...$names['supplier'], ...$this->suppliers->supplierNames($operator, array_keys($names['supplier']))];
+
+        $assignees = [];
+        foreach ($names as $kind => $byId) {
+            foreach ($byId as $id => $name) {
+                $assignees[] = ['kind' => $kind, 'id' => (string) $id, 'name' => $name];
+            }
+        }
+        usort($assignees, static fn (array $a, array $b): int => [$a['kind'], $a['name'] ?? '', $a['id']] <=> [$b['kind'], $b['name'] ?? '', $b['id']]);
+
+        return $assignees;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items  With their detail and their attention.
      * @return list<array<string, mixed>>
      */
     public function project(string $operator, array $items, DateTimeImmutable $asOf): array
@@ -96,7 +153,6 @@ final readonly class ServicePresenter
         }
         $supplierNames = $this->suppliers->supplierNames($operator, array_keys($supplierIds));
         $placeNames = $placeIds === [] ? [] : $this->catalog->placeNames($operator, array_keys($placeIds));
-        $conflicts = $this->fleet->conflicts($operator, $items);
 
         return array_map(static fn (array $item): array => OperationServiceProjection::project(
             $item['detail'],
@@ -105,7 +161,7 @@ final readonly class ServicePresenter
             $item['stops'],
             $supplierNames,
             $asOf,
-            isset($conflicts[$item['mission']['id']]),
+            $item['attention'],
             $placeNames,
         ), $items);
     }

@@ -107,6 +107,8 @@ test('operations list accepts mode filter without type and rejects unknown modes
     page: 1,
     has_more: false,
     as_of: '2033-02-02T08:00:00-04:00',
+    indicators: null,
+    assignees: [],
   });
   for (const mode of ['private', 'shared']) {
     const request = new Request(`${base}/operations/services?date=2033-02-02&mode=${mode}`, { headers });

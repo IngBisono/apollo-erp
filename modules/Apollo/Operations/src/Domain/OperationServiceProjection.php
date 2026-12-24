@@ -16,6 +16,7 @@ final class OperationServiceProjection
      * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
+     * @param  list<string>  $attention  Flags of AttentionEvaluator.
      * @param  array<string, string>  $placeNames  Places declared by unplanned services.
      * @return array<string, mixed>
      */
@@ -26,10 +27,9 @@ final class OperationServiceProjection
         array $stops,
         array $supplierNames,
         DateTimeImmutable $asOf,
-        bool $resourceConflict = false,
+        array $attention,
         array $placeNames = [],
     ): array {
-        $scheduledAt = new DateTimeImmutable((string) $detail['sort_instant']);
         $assignment = match ($mission['assignment_kind']) {
             'own'      => self::ownAssignment($mission),
             'supplier' => [
@@ -82,8 +82,7 @@ final class OperationServiceProjection
                     'recorded_at'      => $mission['no_show_evidence']['recorded_at'],
                 ]
                 : null,
-            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf, $resourceConflict,
-                $unplanned !== null && in_array($unplanned['regularization']['status'], RegularizationState::UNRESOLVED, true)),
+            'attention'        => $attention,
             'as_of'            => OperationText::formatBusinessInstant($asOf),
         ];
 

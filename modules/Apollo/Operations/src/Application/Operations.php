@@ -16,6 +16,8 @@ use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\ServiceIndicators;
+use Apollo\Operations\Domain\ServicePriority;
 use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
@@ -36,6 +38,8 @@ final readonly class Operations
     private const DISPATCH = ['operations.dispatch'];
 
     private const TRANSITION = ['operations.transition'];
+
+    private const ASSIGNEE_FILTERS = ['driver_id' => true, 'vehicle_id' => true, 'supplier_id' => true];
 
     public function __construct(
         private OperatorAccess $access,
@@ -100,58 +104,55 @@ final readonly class Operations
     }
 
     /**
-     * @param  array{planning_status?: string, execution_status?: string, type?: string, mode?: string, closed?: bool}  $filters
-     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool, as_of: string}
+     * The whole day is read and evaluated once: the rows, the indicators and the order come from the same instant.
+     * Each indicator counts the rows that it would show with the rest of the filters unchanged.
+     *
+     * @param  array{planning_status?: string, execution_status?: string, type?: string, mode?: string, driver_id?: string, vehicle_id?: string, supplier_id?: string, indicator?: string, sort?: string, closed?: bool}  $filters
+     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool, as_of: string, indicators: ?array<string, int>, assignees: list<array{kind: string, id: string, name: ?string}>}
      */
     public function listServices(string $date, array $filters, int $page): array
     {
         $actor = $this->access->authorizeAny(self::VIEW);
-        $asOf = $this->clock->now();
-        $type = $filters['type'] ?? null;
-        $mode = $filters['mode'] ?? null;
-
-        if ($filters['closed'] ?? false) {
-            $combined = array_values(array_filter(
-                $this->services->withDetails($actor->operatorId, $actor->branchId,
-                    $this->store->withdrawnOn($actor->operatorId, $actor->branchId, $date, $filters)),
-                static fn (array $item): bool => $item['detail']['business_date'] === $date
-                    && ($mode === null || ($item['detail']['mode'] ?? null) === $mode),
-            ));
-        } else {
-            $combined = [];
-            if ($type !== 'excursion') {
-                $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $mode);
-                foreach ($this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters) as $routeId => $bundle) {
-                    $combined[] = [...$bundle, 'detail' => $routes[$routeId]];
-                }
-                foreach ($this->services->withDetails($actor->operatorId, $actor->branchId,
-                    $this->store->unlinkedOn($actor->operatorId, $actor->branchId, [$date], $filters)) as $item) {
-                    if ($mode === null || $item['detail']['mode'] === $mode) {
-                        $combined[] = $item;
-                    }
-                }
-            }
-            if ($type !== 'transfer' && $mode === null) {
-                $excursions = $this->routes->excursionsByBusinessDate($actor->operatorId, $actor->branchId, $date);
-                foreach ($this->store->byExcursionReservationIds($actor->operatorId, $actor->branchId, array_keys($excursions), $filters) as $reservationId => $bundle) {
-                    $combined[] = [...$bundle, 'detail' => $excursions[$reservationId]];
-                }
-            }
+        $closed = $filters['closed'] ?? false;
+        $indicator = $filters['indicator'] ?? null;
+        $byPriority = ($filters['sort'] ?? 'time') === 'priority';
+        if ($closed && ($indicator !== null || $byPriority)) {
+            throw new InvalidArgumentException('Withdrawn services have neither indicators nor priority.');
+        }
+        if (count(array_intersect_key($filters, self::ASSIGNEE_FILTERS)) > 1) {
+            throw new InvalidArgumentException('Only one assignee can be chosen.');
         }
 
-        usort($combined, static fn (array $a, array $b): int => $a['detail']['sort_instant'] <=> $b['detail']['sort_instant']
-            ?: $a['service']['id'] <=> $b['service']['id']);
+        $asOf = $this->clock->now();
+        $day = $closed
+            ? $this->withdrawnOn($actor->operatorId, $actor->branchId, $date)
+            : $this->activeOn($actor->operatorId, $actor->branchId, $date);
+        usort($day, self::byTime(...));
+        $assignees = $this->services->assignees($actor->operatorId, $day);
 
-        $offset = ($page - 1) * self::PAGE_SIZE;
-        $window = array_slice($combined, $offset, self::PAGE_SIZE + 1);
-        $hasMore = $page < self::MAX_PAGE && count($window) > self::PAGE_SIZE;
-        $visible = array_slice($window, 0, self::PAGE_SIZE);
+        $rows = array_map(static fn (array $item): array => [
+            ...$item,
+            'indicators' => ServiceIndicators::of($item['service']['origin'], $item['mission']['execution_status'], $item['attention']),
+            'tier'       => ServicePriority::tier($item['mission']['execution_status'], $item['attention']),
+        ], array_values(array_filter($this->services->withAttention($actor->operatorId, $day, $asOf),
+            static fn (array $item): bool => self::matches($item, $filters))));
+        $indicators = $closed ? null : ServiceIndicators::count(array_column($rows, 'indicators'));
+        if ($indicator !== null) {
+            $rows = array_values(array_filter($rows, static fn (array $item): bool => in_array($indicator, $item['indicators'], true)));
+        }
+        if ($byPriority) {
+            usort($rows, static fn (array $a, array $b): int => $a['tier'] <=> $b['tier'] ?: self::byTime($a, $b));
+        }
+
+        $window = array_slice($rows, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE + 1);
 
         return [
-            'data'     => $this->services->project($actor->operatorId, $visible, $asOf),
-            'page'     => $page,
-            'has_more' => $hasMore,
-            'as_of'    => OperationText::formatBusinessInstant($asOf),
+            'data'       => $this->services->project($actor->operatorId, array_slice($window, 0, self::PAGE_SIZE), $asOf),
+            'page'       => $page,
+            'has_more'   => $page < self::MAX_PAGE && count($window) > self::PAGE_SIZE,
+            'as_of'      => OperationText::formatBusinessInstant($asOf),
+            'indicators' => $indicators,
+            'assignees'  => $assignees,
         ];
     }
 
@@ -364,6 +365,64 @@ final readonly class Operations
     private static function overlapIntent(bool $acceptOverlap): array
     {
         return $acceptOverlap ? ['accept_overlap' => true] : [];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function withdrawnOn(string $operator, ?string $branchId, string $date): array
+    {
+        return array_values(array_filter(
+            $this->services->withDetails($operator, $branchId, $this->store->withdrawnOn($operator, $branchId, $date)),
+            static fn (array $item): bool => $item['detail']['business_date'] === $date,
+        ));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function activeOn(string $operator, ?string $branchId, string $date): array
+    {
+        $items = $this->services->withDetails($operator, $branchId, $this->store->unlinkedOn($operator, $branchId, [$date]));
+        $routes = $this->routes->byBusinessDates($operator, $branchId, [$date]);
+        foreach ($this->store->byRouteIds($operator, $branchId, array_keys($routes)) as $routeId => $bundle) {
+            $items[] = [...$bundle, 'detail' => $routes[$routeId]];
+        }
+        $excursions = $this->routes->excursionsByBusinessDate($operator, $branchId, $date);
+        foreach ($this->store->byExcursionReservationIds($operator, $branchId, array_keys($excursions)) as $reservationId => $bundle) {
+            $items[] = [...$bundle, 'detail' => $excursions[$reservationId]];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @param  array<string, mixed>  $filters
+     */
+    private static function matches(array $item, array $filters): bool
+    {
+        $values = [
+            'type'             => $item['service']['service_type'],
+            'mode'             => $item['detail']['mode'] ?? null,
+            'planning_status'  => $item['mission']['planning_status'],
+            'execution_status' => $item['mission']['execution_status'],
+            'driver_id'        => $item['mission']['driver_id'],
+            'vehicle_id'       => $item['mission']['vehicle_id'],
+            'supplier_id'      => $item['mission']['supplier_id'],
+        ];
+        foreach ($values as $key => $value) {
+            if (isset($filters[$key]) && $filters[$key] !== $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $b
+     */
+    private static function byTime(array $a, array $b): int
+    {
+        return $a['detail']['sort_instant'] <=> $b['detail']['sort_instant'] ?: $a['service']['id'] <=> $b['service']['id'];
     }
 
     /**

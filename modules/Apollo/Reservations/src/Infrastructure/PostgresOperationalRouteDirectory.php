@@ -21,16 +21,13 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
         private CatalogDirectory $catalog,
     ) {}
 
-    public function byBusinessDate(string $operator, ?string $branchId, string $businessDate, ?string $mode = null): array
+    public function byBusinessDates(string $operator, ?string $branchId, array $businessDates): array
     {
-        $query = $this->baseQuery($operator, $branchId)
-            ->where('route.business_date', $businessDate)
-            ->whereNotNull('route.position');
-        if ($mode !== null) {
-            $query->where('route.mode', $mode);
-        }
-
-        return $this->project($operator, $query->get()->all());
+        return $this->project($operator, $this->baseQuery($operator, $branchId)
+            ->whereIn('route.business_date', $businessDates)
+            ->whereNotNull('route.position')
+            ->get()
+            ->all());
     }
 
     public function byRouteIds(string $operator, ?string $branchId, array $routeIds): array

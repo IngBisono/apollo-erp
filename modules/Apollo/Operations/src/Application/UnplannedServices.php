@@ -47,10 +47,11 @@ final readonly class UnplannedServices
         $actor = $this->access->authorizeAny(self::VIEW);
         $asOf = $this->clock->now();
         $result = $this->missions->unplanned($actor->operatorId, $actor->branchId, $status, $page);
+        $items = $this->services->withDetails($actor->operatorId, $actor->branchId, $result['data']);
 
         return [
             ...$result,
-            'data'  => $this->services->project($actor->operatorId, $this->services->withDetails($actor->operatorId, $actor->branchId, $result['data']), $asOf),
+            'data'  => $this->services->project($actor->operatorId, $this->services->withAttention($actor->operatorId, $items, $asOf), $asOf),
             'as_of' => OperationText::formatBusinessInstant($asOf),
         ];
     }
