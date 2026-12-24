@@ -151,7 +151,9 @@ export async function checkRatesHttp(client, users, fixture) {
     await admin(base, 'POST', cmd({ ...ageTerms, vehicle: 'Age van', ...invalid }), 422);
   }
 
-  await checkExcursionRates(admin, requests, { agency, otherAgency, agencyFields });
+  await admin(base + '/' + agePerson.id, 'PATCH', cmd({ ...ageTerms, active: false }, 3));
+
+  await checkExcursionRates(admin, requests, { agency });
 
   await admin('/parties/agencies/' + agency, 'PATCH', cmd({ ...agencyFields, active: false }, 1));
   assert.equal((await choice('2030-01-01', 4, agency))[0].id, generic.id);
