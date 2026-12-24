@@ -100,6 +100,7 @@ test('transfer reservation routes accept free (0.00) and 14-digit calculated tot
     scheduled_at: '2030-01-15T15:30:00-04:00',
     business_date: '2030-01-15',
     flight: null,
+    flight_departure_at: null,
     zone_id: zoneId,
     rate_status: 'authorized',
     rate: {
