@@ -390,6 +390,30 @@ check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] =
 
 $transferBeforeRollback = $reservations->find($firstId);
 $pricingMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_26_000001_price_reservations_by_age_and_excursion.php';
+$rehearseRollback(function () use ($pricingMigration, $ownRoute, $firstId): void {
+    $ownRoute($firstId)->update([
+        'zone_id'             => RES_ZONE,
+        'rate_status'         => 'authorized',
+        'rate_id'             => RES_RATE,
+        'rate_revision'       => 1,
+        'rate_amount'         => '9999999999.99',
+        'rate_charge_unit'    => 'person',
+        'rate_currency'       => 'USD',
+        'rate_vehicle'        => 'Bus XL',
+        'rate_max_passengers' => 6,
+        'rate_child_amount'   => null,
+        'rate_infant_amount'  => null,
+        'total_amount'        => '10000000000000.00',
+        'total_status'        => 'calculated',
+    ]);
+    try {
+        $pricingMigration->down();
+        check(false, 'Pricing rollback must refuse when a transfer total exceeds numeric(15,2)');
+    } catch (QueryException $error) {
+        check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'oversized transfer totals'),
+            'Pricing rollback refuses oversized transfer totals cleanly');
+    }
+});
 $pricingMigration->down();
 check(! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'rate_child_amount')
     && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_excursions', 'total_amount'), 'Pricing rollback without priced data removes its columns');
@@ -1342,7 +1366,7 @@ try {
     $pricingMigration->down();
     check(false, 'Pricing rollback must refuse once prices exist');
 } catch (QueryException $error) {
-    check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with excursion rates, age amounts or free totals'), 'Pricing rollback explains its refusal');
+    check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with excursion rates, age amounts, free totals or oversized transfer totals'), 'Pricing rollback explains its refusal');
 }
 check($reservations->find($priced['id']) == $repriced, 'A rejected rollback preserves the price');
 $reservationAccess->capabilities = ['reservations.view'];

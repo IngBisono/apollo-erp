@@ -114,6 +114,8 @@ final readonly class PostgresOperationStore implements OperationStore
         ?string $reason,
         array $beforeMission,
         array $afterMission,
+        ?array $evidence = null,
+        ?string $occurredAt = null,
     ): array {
         $operator = $actor->operatorId;
         $missionId = $afterMission['id'];
@@ -131,7 +133,10 @@ final readonly class PostgresOperationStore implements OperationStore
                     'supplier_id'      => $afterMission['supplier_id'],
                     'driver_name'      => $afterMission['driver_name'],
                     'vehicle_label'    => $afterMission['vehicle_label'],
-                    'revision'         => $afterMission['revision'],
+                    'no_show_evidence' => ($afterMission['no_show_evidence'] ?? null) === null
+                        ? null
+                        : json_encode($afterMission['no_show_evidence'], JSON_THROW_ON_ERROR),
+                    'revision' => $afterMission['revision'],
                 ]);
             if ($updated !== 1) {
                 throw new OperationConflict;
@@ -149,7 +154,8 @@ final readonly class PostgresOperationStore implements OperationStore
                 'changed_fields'      => '[]',
                 'before'              => json_encode(OperationServiceProjection::eventState($beforeMission), JSON_THROW_ON_ERROR),
                 'after'               => json_encode(OperationServiceProjection::eventState($afterMission), JSON_THROW_ON_ERROR),
-                'occurred_at'         => gmdate('c'),
+                'evidence'            => $evidence === null ? null : json_encode($evidence, JSON_THROW_ON_ERROR),
+                'occurred_at'         => $occurredAt ?? gmdate('c'),
             ]);
         } catch (QueryException $error) {
             if ($error->getCode() === '23505') {
@@ -219,6 +225,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'm.supplier_id',
                 'm.driver_name',
                 'm.vehicle_label',
+                'm.no_show_evidence',
                 'm.revision',
             ]);
 
@@ -304,6 +311,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'supplier_id'         => $row->supplier_id === null ? null : (string) $row->supplier_id,
                 'driver_name'         => $row->driver_name === null ? null : (string) $row->driver_name,
                 'vehicle_label'       => $row->vehicle_label === null ? null : (string) $row->vehicle_label,
+                'no_show_evidence'    => $row->no_show_evidence === null ? null : json_decode((string) $row->no_show_evidence, true, flags: JSON_THROW_ON_ERROR),
                 'revision'            => (int) $row->revision,
             ],
             'stops' => $stops,
@@ -322,6 +330,7 @@ final readonly class PostgresOperationStore implements OperationStore
             'changed_fields' => json_decode((string) $row->changed_fields, true, flags: JSON_THROW_ON_ERROR),
             'before'         => $row->before === null ? null : json_decode((string) $row->before, true, flags: JSON_THROW_ON_ERROR),
             'after'          => json_decode((string) $row->after, true, flags: JSON_THROW_ON_ERROR),
+            'evidence'       => ($row->evidence ?? null) === null ? null : json_decode((string) $row->evidence, true, flags: JSON_THROW_ON_ERROR),
             'occurred_at'    => (new DateTimeImmutable((string) $row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
     }

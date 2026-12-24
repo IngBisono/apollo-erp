@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-7YHqIPdrcHRW6GlTO0v2RuYkGxCh0hrzUaYU/8Ad/rU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-8rnrKqyi58kk6vneing7snKGmO8USI5tXQGcQy8nFj0='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1460,6 +1460,48 @@ textarea.input {
   display: grid;
   gap: 2px;
 }
+.dialog-content .rate-options-box {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 12px;
+  margin: 0;
+  min-inline-size: 0;
+}
+.dialog-content .rate-options-box > legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+.no-show-datetime-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 10px;
+  align-items: start;
+}
+.no-show-datetime-row .field {
+  min-width: 0;
+}
+.no-show-now-action {
+  display: flex;
+  margin-top: 30px;
+}
+.no-show-contact-card {
+  display: grid;
+  gap: 10px;
+}
+.no-show-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .no-show-datetime-row,
+  .no-show-contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .no-show-now-action {
+    margin-top: 0;
+  }
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -2040,6 +2082,7 @@ pre {
 <li><a href="#assignOperationMission"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/assignment</a></li>
 <li><a href="#transitionOperationMission"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/transitions</a></li>
 <li><a href="#reviewOperationMissionRoute"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/route-review</a></li>
+<li><a href="#recordOperationMissionNoShow"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/no-show</a></li>
 <li><a href="#listReservations"><span class="api-method">GET</span> /api/apollo/v1/reservations</a></li>
 <li><a href="#createReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations</a></li>
 <li><a href="#listReservationRepresentatives"><span class="api-method">GET</span> /api/apollo/v1/reservations/representatives</a></li>
@@ -2802,7 +2845,8 @@ pre {
       &quot;enum&quot;: [
         &quot;pending&quot;,
         &quot;in_progress&quot;,
-        &quot;completed&quot;
+        &quot;completed&quot;,
+        &quot;no_show&quot;
       ]
     }
   },
@@ -3055,7 +3099,7 @@ pre {
 <section class="api-operation" aria-labelledby="transitionOperationMission">
 <h2 id="transitionOperationMission" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/transitions</h2>
 <p><code>transitionOperationMission</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.transition. Allows pending-&gt;in_progress when assigned and without pending route_changed, in_progress-&gt;completed, and reasoned corrections in_progress-&gt;pending or completed-&gt;in_progress.</p>
+<p lang="en">Requires operations.transition for pending-&gt;in_progress, in_progress-&gt;completed, in_progress-&gt;pending and completed-&gt;in_progress, or operations.dispatch for reasoned corrections from no_show to pending or in_progress.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3159,6 +3203,66 @@ pre {
 <details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
 <pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
   &quot;description&quot;: &quot;Revision, operation or state conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="recordOperationMissionNoShow">
+<h2 id="recordOperationMissionNoShow" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/no-show</h2>
+<p><code>recordOperationMissionNoShow</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.dispatch. Marks an assigned pending mission without route_changed or an in_progress mission as no_show with arrival, wait end, 1 to 10 contact attempts (closed channel and result enums) and reason. Does not cancel the reservation or issue a refund.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationNoShowInput">OperationNoShowInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServiceResponse">OperationServiceResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Updated operational service marked as no_show&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation or state transition conflict&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -8864,6 +8968,193 @@ pre {
   &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}-04:00$&quot;,
   &quot;description&quot;: &quot;Instant projected in America/Santo_Domingo.&quot;
 }</code></pre></details></div>
+<div id="schemas-OperationInstantInput" tabindex="-1"><details><summary>OperationInstantInput</summary>
+<pre tabindex="0" aria-label="OperationInstantInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;date-time&quot;,
+  &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$&quot;,
+  &quot;description&quot;: &quot;RFC 3339 instant with mandatory timezone offset.&quot;
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowChannel" tabindex="-1"><details><summary>OperationNoShowChannel</summary>
+<pre tabindex="0" aria-label="OperationNoShowChannel: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;phone&quot;,
+    &quot;whatsapp&quot;,
+    &quot;email&quot;,
+    &quot;agency&quot;,
+    &quot;in_person&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowResult" tabindex="-1"><details><summary>OperationNoShowResult</summary>
+<pre tabindex="0" aria-label="OperationNoShowResult: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;no_answer&quot;,
+    &quot;unreachable&quot;,
+    &quot;left_message&quot;,
+    &quot;contacted&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowContactAttemptInput" tabindex="-1"><details><summary>OperationNoShowContactAttemptInput</summary><p>Referencias: <a href="#schemas-OperationInstantInput">OperationInstantInput</a> · <a href="#schemas-OperationNoShowChannel">OperationNoShowChannel</a> · <a href="#schemas-OperationNoShowResult">OperationNoShowResult</a></p>
+<pre tabindex="0" aria-label="OperationNoShowContactAttemptInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;channel&quot;,
+    &quot;attempted_at&quot;,
+    &quot;result&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;channel&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowChannel&quot;
+    },
+    &quot;attempted_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationInstantInput&quot;
+    },
+    &quot;result&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowResult&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowContactAttempt" tabindex="-1"><details><summary>OperationNoShowContactAttempt</summary><p>Referencias: <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationNoShowChannel">OperationNoShowChannel</a> · <a href="#schemas-OperationNoShowResult">OperationNoShowResult</a></p>
+<pre tabindex="0" aria-label="OperationNoShowContactAttempt: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;channel&quot;,
+    &quot;attempted_at&quot;,
+    &quot;result&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;channel&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowChannel&quot;
+    },
+    &quot;attempted_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;result&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowResult&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowInput" tabindex="-1"><details><summary>OperationNoShowInput</summary><p>Referencias: <a href="#schemas-OperationInstantInput">OperationInstantInput</a> · <a href="#schemas-OperationNoShowContactAttemptInput">OperationNoShowContactAttemptInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationNoShowInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;arrived_at&quot;,
+    &quot;wait_ended_at&quot;,
+    &quot;contact_attempts&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;arrived_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationInstantInput&quot;
+    },
+    &quot;wait_ended_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationInstantInput&quot;
+    },
+    &quot;contact_attempts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 10,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowContactAttemptInput&quot;
+      }
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationNoShow" tabindex="-1"><details><summary>OperationNoShow</summary><p>Referencias: <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationNoShowContactAttempt">OperationNoShowContactAttempt</a></p>
+<pre tabindex="0" aria-label="OperationNoShow: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;arrived_at&quot;,
+    &quot;wait_ended_at&quot;,
+    &quot;wait_minutes&quot;,
+    &quot;contact_attempts&quot;,
+    &quot;reason&quot;,
+    &quot;recorded_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;arrived_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;wait_ended_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;wait_minutes&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 1440
+    },
+    &quot;contact_attempts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 10,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowContactAttempt&quot;
+      }
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;recorded_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationNoShowEventEvidence" tabindex="-1"><details><summary>OperationNoShowEventEvidence</summary><p>Referencias: <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationNoShowContactAttempt">OperationNoShowContactAttempt</a></p>
+<pre tabindex="0" aria-label="OperationNoShowEventEvidence: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;arrived_at&quot;,
+    &quot;wait_ended_at&quot;,
+    &quot;wait_minutes&quot;,
+    &quot;contact_attempts&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;arrived_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;wait_ended_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;wait_minutes&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 1440
+    },
+    &quot;contact_attempts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 10,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowContactAttempt&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-OperationStop" tabindex="-1"><details><summary>OperationStop</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationStop: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -9170,7 +9461,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationTransferService" tabindex="-1"><details><summary>OperationTransferService</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwn">OperationAssignmentOwn</a> · <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationStop">OperationStop</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationTransferService" tabindex="-1"><details><summary>OperationTransferService</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwn">OperationAssignmentOwn</a> · <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationNoShow">OperationNoShow</a> · <a href="#schemas-OperationStop">OperationStop</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationTransferService: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9201,6 +9492,7 @@ pre {
     &quot;execution_status&quot;,
     &quot;route_changed&quot;,
     &quot;assignment&quot;,
+    &quot;no_show&quot;,
     &quot;stops&quot;,
     &quot;attention&quot;,
     &quot;as_of&quot;,
@@ -9384,7 +9676,8 @@ pre {
       &quot;enum&quot;: [
         &quot;pending&quot;,
         &quot;in_progress&quot;,
-        &quot;completed&quot;
+        &quot;completed&quot;,
+        &quot;no_show&quot;
       ]
     },
     &quot;route_changed&quot;: {
@@ -9397,6 +9690,16 @@ pre {
         },
         {
           &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentSupplier&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;no_show&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShow&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
@@ -9513,7 +9816,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationExcursionService" tabindex="-1"><details><summary>OperationExcursionService</summary><p>Referencias: <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationExcursionPickup">OperationExcursionPickup</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationExcursionService" tabindex="-1"><details><summary>OperationExcursionService</summary><p>Referencias: <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationExcursionPickup">OperationExcursionPickup</a> · <a href="#schemas-OperationNoShow">OperationNoShow</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationExcursionService: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9548,6 +9851,7 @@ pre {
     &quot;closed&quot;,
     &quot;closed_cause&quot;,
     &quot;assignment&quot;,
+    &quot;no_show&quot;,
     &quot;attention&quot;,
     &quot;as_of&quot;
   ],
@@ -9718,7 +10022,8 @@ pre {
       &quot;enum&quot;: [
         &quot;pending&quot;,
         &quot;in_progress&quot;,
-        &quot;completed&quot;
+        &quot;completed&quot;,
+        &quot;no_show&quot;
       ]
     },
     &quot;route_changed&quot;: {
@@ -9731,6 +10036,16 @@ pre {
       &quot;anyOf&quot;: [
         {
           &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentSupplier&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;no_show&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShow&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
@@ -9897,7 +10212,8 @@ pre {
       &quot;enum&quot;: [
         &quot;pending&quot;,
         &quot;in_progress&quot;,
-        &quot;completed&quot;
+        &quot;completed&quot;,
+        &quot;no_show&quot;
       ]
     },
     &quot;route_changed&quot;: {
@@ -9916,7 +10232,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationMissionEvent" tabindex="-1"><details><summary>OperationMissionEvent</summary><p>Referencias: <a href="#schemas-OperationEventMissionState">OperationEventMissionState</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationMissionEvent" tabindex="-1"><details><summary>OperationMissionEvent</summary><p>Referencias: <a href="#schemas-OperationEventMissionState">OperationEventMissionState</a> · <a href="#schemas-OperationNoShowEventEvidence">OperationNoShowEventEvidence</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationMissionEvent: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9930,6 +10246,7 @@ pre {
     &quot;changed_fields&quot;,
     &quot;before&quot;,
     &quot;after&quot;,
+    &quot;evidence&quot;,
     &quot;occurred_at&quot;
   ],
   &quot;properties&quot;: {
@@ -9951,7 +10268,8 @@ pre {
         &quot;route_removed&quot;,
         &quot;reservation_suspended&quot;,
         &quot;reservation_cancelled&quot;,
-        &quot;reservation_reactivated&quot;
+        &quot;reservation_reactivated&quot;,
+        &quot;no_show_recorded&quot;
       ]
     },
     &quot;actor_user_id&quot;: {
@@ -9982,7 +10300,7 @@ pre {
     },
     &quot;changed_fields&quot;: {
       &quot;type&quot;: &quot;array&quot;,
-      &quot;maxItems&quot;: 7,
+      &quot;maxItems&quot;: 8,
       &quot;uniqueItems&quot;: true,
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
@@ -9999,7 +10317,8 @@ pre {
           &quot;shift&quot;,
           &quot;lodging&quot;,
           &quot;pickup&quot;,
-          &quot;supplier&quot;
+          &quot;supplier&quot;,
+          &quot;details&quot;
         ]
       }
     },
@@ -10015,6 +10334,16 @@ pre {
     },
     &quot;after&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/OperationEventMissionState&quot;
+    },
+    &quot;evidence&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationNoShowEventEvidence&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
     },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
@@ -11180,12 +11509,13 @@ pre {
       &quot;anyOf&quot;: [
         {
           &quot;type&quot;: &quot;string&quot;,
-          &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,12}\\.[0-9]{2})$&quot;
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,13})\\.[0-9]{2}$&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
         }
-      ]
+      ],
+      &quot;description&quot;: &quot;0.00 is a free total. Null means there is no amount yet.&quot;
     },
     &quot;total_status&quot;: {
       &quot;type&quot;: &quot;string&quot;,
@@ -15278,7 +15608,8 @@ pre {
           &quot;enum&quot;: [
             &quot;pending&quot;,
             &quot;in_progress&quot;,
-            &quot;completed&quot;
+            &quot;completed&quot;,
+            &quot;no_show&quot;
           ]
         }
       }

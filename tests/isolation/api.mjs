@@ -800,6 +800,33 @@ route('post', operationsPath + '/missions/{id}/transitions', async local => {
 }, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/transitions`, {
   operation_id: randomUUID(), expected_revision: 1, target_status: 'in_progress', reason: null,
 }), other.operations.missionId, absent.membership, 404, 'not_found'));
+route('post', operationsPath + '/missions/{id}/no-show', async local => {
+  const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });
+  const baseBody = reservationBody(local.reservations);
+  const res = expect(await admin(local, 'post', reservationPath, {
+    ...baseBody,
+    routes: [{ ...baseBody.routes[0], scheduled_at: `${yesterday}T10:00:00-04:00`, rate: { choice: 'pending' } }],
+  }), 200);
+  const [svc] = expect(await admin(local, 'get', `${operationsPath}/services?date=${yesterday}`), 200);
+  const assigned = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/assignment`, {
+    operation_id: randomUUID(), expected_revision: svc.revision,
+    assignment: { kind: 'own', driver_name: 'Chofer NS', vehicle_label: 'Van NS' }, reason: null,
+  }), 200);
+  const marked = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/no-show`, {
+    operation_id: randomUUID(), expected_revision: assigned.revision,
+    arrived_at: `${yesterday}T10:00:00-04:00`, wait_ended_at: `${yesterday}T10:15:00-04:00`,
+    contact_attempts: [{ channel: 'phone', attempted_at: `${yesterday}T10:05:00-04:00`, result: 'no_answer' }],
+    reason: 'Pasajero no se presentó',
+  }), 200);
+  assert.equal(marked.execution_status, 'no_show');
+  assert.equal(marked.no_show.wait_minutes, 15);
+  assert.equal(res.id, marked.reservation_id);
+}, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/no-show`, {
+  operation_id: randomUUID(), expected_revision: 1,
+  arrived_at: '2026-01-01T10:00:00-04:00', wait_ended_at: '2026-01-01T10:15:00-04:00',
+  contact_attempts: [{ channel: 'phone', attempted_at: '2026-01-01T10:05:00-04:00', result: 'no_answer' }],
+  reason: 'Aislamiento',
+}), other.operations.missionId, absent.membership, 404, 'not_found'));
 route('get', operationsPath + '/services/{id}/events', async local => {
   const events = expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/events`), 200);
   assert.equal(events.length, 5);

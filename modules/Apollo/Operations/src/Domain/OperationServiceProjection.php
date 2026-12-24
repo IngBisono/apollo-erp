@@ -13,7 +13,7 @@ final class OperationServiceProjection
      *
      * @param  array<string, mixed>  $detail
      * @param  array{id: string, service_type?: string, route_id: ?string, reservation_id: string, branch_id: ?string}  $service
-     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
      * @return array<string, mixed>
@@ -66,6 +66,16 @@ final class OperationServiceProjection
             'closed'           => $mission['closed'] ?? false,
             'closed_cause'     => $mission['closed_cause'] ?? null,
             'assignment'       => $assignment,
+            'no_show'          => $mission['execution_status'] === 'no_show' && is_array($mission['no_show_evidence'] ?? null)
+                ? [
+                    'arrived_at'       => $mission['no_show_evidence']['arrived_at'],
+                    'wait_ended_at'    => $mission['no_show_evidence']['wait_ended_at'],
+                    'wait_minutes'     => (int) $mission['no_show_evidence']['wait_minutes'],
+                    'contact_attempts' => $mission['no_show_evidence']['contact_attempts'],
+                    'reason'           => $mission['no_show_evidence']['reason'],
+                    'recorded_at'      => $mission['no_show_evidence']['recorded_at'],
+                ]
+                : null,
             'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf),
             'as_of'            => OperationText::formatBusinessInstant($asOf),
         ];

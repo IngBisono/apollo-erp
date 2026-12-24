@@ -48,6 +48,7 @@ interface OperationStore
     /**
      * @param  array<string, mixed>  $beforeMission
      * @param  array<string, mixed>  $afterMission
+     * @param  array<string, mixed>|null  $evidence
      * @return array<string, mixed>
      */
     public function saveMissionChange(
@@ -58,6 +59,8 @@ interface OperationStore
         ?string $reason,
         array $beforeMission,
         array $afterMission,
+        ?array $evidence = null,
+        ?string $occurredAt = null,
     ): array;
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */

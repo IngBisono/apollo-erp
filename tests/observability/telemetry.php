@@ -70,6 +70,8 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'GET') ==
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/transitions', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/route-review', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/no-show', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/no-show', 'GET') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'DELETE') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');

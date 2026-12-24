@@ -99,3 +99,19 @@ test('operations without a declared body reject nonempty input and preserve empt
     assert.equal(await request.text(), body, 'Oracle must not consume the captured request');
   }
 });
+
+test('operations list accepts mode filter without type and rejects unknown modes', async () => {
+  const oracle = contract();
+  const listPage = Response.json({
+    data: [],
+    page: 1,
+    has_more: false,
+    as_of: '2033-02-02T08:00:00-04:00',
+  });
+  for (const mode of ['private', 'shared']) {
+    const request = new Request(`${base}/operations/services?date=2033-02-02&mode=${mode}`, { headers });
+    await oracle.observe(request.url, 'GET', listPage.clone(), request);
+  }
+  const invalid = new Request(`${base}/operations/services?date=2033-02-02&mode=vip`, { headers });
+  await assert.rejects(oracle.observe(invalid.url, 'GET', listPage.clone(), invalid), safeFailure);
+});

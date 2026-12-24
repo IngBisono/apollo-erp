@@ -75,4 +75,27 @@ final class OperationText
     {
         return $instant->setTimezone(new DateTimeZone(self::BUSINESS_TIMEZONE))->format('Y-m-d\TH:i:sP');
     }
+
+    public static function parseInstant(string $value): DateTimeImmutable
+    {
+        if (preg_match('/^([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt]([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]{1,9})?([Zz]|[+-][0-9]{2}:[0-9]{2})$/D', $value, $matches) !== 1) {
+            throw new InvalidArgumentException('Invalid RFC 3339 instant.');
+        }
+        if (! self::isDate($matches[1])) {
+            throw new InvalidArgumentException('Invalid calendar date in instant.');
+        }
+        $utc = new DateTimeZone('UTC');
+        $plain = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s', $matches[1].'T'.$matches[2], $utc);
+        if ($plain === false || $plain->format('Y-m-d\TH:i:s') !== $matches[1].'T'.$matches[2]) {
+            throw new InvalidArgumentException('Invalid time in instant.');
+        }
+        if ($matches[3] !== 'Z' && $matches[3] !== 'z') {
+            [$hours, $minutes] = array_map('intval', explode(':', substr($matches[3], 1)));
+            if ($hours > 23 || $minutes > 59) {
+                throw new InvalidArgumentException('Invalid offset in instant.');
+            }
+        }
+
+        return new DateTimeImmutable($value);
+    }
 }

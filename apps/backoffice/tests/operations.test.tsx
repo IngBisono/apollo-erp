@@ -22,17 +22,20 @@ import type {
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
 import { OperationsPage } from "../src/app/pages/OperationsPage";
+import { createBusinessRouter } from "../src/app/router";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { todayInSantoDomingo } from "../src/features/catalog/catalog-format";
 import { OperationDetailView } from "../src/features/operations/OperationDetailView";
 import { OperationsListView } from "../src/features/operations/OperationsListView";
 import {
+  computeNoShowWaitMinutes,
   findPendingRouteChangeEvent,
   formatOperationAsOf,
   formatOperationChangedFields,
   formatOperationEventLines,
   formatOperationLanguage,
   formatOperationTime,
+  validateNoShowDraft,
 } from "../src/features/operations/operations-helpers";
 import { es } from "../src/i18n/es";
 import { ApiRequestError } from "../src/lib/server-errors";
@@ -44,6 +47,7 @@ import {
 } from "../src/lib/url-filters";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   cleanup();
 });
@@ -168,6 +172,7 @@ const baseService: OperationService = {
   internal_notes: "Silla infantil confirmada",
   planning_status: "unassigned",
   execution_status: "pending",
+  no_show: null,
   route_changed: false,
   assignment: null,
   stops: [
@@ -197,6 +202,7 @@ const sampleEvents: readonly OperationMissionEvent[] = [
     actor_name: "Clara Gómez",
     reason: "Actualización desde reserva",
     changed_fields: ["scheduled_at", "passengers"],
+    evidence: null,
     before: {
       closed: false,
       planning_status: "assigned",
@@ -348,6 +354,27 @@ function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
       revision: 3,
       planning_status: "assigned",
       route_changed: false,
+      attention: [],
+    }),
+    recordNoShow: vi.fn().mockResolvedValue({
+      ...baseService,
+      revision: 3,
+      planning_status: "assigned",
+      execution_status: "no_show",
+      no_show: {
+        arrived_at: "2026-12-21T03:40:00-04:00",
+        wait_ended_at: "2026-12-21T04:00:00-04:00",
+        wait_minutes: 20,
+        contact_attempts: [
+          {
+            channel: "phone",
+            attempted_at: "2026-12-21T03:50:00-04:00",
+            result: "no_answer",
+          },
+        ],
+        reason: "Pasajero no se presentó",
+        recorded_at: "2026-12-21T04:01:00-04:00",
+      },
       attention: [],
     }),
     ...overrides,
@@ -688,6 +715,9 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
 
     expect(await screen.findByText("R-FIRST")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: es.operations.columns.assignmentOrSupplier }),
+    ).toBeTruthy();
     const rows = screen.getAllByRole("row");
     // Row 1: R-FIRST -> route_changed takes priority over Assign; Sin asignar appears ONCE, Asignación shows —, Estado shows ONLY Pendiente
     expect(rows[1]?.textContent).toContain("R-FIRST");
@@ -1687,6 +1717,7 @@ describe("F27b excursion operations UI", () => {
     internal_notes: "NOTA-INTERNA-EXC",
     planning_status: "unassigned",
     execution_status: "pending",
+    no_show: null,
     route_changed: false,
     closed: false,
     closed_cause: null,
@@ -2002,6 +2033,7 @@ describe("F27b excursion operations UI", () => {
         actor_name: "Clara Gómez",
         reason: null,
         changed_fields: ["excursion", "service_date", "shift", "lodging", "pickup", "supplier"],
+        evidence: null,
         before: {
           closed: false,
           planning_status: "assigned",
@@ -2040,6 +2072,7 @@ describe("F27b excursion operations UI", () => {
         actor_name: "Despacho",
         reason: "Ajuste previo",
         changed_fields: [],
+        evidence: null,
         before: {
           closed: false,
           planning_status: "assigned",
@@ -2392,6 +2425,7 @@ describe("F27b excursion operations UI", () => {
       actor_name: "Clara Gómez",
       reason: null,
       changed_fields: changedFields,
+      evidence: null,
       before: {
         closed: false,
         planning_status: "assigned",
@@ -2613,7 +2647,597 @@ describe("F27b excursion operations UI", () => {
         es.operations.routeChangedPartialSummary("Cambió la recogida"),
       ),
     ).toBeTruthy();
+    expect(formatOperationChangedFields(["details"], "excursion")).toBe("Cambió los detalles");
     expect(within(partialDialog).getByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
     partialView.unmount();
+  });
+});
+
+describe("F33a no-show UI", () => {
+  it("supports execution_status=no_show in URL filters and board filter dropdown", async () => {
+    expect(parseOperationsUrlSearch("?execution_status=no_show").execution_status).toBe("no_show");
+    expect(
+      serializeOperationsUrlSearch({
+        ...createDefaultOperationsUrlSearch(),
+        execution_status: "no_show",
+      }),
+    ).toMatchObject({ execution_status: "no_show" });
+
+    const listMock = vi.fn().mockResolvedValue({
+      data: [
+        {
+          ...baseService,
+          revision: 3,
+          planning_status: "assigned",
+          execution_status: "no_show",
+          no_show: {
+            arrived_at: "2026-12-20T23:40:00-04:00",
+            wait_ended_at: "2026-12-21T00:00:00-04:00",
+            wait_minutes: 20,
+            contact_attempts: [
+              {
+                channel: "whatsapp",
+                attempted_at: "2026-12-20T23:50:00-04:00",
+                result: "left_message",
+              },
+            ],
+            reason: "Cliente no respondió en el punto",
+            recorded_at: "2026-12-21T00:02:00-04:00",
+          },
+          assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+          attention: [],
+        },
+      ],
+      page: 1,
+      has_more: false,
+      as_of: baseService.as_of,
+    });
+
+    const view = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({ listServices: listMock })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      `/app/operaciones?date=${todayInSantoDomingo()}&execution_status=no_show`,
+      { ...createDefaultOperationsUrlSearch(), execution_status: "no_show" },
+    );
+
+    expect(await screen.findByText(es.operations.executionStatuses.no_show)).toBeTruthy();
+    expect(listMock).toHaveBeenLastCalledWith(
+      fullOpsMembership,
+      expect.objectContaining({ execution_status: "no_show" }),
+      expect.anything(),
+    );
+    const select = screen.getByLabelText(
+      es.operations.filters.executionStatus,
+    ) as HTMLSelectElement;
+    expect(Array.from(select.options).some((opt) => opt.value === "no_show")).toBe(true);
+    view.unmount();
+  });
+
+  it("computes expected minutes (including 0) and validates no-show drafts cleanly", () => {
+    expect(computeNoShowWaitMinutes("", "", "", "")).toEqual({
+      status: "incomplete",
+      minutes: null,
+    });
+    expect(computeNoShowWaitMinutes("2026-12-20", "10:15", "2026-12-20", "10:00")).toEqual({
+      status: "invalid_order",
+      minutes: null,
+    });
+    expect(computeNoShowWaitMinutes("2026-12-20", "10:00", "2026-12-20", "10:00")).toEqual({
+      status: "valid",
+      minutes: 0,
+    });
+    const zeroCheck = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:00",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "10:00", result: "no_answer" },
+        ],
+        reason: "Sin espera mínima impuesta",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-20T10:05:00-04:00"),
+    );
+    expect(zeroCheck.body).not.toBeNull();
+
+    // Contact attempt before arrival and after wait end are valid when inside service window [-6h, +24h] and non-future.
+    const flexibleContacts = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "04:00", result: "no_answer" },
+          { channel: "agency", date: "2026-12-21", time: "10:00", result: "contacted" },
+        ],
+        reason: "Contacto previo y confirmación posterior de agencia",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-21T12:00:00-04:00"),
+    );
+    expect(flexibleContacts.fieldErrors).toEqual({});
+    expect(flexibleContacts.body?.contact_attempts).toHaveLength(2);
+
+    // Future contact attempt or outside service window [-6h, +24h] fail validation.
+    const futureContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "10:31", result: "no_answer" },
+        ],
+        reason: "Contacto futuro",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-20T10:30:00-04:00"),
+    );
+    expect(futureContact.body).toBeNull();
+    expect(futureContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactFuture,
+    );
+
+    const earlyWindowContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "phone", date: "2026-12-20", time: "03:59", result: "no_answer" },
+        ],
+        reason: "Contacto antes de -6h",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-20T10:30:00-04:00"),
+    );
+    expect(earlyWindowContact.body).toBeNull();
+    expect(earlyWindowContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactOutOfWindow,
+    );
+
+    const lateWindowContact = validateNoShowDraft(
+      {
+        arrived_date: "2026-12-20",
+        arrived_time: "10:00",
+        wait_ended_date: "2026-12-20",
+        wait_ended_time: "10:15",
+        contact_attempts: [
+          { channel: "agency", date: "2026-12-21", time: "10:01", result: "contacted" },
+        ],
+        reason: "Contacto tras +24h",
+      },
+      "2026-12-20T10:00:00-04:00",
+      Date.parse("2026-12-21T12:00:00-04:00"),
+    );
+    expect(lateWindowContact.body).toBeNull();
+    expect(lateWindowContact.fieldErrors["contact_attempts.0.time"]).toBe(
+      es.operations.validation.contactOutOfWindow,
+    );
+  });
+
+  it("shows Registrar no-show only to Dispatch when eligible, keeps hours unprefilled, adds/removes contacts, retries same operation_id, and supports corrections", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T04:10:00Z")); // 2026-12-21 00:10 RD
+
+    const eligiblePending: OperationService = {
+      ...baseService,
+      revision: 2,
+      planning_status: "assigned",
+      execution_status: "pending",
+      route_changed: false,
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: [],
+    };
+
+    const nonDispatchView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(eligiblePending),
+          })}
+          membership={transitionOnlyMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    await screen.findByText("R-0101");
+    expect(screen.queryByRole("button", { name: es.operations.actions.recordNoShow })).toBeNull();
+    nonDispatchView.unmount();
+
+    const routeChangedView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue({ ...eligiblePending, route_changed: true }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    await screen.findByText("R-0101");
+    expect(screen.queryByRole("button", { name: es.operations.actions.recordNoShow })).toBeNull();
+    routeChangedView.unmount();
+
+    const noShowResult: OperationService = {
+      ...eligiblePending,
+      revision: 3,
+      execution_status: "no_show",
+      no_show: {
+        arrived_at: "2026-12-20T23:55:00-04:00",
+        wait_ended_at: "2026-12-21T00:10:00-04:00",
+        wait_minutes: 15,
+        contact_attempts: [
+          {
+            channel: "phone",
+            attempted_at: "2026-12-21T00:05:00-04:00",
+            result: "no_answer",
+          },
+        ],
+        reason: "Sin respuesta tras 15 minutos",
+        recorded_at: "2026-12-21T00:10:00-04:00",
+      },
+      attention: [],
+    };
+
+    const recordNoShowMock = vi
+      .fn<OperationsApi["recordNoShow"]>()
+      .mockRejectedValueOnce(new ApiRequestError(500, "unavailable", "Fallo temporal"))
+      .mockResolvedValueOnce(noShowResult);
+    const getServiceMock = vi
+      .fn<OperationsApi["getService"]>()
+      .mockResolvedValueOnce(eligiblePending)
+      .mockResolvedValueOnce(eligiblePending)
+      .mockResolvedValue(noShowResult);
+    const transitionMock = vi.fn<OperationsApi["transitionMission"]>().mockResolvedValue({
+      ...eligiblePending,
+      revision: 4,
+      execution_status: "pending",
+      no_show: null,
+    });
+
+    const eventsAfterNoShow: readonly OperationMissionEvent[] = [
+      {
+        operation_id: "op-ns-evt",
+        mission_id: MISSION_1_ID,
+        event_type: "no_show_recorded",
+        actor_user_id: 7,
+        actor_name: "Despacho",
+        reason: "Sin respuesta tras 15 minutos",
+        changed_fields: [],
+        evidence: noShowResult.no_show,
+        before: {
+          closed: false,
+          planning_status: "assigned",
+          execution_status: "pending",
+          route_changed: false,
+          assignment: {
+            kind: "own",
+            driver_name: "Luis Soto",
+            vehicle_label: "Van 04",
+            supplier_name: null,
+          },
+          revision: 2,
+        },
+        after: {
+          closed: false,
+          planning_status: "assigned",
+          execution_status: "no_show",
+          route_changed: false,
+          assignment: {
+            kind: "own",
+            driver_name: "Luis Soto",
+            vehicle_label: "Van 04",
+            supplier_name: null,
+          },
+          revision: 3,
+        },
+        occurred_at: "2026-12-21T04:10:00Z",
+      },
+    ];
+
+    const detailView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: getServiceMock,
+            getServiceEvents: vi.fn().mockResolvedValue({
+              data: eventsAfterNoShow,
+              page: 1,
+              has_more: false,
+            }),
+            recordNoShow: recordNoShowMock,
+            transitionMission: transitionMock,
+          })}
+          membership={dispatchOnlyMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+
+    const openBtn = await screen.findByRole("button", { name: es.operations.actions.recordNoShow });
+    await userEvent.click(openBtn);
+    const dialog = await screen.findByRole("alertdialog");
+
+    // Non-cancellation notice & non-prefilled inputs
+    expect(within(dialog).getByText(es.operations.noShow.noCancellationNotice)).toBeTruthy();
+    expect(within(dialog).getByText(es.operations.noShow.expectedMinutesIncomplete)).toBeTruthy();
+    const dateInputs = dialog.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    const timeInputs = dialog.querySelectorAll<HTMLInputElement>('input[type="time"]');
+    expect(Array.from(dateInputs).every((el) => el.value === "")).toBe(true);
+    expect(Array.from(timeInputs).every((el) => el.value === "")).toBe(true);
+
+    // Empty submit validates without hitting backend
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.recordNoShow }),
+    );
+    expect(
+      await within(dialog).findByText(es.operations.validation.arrivedDateRequired),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(es.operations.validation.reasonRequired)).toBeTruthy();
+    expect(recordNoShowMock).not.toHaveBeenCalled();
+
+    // Add and remove second contact attempt
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.operations.noShow.addContact }),
+    );
+    expect(within(dialog).getByText(es.operations.noShow.contactLegend(2))).toBeTruthy();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.operations.noShow.removeContact(2) }),
+    );
+    expect(within(dialog).queryByText(es.operations.noShow.contactLegend(2))).toBeNull();
+
+    // Click "Ahora" for wait_ended_at -> fills 2026-12-21 / 00:10 RD
+    const nowWaitBtn = within(dialog).getByRole("button", {
+      name: es.operations.noShow.nowButtonAria(es.operations.noShow.waitEndedAtLabel),
+    });
+    await userEvent.click(nowWaitBtn);
+    expect(dateInputs[1]?.value).toBe("2026-12-21");
+    expect(timeInputs[1]?.value).toBe("00:10");
+
+    // Fill arrival (2026-12-20 23:55) -> expected wait preview updates to 15 min
+    await userEvent.clear(dateInputs[0] as HTMLInputElement);
+    await userEvent.type(dateInputs[0] as HTMLInputElement, "2026-12-20");
+    await userEvent.clear(timeInputs[0] as HTMLInputElement);
+    await userEvent.type(timeInputs[0] as HTMLInputElement, "23:55");
+    expect(
+      await within(dialog).findByText(es.operations.noShow.expectedMinutesPreview(15)),
+    ).toBeTruthy();
+
+    // Fill contact #1 + reason
+    const selects = within(dialog).getAllByRole("combobox");
+    await userEvent.selectOptions(selects[0] as HTMLElement, "phone");
+    await userEvent.selectOptions(selects[1] as HTMLElement, "no_answer");
+    const contactDate = dialog.querySelectorAll<HTMLInputElement>(
+      'input[type="date"]',
+    )[2] as HTMLInputElement;
+    const contactTime = dialog.querySelectorAll<HTMLInputElement>(
+      'input[type="time"]',
+    )[2] as HTMLInputElement;
+    await userEvent.type(contactDate, "2026-12-21");
+    await userEvent.type(contactTime, "00:05");
+    await userEvent.type(within(dialog).getByRole("textbox"), "Sin respuesta tras 15 minutos");
+
+    // Submit -> hits 500 uncertain, then retry sends exact same operation_id and closes dialog
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.operations.actions.recordNoShow }),
+    );
+    const retryBtn = await within(dialog).findByRole("button", {
+      name: es.patterns.form.uncertainRetryOriginal,
+    });
+    await userEvent.click(retryBtn);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(recordNoShowMock).toHaveBeenCalledTimes(2);
+    expect(recordNoShowMock.mock.calls[0]?.[3].operation_id).toBe(
+      recordNoShowMock.mock.calls[1]?.[3].operation_id,
+    );
+    expect(recordNoShowMock.mock.calls[1]?.[3]).toMatchObject({
+      expected_revision: 2,
+      arrived_at: "2026-12-20T23:55:00-04:00",
+      wait_ended_at: "2026-12-21T00:10:00-04:00",
+      reason: "Sin respuesta tras 15 minutos",
+    });
+
+    // Detail now displays no-show evidence card + legible history + correction actions
+    expect(await screen.findByText(es.operations.noShow.detailHeading)).toBeTruthy();
+    expect(screen.getByText(es.operations.noShow.waitMinutesValue(15))).toBeTruthy();
+    expect(
+      formatOperationEventLines(eventsAfterNoShow[0] as OperationMissionEvent).join(" | "),
+    ).toContain("15 min");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.operations.actions.correctNoShowToPending }),
+    );
+    const correctionDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(correctionDialog).getByText(
+        es.operations.dialogs.correctNoShowToPendingTitle(eligiblePending.code),
+      ),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(correctionDialog).getByRole("button", {
+        name: es.operations.actions.correctNoShowToPending,
+      }),
+    );
+    expect(
+      await within(correctionDialog).findByText(es.operations.validation.reasonRequired),
+    ).toBeTruthy();
+    await userEvent.type(
+      within(correctionDialog).getByRole("textbox"),
+      "Pasajero llegó con demora del vuelo",
+    );
+    await userEvent.click(
+      within(correctionDialog).getByRole("button", {
+        name: es.operations.actions.correctNoShowToPending,
+      }),
+    );
+    await waitFor(() => expect(transitionMock).toHaveBeenCalledTimes(1));
+    expect(transitionMock.mock.calls[0]?.[3]).toMatchObject({
+      target_status: "pending",
+      reason: "Pasajero llegó con demora del vuelo",
+    });
+    detailView.unmount();
+  });
+
+  it("shows mode notice only when type is all and mode is chosen, and hides it for transfer or all modes", async () => {
+    const listServices = vi.fn<OperationsApi["listServices"]>().mockResolvedValue({
+      data: [baseService],
+      page: 1,
+      has_more: false,
+      as_of: baseService.as_of,
+    });
+    const view = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({ listServices })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+      {
+        ...createDefaultOperationsUrlSearch(),
+        date: "2026-12-20",
+      },
+    );
+
+    expect(await screen.findByText("R-0101")).toBeTruthy();
+    expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "private");
+    expect(await screen.findByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "transfer");
+    await waitFor(() =>
+      expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull(),
+    );
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "all");
+    expect(await screen.findByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "all");
+    await waitFor(() =>
+      expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull(),
+    );
+    view.unmount();
+  });
+
+  it("normalizes /app/operaciones search params via router middleware including type=excursion&mode=private", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        if (parsed.pathname === "/api/apollo/v1/operations/services") {
+          requestedUrls.push(parsed.search);
+          return new Response(
+            JSON.stringify({
+              data: [baseService],
+              page: 1,
+              has_more: false,
+              as_of: baseService.as_of,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const snapshot = {
+      status: "ready" as const,
+      csrfToken: "csrf-synth",
+      identity: {
+        user_id: 7,
+        operator_id: "alcega-rd",
+        memberships: [fullOpsMembership],
+      },
+      membership: fullOpsMembership,
+    };
+    const fakeGateway: AuthGateway = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      onCacheClear: vi.fn(() => () => {}),
+      bootstrap: vi.fn(),
+      selectMembership: vi.fn(),
+      revalidateActiveMembership: vi.fn(),
+      logout: vi.fn(),
+      invalidate: vi.fn(),
+      syncFromAccessWorkspace: vi.fn(),
+      getLoginUrl: vi.fn(() => "/access"),
+      navigateToLogin: vi.fn(),
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createBusinessRouter({
+      authGateway: fakeGateway,
+      queryClient,
+      onNavigateExternal: vi.fn(),
+      history: createMemoryHistory({
+        initialEntries: ["/app/operaciones?type=excursion&mode=private&page=1"],
+      }),
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("R-0101")).toBeTruthy();
+    const modeSelect = screen.getByLabelText<HTMLSelectElement>(es.operations.filters.mode);
+    expect(modeSelect.disabled).toBe(true);
+    expect(modeSelect.value).toBe("all");
+    await waitFor(() => expect(requestedUrls.some((q) => !q.includes("mode="))).toBe(true));
+
+    await act(async () => {
+      await router.navigate({
+        to: "/app/operaciones",
+        search: {
+          ...createDefaultOperationsUrlSearch(),
+          type: "excursion",
+          mode: "private",
+          page: 1,
+        },
+        replace: true,
+      });
+    });
+    expect(router.state.location.searchStr).toBe("?type=excursion");
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "all");
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "private");
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?mode=private"));
+    expect(screen.getByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "excursion");
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?type=excursion"));
+    expect(modeSelect.disabled).toBe(true);
+    expect(modeSelect.value).toBe("all");
+    expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull();
   });
 });

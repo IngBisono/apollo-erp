@@ -61,6 +61,7 @@ const transferSample: OperationTransferService = {
   internal_notes: null,
   planning_status: "unassigned",
   execution_status: "pending",
+  no_show: null,
   route_changed: false,
   closed: false,
   closed_cause: null,
@@ -117,6 +118,7 @@ const excursionSample: OperationExcursionService = {
   internal_notes: null,
   planning_status: "assigned",
   execution_status: "pending",
+  no_show: null,
   route_changed: false,
   closed: false,
   closed_cause: null,
@@ -295,6 +297,7 @@ describe("operations-api discriminated union client", () => {
                   "pickup",
                   "passengers",
                   "supplier",
+                  "details",
                   "unknown_future_field",
                 ],
                 before: null,
@@ -326,6 +329,106 @@ describe("operations-api discriminated union client", () => {
       "pickup",
       "passengers",
       "supplier",
+      "details",
     ]);
+  });
+
+  it("posts structured no-show evidence with operation_id and parses no_show_recorded events", async () => {
+    const requests: { url: string; headers: Headers; body: string }[] = [];
+    const noShowEvidence = {
+      arrived_at: "2030-01-15T09:55:00-04:00",
+      wait_ended_at: "2030-01-15T10:15:00-04:00",
+      wait_minutes: 20,
+      contact_attempts: [
+        {
+          channel: "phone" as const,
+          attempted_at: "2030-01-15T10:02:00-04:00",
+          result: "no_answer" as const,
+        },
+      ],
+      reason: "Sin presencia tras 20 min de espera",
+      recorded_at: "2030-01-15T10:16:00-04:00",
+    };
+
+    const transport: typeof fetch = vi.fn(async (input) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      requests.push({ url: req.url, headers: req.headers, body: await req.clone().text() });
+      if (req.url.endsWith("/no-show")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              ...transferSample,
+              revision: 3,
+              planning_status: "assigned",
+              execution_status: "no_show",
+              no_show: noShowEvidence,
+              attention: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: [
+            {
+              operation_id: "op-ns-1",
+              mission_id: transferSample.mission_id,
+              event_type: "no_show_recorded",
+              actor_user_id: 7,
+              actor_name: "Despacho",
+              reason: noShowEvidence.reason,
+              changed_fields: [],
+              evidence: noShowEvidence,
+              before: {
+                planning_status: "assigned",
+                execution_status: "pending",
+                route_changed: false,
+                assignment: null,
+                revision: 2,
+                closed: false,
+              },
+              after: {
+                planning_status: "assigned",
+                execution_status: "no_show",
+                route_changed: false,
+                assignment: null,
+                revision: 3,
+                closed: false,
+              },
+              occurred_at: "2030-01-15T10:16:00-04:00",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const api = createOperationsApi("http://localhost", transport);
+    const updated = await api.recordNoShow(membership, "csrf-ns", transferSample.mission_id, {
+      operation_id: "op-ns-1",
+      expected_revision: 2,
+      arrived_at: noShowEvidence.arrived_at,
+      wait_ended_at: noShowEvidence.wait_ended_at,
+      contact_attempts: noShowEvidence.contact_attempts,
+      reason: noShowEvidence.reason,
+    });
+
+    expect(updated.execution_status).toBe("no_show");
+    expect(updated.no_show?.wait_minutes).toBe(20);
+    expect(requests[0]?.url).toContain(`/missions/${transferSample.mission_id}/no-show`);
+    expect(requests[0]?.headers.get("X-CSRF-Token")).toBe("csrf-ns");
+    expect(JSON.parse(requests[0]?.body ?? "{}")).toMatchObject({
+      operation_id: "op-ns-1",
+      expected_revision: 2,
+      reason: noShowEvidence.reason,
+    });
+
+    const events = await api.getServiceEvents(membership, transferSample.id);
+    expect(events.data[0]?.event_type).toBe("no_show_recorded");
+    expect(events.data[0]?.reason).toBe(noShowEvidence.reason);
+    expect(events.data[0]?.evidence?.wait_minutes).toBe(20);
   });
 });

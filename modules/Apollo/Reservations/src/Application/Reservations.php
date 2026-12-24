@@ -518,6 +518,9 @@ final readonly class Reservations
         if (($old['supplier_id'] ?? null) !== ($new['supplier_id'] ?? null)) {
             $fields[] = 'supplier';
         }
+        if (($old['details'] ?? null) !== ($new['details'] ?? null)) {
+            $fields[] = 'details';
+        }
 
         return $fields;
     }

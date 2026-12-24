@@ -10,6 +10,7 @@ use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\MissionState;
+use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
@@ -285,7 +286,7 @@ final readonly class Operations
         ], JSON_THROW_ON_ERROR));
 
         return $this->mutateMission(
-            self::TRANSITION,
+            [...self::TRANSITION, ...self::DISPATCH],
             $missionId,
             $operationId,
             $expectedRevision,
@@ -295,6 +296,48 @@ final readonly class Operations
                 $reason,
                 MissionState::applyTransition($mission, $targetStatus, $reason),
             ],
+            authorizeReplay: function (array $previous): void {
+                $wasNoShow = ($previous['before']['execution_status'] ?? null) === 'no_show';
+                $this->access->authorizeAny($wasNoShow ? self::DISPATCH : self::TRANSITION);
+            },
+            authorizeMission: function (array $mission): void {
+                $this->access->authorizeAny($mission['execution_status'] === 'no_show' ? self::DISPATCH : self::TRANSITION);
+            },
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function recordNoShow(string $missionId, string $operationId, int $expectedRevision, NoShowInput $input): array
+    {
+        $fingerprint = hash('sha256', json_encode([
+            'action'            => 'no_show',
+            'mission_id'        => $missionId,
+            'expected_revision' => $expectedRevision,
+            ...$input->toFingerprintPayload(),
+        ], JSON_THROW_ON_ERROR));
+
+        return $this->mutateMission(
+            self::DISPATCH,
+            $missionId,
+            $operationId,
+            $expectedRevision,
+            $fingerprint,
+            function (string $operator, ?string $branchId, array $service, array $mission) use ($input): array {
+                $now = $this->clock->now();
+                $detail = $this->loadDetail($operator, $branchId, $service);
+                $input->validateAgainstService(new DateTimeImmutable((string) $detail['sort_instant']), $now);
+
+                $evidence = $input->toEvidenceArray();
+                $occurredAt = $now->setTimezone(new DateTimeZone('UTC'))->format('c');
+                $missionEvidence = [
+                    ...$evidence,
+                    'reason'      => $input->reason,
+                    'recorded_at' => OperationText::formatBusinessInstant($now),
+                ];
+                $after = MissionState::applyNoShow($mission, $missionEvidence);
+
+                return ['no_show_recorded', $input->reason, $after, $evidence, $occurredAt];
+            },
         );
     }
 
@@ -324,7 +367,9 @@ final readonly class Operations
 
     /**
      * @param  non-empty-list<string>  $capabilities
-     * @param  callable(string, ?string, array<string, mixed>, array<string, mixed>): array{0: string, 1: ?string, 2: array<string, mixed>}  $mutate
+     * @param  callable(string, ?string, array<string, mixed>, array<string, mixed>): (array{0: string, 1: ?string, 2: array<string, mixed>}|array{0: string, 1: ?string, 2: array<string, mixed>, 3: ?array<string, mixed>, 4: ?string})  $mutate
+     * @param  (callable(array<string, mixed>): void)|null  $authorizeReplay
+     * @param  (callable(array<string, mixed>): void)|null  $authorizeMission
      * @return array<string, mixed>
      */
     private function mutateMission(
@@ -334,6 +379,8 @@ final readonly class Operations
         int $expectedRevision,
         string $fingerprint,
         callable $mutate,
+        ?callable $authorizeReplay = null,
+        ?callable $authorizeMission = null,
     ): array {
         if (! OperationText::isId($operationId) || $expectedRevision < 1) {
             throw new InvalidArgumentException('Invalid operation identifier or expected revision.');
@@ -353,6 +400,8 @@ final readonly class Operations
             $expectedRevision,
             $fingerprint,
             $mutate,
+            $authorizeReplay,
+            $authorizeMission,
         ): array {
             $current = $this->access->authorizeAny($capabilities);
             if ($actor != $current) {
@@ -361,6 +410,9 @@ final readonly class Operations
 
             $previous = $this->store->previous($operator, $operationId);
             if ($previous !== null) {
+                if ($authorizeReplay !== null) {
+                    $authorizeReplay($previous);
+                }
                 if ($previous['actor_user_id'] !== $current->userId
                     || $previous['actor_membership_id'] !== $current->membershipId
                     || ! hash_equals($previous['fingerprint'], $fingerprint)) {
@@ -370,12 +422,15 @@ final readonly class Operations
 
                 return [
                     'service' => $bundle['service'],
-                    'mission' => self::missionFromEventSnapshot($missionId, $previous['after'], $bundle['service']['service_type']),
+                    'mission' => self::missionFromEventSnapshot($missionId, $previous['after'], $bundle['service']['service_type'], $previous),
                     'stops'   => $bundle['stops'],
                 ];
             }
 
             $bundle = $this->store->findByMissionId($operator, $current->branchId, $missionId) ?? throw new OperationNotFound;
+            if ($authorizeMission !== null) {
+                $authorizeMission($bundle['mission']);
+            }
             if ($bundle['mission']['closed']) {
                 throw new OperationConflict('invalid_transition');
             }
@@ -384,7 +439,12 @@ final readonly class Operations
             }
 
             try {
-                [$eventType, $reason, $afterMission] = $mutate($operator, $current->branchId, $bundle['service'], $bundle['mission']);
+                $mutation = $mutate($operator, $current->branchId, $bundle['service'], $bundle['mission']);
+                $eventType = $mutation[0];
+                $reason = $mutation[1];
+                $afterMission = $mutation[2];
+                $evidence = $mutation[3] ?? null;
+                $occurredAt = $mutation[4] ?? null;
             } catch (OperationStateConflict $conflict) {
                 throw new OperationConflict($conflict->errorCode);
             }
@@ -397,6 +457,8 @@ final readonly class Operations
                 $reason,
                 $bundle['mission'],
                 $afterMission,
+                $evidence,
+                $occurredAt,
             );
 
             return [
@@ -469,11 +531,20 @@ final readonly class Operations
 
     /**
      * @param  array<string, mixed>  $snapshot
+     * @param  array<string, mixed>|null  $event
      * @return array<string, mixed>
      */
-    private static function missionFromEventSnapshot(string $missionId, array $snapshot, string $serviceType = 'transfer'): array
+    private static function missionFromEventSnapshot(string $missionId, array $snapshot, string $serviceType = 'transfer', ?array $event = null): array
     {
         $assignment = $snapshot['assignment'] ?? null;
+        $evidence = $event['evidence'] ?? null;
+        $noShowEvidence = ($snapshot['execution_status'] ?? null) === 'no_show' && is_array($evidence)
+            ? [
+                ...$evidence,
+                'reason'      => $event['reason'] ?? '',
+                'recorded_at' => OperationText::formatBusinessInstant(new DateTimeImmutable((string) $event['occurred_at'])),
+            ]
+            : null;
 
         return [
             'id'               => $missionId,
@@ -486,6 +557,7 @@ final readonly class Operations
             'supplier_id'      => $assignment['supplier_id'] ?? null,
             'driver_name'      => $assignment['driver_name'] ?? null,
             'vehicle_label'    => $assignment['vehicle_label'] ?? null,
+            'no_show_evidence' => $noShowEvidence,
             'revision'         => (int) $snapshot['revision'],
         ];
     }

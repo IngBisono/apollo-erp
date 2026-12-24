@@ -151,7 +151,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const expectedRowKeys = [
     'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
-    'kind', 'language', 'lead_name', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
+    'kind', 'language', 'lead_name', 'mission_id', 'mode', 'no_show', 'origin_name', 'phone', 'planning_status', 'public_notes',
     'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops', 'type',
   ];
   assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
@@ -573,7 +573,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const expectedExcursionKeys = [
     'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'details', 'excursion_id', 'excursion_name', 'execution_status', 'holder_name', 'id', 'infants', 'internal_notes',
-    'language', 'mission_id', 'phone', 'pickup', 'planning_status', 'public_notes', 'reservation_id', 'revision',
+    'language', 'mission_id', 'no_show', 'phone', 'pickup', 'planning_status', 'public_notes', 'reservation_id', 'revision',
     'route_changed', 'scheduled_at', 'shift_id', 'shift_name', 'shift_time', 'type',
   ];
   assert.deepEqual(Object.keys(excAssignedRow).sort(), expectedExcursionKeys);
@@ -655,14 +655,46 @@ export async function checkOperationsHttp(client, users, fixture) {
   }, afterProductChange.revision))).data;
   assert.equal(reviewedExc.route_changed, false);
 
+  // Editing only excursion details marks route_changed with changed_fields=['details'] without leaking content in mission events.
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
+    },
+  }), excAssignedRes.revision))).data;
+  const afterDetailsChange = (await ops(`${base}/services/${excAssignedRow.id}`)).data;
+  assert.equal(afterDetailsChange.route_changed, true);
+  assert.equal(afterDetailsChange.details, 'SENTINEL-DETALLE-PII-EXCURSION');
+  const detailsEvents = (await ops(`${base}/services/${excAssignedRow.id}/events`)).data;
+  assert.equal(detailsEvents[0].event_type, 'route_changed');
+  assert.deepEqual(detailsEvents[0].changed_fields, ['details']);
+  assert.doesNotMatch(JSON.stringify(detailsEvents), /SENTINEL-DETALLE-PII-EXCURSION/);
+
+  // Re-submitting identical details creates no extra route_changed event.
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
+    },
+  }), excAssignedRes.revision))).data;
+  assert.equal((await ops(`${base}/services/${excAssignedRow.id}/events`)).data.length, detailsEvents.length);
+
+  const reviewedDetailsExc = (await ops(`${base}/missions/${excAssignedRow.mission_id}/route-review`, 'POST', cmd({
+    reason: 'Revisado cambio de detalles',
+  }, (await ops(`${base}/services/${excAssignedRow.id}`)).data.revision))).data;
+  assert.equal(reviewedDetailsExc.route_changed, false);
+
   // Transition to in_progress blocks operational edits from Reservations (409 service_in_progress), allows notes & Ops reassignment.
   const excInProgress = (await ops(`${base}/missions/${excAssignedRow.mission_id}/transitions`, 'POST', cmd({
     target_status: 'in_progress',
-  }, reviewedExc.revision))).data;
+  }, reviewedDetailsExc.revision))).data;
   assert.equal((await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
     excursion: {
       excursion_id: excTwo.id, shift_id: excTwo.shifts[0].id, lodging_id: null,
       supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
     },
   }), excAssignedRes.revision), 409)).error.code, 'service_in_progress');
   excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
@@ -670,6 +702,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     excursion: {
       excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
       supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
     },
   }), excAssignedRes.revision))).data;
   const excReassignedLive = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
@@ -735,6 +768,154 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.deepEqual((await opsBranchClient.request(`${base}/services?date=2033-02-11&type=excursion`, 'GET', undefined, 200, {
     'X-Apollo-Membership': opsBranchB,
   })).data, []);
+
+  fixture('clear-limits');
+
+  // No-show over HTTP: transfer & excursion, dispatch-only permissions, validation 422, idempotency, branch scope, Reservations 409 lock & privacy, and corrections.
+  const santoDomingoDate = offsetMs => new Date(Date.now() + offsetMs).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });
+  const nsDate = santoDomingoDate(-86_400_000);
+  const nsOlderDate = santoDomingoDate(-2 * 86_400_000);
+  const futureDate = santoDomingoDate(86_400_000);
+  const nsBody = (overrides = {}) => ({
+    arrived_at: `${nsDate}T10:00:00-04:00`,
+    wait_ended_at: `${nsDate}T10:18:00-04:00`,
+    contact_attempts: [
+      { channel: 'phone', attempted_at: `${nsDate}T09:30:00-04:00`, result: 'no_answer' },
+      { channel: 'agency', attempted_at: `${nsDate}T10:25:00-04:00`, result: 'left_message' },
+    ],
+    reason: 'SENTINEL-NO-SHOW-HTTP-MOTIVO',
+    ...overrides,
+  });
+
+  // Permissions: non-operations profiles receive 403 on no-show endpoint.
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    assert.deepEqual(await actors[role](`${base}/missions/${missing}/no-show`, 'POST', cmd(nsBody(), 1), 403),
+      { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+  }
+  await ops(`${base}/missions/${missing}/no-show`, 'POST', cmd(nsBody(), 1), 404);
+
+  // Create past transfer & excursion services on nsDate so timestamps are non-future relative to SystemOperationClock.
+  let nsTransferRes = (await resActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Carlos NoShow Transfer' },
+    route: { scheduled_at: `${nsDate}T10:00:00-04:00`, rate: { choice: 'pending' } },
+  })))).data;
+  const nsTransferSvc = (await ops(`${base}/services?date=${nsDate}&type=transfer`)).data.find(row => row.reservation_id === nsTransferRes.id);
+  assert.ok(nsTransferSvc);
+
+  let nsExcRes = (await resActor(resBase, 'POST', cmd(excResPayload({
+    header: { holder_name: 'Ana NoShow Excursion' },
+    excursion: { service_date: nsDate, supplier_id: excursionSupplier.id, pickup: { time: '10:00', location: 'Lobby NS' } },
+  })))).data;
+  const nsExcSvc = (await ops(`${base}/services?date=${nsDate}&type=excursion`)).data.find(row => row.reservation_id === nsExcRes.id);
+  assert.ok(nsExcSvc);
+
+  // Unassigned transfer rejects no-show (409 invalid_transition).
+  assert.equal((await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', cmd(nsBody(), 1), 409)).error.code, 'invalid_transition');
+
+  // Assign transfer, then check 422 validation cases without leaking input values.
+  const nsAssigned = (await ops(`${base}/missions/${nsTransferSvc.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Chofer NS', vehicle_label: 'Van NS' },
+  }, 1))).data;
+  for (const badBody of [
+    nsBody({ contact_attempts: [] }),
+    nsBody({ arrived_at: `${nsDate}T10:20:00-04:00`, wait_ended_at: `${nsDate}T10:10:00-04:00` }),
+    nsBody({ contact_attempts: [{ channel: 'sms', attempted_at: `${nsDate}T10:05:00-04:00`, result: 'no_answer' }] }),
+    nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${nsDate}T10:05:00-04:00`, result: 'passenger_cancelled' }] }),
+    nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${nsDate}T03:59:59-04:00`, result: 'no_answer' }] }),
+    nsBody({ contact_attempts: [{ channel: 'phone', attempted_at: `${futureDate}T10:05:00-04:00`, result: 'no_answer' }] }),
+    nsBody({ arrived_at: `${futureDate}T10:00:00-04:00`, wait_ended_at: `${futureDate}T10:15:00-04:00`, contact_attempts: [{ channel: 'phone', attempted_at: `${futureDate}T10:05:00-04:00`, result: 'no_answer' }] }),
+    nsBody({ reason: '   ' }),
+    nsBody({ reason: 'SENTINEL-SECRETO-422', attachment: 'forbidden' }),
+  ]) {
+    const err = await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', cmd(badBody, nsAssigned.revision), 422);
+    assert.doesNotMatch(JSON.stringify(err), /SENTINEL-SECRETO-422|SENTINEL-NO-SHOW-HTTP-MOTIVO/);
+  }
+
+  // Contact attempt past +24h after scheduled_at (while still non-future) returns 422.
+  const nsOlderRes = (await resActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Older NoShow Transfer' },
+    route: { scheduled_at: `${nsOlderDate}T10:00:00-04:00`, rate: { choice: 'pending' } },
+  })))).data;
+  const nsOlderSvc = (await ops(`${base}/services?date=${nsOlderDate}&type=transfer`)).data.find(row => row.reservation_id === nsOlderRes.id);
+  const nsOlderAssigned = (await ops(`${base}/missions/${nsOlderSvc.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Chofer Old', vehicle_label: 'Van Old' },
+  }, 1))).data;
+  await ops(`${base}/missions/${nsOlderSvc.mission_id}/no-show`, 'POST', cmd({
+    arrived_at: `${nsOlderDate}T10:00:00-04:00`,
+    wait_ended_at: `${nsOlderDate}T10:15:00-04:00`,
+    contact_attempts: [{ channel: 'agency', attempted_at: `${nsDate}T10:00:01-04:00`, result: 'contacted' }],
+    reason: 'Contacto excede +24h de ventana',
+  }, nsOlderAssigned.revision), 422);
+
+  // Submitting target_status: 'no_show' through /transitions is rejected with 422.
+  await ops(`${base}/missions/${nsTransferSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'no_show', reason: 'Directo' }, nsAssigned.revision), 422);
+
+  // Valid no-show on transfer (idempotent replay, altered payload 409, stale revision 409).
+  const nsCmd = cmd(nsBody(), nsAssigned.revision);
+  const markedTransferNs = (await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', nsCmd)).data;
+  assert.equal(markedTransferNs.execution_status, 'no_show');
+  assert.deepEqual(markedTransferNs.attention, []);
+  assert.equal(markedTransferNs.no_show.wait_minutes, 18);
+  assert.equal(markedTransferNs.no_show.reason, 'SENTINEL-NO-SHOW-HTTP-MOTIVO');
+  assert.equal(markedTransferNs.no_show.contact_attempts.length, 2);
+  const replayedTransferNs = (await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', nsCmd)).data;
+  assert.deepEqual({ ...replayedTransferNs, as_of: markedTransferNs.as_of }, markedTransferNs);
+  await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', { ...nsCmd, reason: 'Otro motivo' }, 409);
+  await ops(`${base}/missions/${nsTransferSvc.mission_id}/no-show`, 'POST', cmd(nsBody(), nsAssigned.revision), 409);
+
+  // Filter list by execution_status=no_show.
+  const nsFiltered = (await ops(`${base}/services?date=${nsDate}&execution_status=no_show`)).data;
+  assert.deepEqual(nsFiltered.map(row => row.id), [nsTransferSvc.id]);
+
+  // Reservations calendar sees only execution_status='no_show' without evidence, reason or contacts; voucher omits it; lifecycle/edits return 409 service_in_progress.
+  const nsCalEntries = (await resActor(`${resBase}/calendar/${nsDate}`)).data;
+  const nsCalTransfer = nsCalEntries.find(item => item.reservation_id === nsTransferRes.id);
+  assert.deepEqual(nsCalTransfer.operational, { mission: 'open', planning_status: 'assigned', execution_status: 'no_show' });
+  assert.doesNotMatch(JSON.stringify(nsCalEntries), /SENTINEL-NO-SHOW-HTTP-MOTIVO|wait_ended_at|contact_attempts|arrived_at/);
+  const nsResVoucher = (await resActor(`${resBase}/${nsTransferRes.id}/voucher`)).data;
+  assert.doesNotMatch(JSON.stringify(nsResVoucher), /SENTINEL-NO-SHOW-HTTP-MOTIVO|no_show/);
+
+  assert.equal((await resActor(`${resBase}/${nsTransferRes.id}/suspend`, 'POST', cmd({}, nsTransferRes.revision), 409)).error.code, 'service_in_progress');
+  assert.equal((await resActor(`${resBase}/${nsTransferRes.id}/cancel`, 'POST', cmd({ reason: 'Intento' }, nsTransferRes.revision), 409)).error.code, 'service_in_progress');
+  assert.equal((await resActor(`${resBase}/${nsTransferRes.id}`, 'PATCH', cmd(patchResPayload(nsTransferRes, {
+    route: { scheduled_at: `${nsDate}T11:00:00-04:00` },
+  }), nsTransferRes.revision), 409)).error.code, 'service_in_progress');
+
+  // Excursion no-show from in_progress + calendar visibility + correction back to in_progress keeping immutable history.
+  const nsExcLive = (await ops(`${base}/missions/${nsExcSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, nsExcSvc.revision))).data;
+  const markedExcNs = (await ops(`${base}/missions/${nsExcSvc.mission_id}/no-show`, 'POST', cmd(nsBody({
+    reason: 'SENTINEL-EXC-NO-SHOW',
+  }), nsExcLive.revision))).data;
+  assert.equal(markedExcNs.execution_status, 'no_show');
+  assert.equal(markedExcNs.no_show.wait_minutes, 18);
+  const nsCalExc = (await resActor(`${resBase}/calendar/${nsDate}`)).data.find(item => item.reservation_id === nsExcRes.id);
+  assert.deepEqual(nsCalExc.operational, { mission: 'open', planning_status: 'assigned', execution_status: 'no_show' });
+  assert.doesNotMatch(JSON.stringify(nsCalExc), /SENTINEL-EXC-NO-SHOW|contact_attempts/);
+
+  // Correction from no_show requires reason (422 if missing), cannot go directly to completed (409), and retains history when corrected to pending/in_progress.
+  await ops(`${base}/missions/${nsTransferSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'pending' }, markedTransferNs.revision), 422);
+  await ops(`${base}/missions/${nsTransferSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed', reason: 'Invalido' }, markedTransferNs.revision), 409);
+  const correctedNs = (await ops(`${base}/missions/${nsTransferSvc.mission_id}/transitions`, 'POST', cmd({
+    target_status: 'pending', reason: 'Despacho reabre servicio',
+  }, markedTransferNs.revision))).data;
+  assert.equal(correctedNs.execution_status, 'pending');
+  assert.equal(correctedNs.no_show, null);
+  const nsHistory = (await ops(`${base}/services/${nsTransferSvc.id}/events`)).data;
+  assert.equal(nsHistory[0].event_type, 'execution_transition');
+  assert.equal(nsHistory[1].event_type, 'no_show_recorded');
+  assert.equal(nsHistory[1].reason, 'SENTINEL-NO-SHOW-HTTP-MOTIVO');
+  assert.equal(nsHistory[1].evidence.wait_minutes, 18);
+  assert.equal(nsHistory[1].evidence.contact_attempts.length, 2);
+
+  // Branch scope on no-show endpoint (branch-b gets 404 on branch-a mission).
+  const branchNsRes = (await branchActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Sucursal A NoShow' },
+    route: { scheduled_at: `${nsDate}T10:00:00-04:00`, rate: { choice: 'pending' } },
+  })))).data;
+  const branchNsSvc = (await branchActor(`${base}/services?date=${nsDate}&type=transfer`)).data.find(row => row.reservation_id === branchNsRes.id);
+  await opsBranchClient.request(`${base}/missions/${branchNsSvc.mission_id}/no-show`, 'POST', cmd(nsBody(), branchNsSvc.revision), 404, {
+    'X-Apollo-Membership': opsBranchB,
+  });
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

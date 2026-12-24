@@ -2074,6 +2074,8 @@ export const es = {
       allExecution: "Todos",
       mode: "Modalidad",
       allModes: "Todas",
+      modeTransfersOnlyNotice:
+        "La modalidad solo aplica a traslados; las excursiones no se incluyen mientras este filtro esté activo.",
     },
     planningStatuses: {
       unassigned: "Sin asignar",
@@ -2083,6 +2085,7 @@ export const es = {
       pending: "Pendiente",
       in_progress: "En curso",
       completed: "Completado",
+      no_show: "No-show",
     },
     attention: {
       unassigned: "Sin asignar",
@@ -2106,6 +2109,7 @@ export const es = {
       service: "Servicio",
       mode: "Modalidad",
       assignment: "Asignación",
+      assignmentOrSupplier: "Asignación / Proveedor",
       status: "Estado",
       actions: "Acciones",
     },
@@ -2222,6 +2226,9 @@ export const es = {
       complete: "Completar",
       returnToPending: "Volver a pendiente",
       reopen: "Reabrir",
+      recordNoShow: "Registrar no-show",
+      correctNoShowToPending: "Volver a pendiente",
+      correctNoShowToInProgress: "Pasar a en curso",
       close: "Cerrar",
     },
     detail: {
@@ -2277,6 +2284,7 @@ export const es = {
           lodging: "el alojamiento",
           pickup: "la recogida",
           supplier: "el proveedor",
+          details: "los detalles",
         },
         unassigned: "Se quitó la asignación",
         unassignedExcursion: "Se quitó el proveedor",
@@ -2285,6 +2293,11 @@ export const es = {
           completed: "Ejecución: En curso → Completado",
           returnedToPending: "Corrección: En curso → Pendiente",
           reopened: "Corrección: Completado → En curso (reabierto)",
+          noShowRecorded: "Ejecución: marcado como No-show",
+          noShowFromPending: "Ejecución: Pendiente → No-show",
+          noShowFromInProgress: "Ejecución: En curso → No-show",
+          correctedNoShowToPending: "Corrección: No-show → Pendiente",
+          correctedNoShowToInProgress: "Corrección: No-show → En curso",
         },
       },
     },
@@ -2356,6 +2369,62 @@ export const es = {
         "Devuelve el servicio de Completado a En curso indicando el motivo operativo.",
       reopenExcursionDescription:
         "Devuelve la excursión de Completado a En curso indicando el motivo operativo.",
+      noShowTitle: (code: string) => `Registrar no-show · ${code}`,
+      noShowDescription:
+        "Documenta la llegada al punto, el fin de la espera, al menos un intento de contacto y el motivo operativo.",
+      correctNoShowToPendingTitle: (code: string) => `Corregir no-show a pendiente · ${code}`,
+      correctNoShowToPendingDescription:
+        "Corrige el estado de No-show a Pendiente indicando el motivo operativo. La evidencia anterior se conservará en el historial.",
+      correctNoShowToInProgressTitle: (code: string) => `Corregir no-show a en curso · ${code}`,
+      correctNoShowToInProgressDescription:
+        "Corrige el estado de No-show a En curso indicando el motivo operativo. La evidencia anterior se conservará en el historial.",
+    },
+    noShow: {
+      channels: {
+        phone: "Teléfono",
+        whatsapp: "WhatsApp",
+        email: "Correo electrónico",
+        agency: "Agencia",
+        in_person: "Presencial",
+      },
+      results: {
+        no_answer: "Sin respuesta",
+        unreachable: "Inlocalizable / apagado",
+        left_message: "Mensaje dejado",
+        contacted: "Contactado",
+      },
+      detailHeading: "Registro de no-show",
+      arrivedAtLabel: "Llegada al punto (RD)",
+      waitEndedAtLabel: "Fin de la espera (RD)",
+      waitMinutesLabel: "Espera registrada",
+      waitMinutesValue: (minutes: number) => `${minutes} min`,
+      reasonLabel: "Motivo",
+      recordedAtLabel: "Registrado el (RD)",
+      contactsHeading: "Intentos de contacto",
+      contactChannelLabel: "Canal",
+      contactTimeLabel: "Hora (RD)",
+      contactResultLabel: "Resultado",
+      contactSummary: (index: number, channel: string, when: string, result: string) =>
+        `Contacto ${index}: ${channel} · ${when} · ${result}`,
+      waitHistorySummary: (arrived: string, waitEnded: string, minutes: number) =>
+        `Llegada: ${arrived} · Fin de espera: ${waitEnded} (${minutes} min)`,
+      nowButton: "Ahora",
+      nowButtonAria: (fieldLabel: string) => `Usar fecha y hora actual (RD) para ${fieldLabel}`,
+      addContact: "Añadir intento de contacto",
+      removeContact: (index: number) => `Quitar intento ${index}`,
+      maxContactsHint: "Máximo 10 intentos de contacto.",
+      expectedMinutesPreview: (minutes: number) => `Minutos esperados: ${minutes} min`,
+      expectedMinutesIncomplete:
+        "Minutos esperados: completa llegada y fin de espera para calcularlos.",
+      expectedMinutesInvalid:
+        "Minutos esperados: el fin de la espera debe ser igual o posterior a la llegada.",
+      noCancellationNotice:
+        "Registrar un no-show no cancela la reservación ni genera un reembolso. Mientras siga en No-show, Reservaciones no puede cancelarla ni modificarla; si fue un error, Despacho debe corregir el estado.",
+      dateFieldLabel: "Fecha (RD)",
+      timeFieldLabel: "Hora (RD)",
+      channelPlaceholder: "Selecciona un canal",
+      resultPlaceholder: "Selecciona un resultado",
+      contactLegend: (index: number) => `Intento de contacto ${index}`,
     },
     validation: {
       driverRequired: "Indica el nombre del chofer (máx. 80 caracteres).",
@@ -2368,6 +2437,27 @@ export const es = {
         "El proveedor seleccionado no está disponible o no está autorizado para esta excursión.",
       reasonRequired: "Indica el motivo (1 a 500 caracteres).",
       reasonMaxLength: "El motivo no puede exceder 500 caracteres.",
+      arrivedDateRequired: "Indica la fecha de llegada al punto.",
+      arrivedTimeRequired: "Indica la hora de llegada al punto.",
+      waitEndDateRequired: "Indica la fecha de fin de espera.",
+      waitEndTimeRequired: "Indica la hora de fin de espera.",
+      waitBeforeArrival: "El fin de la espera no puede ser anterior a la llegada.",
+      waitExceeds24h: "La espera no puede superar las 24 horas.",
+      arrivedFuture: "La llegada al punto no puede estar en el futuro.",
+      waitEndFuture: "El fin de la espera no puede estar en el futuro.",
+      arrivedOutOfWindow:
+        "La llegada debe estar dentro de la ventana operativa del servicio (desde 6 h antes hasta 24 h después).",
+      waitEndOutOfWindow:
+        "El fin de la espera no puede superar 24 h después de la hora programada.",
+      contactChannelRequired: "Selecciona el canal de contacto.",
+      contactResultRequired: "Selecciona el resultado del contacto.",
+      contactDateRequired: "Indica la fecha del intento de contacto.",
+      contactTimeRequired: "Indica la hora del intento de contacto.",
+      contactFuture: "La hora del intento de contacto no puede estar en el futuro.",
+      contactOutOfWindow:
+        "El intento de contacto debe estar dentro de la ventana operativa del servicio (desde 6 h antes hasta 24 h después).",
+      contactsAtLeastOne: "Registra al menos un intento de contacto.",
+      contactsMax: "No puedes registrar más de 10 intentos de contacto.",
     },
     errors: {
       loadListFailed: "No se pudo cargar el tablero operativo.",

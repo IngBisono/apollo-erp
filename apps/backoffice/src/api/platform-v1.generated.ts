@@ -366,7 +366,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Transition mission execution status
-         * @description Requires operations.transition. Allows pending->in_progress when assigned and without pending route_changed, in_progress->completed, and reasoned corrections in_progress->pending or completed->in_progress.
+         * @description Requires operations.transition for pending->in_progress, in_progress->completed, in_progress->pending and completed->in_progress, or operations.dispatch for reasoned corrections from no_show to pending or in_progress.
          */
         readonly post: operations["transitionOperationMission"];
         readonly delete?: never;
@@ -395,6 +395,32 @@ export interface paths {
          * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state.
          */
         readonly post: operations["reviewOperationMissionRoute"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/missions/{id}/no-show": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Record mission no-show with structured evidence
+         * @description Requires operations.dispatch. Marks an assigned pending mission without route_changed or an in_progress mission as no_show with arrival, wait end, 1 to 10 contact attempts (closed channel and result enums) and reason. Does not cancel the reservation or issue a refund.
+         */
+        readonly post: operations["recordOperationMissionNoShow"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -2036,6 +2062,47 @@ export interface components {
          * @description Instant projected in America/Santo_Domingo.
          */
         readonly OperationBusinessInstant: string;
+        /**
+         * Format: date-time
+         * @description RFC 3339 instant with mandatory timezone offset.
+         */
+        readonly OperationInstantInput: string;
+        /** @enum {string} */
+        readonly OperationNoShowChannel: "phone" | "whatsapp" | "email" | "agency" | "in_person";
+        /** @enum {string} */
+        readonly OperationNoShowResult: "no_answer" | "unreachable" | "left_message" | "contacted";
+        readonly OperationNoShowContactAttemptInput: {
+            readonly channel: components["schemas"]["OperationNoShowChannel"];
+            readonly attempted_at: components["schemas"]["OperationInstantInput"];
+            readonly result: components["schemas"]["OperationNoShowResult"];
+        };
+        readonly OperationNoShowContactAttempt: {
+            readonly channel: components["schemas"]["OperationNoShowChannel"];
+            readonly attempted_at: components["schemas"]["OperationBusinessInstant"];
+            readonly result: components["schemas"]["OperationNoShowResult"];
+        };
+        readonly OperationNoShowInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly arrived_at: components["schemas"]["OperationInstantInput"];
+            readonly wait_ended_at: components["schemas"]["OperationInstantInput"];
+            readonly contact_attempts: readonly components["schemas"]["OperationNoShowContactAttemptInput"][];
+            readonly reason: string;
+        };
+        readonly OperationNoShow: {
+            readonly arrived_at: components["schemas"]["OperationBusinessInstant"];
+            readonly wait_ended_at: components["schemas"]["OperationBusinessInstant"];
+            readonly wait_minutes: number;
+            readonly contact_attempts: readonly components["schemas"]["OperationNoShowContactAttempt"][];
+            readonly reason: string;
+            readonly recorded_at: components["schemas"]["OperationBusinessInstant"];
+        };
+        readonly OperationNoShowEventEvidence: {
+            readonly arrived_at: components["schemas"]["OperationBusinessInstant"];
+            readonly wait_ended_at: components["schemas"]["OperationBusinessInstant"];
+            readonly wait_minutes: number;
+            readonly contact_attempts: readonly components["schemas"]["OperationNoShowContactAttempt"][];
+        };
         readonly OperationStop: {
             readonly id: components["schemas"]["Uuid"];
             readonly position: number;
@@ -2119,9 +2186,10 @@ export interface components {
             /** @enum {string} */
             readonly planning_status: "unassigned" | "assigned";
             /** @enum {string} */
-            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
             readonly route_changed: boolean;
             readonly assignment: components["schemas"]["OperationAssignmentOwn"] | components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly no_show: components["schemas"]["OperationNoShow"] | null;
             readonly stops: readonly components["schemas"]["OperationStop"][];
             readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
@@ -2169,10 +2237,11 @@ export interface components {
             /** @enum {string} */
             readonly planning_status: "unassigned" | "assigned";
             /** @enum {string} */
-            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
             readonly route_changed: boolean;
             readonly closed: boolean;
             readonly assignment: components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly no_show: components["schemas"]["OperationNoShow"] | null;
             readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
         };
@@ -2219,7 +2288,7 @@ export interface components {
             /** @enum {string} */
             readonly planning_status: "unassigned" | "assigned";
             /** @enum {string} */
-            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
             readonly route_changed: boolean;
             readonly assignment: components["schemas"]["OperationEventAssignment"];
             readonly revision: number;
@@ -2229,13 +2298,14 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed" | "reservation_suspended" | "reservation_cancelled" | "reservation_reactivated";
+            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed" | "reservation_suspended" | "reservation_cancelled" | "reservation_reactivated" | "no_show_recorded";
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
-            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name" | "excursion" | "service_date" | "shift" | "lodging" | "pickup" | "supplier")[];
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name" | "excursion" | "service_date" | "shift" | "lodging" | "pickup" | "supplier" | "details")[];
             readonly before: components["schemas"]["OperationEventMissionState"] | null;
             readonly after: components["schemas"]["OperationEventMissionState"];
+            readonly evidence: components["schemas"]["OperationNoShowEventEvidence"] | null;
             readonly occurred_at: components["schemas"]["UtcInstant"];
         };
         readonly OperationEventPage: {
@@ -2435,6 +2505,7 @@ export interface components {
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
             readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            /** @description 0.00 is a free total. Null means there is no amount yet. */
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";
@@ -3037,7 +3108,7 @@ export interface components {
             /** @enum {string} */
             readonly planning_status: "unassigned" | "assigned";
             /** @enum {string} */
-            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
         };
         readonly ReservationCalendarTransfer: {
             readonly reservation_id: components["schemas"]["Uuid"];
@@ -4622,7 +4693,7 @@ export interface operations {
             readonly query: {
                 readonly date: string;
                 readonly planning_status?: "unassigned" | "assigned";
-                readonly execution_status?: "pending" | "in_progress" | "completed";
+                readonly execution_status?: "pending" | "in_progress" | "completed" | "no_show";
                 readonly type?: "transfer" | "excursion";
                 readonly mode?: "private" | "shared";
                 readonly closed?: "true" | "false";
@@ -4849,6 +4920,48 @@ export interface operations {
                 };
             };
             /** @description Revision, operation or state conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly recordOperationMissionNoShow: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationNoShowInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated operational service marked as no_show */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            /** @description Revision, operation or state transition conflict */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;

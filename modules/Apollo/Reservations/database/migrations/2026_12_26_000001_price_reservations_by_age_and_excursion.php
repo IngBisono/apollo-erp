@@ -59,11 +59,14 @@ return new class extends Migration
             DO $$ BEGIN
                 IF EXISTS (SELECT 1 FROM apollo_reservation_excursions WHERE rate_status = 'authorized')
                     OR EXISTS (SELECT 1 FROM apollo_reservation_routes
-                        WHERE rate_child_amount IS NOT NULL OR rate_infant_amount IS NOT NULL OR total_amount = 0)
+                        WHERE rate_child_amount IS NOT NULL
+                            OR rate_infant_amount IS NOT NULL
+                            OR total_amount = 0
+                            OR total_amount > 9999999999999.99)
                     OR EXISTS (SELECT 1 FROM apollo_reservation_changes
                         WHERE after->'excursion'->>'rate_status' = 'authorized'
                             OR jsonb_path_exists(after, '$.routes[*] ? (@.rate.child_amount != null || @.rate.infant_amount != null)')) THEN
-                    RAISE EXCEPTION 'Cannot downgrade reservations with excursion rates, age amounts or free totals';
+                    RAISE EXCEPTION 'Cannot downgrade reservations with excursion rates, age amounts, free totals or oversized transfer totals';
                 END IF;
             END $$;
             ALTER TABLE apollo_reservation_excursions

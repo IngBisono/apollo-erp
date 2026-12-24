@@ -482,7 +482,7 @@ export type OperationsUrlSearch = {
   date: string;
   type: "all" | "transfer" | "excursion";
   planning_status: "all" | "unassigned" | "assigned";
-  execution_status: "all" | "pending" | "in_progress" | "completed";
+  execution_status: "all" | "pending" | "in_progress" | "completed" | "no_show";
   mode: "all" | "private" | "shared";
   /** Shows the services withdrawn from the date instead of the active ones. */
   closed: boolean;
@@ -491,7 +491,7 @@ export type OperationsUrlSearch = {
 
 const OPERATION_TYPES = ["transfer", "excursion"] as const;
 const OPERATION_PLANNING_STATUSES = ["unassigned", "assigned"] as const;
-const OPERATION_EXECUTION_STATUSES = ["pending", "in_progress", "completed"] as const;
+const OPERATION_EXECUTION_STATUSES = ["pending", "in_progress", "completed", "no_show"] as const;
 
 export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
   return {

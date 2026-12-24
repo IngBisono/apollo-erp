@@ -13,6 +13,7 @@ use Apollo\Identity\IdentityServiceProvider;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Domain\AssignmentInput;
+use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Parties\Application\Parties;
 use Apollo\Parties\Application\PartyCommand;
@@ -120,6 +121,49 @@ if (($argv[1] ?? '') === 'assign-contender') {
         );
         check(false, 'Competing assignment with stale revision must fail');
     } catch (OperationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+if (($argv[1] ?? '') === 'no-show-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    $clockRef->now = new DateTimeImmutable($input['now']);
+    try {
+        $operations->recordNoShow(
+            $input['mission_id'],
+            $input['operation_id'],
+            (int) $input['expected_revision'],
+            NoShowInput::create(
+                $input['arrived_at'],
+                $input['wait_ended_at'],
+                [['channel' => 'phone', 'attempted_at' => $input['attempted_at'], 'result' => 'no_answer']],
+                'No-show concurrente',
+            ),
+        );
+        echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+    } catch (OperationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+if (($argv[1] ?? '') === 'cancel-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $reservations->changeStatus(new ReservationStatusCommand(
+            $input['reservation_id'],
+            $input['operation_id'],
+            (int) $input['expected_revision'],
+            ReservationStatus::Cancelled,
+            'Cancelación concurrente',
+        ));
+        echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+    } catch (ReservationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
     exit;
@@ -301,15 +345,16 @@ check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['ch
 // Set it aside only inside a transaction that is always rolled back, triggers and schema included.
 $incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
     ->where(static fn ($query) => $query
-        ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated'])
-        ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier'])")
+        ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated', 'no_show_recorded'])
+        ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier','details'])")
         ->orWhereIn('mission_id', static function ($sub): void {
-            $sub->select('id')->from('apollo_operations_missions')->where('service_type', 'excursion');
+            $sub->select('id')->from('apollo_operations_missions')->where('service_type', 'excursion')->orWhere('execution_status', 'no_show');
         }));
 $incompatibleHistory = static fn (): array => [
     DB::table('apollo_operations_missions')->where('closed', true)->orderBy('id')->pluck('id')->all(),
     $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
     DB::table('apollo_operations_services')->where('service_type', 'excursion')->orderBy('id')->pluck('id')->all(),
+    DB::table('apollo_operations_missions')->where('execution_status', 'no_show')->orderBy('id')->pluck('id')->all(),
 ];
 $withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory): void {
     DB::beginTransaction();
@@ -328,11 +373,13 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
         DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_withdrawn_final');
         DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_retain');
         DB::table('apollo_operations_missions')->where('service_type', 'excursion')->delete();
+        DB::table('apollo_operations_missions')->where('execution_status', 'no_show')
+            ->update(['execution_status' => 'pending', 'no_show_evidence' => null]);
         DB::table('apollo_operations_missions')->where('closed', true)
             ->update(['closed' => false, 'closed_cause' => null, 'closed_scheduled_at' => null]);
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_retain');
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
-        check($incompatibleHistory() === [[], [], []], 'Rollback checks start without incompatible history');
+        check($incompatibleHistory() === [[], [], [], []], 'Rollback checks start without incompatible history');
         $test();
     } finally {
         DB::rollBack();
@@ -340,10 +387,28 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
 };
 
 $sharedHistory = $incompatibleHistory();
+$operationConstraints = static fn (): array => DB::table('pg_constraint')
+    ->whereRaw("conrelid IN ('apollo_operations_missions'::regclass, 'apollo_operations_mission_events'::regclass)")
+    ->orderByRaw('conrelid::regclass::text, conname')
+    ->selectRaw("conrelid::regclass::text || '.' || conname AS name, pg_get_constraintdef(oid) AS definition")
+    ->pluck('definition', 'name')->all();
+// Applying and reverting a migration must leave every constraint, its own or not, exactly as it was.
+$reapply = static function (object $migration, string $name) use ($operationConstraints): void {
+    $previous = $operationConstraints();
+    $migration->up();
+    $migration->down();
+    check($operationConstraints() === $previous, $name.' rollback restores the previous constraints');
+    $migration->up();
+};
 $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
 $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
 $excursionServicesMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_25_000001_support_excursion_services.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $unassignedSvcId, $operations): void {
+$noShowMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_26_000001_support_mission_no_show.php';
+$detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_27_000001_allow_excursion_details_in_changed_fields.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $unassignedSvcId, $operations, $reapply): void {
+    $detailsChangedMigration->down();
+    $noShowMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'no_show_evidence'), 'No-show rollback removes no_show_evidence');
     $excursionServicesMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'service_type'), 'Excursion operations rollback removes service_type');
     $withdrawalMigration->down();
@@ -352,12 +417,14 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $syncMigration->up();
     $withdrawalMigration->up();
     $excursionServicesMigration->up();
+    $reapply($noShowMigration, 'No-show');
+    $reapply($detailsChangedMigration, 'Excursion details');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -376,6 +443,8 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $detailsChangedMigration->down();
+            $noShowMigration->down();
             $excursionServicesMigration->down();
             $withdrawalMigration->down();
             $syncMigration->down();
@@ -386,7 +455,8 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
     });
 }
 check($incompatibleHistory() === $sharedHistory && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed')
-    && DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'service_type'),
+    && DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'service_type')
+    && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'no_show_evidence'),
     'Migration rollback checks leave shared history and schema untouched');
 
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
@@ -445,11 +515,11 @@ DB::table('apollo_operations_mission_events')->insert([
         'action'     => 'assign', 'mission_id' => $legacyMissionId, 'expected_revision' => 1,
         'assignment' => $legacyAssignment->toArray(), 'reason' => null,
     ], JSON_THROW_ON_ERROR)),
-    'reason'              => null,
-    'changed_fields'      => '[]',
-    'before'              => json_encode($legacyMissionBefore, JSON_THROW_ON_ERROR),
-    'after'               => json_encode($legacyMissionAfter, JSON_THROW_ON_ERROR),
-    'occurred_at'         => gmdate('c'),
+    'reason'         => null,
+    'changed_fields' => '[]',
+    'before'         => json_encode($legacyMissionBefore, JSON_THROW_ON_ERROR),
+    'after'          => json_encode($legacyMissionAfter, JSON_THROW_ON_ERROR),
+    'occurred_at'    => gmdate('c'),
 ]);
 $legacyEvents = array_column($operations->events((string) $legacySvc->id, 1)['data'], null, 'operation_id');
 $legacyEvent = $legacyEvents[$legacyAssignmentOp];
@@ -609,7 +679,7 @@ fails(fn () => $operations->suppliers(), AccessDenied::class);
 fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);
 fails(fn () => $operations->reviewRoute($missionId, (string) Str::uuid(), 5, null), AccessDenied::class);
 fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
-$capabilitiesRef->capabilities = ['operations.dispatch'];
+$capabilitiesRef->capabilities = ['operations.dispatch', 'operations.view'];
 fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
 $capabilitiesRef->capabilities = ['operations.transition'];
 fails(fn () => $operations->suppliers(), AccessDenied::class);
@@ -1031,6 +1101,313 @@ try {
     check(false, 'Excursion migration rollback must refuse once excursion services exist');
 } catch (QueryException $error) {
     check(str_contains($error->getMessage(), 'Cannot roll back excursion operations support'), 'Excursion rollback explains its refusal');
+}
+
+// Editing only excursion details marks route_changed with ['details'] (never storing details text in mission events); unchanged edit creates no event; all 8 fields fit CHECK (1..8).
+$detailsResId = (string) Str::uuid();
+$detailsCmd = static fn (int $revision, string $details, string $date = '2032-02-09', ?string $supplier = null): ReservationCommand => new ReservationCommand(
+    $detailsResId,
+    $revision === 0 ? $detailsResId : (string) Str::uuid(),
+    $revision,
+    new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 2, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+    [],
+    new ExcursionReservationInput($excursionAId, $date, $excursionAShiftId, OPS_LODGING, $supplier ?? $excSupplierA, true, '08:15', 'Lobby Principal', $details),
+);
+$reservations->apply($detailsCmd(0, 'DETALLE-PRIVADO-INICIAL'));
+$detailsSvc = $operations->listServices('2032-02-09', ['type' => 'excursion'], 1)['data'][0];
+$reservations->apply($detailsCmd(1, 'DETALLE-PRIVADO-EDITADO-PII'));
+$afterDetailsOnly = $operations->findService($detailsSvc['id']);
+$detailsEvents = $operations->events($detailsSvc['id'], 1)['data'];
+check($afterDetailsOnly['route_changed'] === true && $afterDetailsOnly['details'] === 'DETALLE-PRIVADO-EDITADO-PII'
+    && $detailsEvents[0]['event_type'] === 'route_changed'
+    && $detailsEvents[0]['changed_fields'] === ['details']
+    && ! str_contains(json_encode($detailsEvents, JSON_THROW_ON_ERROR), 'DETALLE-PRIVADO-EDITADO-PII'),
+    'Editing only excursion details flags route_changed with details field name only');
+$operations->reviewRoute($detailsSvc['mission_id'], (string) Str::uuid(), $afterDetailsOnly['revision'], 'Detalles revisados');
+$eventsBeforeNoop = count($operations->events($detailsSvc['id'], 1)['data']);
+$reservations->apply($detailsCmd(2, 'DETALLE-PRIVADO-EDITADO-PII'));
+$afterNoopDetails = $operations->findService($detailsSvc['id']);
+check($afterNoopDetails['route_changed'] === false
+    && count($operations->events($detailsSvc['id'], 1)['data']) === $eventsBeforeNoop,
+    'Editing excursion without changing details or other fields produces no route_changed event');
+
+// All 8 excursion fields changed simultaneously pass CHECK 1..8.
+$reservations->apply(new ReservationCommand(
+    $detailsResId, (string) Str::uuid(), 3,
+    new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 3, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+    [],
+    new ExcursionReservationInput($excursionBId, '2032-02-11', $excursionBShiftId, null, $excSupplierOther, true, '09:30', 'Muelle Norte', 'DETALLE-8-CAMPOS'),
+));
+$all8Events = $operations->events($detailsSvc['id'], 1)['data'];
+check(count($all8Events[0]['changed_fields']) === 8
+    && in_array('details', $all8Events[0]['changed_fields'], true),
+    'Editing all 8 excursion fields records all 8 names cleanly');
+try {
+    $detailsChangedMigration->down();
+    check(false, 'Details migration rollback must refuse once details history exists');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back excursion details change tracking'), 'Details rollback explains its refusal');
+}
+
+// 14. No-show: transfer & excursion, permissions, idempotency, Reservations 409 lock, correction keeping immutable history, race vs cancel, SQL guards.
+$clockRef->now = new DateTimeImmutable('2032-01-29T15:00:00-04:00');
+$noShowTransferId = (string) Str::uuid();
+$noShowTransfer = $reservations->apply(opsReservationCommand($noShowTransferId, $noShowTransferId, 0, '2032-01-29T14:00:00-04:00'));
+$noShowTransferSvc = $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'][0];
+$noShowTransferMission = $noShowTransferSvc['mission_id'];
+
+$noShowSampleInput = NoShowInput::create(
+    '2032-01-29T14:00:00-04:00',
+    '2032-01-29T14:22:00-04:00',
+    [
+        ['channel' => 'phone', 'attempted_at' => '2032-01-29T14:05:00-04:00', 'result' => 'no_answer'],
+        ['channel' => 'whatsapp', 'attempted_at' => '2032-01-29T14:18:00-04:00', 'result' => 'left_message'],
+    ],
+    'SENTINEL-MOTIVO-NO-SHOW-PRIVADO',
+);
+
+// Unassigned mission cannot become no_show.
+try {
+    $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 1, $noShowSampleInput);
+    check(false, 'Unassigned mission must reject no-show');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Unassigned mission returns invalid_transition on no-show');
+}
+
+// Assign, trigger route_changed -> rejected until route reviewed.
+$operations->assign($noShowTransferMission, (string) Str::uuid(), 1, AssignmentInput::own('Chofer NS', 'Van NS'), null);
+$noShowTransfer = $reservations->apply(opsReservationCommand($noShowTransferId, (string) Str::uuid(), 1, '2032-01-29T14:00:00-04:00', 3));
+try {
+    $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 3, $noShowSampleInput);
+    check(false, 'Route-changed mission must reject no-show');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Route-changed mission returns invalid_transition on no-show');
+}
+$operations->reviewRoute($noShowTransferMission, (string) Str::uuid(), 3, 'Revisado antes de no-show');
+
+// Capability checks: view and transition-only cannot recordNoShow; only dispatch can.
+foreach ([['operations.view'], ['operations.transition']] as $caps) {
+    $capabilitiesRef->capabilities = $caps;
+    fails(fn () => $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 4, $noShowSampleInput), AccessDenied::class);
+}
+$capabilitiesRef->capabilities = ['operations.dispatch', 'operations.view'];
+
+// Record no-show from pending (assigned, !route_changed) with idempotent replay and conflict check.
+$noShowOpId = (string) Str::uuid();
+$markedNoShow = $operations->recordNoShow($noShowTransferMission, $noShowOpId, 4, $noShowSampleInput);
+check($markedNoShow['execution_status'] === 'no_show'
+    && $markedNoShow['attention'] === []
+    && $markedNoShow['no_show']['wait_minutes'] === 22
+    && $markedNoShow['no_show']['recorded_at'] === '2032-01-29T15:00:00-04:00'
+    && count($markedNoShow['no_show']['contact_attempts']) === 2
+    && $markedNoShow['no_show']['reason'] === 'SENTINEL-MOTIVO-NO-SHOW-PRIVADO',
+    'Assigned pending mission transitions to no_show with structured evidence and injected clock recorded_at');
+check($operations->recordNoShow($noShowTransferMission, $noShowOpId, 4, $noShowSampleInput) == $markedNoShow,
+    'No-show replay returns identical snapshot');
+try {
+    $operations->recordNoShow(
+        $noShowTransferMission,
+        $noShowOpId,
+        4,
+        NoShowInput::create('2032-01-29T14:00:00-04:00', '2032-01-29T14:22:00-04:00', [['channel' => 'phone', 'attempted_at' => '2032-01-29T14:05:00-04:00', 'result' => 'no_answer']], 'Motivo distinto'),
+    );
+    check(false, 'Altered no-show replay must conflict');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'conflict', 'Altered no-show replay returns conflict');
+}
+check(array_column($operations->listServices('2032-01-29', ['execution_status' => 'no_show'], 1)['data'], 'id') === [$noShowTransferSvc['id']],
+    'Operations list filters by execution_status=no_show');
+
+// While in no_show: Reservations cannot suspend, cancel, edit operational fields, restore or reactivate; OperationalStatusDirectory exposes only execution_status=no_show.
+$capabilitiesRef->capabilities = null;
+foreach ([ReservationStatus::Suspended, ReservationStatus::Cancelled] as $target) {
+    try {
+        $setStatus($noShowTransferId, $noShowTransfer['revision'], $target);
+        check(false, 'Reservation with no_show mission must reject '.$target->value);
+    } catch (ReservationConflict $conflict) {
+        check($conflict->errorCode === 'service_in_progress', 'No-show blocks reservation '.$target->value.' with service_in_progress');
+    }
+}
+try {
+    $reservations->apply(opsReservationCommand($noShowTransferId, (string) Str::uuid(), $noShowTransfer['revision'], '2032-01-29T16:00:00-04:00', 3));
+    check(false, 'Reservation with no_show mission must reject schedule edit');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'No-show blocks operational reservation edit');
+}
+try {
+    $reservations->restore(new ReservationRestoreCommand($noShowTransferId, (string) Str::uuid(), $noShowTransfer['revision'], 1, 'Intento retroactivo'));
+    check(false, 'Reservation with no_show mission must reject restore');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'No-show blocks retroactive restore');
+}
+$reactivateNoShowSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314', null, $noShowTransferId,
+    $noShowTransfer['routes'][0]['id'], false, [], '2032-01-29T15:00:00+00:00', TransferRouteKind::Arrival, isReactivation: true,
+);
+try {
+    DB::transaction(fn () => $originalSync->syncRoute($reactivateNoShowSync));
+    check(false, 'Direct reactivation sync must never reopen a no_show mission');
+} catch (RouteSyncConflict|OperationalServiceInProgress) {
+    check($operations->findService($noShowTransferSvc['id'])['execution_status'] === 'no_show', 'No-show survives rejected reactivation');
+}
+check($statuses->byRouteIds(OPS_OPERATOR, [$noShowTransfer['routes'][0]['id']]) === [
+    $noShowTransfer['routes'][0]['id'] => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show'],
+], 'OperationalStatusDirectory exposes execution_status=no_show without evidence or reason');
+$resVoucherJson = json_encode($reservations->voucher($noShowTransferId), JSON_THROW_ON_ERROR);
+check(! str_contains($resVoucherJson, 'SENTINEL-MOTIVO-NO-SHOW-PRIVADO') && ! str_contains($resVoucherJson, 'no_show'),
+    'Reservation voucher never contains no-show state, evidence, or reason');
+
+// Correction from no_show: transition-only gets 403; dispatch without reason gets 422; dispatch -> completed gets 409; dispatch -> pending/in_progress with reason succeeds while preserving history!
+$capabilitiesRef->capabilities = ['operations.transition'];
+fails(fn () => $operations->transition($noShowTransferMission, (string) Str::uuid(), 5, 'pending', 'Sin despacho'), AccessDenied::class);
+fails(fn () => $operations->transition($noShowTransferMission, (string) Str::uuid(), 5, 'in_progress', 'Sin despacho'), AccessDenied::class);
+$capabilitiesRef->capabilities = ['operations.dispatch', 'operations.view'];
+fails(fn () => $operations->transition($noShowTransferMission, (string) Str::uuid(), 5, 'pending', null), InvalidArgumentException::class);
+try {
+    $operations->transition($noShowTransferMission, (string) Str::uuid(), 5, 'completed', 'Directo a completado');
+    check(false, 'Cannot transition directly from no_show to completed');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'no_show -> completed rejected with invalid_transition');
+}
+
+$correctedPending = $operations->transition($noShowTransferMission, (string) Str::uuid(), 5, 'pending', 'Pasajero localizado antes de salir');
+check($correctedPending['execution_status'] === 'pending' && $correctedPending['no_show'] === null && $correctedPending['revision'] === 6,
+    'Dispatch corrects no_show -> pending with reason and clears active no_show block');
+// Replaying original no_show operation_id still yields the recorded no_show snapshot!
+check($operations->recordNoShow($noShowTransferMission, $noShowOpId, 4, $noShowSampleInput)['execution_status'] === 'no_show',
+    'Original no_show replay remains stable after correction');
+$noShowEventsAfterCorrection = $operations->events($noShowTransferSvc['id'], 1)['data'];
+check($noShowEventsAfterCorrection[0]['event_type'] === 'execution_transition'
+    && $noShowEventsAfterCorrection[0]['before']['execution_status'] === 'no_show'
+    && $noShowEventsAfterCorrection[0]['after']['execution_status'] === 'pending'
+    && $noShowEventsAfterCorrection[1]['event_type'] === 'no_show_recorded'
+    && $noShowEventsAfterCorrection[1]['occurred_at'] === '2032-01-29T19:00:00+00:00'
+    && $noShowEventsAfterCorrection[1]['reason'] === 'SENTINEL-MOTIVO-NO-SHOW-PRIVADO'
+    && $noShowEventsAfterCorrection[1]['evidence']['wait_minutes'] === 22
+    && count($noShowEventsAfterCorrection[1]['evidence']['contact_attempts']) === 2,
+    'Immutable mission history retains no_show evidence, injected clock occurred_at, and reason after correction');
+
+// Transition from in_progress -> no_show -> in_progress (correction) -> completed, and verify completed cannot become no_show.
+$capabilitiesRef->capabilities = null;
+$operations->transition($noShowTransferMission, (string) Str::uuid(), 6, 'in_progress', null);
+$noShowFromLive = $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 7, $noShowSampleInput);
+check($noShowFromLive['execution_status'] === 'no_show' && $noShowFromLive['revision'] === 8, 'in_progress -> no_show succeeds');
+$correctedInProgress = $operations->transition($noShowTransferMission, (string) Str::uuid(), 8, 'in_progress', 'Se ubicó al pasajero en lobby');
+check($correctedInProgress['execution_status'] === 'in_progress' && $correctedInProgress['revision'] === 9, 'no_show -> in_progress succeeds');
+$operations->transition($noShowTransferMission, (string) Str::uuid(), 9, 'completed', null);
+try {
+    $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 10, $noShowSampleInput);
+    check(false, 'Completed mission must reject no_show');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Completed mission rejects no_show');
+}
+
+// Excursion service no-show + OperationalStatusDirectory + withdrawn mission cannot become no_show.
+$noShowExcId = (string) Str::uuid();
+$reservations->apply($excResCmd($noShowExcId, 0, '2032-01-29', supplier: $excSupplierA, pickupTime: '13:30'));
+$noShowExcSvc = $operations->listServices('2032-01-29', ['type' => 'excursion'], 1)['data'][0];
+$excNoShowInput = NoShowInput::create(
+    '2032-01-29T13:30:00-04:00',
+    '2032-01-29T13:50:00-04:00',
+    [['channel' => 'agency', 'attempted_at' => '2032-01-29T13:40:00-04:00', 'result' => 'contacted']],
+    'Agencia confirmó que no abordó',
+);
+$excMarkedNoShow = $operations->recordNoShow($noShowExcSvc['mission_id'], (string) Str::uuid(), 1, $excNoShowInput);
+check($excMarkedNoShow['type'] === 'excursion' && $excMarkedNoShow['execution_status'] === 'no_show'
+    && $excMarkedNoShow['no_show']['wait_minutes'] === 20,
+    'Excursion mission transitions to no_show');
+check($statuses->byExcursionReservationIds(OPS_OPERATOR, [$noShowExcId]) === [
+    $noShowExcId => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show'],
+], 'OperationalStatusDirectory reports excursion no_show without evidence');
+
+$withdrawnNoShowResId = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($withdrawnNoShowResId, $withdrawnNoShowResId, 0, '2032-01-29T14:00:00-04:00'));
+$withdrawnNoShowSvc = array_values(array_filter(
+    $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
+    static fn (array $row): bool => $row['reservation_id'] === $withdrawnNoShowResId,
+))[0];
+$operations->assign($withdrawnNoShowSvc['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer W', 'Van W'), null);
+$setStatus($withdrawnNoShowResId, 1, ReservationStatus::Cancelled);
+try {
+    $operations->recordNoShow($withdrawnNoShowSvc['mission_id'], (string) Str::uuid(), 3, $noShowSampleInput);
+    check(false, 'Withdrawn mission must reject no_show');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Withdrawn mission rejects no_show');
+}
+
+// Race condition: concurrent no-show vs reservation cancellation (both winner directions).
+$raceNsResId1 = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($raceNsResId1, $raceNsResId1, 0, '2032-01-29T14:00:00-04:00'));
+$raceNsSvc1 = array_values(array_filter(
+    $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
+    static fn (array $row): bool => $row['reservation_id'] === $raceNsResId1,
+))[0];
+$operations->assign($raceNsSvc1['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer R1', 'Van R1'), null);
+$cancelConn = 'apollo-ops-ns-cancel-'.Str::uuid();
+$cancelProc = new Process([PHP_BINARY, __FILE__, 'cancel-contender'], input: json_encode([
+    'reservation_id'    => $raceNsResId1, 'operation_id' => (string) Str::uuid(),
+    'expected_revision' => 1, 'connection' => $cancelConn,
+], JSON_THROW_ON_ERROR), timeout: 55);
+$cancelRaceJson = postgresContender($cancelProc, $cancelConn, function () use ($operations, $raceNsSvc1, $noShowSampleInput): void {
+    $operations->recordNoShow($raceNsSvc1['mission_id'], (string) Str::uuid(), 2, $noShowSampleInput);
+}, 'transactionid');
+check(json_decode($cancelRaceJson, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'service_in_progress']
+    && $operations->findService($raceNsSvc1['id'])['execution_status'] === 'no_show'
+    && $reservations->find($raceNsResId1)['status'] === 'active',
+    'When no-show wins the race, concurrent reservation cancellation gets service_in_progress');
+
+$raceNsResId2 = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($raceNsResId2, $raceNsResId2, 0, '2032-01-29T14:00:00-04:00'));
+$raceNsSvc2 = array_values(array_filter(
+    $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
+    static fn (array $row): bool => $row['reservation_id'] === $raceNsResId2,
+))[0];
+$operations->assign($raceNsSvc2['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer R2', 'Van R2'), null);
+$nsConn = 'apollo-ops-cancel-ns-'.Str::uuid();
+$nsProc = new Process([PHP_BINARY, __FILE__, 'no-show-contender'], input: json_encode([
+    'mission_id'        => $raceNsSvc2['mission_id'], 'operation_id' => (string) Str::uuid(),
+    'expected_revision' => 2, 'connection' => $nsConn, 'now' => '2032-01-29T15:00:00-04:00',
+    'arrived_at'        => '2032-01-29T14:00:00-04:00', 'wait_ended_at' => '2032-01-29T14:20:00-04:00',
+    'attempted_at'      => '2032-01-29T14:05:00-04:00',
+], JSON_THROW_ON_ERROR), timeout: 55);
+$nsRaceJson = postgresContender($nsProc, $nsConn, function () use ($setStatus, $raceNsResId2): void {
+    $setStatus($raceNsResId2, 1, ReservationStatus::Cancelled);
+}, 'transactionid');
+check(in_array(json_decode($nsRaceJson, true, flags: JSON_THROW_ON_ERROR)['error'] ?? null, ['conflict', 'invalid_transition'], true)
+    && $reservations->find($raceNsResId2)['status'] === 'cancelled'
+    && $operations->findService($raceNsSvc2['id'])['closed'] === true,
+    'When cancellation wins the race, concurrent no-show gets 409 conflict');
+
+// SQL constraint guards for no_show_evidence & rollback refusal when no-show data exists.
+try {
+    DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $raceNsSvc1['mission_id'])
+        ->update(['no_show_evidence' => null]);
+    check(false, 'PostgreSQL must require no_show_evidence when execution_status=no_show');
+} catch (QueryException $error) {
+    check($error->getCode() === '23514', 'no_show_evidence SQL invariant holds');
+}
+$closeAs = static fn (string $status): int => DB::table('apollo_operations_missions')
+    ->where('operator_id', OPS_OPERATOR)->where('id', $raceNsSvc1['mission_id'])
+    ->update([
+        'closed'           => true, 'closed_cause' => 'route_removed', 'route_changed' => false, 'execution_status' => $status,
+        'no_show_evidence' => $status === 'no_show' ? '{}' : null,
+    ]);
+foreach (['no_show', 'in_progress', 'completed'] as $status) {
+    try {
+        $closeAs($status);
+        check(false, 'PostgreSQL must reject a withdrawn mission in '.$status);
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514' && str_contains($error->getMessage(), 'apollo_operations_missions_closed_check'), 'Withdrawn missions stay pending: '.$status);
+    }
+}
+DB::beginTransaction();
+check($closeAs('pending') === 1, 'A pending mission can still be withdrawn');
+DB::rollBack();
+try {
+    $noShowMigration->down();
+    check(false, 'No-show migration rollback must refuse once no-show data exists');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back no-show operations support'), 'No-show rollback explains its refusal');
 }
 
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

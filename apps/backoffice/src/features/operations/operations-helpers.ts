@@ -1,22 +1,30 @@
-import type {
-  OperationAssignInput,
-  OperationAssignment,
-  OperationAttentionFlag,
-  OperationChangedField,
-  OperationEventAssignment,
-  OperationExcursionPickup,
-  OperationExecutionStatus,
-  OperationMissionEvent,
-  OperationPlanningStatus,
-  OperationRouteReviewInput,
-  OperationService,
-  OperationServiceType,
-  OperationTransitionInput,
+import {
+  NO_SHOW_CHANNELS,
+  NO_SHOW_MAX_CONTACT_ATTEMPTS,
+  NO_SHOW_RESULTS,
+  type OperationAssignInput,
+  type OperationAssignment,
+  type OperationAttentionFlag,
+  type OperationChangedField,
+  type OperationEventAssignment,
+  type OperationExcursionPickup,
+  type OperationExecutionStatus,
+  type OperationMissionEvent,
+  type OperationNoShowChannel,
+  type OperationNoShowContactAttemptInput,
+  type OperationNoShowInput,
+  type OperationNoShowResult,
+  type OperationPlanningStatus,
+  type OperationRouteReviewInput,
+  type OperationService,
+  type OperationServiceType,
+  type OperationTransitionInput,
 } from "../../api/operations-api";
 import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import {
+  composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
   formatSantoDomingoDateTime,
 } from "../reservations/santo-domingo-time";
@@ -236,6 +244,37 @@ export function formatOperationEventLines(
     ];
   }
 
+  if (event.event_type === "no_show_recorded") {
+    const prevStatus = before?.execution_status;
+    const heading =
+      prevStatus === "pending"
+        ? copy.executionTransitions.noShowFromPending
+        : prevStatus === "in_progress"
+          ? copy.executionTransitions.noShowFromInProgress
+          : copy.executionTransitions.noShowRecorded;
+    const lines: string[] = [heading];
+    if (event.evidence) {
+      lines.push(
+        es.operations.noShow.waitHistorySummary(
+          formatOperationDateTime(event.evidence.arrived_at),
+          formatOperationDateTime(event.evidence.wait_ended_at),
+          event.evidence.wait_minutes,
+        ),
+      );
+      event.evidence.contact_attempts.forEach((attempt, index) => {
+        lines.push(
+          es.operations.noShow.contactSummary(
+            index + 1,
+            formatNoShowChannel(attempt.channel),
+            formatOperationDateTime(attempt.attempted_at),
+            formatNoShowResult(attempt.result),
+          ),
+        );
+      });
+    }
+    return lines;
+  }
+
   // execution_transition
   const prevStatus = before?.execution_status;
   const nextStatus = after.execution_status;
@@ -251,9 +290,23 @@ export function formatOperationEventLines(
   if (prevStatus === "completed" && nextStatus === "in_progress") {
     return [copy.executionTransitions.reopened];
   }
+  if (prevStatus === "no_show" && nextStatus === "pending") {
+    return [copy.executionTransitions.correctedNoShowToPending];
+  }
+  if (prevStatus === "no_show" && nextStatus === "in_progress") {
+    return [copy.executionTransitions.correctedNoShowToInProgress];
+  }
   return [
     `${prevStatus ? formatOperationExecutionStatus(prevStatus) : "—"} → ${formatOperationExecutionStatus(nextStatus)}`,
   ];
+}
+
+export function formatNoShowChannel(channel: OperationNoShowChannel): string {
+  return es.operations.noShow.channels[channel];
+}
+
+export function formatNoShowResult(result: OperationNoShowResult): string {
+  return es.operations.noShow.results[result];
 }
 
 export function formatOperationModeSummary(mode: "private" | "shared"): string {
@@ -410,7 +463,7 @@ export function buildUnassignCommandBody(
 
 export function buildTransitionCommandBody(
   expectedRevision: number,
-  targetStatus: OperationExecutionStatus,
+  targetStatus: TransitionCommandBody["target_status"],
   reason: string | null,
 ): TransitionCommandBody {
   return {
@@ -427,5 +480,202 @@ export function buildRouteReviewCommandBody(
   return {
     expected_revision: expectedRevision,
     ...(reason ? { reason } : {}),
+  };
+}
+
+export type NoShowContactAttemptDraft = {
+  channel: "" | OperationNoShowChannel;
+  date: string;
+  time: string;
+  result: "" | OperationNoShowResult;
+};
+
+export type NoShowFormValues = {
+  arrived_date: string;
+  arrived_time: string;
+  wait_ended_date: string;
+  wait_ended_time: string;
+  contact_attempts: NoShowContactAttemptDraft[];
+  reason: string;
+};
+
+export type NoShowCommandBody = Omit<OperationNoShowInput, "operation_id">;
+
+const NO_SHOW_EARLY_WINDOW_MS = 6 * 3600 * 1000;
+const NO_SHOW_LATE_WINDOW_MS = 24 * 3600 * 1000;
+const NO_SHOW_MAX_WAIT_MS = 24 * 3600 * 1000;
+
+export function emptyNoShowContactAttempt(): NoShowContactAttemptDraft {
+  return { channel: "", date: "", time: "", result: "" };
+}
+
+export function computeNoShowWaitMinutes(
+  arrivedDate: string,
+  arrivedTime: string,
+  waitEndedDate: string,
+  waitEndedTime: string,
+): { status: "incomplete" | "invalid_order" | "valid"; minutes: number | null } {
+  const arrivedIso = composeSantoDomingoInstant(arrivedDate, arrivedTime);
+  const waitEndedIso = composeSantoDomingoInstant(waitEndedDate, waitEndedTime);
+  if (!arrivedIso || !waitEndedIso) {
+    return { status: "incomplete", minutes: null };
+  }
+  const diffMs = Date.parse(waitEndedIso) - Date.parse(arrivedIso);
+  if (diffMs < 0) {
+    return { status: "invalid_order", minutes: null };
+  }
+  return { status: "valid", minutes: Math.floor(diffMs / 60_000) };
+}
+
+export function validateNoShowDraft(
+  values: NoShowFormValues,
+  scheduledAtIso: string,
+  nowMs: number = Date.now(),
+): {
+  fieldErrors: Record<string, string>;
+  body: Omit<NoShowCommandBody, "expected_revision"> | null;
+} {
+  const fieldErrors: Record<string, string> = {};
+  const v = es.operations.validation;
+
+  const arrivedDate = values.arrived_date.trim();
+  const arrivedTime = values.arrived_time.trim();
+  const waitEndedDate = values.wait_ended_date.trim();
+  const waitEndedTime = values.wait_ended_time.trim();
+
+  const arrivedIso = composeSantoDomingoInstant(arrivedDate, arrivedTime);
+  if (!arrivedDate) {
+    fieldErrors.arrived_date = v.arrivedDateRequired;
+  } else if (!arrivedIso) {
+    if (!arrivedTime) {
+      fieldErrors.arrived_time = v.arrivedTimeRequired;
+    } else {
+      fieldErrors.arrived_date = v.arrivedDateRequired;
+    }
+  }
+
+  const waitEndedIso = composeSantoDomingoInstant(waitEndedDate, waitEndedTime);
+  if (!waitEndedDate) {
+    fieldErrors.wait_ended_date = v.waitEndDateRequired;
+  } else if (!waitEndedIso) {
+    if (!waitEndedTime) {
+      fieldErrors.wait_ended_time = v.waitEndTimeRequired;
+    } else {
+      fieldErrors.wait_ended_date = v.waitEndDateRequired;
+    }
+  }
+
+  const arrivedMs = arrivedIso ? Date.parse(arrivedIso) : Number.NaN;
+  const waitEndedMs = waitEndedIso ? Date.parse(waitEndedIso) : Number.NaN;
+  const scheduledMs = Date.parse(scheduledAtIso);
+
+  if (Number.isFinite(arrivedMs)) {
+    if (arrivedMs > nowMs) {
+      fieldErrors.arrived_time ??= v.arrivedFuture;
+    } else if (
+      Number.isFinite(scheduledMs) &&
+      (arrivedMs < scheduledMs - NO_SHOW_EARLY_WINDOW_MS ||
+        arrivedMs > scheduledMs + NO_SHOW_LATE_WINDOW_MS)
+    ) {
+      fieldErrors.arrived_time ??= v.arrivedOutOfWindow;
+    }
+  }
+
+  if (Number.isFinite(waitEndedMs)) {
+    if (waitEndedMs > nowMs) {
+      fieldErrors.wait_ended_time ??= v.waitEndFuture;
+    } else if (Number.isFinite(scheduledMs) && waitEndedMs > scheduledMs + NO_SHOW_LATE_WINDOW_MS) {
+      fieldErrors.wait_ended_time ??= v.waitEndOutOfWindow;
+    }
+  }
+
+  if (Number.isFinite(arrivedMs) && Number.isFinite(waitEndedMs)) {
+    if (waitEndedMs < arrivedMs) {
+      fieldErrors.wait_ended_time ??= v.waitBeforeArrival;
+    } else if (waitEndedMs - arrivedMs > NO_SHOW_MAX_WAIT_MS) {
+      fieldErrors.wait_ended_time ??= v.waitExceeds24h;
+    }
+  }
+
+  const attempts = values.contact_attempts ?? [];
+  if (attempts.length === 0) {
+    fieldErrors.contact_attempts = v.contactsAtLeastOne;
+  } else if (attempts.length > NO_SHOW_MAX_CONTACT_ATTEMPTS) {
+    fieldErrors.contact_attempts = v.contactsMax;
+  }
+
+  const normalizedAttempts: OperationNoShowContactAttemptInput[] = [];
+  attempts.forEach((attempt, index) => {
+    const channel = attempt.channel;
+    const result = attempt.result;
+    const cDate = attempt.date.trim();
+    const cTime = attempt.time.trim();
+    const cIso = composeSantoDomingoInstant(cDate, cTime);
+
+    if (!channel || !(NO_SHOW_CHANNELS as readonly string[]).includes(channel)) {
+      fieldErrors[`contact_attempts.${index}.channel`] = v.contactChannelRequired;
+    }
+    if (!result || !(NO_SHOW_RESULTS as readonly string[]).includes(result)) {
+      fieldErrors[`contact_attempts.${index}.result`] = v.contactResultRequired;
+    }
+    if (!cDate) {
+      fieldErrors[`contact_attempts.${index}.date`] = v.contactDateRequired;
+    } else if (!cIso) {
+      if (!cTime) {
+        fieldErrors[`contact_attempts.${index}.time`] = v.contactTimeRequired;
+      } else {
+        fieldErrors[`contact_attempts.${index}.date`] = v.contactDateRequired;
+      }
+    } else {
+      const cMs = Date.parse(cIso);
+      if (cMs > nowMs) {
+        fieldErrors[`contact_attempts.${index}.time`] = v.contactFuture;
+      } else if (
+        Number.isFinite(scheduledMs) &&
+        (cMs < scheduledMs - NO_SHOW_EARLY_WINDOW_MS || cMs > scheduledMs + NO_SHOW_LATE_WINDOW_MS)
+      ) {
+        fieldErrors[`contact_attempts.${index}.time`] = v.contactOutOfWindow;
+      }
+    }
+
+    if (
+      channel &&
+      (NO_SHOW_CHANNELS as readonly string[]).includes(channel) &&
+      result &&
+      (NO_SHOW_RESULTS as readonly string[]).includes(result) &&
+      cIso
+    ) {
+      normalizedAttempts.push({
+        channel: channel as OperationNoShowChannel,
+        attempted_at: cIso,
+        result: result as OperationNoShowResult,
+      });
+    }
+  });
+
+  const cleanReason = values.reason.trim();
+  if (!cleanReason) {
+    fieldErrors.reason = v.reasonRequired;
+  } else if (cleanReason.length > 500) {
+    fieldErrors.reason = v.reasonMaxLength;
+  }
+
+  if (
+    Object.keys(fieldErrors).length > 0 ||
+    !arrivedIso ||
+    !waitEndedIso ||
+    normalizedAttempts.length === 0
+  ) {
+    return { fieldErrors, body: null };
+  }
+
+  return {
+    fieldErrors: {},
+    body: {
+      arrived_at: arrivedIso,
+      wait_ended_at: waitEndedIso,
+      contact_attempts: normalizedAttempts,
+      reason: cleanReason,
+    },
   };
 }

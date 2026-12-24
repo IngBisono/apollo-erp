@@ -202,6 +202,7 @@ export function OperationsListView({
           { value: "pending", label: es.operations.executionStatuses.pending },
           { value: "in_progress", label: es.operations.executionStatuses.in_progress },
           { value: "completed", label: es.operations.executionStatuses.completed },
+          { value: "no_show", label: es.operations.executionStatuses.no_show },
         ],
         onChange: (execution_status) =>
           onSearchChange({
@@ -352,7 +353,9 @@ export function OperationsListView({
             : es.operations.withdrawn.assignmentLabel
           : search.type === "excursion"
             ? es.operations.assignment.supplierLabel
-            : es.operations.columns.assignment,
+            : search.type === "all"
+              ? es.operations.columns.assignmentOrSupplier
+              : es.operations.columns.assignment,
         render: (row) =>
           row.assignment
             ? formatOperationAssignmentSummary(row.assignment)
@@ -364,6 +367,10 @@ export function OperationsListView({
         render: (row) =>
           row.closed ? (
             <span className="badge">{formatOperationWithdrawal(row.closed_cause)}</span>
+          ) : row.execution_status === "no_show" ? (
+            <span className="badge badge-attention-warn">
+              {formatOperationExecutionStatus(row.execution_status)}
+            </span>
           ) : (
             formatOperationExecutionStatus(row.execution_status)
           ),
@@ -580,6 +587,12 @@ export function OperationsListView({
           onSearchChange(createDefaultOperationsUrlSearch());
         }}
       />
+
+      {search.type === "all" && effectiveMode !== "all" && (
+        <p className="status lab-notice" role="status">
+          {es.operations.filters.modeTransfersOnlyNotice}
+        </p>
+      )}
 
       {search.closed && (
         <p className="status lab-notice" role="status">

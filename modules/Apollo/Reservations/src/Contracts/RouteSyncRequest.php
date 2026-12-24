@@ -10,7 +10,7 @@ final readonly class RouteSyncRequest
 {
     public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight', 'lead_name'];
 
-    public const EXCURSION_CHANGEABLE_FIELDS = ['excursion', 'service_date', 'shift', 'lodging', 'pickup', 'passengers', 'supplier'];
+    public const EXCURSION_CHANGEABLE_FIELDS = ['excursion', 'service_date', 'shift', 'lodging', 'pickup', 'passengers', 'supplier', 'details'];
 
     public const SERVICE_TYPES = ['transfer', 'excursion'];
 

@@ -10,6 +10,7 @@ use Apollo\Operations\Application\OperationNotFound;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\MissionState;
+use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -123,7 +124,7 @@ final readonly class OperationsController
             $data = $this->validate($body, [
                 'operation_id'      => $this->idRules(required: true),
                 'expected_revision' => ['required', 'integer:strict', 'between:1,2147483647'],
-                'target_status'     => ['required', 'string', Rule::in(MissionState::EXECUTION_STATUSES)],
+                'target_status'     => ['required', 'string', Rule::in(MissionState::TRANSITION_TARGET_STATUSES)],
                 'reason'            => ['sometimes', 'nullable', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
             ]);
 
@@ -135,6 +136,46 @@ final readonly class OperationsController
                 $data['expected_revision'],
                 $data['target_status'],
                 $reason,
+            )];
+        });
+    }
+
+    public function noShow(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $body = $this->jsonBody($request);
+            $data = $this->validate($body, [
+                'operation_id'                    => $this->idRules(required: true),
+                'expected_revision'               => ['required', 'integer:strict', 'between:1,2147483647'],
+                'arrived_at'                      => ['required', 'string', 'max:64'],
+                'wait_ended_at'                   => ['required', 'string', 'max:64'],
+                'contact_attempts'                => ['required', 'array', 'min:1', 'max:'.NoShowInput::MAX_CONTACT_ATTEMPTS],
+                'contact_attempts.*.channel'      => ['required', 'string', Rule::in(NoShowInput::CHANNELS)],
+                'contact_attempts.*.attempted_at' => ['required', 'string', 'max:64'],
+                'contact_attempts.*.result'       => ['required', 'string', Rule::in(NoShowInput::RESULTS)],
+                'reason'                          => ['required', 'string', 'max:'.NoShowInput::MAX_REASON_LENGTH, self::MULTILINE, self::NONBLANK],
+            ]);
+            if (! array_is_list($body['contact_attempts'])) {
+                throw new InvalidArgumentException('Contact attempts must be a list.');
+            }
+            $allowedAttemptKeys = ['channel' => true, 'attempted_at' => true, 'result' => true];
+            foreach ($body['contact_attempts'] as $attempt) {
+                if (! is_array($attempt) || array_is_list($attempt) || array_diff_key($attempt, $allowedAttemptKeys) !== []) {
+                    throw new InvalidArgumentException('Unknown fields in contact attempt.');
+                }
+            }
+            $input = NoShowInput::create(
+                $data['arrived_at'],
+                $data['wait_ended_at'],
+                $data['contact_attempts'],
+                $data['reason'],
+            );
+
+            return ['data' => $this->operations->recordNoShow(
+                $id,
+                $data['operation_id'],
+                $data['expected_revision'],
+                $input,
             )];
         });
     }

@@ -19,10 +19,35 @@ export type OperationEventAssignment = components["schemas"]["OperationEventAssi
 export type OperationAssignInput = components["schemas"]["OperationAssignInput"];
 export type OperationTransitionInput = components["schemas"]["OperationTransitionInput"];
 export type OperationRouteReviewInput = components["schemas"]["OperationRouteReviewInput"];
+export type OperationNoShow = components["schemas"]["OperationNoShow"];
+export type OperationNoShowInput = components["schemas"]["OperationNoShowInput"];
+export type OperationNoShowContactAttempt = components["schemas"]["OperationNoShowContactAttempt"];
+export type OperationNoShowContactAttemptInput =
+  components["schemas"]["OperationNoShowContactAttemptInput"];
+export type OperationNoShowChannel = components["schemas"]["OperationNoShowChannel"];
+export type OperationNoShowResult = components["schemas"]["OperationNoShowResult"];
+export type OperationNoShowEventEvidence = components["schemas"]["OperationNoShowEventEvidence"];
 export type OperationSupplier = components["schemas"]["OperationSupplier"];
 export type OperationSupplierList = components["schemas"]["OperationSupplierList"];
 export type OperationEventMissionState = components["schemas"]["OperationEventMissionState"];
 export type OperationServiceType = OperationService["type"];
+
+export const NO_SHOW_CHANNELS = [
+  "phone",
+  "whatsapp",
+  "email",
+  "agency",
+  "in_person",
+] as const satisfies readonly OperationNoShowChannel[];
+
+export const NO_SHOW_RESULTS = [
+  "no_answer",
+  "unreachable",
+  "left_message",
+  "contacted",
+] as const satisfies readonly OperationNoShowResult[];
+
+export const NO_SHOW_MAX_CONTACT_ATTEMPTS = 10;
 
 const KNOWN_CHANGED_FIELDS = [
   "origin",
@@ -38,6 +63,7 @@ const KNOWN_CHANGED_FIELDS = [
   "lodging",
   "pickup",
   "supplier",
+  "details",
 ] as const satisfies readonly components["schemas"]["OperationMissionEvent"]["changed_fields"][number][];
 export type OperationChangedField = (typeof KNOWN_CHANGED_FIELDS)[number];
 const KNOWN_CHANGED_FIELD_SET: ReadonlySet<string> = new Set(KNOWN_CHANGED_FIELDS);
@@ -261,6 +287,29 @@ export function createOperationsApi(
       const result = await runPlatformCall<{ readonly data: unknown }>(
         (bounded) =>
           client.POST("/api/apollo/v1/operations/missions/{id}/route-review", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id: missionId },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.errors.saveFailed,
+        signal,
+      );
+      return assertKnownOperationService(result.data);
+    },
+
+    async recordNoShow(
+      actor: Membership,
+      csrf: string,
+      missionId: string,
+      input: OperationNoShowInput,
+      signal?: AbortSignal,
+    ): Promise<OperationService> {
+      const result = await runPlatformCall<{ readonly data: unknown }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/operations/missions/{id}/no-show", {
             params: {
               header: requireWriteHeaders(actor, csrf),
               path: { id: missionId },
