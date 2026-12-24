@@ -28,7 +28,8 @@ function sessionClient(base, password, initialCookies = []) {
           // Contract diagnostics are deliberately payload-free; preserve the
           // operation/status/keyword instead of reducing them to "Error".
           if (error.name === 'ContractConformanceError') throw error;
-          throw new Error(`${method} ${path}: ${error.name}`);
+          // Only the transport code: the cause message may carry addresses or data.
+          throw new Error(`${method} ${path}: ${error.name}${error.cause?.code ? ` (${error.cause.code})` : ''}`);
         });
         const text = await response.text();
         const value = JSON.parse(text);

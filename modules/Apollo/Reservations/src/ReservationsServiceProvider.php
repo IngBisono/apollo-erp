@@ -7,7 +7,6 @@ namespace Apollo\Reservations;
 use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Reservations\Application\ReservationCalendarStore;
 use Apollo\Reservations\Application\ReservationStore;
-use Apollo\Reservations\Console\SyncOperationsCommand;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationText;
@@ -36,9 +35,6 @@ final class ReservationsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
-        if ($this->app->runningInConsole()) {
-            $this->commands([SyncOperationsCommand::class]);
-        }
         Route::middleware('apollo.session')->prefix('api/apollo/v1/reservations')->group(function (): void {
             Route::get('/', [ReservationController::class, 'index']);
             Route::get('/representatives', [ReservationController::class, 'representatives']);
