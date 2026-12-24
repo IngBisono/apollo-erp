@@ -2826,9 +2826,9 @@
       "errors": []
     },
     {
-      "id": "composer:kirschbaum-development/eloquent-power-joins@4.3.3",
+      "id": "composer:kirschbaum-development/eloquent-power-joins@4.4.1",
       "name": "kirschbaum-development/eloquent-power-joins",
-      "version": "4.3.3",
+      "version": "4.4.1",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2836,8 +2836,8 @@
         "apps/core/composer.lock#packages/kirschbaum-development/eloquent-power-joins"
       ],
       "sourceUrl": "https://github.com/kirschbaum-development/eloquent-power-joins.git",
-      "sourceReference": "c609dbbe4ad2051b667e937f1ab554067519d64b",
-      "distribution": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/c609dbbe4ad2051b667e937f1ab554067519d64b",
+      "sourceReference": "97a26f306ada019b1f41d89ede48337318e0de7f",
+      "distribution": "https://api.github.com/repos/kirschbaum-development/eloquent-power-joins/zipball/97a26f306ada019b1f41d89ede48337318e0de7f",
       "selectedLicenses": [
         "MIT"
       ],
@@ -27686,7 +27686,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
+      "sha256": "8a71479326541d5d22ab9ddf2190bbada854bf404b5c3384ebc4add5f8027e60"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -27710,7 +27710,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
+      "sha256": "8cab38c8cb7badbfd4bd6c9f91b5b12c1ee423e77acf9ed360030b9c5999eb76"
     },
     {
       "path": "scripts/legal/fragments.mjs",

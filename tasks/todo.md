@@ -80,15 +80,15 @@ Se conservan las seis issues y sus criterios; GitHub muestra su avance. Frente A
 entregable y CP3 verifica el candidato completo. No crear subtareas remotas por
 cada clase/prueba ni repetir implementación ya integrada.
 
-Ajuste 2026-12-16 (ADR-0029/0030) y precisión 2026-12-17 (S1): M1 se cierra con criterios reducidos y forma la
-plataforma mínima del Tramo 1. Con `docs/audits/keycloak-spike-2026-12.md`, Keycloak queda aplazado hasta incorporar Krayin o portales externos: #9 conserva `modules/Apollo/Identity` en el Tramo 1 y deja de esperar a APOLLO-026 (lo pendiente sigue detenido), #10 se
+Ajuste 2026-12-16 (ADR-0029/0030), precisión 2026-12-17 (S1) y precisión 2026-12-24 (S3): M1 se cierra con criterios reducidos y forma la
+plataforma mínima del Tramo 1. Con `docs/audits/keycloak-spike-2026-12.md` y el descarte posterior de Krayin (`docs/audits/krayin-spike-2026-12.md`, `#184`), Keycloak queda aplazado hasta abrir portales externos: #9 conserva `modules/Apollo/Identity` (incluido el perfil Ventas) en el Tramo 1 y deja de esperar a APOLLO-026 (lo pendiente sigue detenido), #10 se
 limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes
 mínimos y #14 pasa a Sentry y monitor externo (APOLLO-027). Un solo cierre
 integral (CP3) con evidencia en la PR.
 
 ### APOLLO-020 — Identidad, roles y permisos
 
-- Alcance vigente (ADR-0029/0030 y precisión 2026-12-17): tras el spike S1 (`docs/audits/keycloak-spike-2026-12.md`), se aplaza Keycloak hasta incorporar Krayin o portales externos; `modules/Apollo/Identity` se conserva en el Tramo 1 y #9 deja de esperar a APOLLO-026 (#182). Lo pendiente de Identidad sigue detenido hasta que el propietario lo reactive; #9 permanece abierto y el Tramo 1 consume el contrato de identidad existente.
+- Alcance vigente (ADR-0029/0030 y precisiones 2026-12-17 / 2026-12-24): tras el spike S1 (`docs/audits/keycloak-spike-2026-12.md`) y el descarte de Krayin en S3 (`#184`), se aplaza Keycloak hasta abrir portales externos; `modules/Apollo/Identity` (incluido el perfil `Ventas`) se conserva en el Tramo 1 y #9 deja de esperar a APOLLO-026 (#182). Lo pendiente de Identidad sigue detenido hasta que el propietario lo reactive; #9 permanece abierto y el Tramo 1 consume el contrato de identidad existente.
 - Estado de cierre (frente A, auditoría CP2 del 2026-12-02): integrados #126 (pantalla MFA administrativa), #123 (autoridad OS, observación del lector Unix resuelta), #132 (ejecutor y entrega privada del rescate del propietario), #129 (mantenimiento acotado de desafíos MFA), #131 (matriz de autorización con negativos API/navegador de los perfiles) y #133 (soporte técnico temporal). La segregación financiera se verifica con capacidades y casos sintéticos, sin construir el módulo financiero antes de M2/M6. La auditoría no halló brechas funcionales ni de pruebas; queda la aceptación conjunta humana de #9 (checklist de cierre, aceptación visual de apariencia, lector de pantalla y rescate en Windows real si aplica).
 - Recuperación personal: ADR-0021, inscripción #116/#118/#119, dominio/persistencia #120, registro #121, lector Windows #122, autoridad #123, interfaz #126 y ejecutor #132 integrados. El mantenimiento (#129) resolvió el bloqueo previo a timeout y la espera acotada de pruebas; tres seguimientos no bloqueantes se registran para #10/#13.
 - Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
@@ -151,11 +151,11 @@ integral (CP3) con evidencia en la PR.
 
 ### APOLLO-026 — Spike Keycloak con Laravel y AureusERP
 
-- Estado (2026-12-17): spike completado en `docs/audits/keycloak-spike-2026-12.md`. El propietario decidió aplazar Keycloak hasta incorporar Krayin o portales externos y conservar `modules/Apollo/Identity` en el Tramo 1; #9 deja de esperar este spike.
+- Estado (2026-12-17 / 2026-12-24): spike completado en `docs/audits/keycloak-spike-2026-12.md`. El propietario decidió aplazar Keycloak y conservar `modules/Apollo/Identity` en el Tramo 1; #9 deja de esperar este spike. Tras descartar Krayin en APOLLO-068 (`#184`, 2026-12-24), Keycloak solo se reevaluará al abrir portales externos.
 - Descripción: probar Keycloak autoalojado con login OIDC enlazado al usuario canónico de AureusERP, sin modificar el núcleo, y decidir qué sobrevive de `modules/Apollo/Identity` (spike S1 del traspaso).
 - Aceptación: nota en `docs/audits/` con lo que se elimina, adapta o conserva de Identity; el modelo de membresía, capacidades, alcance y políticas contextuales se conserva; ADR si cambia la arquitectura.
 - Verificación: prueba local desechable con login, MFA, revocación de sesión y una ruta protegida por capacidad, sin datos reales ni secretos.
-- Dependencias: ninguna. Completado; #9 deja de esperarlo y APOLLO-068 reevaluará Keycloak si adopta Krayin.
+- Dependencias: ninguna. Completado; #9 deja de esperarlo y APOLLO-068 ya cerró descartando Krayin.
 
 ### APOLLO-027 — Spike R2 y Sentry en capa gratuita
 
@@ -356,8 +356,11 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ## Fase 5 — CRM y ventas
 
+> Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): el CRM completo (`M5`, `#36` a `#43`) sale del MVP y pasa a después del MVP (`tras-mvp`). No se decide todavía cómo implementarlo; cuando se retome, el punto de partida será CRM propio según ADR-0029 §5. Krayin quedó descartado y `#184` cerrado (`docs/audits/krayin-spike-2026-12.md`).
+
 ### APOLLO-060 — Cuentas, agencias y contactos 360°
 
+- Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): pospuesto a después del MVP.
 - Descripción: extender el maestro canónico de Partes con perfil comercial B2B/B2C, roles de contacto, jerarquías matriz/sucursal, segmentación, responsable, salud y plan de cuenta.
 - Aceptación: CRM no duplica personas/empresas; contratos, tarifarios, crédito, reservas y resultados se muestran por referencia o proyección autorizada y respetan permisos.
 - Verificación: identidad/deduplicación, jerarquías, aislamiento por operador, accesibilidad y pruebas negativas de costo, proveedor, margen y datos financieros.
@@ -365,6 +368,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-061 — Inbox comercial y captura
 
+- Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): pospuesto a después del MVP.
 - Descripción: recibir entradas manuales y canales aprobados, registrar fuente/campaña/primera recepción, sugerir duplicados y asignar por regla, carga, mercado, idioma o cuenta.
 - Aceptación: cada consulta tiene trazabilidad, responsable o cola visible y SLA; las coincidencias no se fusionan automáticamente y existe cobertura de ausencias.
 - Verificación: E2E por canal MVP, casos de duplicado/no duplicado, concurrencia de asignación, calendario laboral, permisos y telemetría sin PII.
@@ -372,6 +376,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-062 — Leads, oportunidades y requerimiento turístico
 
+- Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): pospuesto a después del MVP.
 - Descripción: modelar lead opcional, oportunidad, requerimiento progresivo y pipeline para B2B, B2C, grupos, VIP, nuevas agencias y ventas adicionales.
 - Aceptación: una agencia activa puede crear oportunidad directa; lead, fase, resultado, forecast, prioridad, salud y estados de cotización/factibilidad/traspaso permanecen separados.
 - Verificación: E2E de calificación, conversión sin pérdida de cronología, descalificación/nurture/pérdida con motivo, configuración por operador y accesibilidad.
@@ -379,6 +384,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-063 — Actividades y comunicaciones
 
+- Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): pospuesto a después del MVP.
 - Descripción: cronología, notas, llamadas/correos/reuniones/WhatsApp registrado, planes de actividad, `Mi trabajo`, próxima acción, SLA, escalamiento y reasignación temporal.
 - Aceptación: toda oportunidad abierta tiene responsable y próxima actividad o aparece como excepción; consentimiento y plantillas aprobadas se respetan.
 - Verificación: reloj controlado, SLA dentro/fuera de horario, notificaciones sin duplicados, cobertura de ausencia, permisos, teclado y lector de pantalla.
@@ -386,7 +392,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-064 — Cotización turística versionada
 
-- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
+- Alcance vigente (ADR-0029/0030 y precisión 2026-12-24): pospuesta a después del MVP. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: crear opciones y líneas de traslado/excursión desde catálogo y precios, con moneda, impuestos, vigencia, condiciones, disponibilidad, PDF/correo y evidencia de aceptación.
 - Aceptación: emitir congela una versión; cambios crean otra; solo una versión/opción se acepta; la vista externa nunca muestra costo, margen, proveedor o notas internas ni promete cupo no retenido.
 - Verificación: casos dorados B2B/B2C/grupo, comparación de versiones, expiración, permisos, snapshot del documento y pruebas de disponibilidad indicativa/retenida.
@@ -394,7 +400,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-065 — Reglas comerciales, factibilidad y aprobaciones
 
-- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
+- Alcance vigente (ADR-0029/0030 y precisión 2026-12-24): pospuesta a después del MVP. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: aplicar pisos de margen, descuentos, crédito, gratuidad y condiciones por operador/cuenta/producto/moneda/monto; enrutar servicios sin tarifa o especiales a factibilidad.
 - Aceptación: ninguna excepción se emite sin la aprobación requerida; la factibilidad conserva respuesta, vigencia y restricciones sin exponer proveedor a usuarios externos.
 - Verificación: matriz de políticas/roles, doble control, vencimiento, rechazo, auditoría anterior/propuesto y pruebas negativas de bypass.
@@ -402,7 +408,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-066 — Traspaso comercial a Reservaciones
 
-- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
+- Alcance vigente (ADR-0029/0030 y precisión 2026-12-24): pospuesto a después del MVP. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: construir el expediente y checklist por traslado, excursión y grupo; Reservaciones puede devolver con motivos o aceptar y convertir mediante su contrato.
 - Aceptación: la aceptación comercial no crea reservas; los faltantes bloquean cada conversión; cada reserva prevista nace una sola vez después de la aceptación de Reservaciones y queda enlazada bidireccionalmente con la venta maestra.
 - Verificación: contract tests CRM↔Reservaciones, E2E de devolución/corrección/aceptación, reintentos idempotentes, concurrencia, titular obligatorio y pruebas negativas de edición posterior.
@@ -410,7 +416,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-067 — Desarrollo de cuentas y analítica comercial
 
-- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
+- Alcance vigente (ADR-0029/0030 y precisión 2026-12-24): pospuesto a después del MVP. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: planes de cuenta, prospección, segmentación, revisiones, postventa, reactivación, cross-sell/upsell, pipeline, forecast, conversión, velocidad, margen y atribución.
 - Aceptación: los reportes distinguen cotizado, aceptado, reservado, facturado y cobrado; campañas exigen consentimiento y las cifras financieras provienen de proyecciones autorizadas.
 - Verificación: reconciliación de métricas con fuentes dueñas, aging/forecast, trazabilidad de atribución, rendimiento, privacidad y escenarios de venta adicional sobre reserva existente.
@@ -418,16 +424,16 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-068 — Spike Krayin con Keycloak y membresías
 
+- Estado (2026-12-24): cerrado en `docs/audits/krayin-spike-2026-12.md`. Krayin descartado y `#184` cerrado (aceptando la omisión de la Fase 2 por bloqueantes hallados en código). El desarrollo completo del CRM (`M5`) pasa a después del MVP y Keycloak permanece aplazado hasta abrir portales externos; el perfil `Ventas` en `modules/Apollo/Identity` se conserva sin cambios.
+- Las líneas siguientes son el encargo original y se conservan como historial. La instalación prevista en «Verificación» se omitió: la lectura del código bastó para descartar Krayin y el propietario lo aceptó el 2026-12-24.
 - Descripción: instalar Krayin (MIT, Laravel) y medir si cubre leads, cuentas, contactos y actividades con el modelo de membresías de Apollo (spike S3). Probar primero con el acceso actual (`modules/Apollo/Identity`) y evaluar si hace falta un SSO; si hace falta, usar un Keycloak desechable con el patrón de `docs/audits/keycloak-spike-2026-12.md`.
 - Aceptación: se adopta Krayin si no requiere parches grandes; si no, CRM esencial propio con patrones de Atomic CRM. Ese resultado define si hace falta SSO y es el que reabre la decisión sobre Keycloak. Nota en `docs/audits/`, licencia y SBOM revisados, ADR si se adopta o se reabre Keycloak.
 - Verificación: instalación local desechable con el acceso actual de Apollo y una prueba negativa de membresía; si requiere SSO, añadir prueba desechable con Keycloak siguiendo el patrón de S1.
-- Dependencias: APOLLO-026 (completado en `docs/audits/keycloak-spike-2026-12.md`; Keycloak aplazado el 2026-12-17 y sujeto a reapertura aquí si Krayin requiere SSO).
+- Dependencias: APOLLO-026 (completado en `docs/audits/keycloak-spike-2026-12.md`).
 
 ## Checkpoint: CRM Comercial/Ventas completo
 
-Ajuste 2026-12-16 (ADR-0029/0030): el MVP cierra M5 con el CRM esencial (leads, cuentas,
-contactos y actividades). Las casillas siguientes sobre propuesta, traspaso y reportes
-comerciales aplican cuando se retomen APOLLO-064 a APOLLO-067.
+Ajuste 2026-12-24 (precisión de ADR-0029/0030): el CRM completo (`M5`, `#36` a `#43`) sale del MVP y pasa a después del MVP (Krayin descartado en `#184`); el MVP cierra únicamente con el Tramo 1 y Finanzas básicas sin pasarela (Tramo 2). Todas las casillas siguientes aplican cuando se retome M5 después del MVP (`APOLLO-060` a `APOLLO-067`).
 
 - [ ] Los 18 escenarios de `docs/product/commercial-crm-operating-model.md` pasan.
 - [ ] Comercial valida `Mi trabajo`, pipeline, oportunidad, propuesta, traspaso y cuenta 360° con casos B2B/B2C reales anonimizados.
@@ -456,14 +462,14 @@ comerciales aplican cuando se retomen APOLLO-064 a APOLLO-067.
 - Descripción: crear candidatos facturables desde políticas y resultados operativos, facturas individuales/consolidadas, recibos posteriores al pago, notas, entrega y trazabilidad por línea.
 - Aceptación: cada cargo nace una sola vez; reservas suspendidas o canceladas no generan candidatos nuevos ni entran en consolidaciones; una consolidación conserva reserva/servicio/referencia; factura, estado fiscal, entrega y cobro permanecen separados; corregir no sobrescribe el documento emitido.
 - Verificación: E2E de prepago, postservicio, corte B2B, B2C, no-show, suspensión, cancelación, gratuidad y go-show; excepción por suspensión/cancelación posterior a factura, concurrencia/reintentos, snapshots y pruebas de no exposición de proveedor/costo.
-- Dependencias: APOLLO-033, APOLLO-044, APOLLO-054, APOLLO-066, APOLLO-071.
+- Dependencias: APOLLO-033, APOLLO-044, APOLLO-054, APOLLO-071. En el MVP no depende de APOLLO-066: el CRM completo (incluido traspaso comercial) sale a después del MVP (precisión de 2026-12-24 de ADR-0029/0030) y Reservaciones crea las reservas directamente.
 
 ### APOLLO-074 — Cuentas por cobrar, cobranzas y crédito
 
 - Descripción: aging, vencimientos, estados de cuenta, anticipos, pagos parciales, créditos no aplicados, disputas, promesas, recordatorios y exposición de agencias.
 - Aceptación: Comercial/Reservaciones solo consumen una proyección; pagos recibidos no se suponen aplicados; una disputa suspende automatizaciones; límite, exposición y excepciones requieren permisos/aprobación.
 - Verificación: E2E de pago parcial, sobrepago, anticipo, múltiples facturas, disputa, promesa y vencido; reloj controlado, conciliación de saldos y pruebas negativas de edición desde CRM/Reservas.
-- Dependencias: APOLLO-025, APOLLO-060, APOLLO-071, APOLLO-072.
+- Dependencias: APOLLO-025, APOLLO-071, APOLLO-072, y el maestro `modules/Apollo/Parties` integrado en el Tramo 1. En el MVP no depende de APOLLO-060: el CRM completo sale a después del MVP (precisión de 2026-12-24 de ADR-0029/0030); la proyección hacia Comercial aplicará cuando M5 se retome.
 
 ### APOLLO-075 — Tesorería, caja, pagos y conciliación
 

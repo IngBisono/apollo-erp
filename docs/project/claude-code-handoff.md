@@ -25,16 +25,16 @@ Orden sugerido, un incremento coherente por PR:
 3. **Reservaciones.** Traslados y excursiones, titular principal obligatorio y creación directa (sin traspaso comercial).
 4. **Operaciones manuales.** Asignación de unidades, listas de salidas y estados.
 
-Después, el Tramo 2: CRM esencial y finanzas básicas sin pasarela (ADR-0030).
+Después, el Tramo 2: finanzas básicas sin pasarela (ADR-0030 y precisión de 2026-12-24). El CRM completo (M5, `#36` a `#43`) pasa a después del MVP; Krayin quedó descartado y `#184` cerrado (`docs/audits/krayin-spike-2026-12.md`).
 
 ## Qué ya no se construye
 
-- Del código pendiente de APOLLO-020: ejecutor del rescate del propietario, entrega de autorizaciones, limpieza periódica e identidades externas de agencias.
+- Del código pendiente de APOLLO-020: ejecutor del rescate del propietario, entrega de autorizaciones, limpieza periódica e identidades externas de agencias (el perfil `Ventas` ya integrado en `Identity` se conserva sin tocar código).
 - Formato de respaldo propio con cifrado a mano (APOLLO-021) y almacén de métricas RED propio (APOLLO-025).
-- Cotización versionada, factibilidad, traspaso a Reservaciones y analítica comercial (APOLLO-064 a 067), pasarela de pago, avisos por WhatsApp.
+- En el MVP no se construye el CRM (M5, `#36` a `#43` pasan a después del MVP), ni cotización versionada, factibilidad, traspaso a Reservaciones y analítica comercial (APOLLO-064 a 067), pasarela de pago o avisos por WhatsApp.
 - Aislamiento y despliegue multioperador (cuentas de sistema por instalación, ADR-0027) hasta M10.
 
-No se borra el código integrado hasta que lo decida el spike S1.
+No se borra el código integrado en `modules/Apollo/Identity`; Keycloak permanece aplazado hasta abrir portales externos (precisión de 2026-12-24 en ADR-0029).
 
 ## Spikes, en este orden de prioridad
 
@@ -42,7 +42,7 @@ No se borra el código integrado hasta que lo decida el spike S1.
 |---|---|---|
 | S1 | Keycloak con Laravel/AureusERP | Decide qué sobrevive de `modules/Apollo/Identity` |
 | S2 | R2 y Sentry, capas gratuitas | Límites vigentes (Sentry 5.000 frente a 50.000 errores al mes) y filtrado de datos personales |
-| S3 | Krayin con Keycloak y membresías | Adoptar Krayin o construir el CRM esencial propio |
+| S3 | Krayin con Keycloak y membresías | Cerrado el 2026-12-24 (`docs/audits/krayin-spike-2026-12.md`): Krayin descartado, `#184` cerrado y todo el CRM (`M5`) pospuesto a después del MVP; al retomarlo se parte de CRM propio (ADR-0029 §5) |
 | S4 | Proveedor e-CF (Mseller; respaldos DGMax y Alanube) | Verificar contra el listado de la DGII y el soporte |
 | S5 | AZUL y decisión de pasarela | Antes del portal de agencias o B2C. Alcega ya tiene afiliación con AZUL |
 
@@ -54,4 +54,4 @@ Respaldos con restic o pgBackRest hacia Cloudflare R2; Sentry y monitor externo;
 
 ## Seguimiento en GitHub
 
-Actualizado el 2026-12-16. Las issues llevan las etiquetas `tramo-1`, `tramo-2`, `diferido`, `tras-mvp` y `spike`, y las afectadas abren con la sección «Alcance vigente — ADR-0029 y ADR-0030». Los cinco spikes son APOLLO-026 (S1, #182), APOLLO-027 (S2, #183), APOLLO-068 (S3, #184), APOLLO-081 (S4, #185) y APOLLO-093 (S5, #186). Las descripciones de M1, M2, M5, M6, M7, M8 y M10 reflejan el recorte, y `tasks/github-tracker.json` y `tasks/todo.md` lo replican.
+Actualizado el 2026-12-24. Las issues llevan las etiquetas `tramo-1`, `tramo-2`, `diferido`, `tras-mvp` y `spike`, y las afectadas abren con la sección «Alcance vigente — ADR-0029 y ADR-0030». Los cinco spikes son APOLLO-026 (S1, #182, cerrado), APOLLO-027 (S2, #183), APOLLO-068 (S3, #184, cerrado el 2026-12-24), APOLLO-081 (S4, #185) y APOLLO-093 (S5, #186). Las descripciones de M1, M2, M5, M6, M7, M8 y M10 reflejan el recorte y la salida de M5 a después del MVP, y `tasks/github-tracker.json` y `tasks/todo.md` lo replican.
