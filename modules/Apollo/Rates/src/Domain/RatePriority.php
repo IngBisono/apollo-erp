@@ -23,7 +23,7 @@ final class RatePriority
     }
 
     /**
-     * A shift rate hides the all-shift rates of the same buyer and currency.
+     * A shift rate hides the all-shift rates of the same buyer, currency and charge unit.
      *
      * @template T of array<string, mixed>
      *
@@ -32,7 +32,7 @@ final class RatePriority
      */
     public static function forShift(array $rates): array
     {
-        $scope = static fn (array $rate): string => $rate['agency_id'].'|'.$rate['currency'];
+        $scope = static fn (array $rate): string => $rate['agency_id'].'|'.$rate['currency'].'|'.$rate['charge_unit'];
         $specific = [];
         foreach ($rates as $rate) {
             if ($rate['shift_id'] !== null) {

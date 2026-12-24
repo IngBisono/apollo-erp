@@ -207,7 +207,7 @@ Existe un campo libre alfanumérico `Detalles` para información de muestreo. No
 - Si una actividad no permite niños y `Niños > 0`, el guardado se bloquea y el error se muestra junto al campo `Niños`, explicando la restricción.
 - La tarifa se calcula automáticamente según comprador, fecha, turno, cantidades, unidad facturable y reglas vigentes.
 - Una tarifa de excursión se cobra por persona, por grupo con un máximo de pasajeros o por unidad con una capacidad. Por unidad se cobran al menos las unidades que cubren a todos los pasajeros.
-- Dentro del mismo comprador y moneda, la tarifa de un turno prevalece sobre la que vale para todos los turnos.
+- Dentro del mismo comprador, moneda y unidad de cobro, la tarifa de un turno prevalece sobre la que vale para todos los turnos.
 
 ## 7. Vista principal de Reservaciones
 

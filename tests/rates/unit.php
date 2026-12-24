@@ -152,7 +152,7 @@ for ($i = 0; $i < 500; $i++) {
 }
 
 // Precedence does not depend on the order of the candidates.
-$candidate = fn (string $key, ?string $agency, string $currency, ?string $shift): array => ['id' => $key, 'agency_id' => $agency, 'currency' => $currency, 'shift_id' => $shift];
+$candidate = fn (string $key, ?string $agency, string $currency, ?string $shift, string $unit = 'person'): array => ['id' => $key, 'charge_unit' => $unit, 'agency_id' => $agency, 'currency' => $currency, 'shift_id' => $shift];
 $candidates = [$candidate('general-usd', null, 'USD', null), $candidate('shift-usd', null, 'USD', 's'), $candidate('general-eur', null, 'EUR', null),
     $candidate('agency-usd', 'a', 'USD', null), $candidate('agency-shift-usd', 'a', 'USD', 's'), $candidate('agency-dop', 'a', 'DOP', null)];
 foreach ([[$candidates, ['agency-dop', 'agency-shift-usd']], [array_slice($candidates, 0, 3), ['general-eur', 'shift-usd']], [[$candidates[0]], ['general-usd']], [[], []]] as [$input, $expected]) {
@@ -164,5 +164,11 @@ foreach ([[$candidates, ['agency-dop', 'agency-shift-usd']], [array_slice($candi
     }
 }
 check(count(RatePriority::forShift($candidates)) === 4, 'A shift rate only hides rates of its own buyer and currency');
+foreach (['person', 'group', 'unit'] as $general) {
+    foreach (['person', 'group', 'unit'] as $specific) {
+        $kept = array_column(RatePriority::forShift([$candidate('general', null, 'USD', null, $general), $candidate('shift', null, 'USD', 's', $specific)]), 'id');
+        check($kept === ($general === $specific ? ['shift'] : ['general', 'shift']), 'A shift rate only hides rates with its own charge unit');
+    }
+}
 
 echo "Apollo transfer rates domain verified\n";

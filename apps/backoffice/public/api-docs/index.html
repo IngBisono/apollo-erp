@@ -4117,7 +4117,7 @@ pre {
 <section class="api-operation" aria-labelledby="getExcursionRateOptions">
 <h2 id="getExcursionRateOptions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/options</h2>
 <p><code>getExcursionRateOptions</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer and currency, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer, currency and charge unit, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {

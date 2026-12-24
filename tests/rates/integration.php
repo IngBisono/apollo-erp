@@ -360,6 +360,10 @@ fails(fn () => $revise(2, []), InvalidArgumentException::class);
 check($revise(2, ['active' => false])['active'] === false, 'A rate of an inactive excursion can be withdrawn');
 DB::table('apollo_excursions')->where('operator_id', RATE_OPERATOR)->update(['active' => true]);
 check($optionIds() === [$dop], 'A withdrawn rate is not offered');
+$eveningGroup = $add(['shift' => EVENING, 'unit' => 'group', 'child' => null, 'max' => 4, 'starts' => '2033-01-01', 'ends' => null]);
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($adjacent, $eveningGroup), 'A shift rate keeps general rates of another charge unit');
+$eveningPerson = $add(['shift' => EVENING, 'starts' => '2033-01-01', 'ends' => null]);
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($eveningPerson, $eveningGroup), 'A shift rate hides general rates of its charge unit');
 DB::table('apollo_excursion_shifts')->where('operator_id', RATE_OPERATOR)->where('id', EVENING)->update(['active' => false]);
 check($optionIds(['shift' => EVENING]) === [], 'An inactive shift has no rates');
 
