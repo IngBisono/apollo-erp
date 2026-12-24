@@ -2015,13 +2015,70 @@ textarea.input {
   font-weight: 600;
 }
 
+.fleet-filter-field {
+  margin-bottom: 4px;
+}
+
+.fleet-options-scroll {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.fleet-blocked-section {
+  display: grid;
+  gap: 8px;
+}
+
+.fleet-blocked-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 6px 10px;
+  min-height: 36px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fleet-blocked-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.fleet-blocked-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+
+.fleet-blocked-chevron-open {
+  transform: rotate(90deg);
+}
+
 .fleet-resource-card {
   align-items: flex-start;
+  min-width: 0;
 }
 
 .fleet-resource-card-disabled {
-  opacity: 0.72;
+  background: var(--subtle);
+  border-style: dashed;
+  border-color: var(--control-line);
   cursor: not-allowed;
+}
+
+.fleet-resource-card-disabled .badge-inactive {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--control-line);
+  white-space: normal;
 }
 
 .fleet-resource-card-body {
@@ -2034,4 +2091,6 @@ textarea.input {
 
 .fleet-resource-card-body > strong {
   flex: 1 1 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }

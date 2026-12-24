@@ -2218,7 +2218,35 @@ export const es = {
       resourcesLoading: "Consultando disponibilidad de choferes y vehículos…",
       resourcesError: "No se pudo consultar la disponibilidad de la flota propia.",
       eligibleGroupLabel: "Elegibles",
-      blockedGroupLabel: "No elegibles",
+      blockedGroupLabel: (count: number) => `No elegibles (${count})`,
+      filterDriversLabel: "Filtrar choferes por nombre",
+      filterDriversPlaceholder: "Buscar chofer por nombre…",
+      filterVehiclesLabel: "Filtrar vehículos por nombre o matrícula",
+      filterVehiclesPlaceholder: "Buscar por nombre o matrícula…",
+      noEligibleOptionsAvailable: "No hay opciones elegibles disponibles para este servicio.",
+      noFilteredEligibleOptions: "Ninguna opción elegible coincide con el filtro.",
+      noFilteredBlockedOptions: "Ninguna opción no elegible coincide con el filtro.",
+      assignedIneligibleTitle: "La asignación actual ya no es elegible",
+      assignedDriverBlocked: (name: string, reasons: string) =>
+        `El chofer asignado (${name}) ya no es elegible: ${reasons}. Elige otro para guardar.`,
+      assignedDriverUnavailable: (name: string | null | undefined) =>
+        name
+          ? `El chofer asignado (${name}) ya no está disponible para este servicio. Elige otro para guardar.`
+          : "El chofer asignado ya no está disponible para este servicio. Elige otro para guardar.",
+      assignedVehicleBlocked: (name: string, reasons: string) =>
+        `El vehículo asignado (${name}) ya no es elegible: ${reasons}. Elige otro para guardar.`,
+      assignedVehicleUnavailable: (name: string | null | undefined) =>
+        name
+          ? `El vehículo asignado (${name}) ya no está disponible para este servicio. Elige otro para guardar.`
+          : "El vehículo asignado ya no está disponible para este servicio. Elige otro para guardar.",
+      saveBlockedNoEligibleDrivers:
+        "No puedes guardar con flota propia porque no hay choferes elegibles. Puedes cambiar a «Proveedor de transporte» si corresponde.",
+      saveBlockedNoEligibleVehicles:
+        "No puedes guardar con flota propia porque no hay vehículos elegibles. Puedes cambiar a «Proveedor de transporte» si corresponde.",
+      saveBlockedNoEligibleBoth:
+        "No puedes guardar con flota propia porque no hay choferes ni vehículos elegibles. Puedes cambiar a «Proveedor de transporte» si corresponde.",
+      saveBlockedResourcesPending:
+        "Espera a que cargue la disponibilidad de la flota propia o cambia a «Proveedor de transporte».",
       emptyDriversTitle: "Sin choferes propios registrados",
       emptyVehiclesTitle: "Sin vehículos propios registrados",
       emptyBothTitle: "Sin choferes ni vehículos propios registrados",
@@ -2238,6 +2266,7 @@ export const es = {
           `Capacidad insuficiente (${capacity} pax para ${passengers} pax)`,
         capacity_exceeded_generic: "Capacidad insuficiente",
         resource_overlap: (minutes: number) => `Otro servicio a menos de ${minutes} min`,
+        resource_overlap_generic: "Otro servicio cercano",
       },
       warnings: {
         license_missing: "Sin fecha de licencia",
@@ -2559,7 +2588,7 @@ export const es = {
       unavailability: {
         legend: "Periodos de no disponibilidad (hora de Santo Domingo)",
         description:
-          "Durante cada intervalo [inicio, fin) el recurso no estará disponible para nuevas asignaciones; vuelve a estar disponible exactamente a la hora de fin.",
+          "No estará disponible desde la hora de inicio y vuelve a estarlo a la hora de fin.",
         periodLegend: (index: number) => `Periodo ${index}`,
         startDateLabel: "Fecha de inicio (RD)",
         startTimeLabel: "Hora de inicio (RD)",

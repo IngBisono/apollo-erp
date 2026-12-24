@@ -801,9 +801,17 @@ export function isEligibilityConflictCode(code: string): boolean {
   return ELIGIBILITY_CONFLICT_CODES.has(code);
 }
 
+export function normalizeResourceSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("es")
+    .trim();
+}
+
 export function formatResourceReason(
   reason: OperationResourceReason,
-  overlapMinutes: number,
+  overlapMinutes?: number,
   vehicleCapacity?: number,
   servicePassengers?: number,
 ): string {
@@ -820,13 +828,15 @@ export function formatResourceReason(
         ? r.capacity_exceeded(vehicleCapacity, servicePassengers)
         : r.capacity_exceeded_generic;
     case "resource_overlap":
-      return r.resource_overlap(overlapMinutes);
+      return overlapMinutes !== undefined
+        ? r.resource_overlap(overlapMinutes)
+        : r.resource_overlap_generic;
   }
 }
 
 export function formatResourceReasonsList(
   reasons: readonly OperationResourceReason[],
-  overlapMinutes: number,
+  overlapMinutes?: number,
   vehicleCapacity?: number,
   servicePassengers?: number,
 ): string {

@@ -21,6 +21,7 @@ import { addCalendarDays, todayInSantoDomingo } from "../src/features/catalog/ca
 import {
   evaluateDriverLicenseStatus,
   formatDriverChangeSummary,
+  formatResourceReason,
   formatVehicleChangeSummary,
   resolveDriverLanguageOptions,
 } from "../src/features/operations/fleet-helpers";
@@ -860,7 +861,19 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
     expect(within(dialog).queryByRole("textbox", { name: /^Chofer/ })).toBeNull();
     expect(within(dialog).queryByRole("textbox", { name: /^Vehículo/ })).toBeNull();
 
-    // Non-eligible options appear AFTER eligible options and are disabled with Spanish reasons
+    // Non-eligible group starts collapsed with count and opens on demand, showing disabled items after eligible
+    const driverBlockedToggle = within(dialog).getByRole("button", { name: "No elegibles (3)" });
+    const vehicleBlockedToggle = within(dialog).getByRole("button", { name: "No elegibles (1)" });
+    expect(driverBlockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(vehicleBlockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(dialog).queryByText("Pedro Vencido")).toBeNull();
+    expect(within(dialog).queryByText("Sedán 02")).toBeNull();
+
+    await user.click(driverBlockedToggle);
+    await user.click(vehicleBlockedToggle);
+    expect(driverBlockedToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(vehicleBlockedToggle.getAttribute("aria-expanded")).toBe("true");
+
     const driverRadios = within(dialog)
       .getAllByRole("radio")
       .filter((el) => (el as HTMLInputElement).value.startsWith("11111111"));
@@ -1104,6 +1117,16 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
         })
         .getAttribute("href"),
     ).toBe("/app/operaciones/vehiculos");
+    expect(
+      (
+        within(emptyDialog).getByRole("button", {
+          name: es.catalog.actions.save,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      within(emptyDialog).getByText(es.operations.assignment.saveBlockedNoEligibleBoth),
+    ).toBeTruthy();
   });
 
   it("enforces fleet rules in Confirmar cambio de ruta, explains resource_conflict in list & detail, preserves legacy free-text, and renders overlap_accepted in history", async () => {
@@ -1305,5 +1328,330 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
     expect(
       await screen.findByRole("heading", { name: /Cambiar asignación · R-0501/ }),
     ).toBeTruthy();
+  });
+
+  it("handles 30 drivers + >8 vehicles with local filter, keeps selected option visible, and preserves URL/storage", async () => {
+    const service = makeTransferService();
+    const drivers = Array.from({ length: 30 }, (_, index) => {
+      const n = index + 1;
+      const isBlocked = n > 22;
+      return {
+        id: `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`,
+        name: `Chofer ${String(n).padStart(2, "0")}`,
+        languages: ["es"] as const,
+        eligibility: (isBlocked ? "blocked" : "eligible") as "blocked" | "eligible",
+        reasons: isBlocked ? (["license_expired"] as const) : ([] as const),
+        warnings: [] as const,
+      };
+    });
+    const vehicles = Array.from({ length: 10 }, (_, index) => {
+      const n = index + 1;
+      const isBlocked = n > 8;
+      return {
+        id: `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`,
+        name: `Bus ${String(n).padStart(2, "0")}`,
+        plate: `P-${900 + n}`,
+        vehicle_type: "Minibús",
+        passenger_capacity: isBlocked ? 2 : 12,
+        luggage_capacity: 6,
+        eligibility: (isBlocked ? "blocked" : "eligible") as "blocked" | "eligible",
+        reasons: isBlocked ? (["capacity_exceeded"] as const) : ([] as const),
+        warnings: [] as const,
+      };
+    });
+    const resources: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 1,
+      scheduled_at: service.scheduled_at,
+      passengers: 4,
+      overlap_minutes: 60,
+      drivers,
+      vehicles,
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: service });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        return jsonResponse({ data: resources });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.clear();
+    sessionStorage.clear();
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    await user.click(await screen.findByRole("button", { name: es.operations.actions.assign }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    // Collapsed by default
+    const blockedToggle = within(dialog).getByRole("button", { name: "No elegibles (8)" });
+    expect(blockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(dialog).queryByText("Chofer 25")).toBeNull();
+
+    // Select Chofer 05, then filter to Chofer 20 -> Chofer 05 stays visible & checked
+    await user.click(within(dialog).getByRole("radio", { name: /Chofer 05/ }));
+    const driverFilter = within(dialog).getByRole("searchbox", {
+      name: es.operations.assignment.filterDriversLabel,
+    });
+    await user.type(driverFilter, "Chofer 20");
+    expect(
+      (within(dialog).getByRole("radio", { name: /Chofer 05/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(within(dialog).getByRole("radio", { name: /Chofer 20/ })).toBeTruthy();
+    expect(within(dialog).queryByRole("radio", { name: /Chofer 01/ })).toBeNull();
+
+    // Vehicle filter matches by plate too
+    const vehicleFilter = within(dialog).getByRole("searchbox", {
+      name: es.operations.assignment.filterVehiclesLabel,
+    });
+    await user.type(vehicleFilter, "P-902");
+    expect(within(dialog).getByRole("radio", { name: /Bus 02/ })).toBeTruthy();
+    expect(within(dialog).queryByRole("radio", { name: /Bus 01/ })).toBeNull();
+
+    // Nothing leaked to URL or browser storage
+    expect(window.location.search).toBe("");
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("explains assigned non-eligible resource on open without selecting/sending it, and focuses first eligible radio on validation error", async () => {
+    const service = makeTransferService({
+      revision: 2,
+      planning_status: "assigned",
+      assignment: {
+        kind: "own",
+        driver_id: DRIVER_EXPIRED,
+        vehicle_id: VEHICLE_ELIGIBLE,
+        driver_name: "Pedro Vencido",
+        vehicle_label: "Minibús 08",
+      },
+    });
+    const resources: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 2,
+      scheduled_at: service.scheduled_at,
+      passengers: 4,
+      overlap_minutes: 60,
+      drivers: [
+        {
+          id: DRIVER_EXPIRED,
+          name: "Pedro Vencido",
+          languages: ["es"],
+          eligibility: "blocked",
+          reasons: ["license_expired"],
+          warnings: [],
+        },
+        {
+          id: DRIVER_ELIGIBLE,
+          name: "Ana Lista",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_ELIGIBLE,
+          name: "Minibús 08",
+          plate: "I000008",
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: 10,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+
+    const assignRequests: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: service });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        return jsonResponse({ data: resources });
+      }
+      if (
+        url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/assignment` &&
+        req.method === "POST"
+      ) {
+        assignRequests.push(req.url);
+        return jsonResponse({ data: service });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    await user.click(
+      await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(
+      await within(dialog).findByText(
+        "El chofer asignado (Pedro Vencido) ya no es elegible: Licencia vencida. Elige otro para guardar.",
+      ),
+    ).toBeTruthy();
+
+    // Expand blocked group and verify Pedro Vencido is NOT checked
+    await user.click(within(dialog).getByRole("button", { name: "No elegibles (1)" }));
+    const blockedDriverRadio = within(dialog).getByRole("radio", {
+      name: /Pedro Vencido/,
+    }) as HTMLInputElement;
+    expect(blockedDriverRadio.disabled).toBe(true);
+    expect(blockedDriverRadio.checked).toBe(false);
+
+    // Valid vehicle remained selected
+    expect(
+      (within(dialog).getByRole("radio", { name: /Minibús 08/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    // Submit does NOT hit server; focuses first eligible driver radio
+    await user.click(within(dialog).getByRole("button", { name: es.catalog.actions.save }));
+    expect(within(dialog).getByText(es.operations.validation.ownDriverRequired)).toBeTruthy();
+    expect(assignRequests).toHaveLength(0);
+    const firstEligibleDriver = within(dialog).getByRole("radio", {
+      name: /Ana Lista/,
+    }) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(firstEligibleDriver));
+
+    // Also test missing vehicle moves focus to first eligible vehicle radio
+    cleanup();
+    const serviceMissingVehicle = makeTransferService();
+    const resourcesTwoVehicles: OperationMissionResources = {
+      ...resources,
+      drivers: [
+        {
+          id: DRIVER_ELIGIBLE,
+          name: "Ana Lista",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const req = input instanceof Request ? input : new Request(String(input));
+        const url = new URL(req.url);
+        if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+          return jsonResponse({ data: serviceMissingVehicle });
+        }
+        if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+          return jsonResponse({ data: resourcesTwoVehicles });
+        }
+        return jsonResponse({ data: [], page: 1, has_more: false });
+      }),
+    );
+
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+    await user.click(await screen.findByRole("button", { name: es.operations.actions.assign }));
+    const dialog2 = await screen.findByRole("alertdialog");
+    await user.click(within(dialog2).getByRole("radio", { name: /Ana Lista/ }));
+    await user.click(within(dialog2).getByRole("button", { name: es.catalog.actions.save }));
+    expect(within(dialog2).getByText(es.operations.validation.ownVehicleRequired)).toBeTruthy();
+    const firstEligibleVehicle = within(dialog2).getByRole("radio", {
+      name: /Minibús 08/,
+    }) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(firstEligibleVehicle));
+  });
+
+  it("auto-opens non-eligible group and disables Guardar when no eligible drivers exist while keeping supplier available, and avoids hardcoded 60 fallback", async () => {
+    expect(formatResourceReason("resource_overlap", undefined)).toBe("Otro servicio cercano");
+    expect(es.operations.fleet.unavailability.description).toBe(
+      "No estará disponible desde la hora de inicio y vuelve a estarlo a la hora de fin.",
+    );
+
+    const service = makeTransferService();
+    const noDriversEligible: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 1,
+      scheduled_at: service.scheduled_at,
+      passengers: 4,
+      overlap_minutes: 60,
+      drivers: [
+        {
+          id: DRIVER_EXPIRED,
+          name: "Pedro Vencido",
+          languages: ["es"],
+          eligibility: "blocked",
+          reasons: ["license_expired"],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_ELIGIBLE,
+          name: "Minibús 08",
+          plate: null,
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: null,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: service });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        return jsonResponse({ data: noDriversEligible });
+      }
+      if (url.pathname === "/api/apollo/v1/operations/suppliers") {
+        return jsonResponse({
+          data: [{ id: "33333333-3333-4333-8333-333333333301", name: "Trans Caribe" }],
+        });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    await user.click(await screen.findByRole("button", { name: es.operations.actions.assign }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    // Non-eligible section opens automatically when 0 eligible exist
+    const blockedToggle = within(dialog).getByRole("button", { name: "No elegibles (1)" });
+    expect(blockedToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(dialog).getByText("Pedro Vencido")).toBeTruthy();
+
+    // Save button is disabled with explanation
+    const saveButton = within(dialog).getByRole("button", {
+      name: es.catalog.actions.save,
+    }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    expect(
+      within(dialog).getByText(es.operations.assignment.saveBlockedNoEligibleDrivers),
+    ).toBeTruthy();
+
+    // Supplier radio stays enabled and enables Save
+    await user.click(
+      within(dialog).getByRole("radio", { name: es.operations.assignment.supplierKind }),
+    );
+    expect(saveButton.disabled).toBe(false);
   });
 });

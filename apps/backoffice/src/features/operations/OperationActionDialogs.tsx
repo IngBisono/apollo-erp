@@ -1,7 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Clock, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ChevronRight, Clock, Plus, Trash2 } from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type Path, useFieldArray, useWatch } from "react-hook-form";
 import type { Membership } from "../../api/identity-response";
 import {
@@ -40,6 +49,7 @@ import {
   formatResourceReason,
   formatResourceReasonsList,
   isEligibilityConflictCode,
+  normalizeResourceSearchText,
   partitionResourceOptions,
 } from "./fleet-helpers";
 import {
@@ -422,12 +432,14 @@ function OverlapAcceptanceBox({
   checked,
   disabled,
   error,
+  checkboxRef,
   onChange,
 }: {
   overlapMinutes: number;
   checked: boolean;
   disabled: boolean;
   error?: string;
+  checkboxRef?: RefObject<HTMLInputElement | null>;
   onChange: (nextChecked: boolean) => void;
 }) {
   const checkboxId = useId();
@@ -441,6 +453,7 @@ function OverlapAcceptanceBox({
       <p>{es.operations.assignment.overlapNoticeDescription}</p>
       <label className="catalog-checkbox" htmlFor={checkboxId}>
         <input
+          ref={checkboxRef}
           id={checkboxId}
           type="checkbox"
           checked={checked}
@@ -500,41 +513,109 @@ function EmptyFleetNotice({
   );
 }
 
-function FleetDriverOptionsList({
-  drivers,
-  overlapMinutes,
-  selectedDriverId,
+type FleetResourceOptionBase = {
+  id: string;
+  name: string;
+  eligibility: OperationDriverOption["eligibility"];
+  reasons: readonly OperationResourceReason[];
+};
+
+const FLEET_FILTER_THRESHOLD = 8;
+const FLEET_SCROLL_THRESHOLD = 5;
+
+function FleetResourceOptionsList<TOption extends FleetResourceOptionBase>({
+  options,
+  legend,
+  selectedId,
   disabled,
   error,
+  firstEligibleInputRef,
+  filterInputRef,
+  filterLabel,
+  filterPlaceholder,
+  getSearchText,
+  renderMeta,
+  renderWarnings,
+  formatBlockedReason,
+  formatOverlapReason,
   onSelect,
 }: {
-  drivers: readonly OperationDriverOption[];
-  overlapMinutes: number;
-  selectedDriverId: string;
+  options: readonly TOption[];
+  legend: string;
+  selectedId: string;
   disabled: boolean;
   error?: string;
-  onSelect: (driverId: string) => void;
+  firstEligibleInputRef?: RefObject<HTMLInputElement | null>;
+  filterInputRef?: RefObject<HTMLInputElement | null>;
+  filterLabel: string;
+  filterPlaceholder: string;
+  getSearchText: (option: TOption) => string;
+  renderMeta: (option: TOption) => ReactNode;
+  renderWarnings?: (option: TOption) => ReactNode;
+  formatBlockedReason: (option: TOption) => string | null;
+  formatOverlapReason: (option: TOption) => string | null;
+  onSelect: (id: string) => void;
 }) {
   const legendId = useId();
   const errorId = useId();
   const radioName = useId();
-  const ordered = useMemo(() => partitionResourceOptions(drivers), [drivers]);
-  const selectableDrivers = ordered.filter((item) => item.eligibility !== "blocked");
-  const blockedDrivers = ordered.filter((item) => item.eligibility === "blocked");
+  const filterId = useId();
+  const blockedPanelId = useId();
 
-  function renderOption(driver: OperationDriverOption) {
-    const isBlocked = driver.eligibility === "blocked";
-    const isOverlap = driver.eligibility === "reason_required";
-    const languagesText =
-      driver.languages.length > 0 ? formatDriverLanguagesList(driver.languages) : null;
-    const warningsText =
-      driver.warnings.length > 0 ? formatDriverWarningsList(driver.warnings) : null;
-    const reasonText =
-      driver.reasons.length > 0 ? formatResourceReasonsList(driver.reasons, overlapMinutes) : null;
+  const ordered = useMemo(() => partitionResourceOptions(options), [options]);
+  const allSelectable = useMemo(
+    () => ordered.filter((item) => item.eligibility !== "blocked"),
+    [ordered],
+  );
+  const allBlocked = useMemo(
+    () => ordered.filter((item) => item.eligibility === "blocked"),
+    [ordered],
+  );
+
+  const hasNoSelectable = allSelectable.length === 0;
+  const [blockedOpen, setBlockedOpen] = useState(hasNoSelectable);
+  const [filterText, setFilterText] = useState("");
+
+  useEffect(() => {
+    if (hasNoSelectable) {
+      setBlockedOpen(true);
+    }
+  }, [hasNoSelectable]);
+
+  const showFilter = options.length > FLEET_FILTER_THRESHOLD;
+  const normalizedQuery = showFilter ? normalizeResourceSearchText(filterText) : "";
+
+  const matchesQuery = useCallback(
+    (option: TOption) => {
+      if (!normalizedQuery) return true;
+      if (option.id === selectedId) return true;
+      return normalizeResourceSearchText(getSearchText(option)).includes(normalizedQuery);
+    },
+    [getSearchText, normalizedQuery, selectedId],
+  );
+
+  const filteredSelectable = useMemo(
+    () => (normalizedQuery ? allSelectable.filter(matchesQuery) : allSelectable),
+    [allSelectable, matchesQuery, normalizedQuery],
+  );
+
+  const filteredBlocked = useMemo(
+    () => (normalizedQuery ? allBlocked.filter(matchesQuery) : allBlocked),
+    [allBlocked, matchesQuery, normalizedQuery],
+  );
+
+  function renderOption(option: TOption, isFirstSelectable: boolean) {
+    const isBlocked = option.eligibility === "blocked";
+    const isOverlap = option.eligibility === "reason_required";
+    const reasonText = isBlocked
+      ? formatBlockedReason(option)
+      : isOverlap
+        ? formatOverlapReason(option)
+        : null;
 
     return (
       <label
-        key={driver.id}
+        key={option.id}
         className={
           isBlocked
             ? "rate-option-card fleet-resource-card fleet-resource-card-disabled"
@@ -542,17 +623,17 @@ function FleetDriverOptionsList({
         }
       >
         <input
+          ref={isFirstSelectable ? firstEligibleInputRef : undefined}
           type="radio"
           name={radioName}
-          value={driver.id}
-          checked={selectedDriverId === driver.id}
+          value={option.id}
+          checked={selectedId === option.id}
           disabled={disabled || isBlocked}
-          onChange={() => onSelect(driver.id)}
+          onChange={() => onSelect(option.id)}
         />
         <span className="fleet-resource-card-body">
-          <strong>{driver.name}</strong>
-          {languagesText && <span className="help">{languagesText}</span>}
-          {warningsText && <span className="badge badge-attention-warn">{warningsText}</span>}
+          {renderMeta(option)}
+          {renderWarnings?.(option)}
           {isOverlap && reasonText && (
             <span className="badge badge-attention-warn">{reasonText}</span>
           )}
@@ -569,17 +650,76 @@ function FleetDriverOptionsList({
       aria-invalid={error ? "true" : undefined}
       aria-describedby={error ? errorId : undefined}
     >
-      <legend id={legendId}>{es.operations.assignment.ownDriverSelectLabel} *</legend>
-      {selectableDrivers.length > 0 && (
-        <div className="fleet-resource-group">
-          <p className="help">{es.operations.assignment.eligibleGroupLabel}</p>
-          <div className="rate-options-list">{selectableDrivers.map(renderOption)}</div>
+      <legend id={legendId}>{legend} *</legend>
+      {showFilter && (
+        <div className="field fleet-filter-field">
+          <label htmlFor={filterId}>{filterLabel}</label>
+          <input
+            ref={filterInputRef}
+            id={filterId}
+            type="search"
+            className="input"
+            value={filterText}
+            placeholder={filterPlaceholder}
+            disabled={disabled}
+            onChange={(event) => setFilterText(event.target.value)}
+          />
         </div>
       )}
-      {blockedDrivers.length > 0 && (
+      {allSelectable.length > 0 ? (
         <div className="fleet-resource-group">
-          <p className="help">{es.operations.assignment.blockedGroupLabel}</p>
-          <div className="rate-options-list">{blockedDrivers.map(renderOption)}</div>
+          <p className="help">{es.operations.assignment.eligibleGroupLabel}</p>
+          {filteredSelectable.length > 0 ? (
+            <div
+              className={
+                filteredSelectable.length > FLEET_SCROLL_THRESHOLD
+                  ? "rate-options-list fleet-options-scroll"
+                  : "rate-options-list"
+              }
+            >
+              {filteredSelectable.map((item, index) => renderOption(item, index === 0))}
+            </div>
+          ) : (
+            <p className="help" role="status">
+              {es.operations.assignment.noFilteredEligibleOptions}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="help" role="status">
+          {es.operations.assignment.noEligibleOptionsAvailable}
+        </p>
+      )}
+      {allBlocked.length > 0 && (
+        <div className="fleet-blocked-section">
+          <button
+            type="button"
+            className="fleet-blocked-toggle"
+            aria-expanded={blockedOpen}
+            aria-controls={blockedPanelId}
+            onClick={() => setBlockedOpen((prev) => !prev)}
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={
+                blockedOpen
+                  ? "fleet-blocked-chevron fleet-blocked-chevron-open"
+                  : "fleet-blocked-chevron"
+              }
+            />
+            <span>{es.operations.assignment.blockedGroupLabel(filteredBlocked.length)}</span>
+          </button>
+          {blockedOpen && (
+            <div id={blockedPanelId} className="fleet-resource-group">
+              {filteredBlocked.length > 0 ? (
+                <div className="rate-options-list">
+                  {filteredBlocked.map((item) => renderOption(item, false))}
+                </div>
+              ) : (
+                <p className="help">{es.operations.assignment.noFilteredBlockedOptions}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
       {error && (
@@ -591,6 +731,65 @@ function FleetDriverOptionsList({
   );
 }
 
+function FleetDriverOptionsList({
+  drivers,
+  overlapMinutes,
+  selectedDriverId,
+  disabled,
+  error,
+  firstEligibleInputRef,
+  filterInputRef,
+  onSelect,
+}: {
+  drivers: readonly OperationDriverOption[];
+  overlapMinutes: number;
+  selectedDriverId: string;
+  disabled: boolean;
+  error?: string;
+  firstEligibleInputRef?: RefObject<HTMLInputElement | null>;
+  filterInputRef?: RefObject<HTMLInputElement | null>;
+  onSelect: (driverId: string) => void;
+}) {
+  return (
+    <FleetResourceOptionsList
+      options={drivers}
+      legend={es.operations.assignment.ownDriverSelectLabel}
+      selectedId={selectedDriverId}
+      disabled={disabled}
+      error={error}
+      firstEligibleInputRef={firstEligibleInputRef}
+      filterInputRef={filterInputRef}
+      filterLabel={es.operations.assignment.filterDriversLabel}
+      filterPlaceholder={es.operations.assignment.filterDriversPlaceholder}
+      getSearchText={(driver) => driver.name}
+      renderMeta={(driver) => {
+        const languagesText =
+          driver.languages.length > 0 ? formatDriverLanguagesList(driver.languages) : null;
+        return (
+          <>
+            <strong>{driver.name}</strong>
+            {languagesText && <span className="help">{languagesText}</span>}
+          </>
+        );
+      }}
+      renderWarnings={(driver) =>
+        driver.warnings.length > 0 ? (
+          <span className="badge badge-attention-warn">
+            {formatDriverWarningsList(driver.warnings)}
+          </span>
+        ) : null
+      }
+      formatBlockedReason={(driver) =>
+        driver.reasons.length > 0 ? formatResourceReasonsList(driver.reasons, overlapMinutes) : null
+      }
+      formatOverlapReason={(driver) =>
+        driver.reasons.length > 0 ? formatResourceReasonsList(driver.reasons, overlapMinutes) : null
+      }
+      onSelect={onSelect}
+    />
+  );
+}
+
 function FleetVehicleOptionsList({
   vehicles,
   overlapMinutes,
@@ -598,6 +797,8 @@ function FleetVehicleOptionsList({
   selectedVehicleId,
   disabled,
   error,
+  firstEligibleInputRef,
+  filterInputRef,
   onSelect,
 }: {
   vehicles: readonly OperationVehicleOption[];
@@ -606,89 +807,58 @@ function FleetVehicleOptionsList({
   selectedVehicleId: string;
   disabled: boolean;
   error?: string;
+  firstEligibleInputRef?: RefObject<HTMLInputElement | null>;
+  filterInputRef?: RefObject<HTMLInputElement | null>;
   onSelect: (vehicleId: string) => void;
 }) {
-  const legendId = useId();
-  const errorId = useId();
-  const radioName = useId();
-  const ordered = useMemo(() => partitionResourceOptions(vehicles), [vehicles]);
-  const selectableVehicles = ordered.filter((item) => item.eligibility !== "blocked");
-  const blockedVehicles = ordered.filter((item) => item.eligibility === "blocked");
-
-  function renderOption(vehicle: OperationVehicleOption) {
-    const isBlocked = vehicle.eligibility === "blocked";
-    const isOverlap = vehicle.eligibility === "reason_required";
-    const titleParts = [vehicle.name, vehicle.plate, vehicle.vehicle_type].filter(Boolean);
-    const capacityText = es.operations.assignment.vehicleCapacitySummary(
-      vehicle.passenger_capacity,
-      vehicle.luggage_capacity,
-      servicePassengers,
-    );
-    const reasonText =
-      vehicle.reasons.length > 0
-        ? formatResourceReasonsList(
-            vehicle.reasons,
-            overlapMinutes,
-            vehicle.passenger_capacity,
-            servicePassengers,
-          )
-        : null;
-
-    return (
-      <label
-        key={vehicle.id}
-        className={
-          isBlocked
-            ? "rate-option-card fleet-resource-card fleet-resource-card-disabled"
-            : "rate-option-card fleet-resource-card"
-        }
-      >
-        <input
-          type="radio"
-          name={radioName}
-          value={vehicle.id}
-          checked={selectedVehicleId === vehicle.id}
-          disabled={disabled || isBlocked}
-          onChange={() => onSelect(vehicle.id)}
-        />
-        <span className="fleet-resource-card-body">
-          <strong>{titleParts.join(" · ")}</strong>
-          <span className="help">{capacityText}</span>
-          {isOverlap && reasonText && (
-            <span className="badge badge-attention-warn">{reasonText}</span>
-          )}
-          {isBlocked && reasonText && <span className="badge badge-inactive">{reasonText}</span>}
-        </span>
-      </label>
-    );
-  }
-
   return (
-    <fieldset
-      className="rate-options-box story-stack"
-      aria-labelledby={legendId}
-      aria-invalid={error ? "true" : undefined}
-      aria-describedby={error ? errorId : undefined}
-    >
-      <legend id={legendId}>{es.operations.assignment.ownVehicleSelectLabel} *</legend>
-      {selectableVehicles.length > 0 && (
-        <div className="fleet-resource-group">
-          <p className="help">{es.operations.assignment.eligibleGroupLabel}</p>
-          <div className="rate-options-list">{selectableVehicles.map(renderOption)}</div>
-        </div>
-      )}
-      {blockedVehicles.length > 0 && (
-        <div className="fleet-resource-group">
-          <p className="help">{es.operations.assignment.blockedGroupLabel}</p>
-          <div className="rate-options-list">{blockedVehicles.map(renderOption)}</div>
-        </div>
-      )}
-      {error && (
-        <p id={errorId} className="field-error" role="alert">
-          {error}
-        </p>
-      )}
-    </fieldset>
+    <FleetResourceOptionsList
+      options={vehicles}
+      legend={es.operations.assignment.ownVehicleSelectLabel}
+      selectedId={selectedVehicleId}
+      disabled={disabled}
+      error={error}
+      firstEligibleInputRef={firstEligibleInputRef}
+      filterInputRef={filterInputRef}
+      filterLabel={es.operations.assignment.filterVehiclesLabel}
+      filterPlaceholder={es.operations.assignment.filterVehiclesPlaceholder}
+      getSearchText={(vehicle) => [vehicle.name, vehicle.plate ?? ""].filter(Boolean).join(" ")}
+      renderMeta={(vehicle) => {
+        const titleParts = [vehicle.name, vehicle.plate, vehicle.vehicle_type].filter(Boolean);
+        const capacityText = es.operations.assignment.vehicleCapacitySummary(
+          vehicle.passenger_capacity,
+          vehicle.luggage_capacity,
+          servicePassengers,
+        );
+        return (
+          <>
+            <strong>{titleParts.join(" · ")}</strong>
+            <span className="help">{capacityText}</span>
+          </>
+        );
+      }}
+      formatBlockedReason={(vehicle) =>
+        vehicle.reasons.length > 0
+          ? formatResourceReasonsList(
+              vehicle.reasons,
+              overlapMinutes,
+              vehicle.passenger_capacity,
+              servicePassengers,
+            )
+          : null
+      }
+      formatOverlapReason={(vehicle) =>
+        vehicle.reasons.length > 0
+          ? formatResourceReasonsList(
+              vehicle.reasons,
+              overlapMinutes,
+              vehicle.passenger_capacity,
+              servicePassengers,
+            )
+          : null
+      }
+      onSelect={onSelect}
+    />
   );
 }
 
@@ -719,9 +889,21 @@ function AssignActionForm({
   const supplierErrorId = useId();
   const reasonInputId = useId();
   const reasonErrorId = useId();
+  const saveBlockedId = useId();
+  const firstEligibleDriverRef = useRef<HTMLInputElement | null>(null);
+  const driverFilterInputRef = useRef<HTMLInputElement | null>(null);
+  const firstEligibleVehicleRef = useRef<HTMLInputElement | null>(null);
+  const vehicleFilterInputRef = useRef<HTMLInputElement | null>(null);
+  const acceptOverlapCheckboxRef = useRef<HTMLInputElement | null>(null);
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
   const [eligibilityAlert, setEligibilityAlert] = useState<readonly string[] | null>(null);
   const [overlapConflictDetected, setOverlapConflictDetected] = useState(false);
+  const [assignedIneligible, setAssignedIneligible] = useState<{
+    driver: string | null;
+    vehicle: string | null;
+  }>({ driver: null, vehicle: null });
+  const reconciledKeyRef = useRef<string | null>(null);
+  const resourcesDataRef = useRef<OperationMissionResources | undefined>(undefined);
 
   const suppliersQuery = useQuery<readonly OperationSupplier[]>({
     queryKey:
@@ -810,15 +992,42 @@ function AssignActionForm({
     fieldAliases: assignFieldAliases,
     expectedRevision: baseService.revision,
     prepareCommandPayload: (values) => {
+      const freshResources = resourcesDataRef.current;
+      const sanitizedValues =
+        baseServiceRef.current.type === "transfer" && values.kind === "own" && freshResources
+          ? {
+              ...values,
+              driver_id: freshResources.drivers.some(
+                (d) => d.id === values.driver_id.trim() && d.eligibility !== "blocked",
+              )
+                ? values.driver_id
+                : "",
+              vehicle_id: freshResources.vehicles.some(
+                (v) => v.id === values.vehicle_id.trim() && v.eligibility !== "blocked",
+              )
+                ? values.vehicle_id
+                : "",
+            }
+          : values;
       const check = validateAssignDraft(
-        values,
+        sanitizedValues,
         requireReasonRef.current,
         baseServiceRef.current.type,
         requiresOverlapRef.current,
       );
       if (Object.keys(check.fieldErrors).length > 0) {
         const firstField = Object.keys(check.fieldErrors)[0] as Path<AssignFormValues> | undefined;
-        if (firstField && firstField !== "driver_id" && firstField !== "vehicle_id") {
+        if (firstField === "driver_id") {
+          queueMicrotask(() => {
+            (firstEligibleDriverRef.current ?? driverFilterInputRef.current)?.focus();
+          });
+        } else if (firstField === "vehicle_id") {
+          queueMicrotask(() => {
+            (firstEligibleVehicleRef.current ?? vehicleFilterInputRef.current)?.focus();
+          });
+        } else if (firstField === "accept_overlap") {
+          queueMicrotask(() => acceptOverlapCheckboxRef.current?.focus());
+        } else if (firstField) {
           queueMicrotask(() => controller.form.setFocus(firstField));
         }
         throw new ApiRequestError(422, "validation_failed", es.patterns.form.validationSummary, {
@@ -918,7 +1127,7 @@ function AssignActionForm({
               es.operations.assignment.eligibility409GenericBlocked(
                 formatResourceReason(
                   error.code as OperationResourceReason,
-                  freshData?.overlap_minutes ?? 60,
+                  freshData?.overlap_minutes,
                 ),
               ),
             );
@@ -985,17 +1194,125 @@ function AssignActionForm({
       currentKind === "own",
   });
   resourcesQueryRef.current = resourcesQuery;
+  resourcesDataRef.current = resourcesQuery.data;
+
+  useEffect(() => {
+    if (
+      baseService.type !== "transfer" ||
+      currentKind !== "own" ||
+      !resourcesQuery.data ||
+      !resourcesQuery.dataUpdatedAt
+    ) {
+      return;
+    }
+    const reconcileKey = `${baseService.mission_id}:${baseService.revision}:${resourcesQuery.dataUpdatedAt}`;
+    if (reconciledKeyRef.current === reconcileKey) {
+      return;
+    }
+    reconciledKeyRef.current = reconcileKey;
+
+    const fresh = resourcesQuery.data;
+    const assignment = baseService.assignment?.kind === "own" ? baseService.assignment : null;
+    const initialDriverId = assignment?.driver_id ?? "";
+    const initialVehicleId = assignment?.vehicle_id ?? "";
+    let driverNotice: string | null = null;
+    let vehicleNotice: string | null = null;
+
+    if (initialDriverId) {
+      const match = fresh.drivers.find((d) => d.id === initialDriverId);
+      if (!match) {
+        driverNotice = es.operations.assignment.assignedDriverUnavailable(assignment?.driver_name);
+      } else if (match.eligibility === "blocked") {
+        driverNotice = es.operations.assignment.assignedDriverBlocked(
+          match.name,
+          formatResourceReasonsList(match.reasons, fresh.overlap_minutes),
+        );
+      }
+      if (driverNotice && controller.form.getValues("driver_id") === initialDriverId) {
+        setValue("driver_id", "", { shouldDirty: false });
+      }
+    }
+
+    if (initialVehicleId) {
+      const match = fresh.vehicles.find((v) => v.id === initialVehicleId);
+      if (!match) {
+        vehicleNotice = es.operations.assignment.assignedVehicleUnavailable(
+          assignment?.vehicle_label,
+        );
+      } else if (match.eligibility === "blocked") {
+        vehicleNotice = es.operations.assignment.assignedVehicleBlocked(
+          match.name,
+          formatResourceReasonsList(
+            match.reasons,
+            fresh.overlap_minutes,
+            match.passenger_capacity,
+            fresh.passengers,
+          ),
+        );
+      }
+      if (vehicleNotice && controller.form.getValues("vehicle_id") === initialVehicleId) {
+        setValue("vehicle_id", "", { shouldDirty: false });
+      }
+    }
+
+    setAssignedIneligible({ driver: driverNotice, vehicle: vehicleNotice });
+  }, [
+    baseService,
+    controller.form,
+    currentKind,
+    resourcesQuery.data,
+    resourcesQuery.dataUpdatedAt,
+    setValue,
+  ]);
 
   const selectedDriverOption =
     resourcesQuery.data?.drivers.find((d) => d.id === currentDriverId) ?? null;
   const selectedVehicleOption =
     resourcesQuery.data?.vehicles.find((v) => v.id === currentVehicleId) ?? null;
+  const effectiveDriverId =
+    selectedDriverOption && selectedDriverOption.eligibility !== "blocked" ? currentDriverId : "";
+  const effectiveVehicleId =
+    selectedVehicleOption && selectedVehicleOption.eligibility !== "blocked"
+      ? currentVehicleId
+      : "";
   const hasSelectedOverlap =
     selectedDriverOption?.eligibility === "reason_required" ||
     selectedVehicleOption?.eligibility === "reason_required";
   const requiresOverlapAcceptance =
     currentKind === "own" && (hasSelectedOverlap || overlapConflictDetected);
   requiresOverlapRef.current = requiresOverlapAcceptance;
+
+  const selectableDriversCount = resourcesQuery.data
+    ? resourcesQuery.data.drivers.filter((d) => d.eligibility !== "blocked").length
+    : 0;
+  const selectableVehiclesCount = resourcesQuery.data
+    ? resourcesQuery.data.vehicles.filter((v) => v.eligibility !== "blocked").length
+    : 0;
+  const ownSaveBlockedReason = (() => {
+    if (baseService.type !== "transfer" || currentKind !== "own") {
+      return null;
+    }
+    if (resourcesQuery.isPending) {
+      return es.operations.assignment.saveBlockedResourcesPending;
+    }
+    if (resourcesQuery.isError) {
+      return es.operations.assignment.resourcesError;
+    }
+    if (selectableDriversCount === 0 && selectableVehiclesCount === 0) {
+      return es.operations.assignment.saveBlockedNoEligibleBoth;
+    }
+    if (selectableDriversCount === 0) {
+      return es.operations.assignment.saveBlockedNoEligibleDrivers;
+    }
+    if (selectableVehiclesCount === 0) {
+      return es.operations.assignment.saveBlockedNoEligibleVehicles;
+    }
+    return null;
+  })();
+
+  const assignedIneligibleMessages = [assignedIneligible.driver, assignedIneligible.vehicle].filter(
+    (msg): msg is string => Boolean(msg),
+  );
 
   const effectiveRequireReason = requireReason || requiresOverlapAcceptance;
 
@@ -1140,6 +1457,23 @@ function AssignActionForm({
           )}
           {resourcesQuery.data && (
             <>
+              {assignedIneligibleMessages.length > 0 && (
+                <div className="conflict-banner" role="alert">
+                  <div className="conflict-banner-body">
+                    <AlertTriangle aria-hidden="true" />
+                    <div>
+                      <p className="state-title">
+                        {es.operations.assignment.assignedIneligibleTitle}
+                      </p>
+                      <ul className="catalog-change-list">
+                        {assignedIneligibleMessages.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
               <EmptyFleetNotice
                 missingDrivers={resourcesQuery.data.drivers.length === 0}
                 missingVehicles={resourcesQuery.data.vehicles.length === 0}
@@ -1150,14 +1484,17 @@ function AssignActionForm({
                 <FleetDriverOptionsList
                   drivers={resourcesQuery.data.drivers}
                   overlapMinutes={resourcesQuery.data.overlap_minutes}
-                  selectedDriverId={currentDriverId}
+                  selectedDriverId={effectiveDriverId}
                   disabled={pending}
                   error={errors.driver_id?.message}
+                  firstEligibleInputRef={firstEligibleDriverRef}
+                  filterInputRef={driverFilterInputRef}
                   onSelect={(driverId) => {
                     setValue("driver_id", driverId, { shouldDirty: true });
                     setValue("accept_overlap", false);
                     setOverlapConflictDetected(false);
                     setEligibilityAlert(null);
+                    setAssignedIneligible((prev) => ({ ...prev, driver: null }));
                     clearErrors(["driver_id", "accept_overlap"]);
                   }}
                 />
@@ -1167,14 +1504,17 @@ function AssignActionForm({
                   vehicles={resourcesQuery.data.vehicles}
                   overlapMinutes={resourcesQuery.data.overlap_minutes}
                   servicePassengers={resourcesQuery.data.passengers}
-                  selectedVehicleId={currentVehicleId}
+                  selectedVehicleId={effectiveVehicleId}
                   disabled={pending}
                   error={errors.vehicle_id?.message}
+                  firstEligibleInputRef={firstEligibleVehicleRef}
+                  filterInputRef={vehicleFilterInputRef}
                   onSelect={(vehicleId) => {
                     setValue("vehicle_id", vehicleId, { shouldDirty: true });
                     setValue("accept_overlap", false);
                     setOverlapConflictDetected(false);
                     setEligibilityAlert(null);
+                    setAssignedIneligible((prev) => ({ ...prev, vehicle: null }));
                     clearErrors(["vehicle_id", "accept_overlap"]);
                   }}
                 />
@@ -1185,6 +1525,7 @@ function AssignActionForm({
                   checked={Boolean(currentAcceptOverlap)}
                   disabled={pending}
                   error={errors.accept_overlap?.message}
+                  checkboxRef={acceptOverlapCheckboxRef}
                   onChange={(nextChecked) => {
                     setValue("accept_overlap", nextChecked, { shouldDirty: true });
                     if (nextChecked) {
@@ -1321,6 +1662,11 @@ function AssignActionForm({
         )}
       </div>
 
+      {ownSaveBlockedReason && (
+        <p id={saveBlockedId} className="help" role="status">
+          {ownSaveBlockedReason}
+        </p>
+      )}
       <div className="actions dialog-actions">
         <Button onClick={onCancel} disabled={pending}>
           {es.patterns.dialog.defaultCancel}
@@ -1328,6 +1674,8 @@ function AssignActionForm({
         <Button
           type="submit"
           variant="primary"
+          disabled={Boolean(ownSaveBlockedReason)}
+          aria-describedby={ownSaveBlockedReason ? saveBlockedId : undefined}
           pending={pending}
           pendingLabel={es.patterns.dialog.defaultPending}
         >
@@ -1368,6 +1716,7 @@ function RouteReviewActionForm({
   baseServiceRef.current = baseService;
   const reasonId = useId();
   const reasonErrorId = useId();
+  const routeOverlapCheckboxRef = useRef<HTMLInputElement | null>(null);
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
   const isExcursion = baseService.type === "excursion";
   const [eligibilityAlert, setEligibilityAlert] = useState<readonly string[] | null>(null);
@@ -1472,7 +1821,9 @@ function RouteReviewActionForm({
         const firstField = Object.keys(check.fieldErrors)[0] as
           | Path<RouteReviewFormValues>
           | undefined;
-        if (firstField) {
+        if (firstField === "accept_overlap") {
+          queueMicrotask(() => routeOverlapCheckboxRef.current?.focus());
+        } else if (firstField) {
           queueMicrotask(() => controller.form.setFocus(firstField));
         }
         throw new ApiRequestError(422, "validation_failed", es.patterns.form.validationSummary, {
@@ -1551,7 +1902,7 @@ function RouteReviewActionForm({
               es.operations.assignment.eligibility409GenericBlocked(
                 formatResourceReason(
                   error.code as OperationResourceReason,
-                  freshData?.overlap_minutes ?? 60,
+                  freshData?.overlap_minutes,
                 ),
               ),
             );
@@ -1682,6 +2033,7 @@ function RouteReviewActionForm({
           checked={Boolean(currentAcceptOverlap)}
           disabled={pending}
           error={errors.accept_overlap?.message}
+          checkboxRef={routeOverlapCheckboxRef}
           onChange={(nextChecked) => {
             setValue("accept_overlap", nextChecked, { shouldDirty: true });
             if (nextChecked) {

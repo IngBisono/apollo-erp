@@ -101,7 +101,14 @@ type MockOpCommon = {
     recorded_at: string;
   };
   route_changed: boolean;
-  attention: ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+  attention: (
+    | "unassigned"
+    | "route_changed"
+    | "resource_conflict"
+    | "next_60"
+    | "next_120"
+    | "overdue"
+  )[];
   as_of: string;
 };
 
@@ -116,7 +123,13 @@ type MockTransferService = MockOpCommon & {
   destination_name: string | null;
   assignment:
     | null
-    | { kind: "own"; driver_name: string; vehicle_label: string }
+    | {
+        kind: "own";
+        driver_id?: string;
+        vehicle_id?: string;
+        driver_name: string;
+        vehicle_label: string;
+      }
     | {
         kind: "supplier";
         supplier_id: string;
@@ -2411,6 +2424,7 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
   await expect(
     emptyDialog.getByText("Sin choferes ni vehículos propios registrados"),
   ).toBeVisible();
+  await expect(emptyDialog.getByRole("button", { name: "Guardar" })).toBeDisabled();
   await captureF29bSnapshot(page, "asignacion-vacio", true);
 
   // Navigate to Choferes via link inside empty state
@@ -2465,6 +2479,14 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
 
   await page.getByRole("button", { name: "Cambiar asignación" }).click();
   const assignDialog = page.getByRole("alertdialog");
+  const driverBlockedBtn = assignDialog.getByRole("button", { name: "No elegibles (1)" }).first();
+  const vehicleBlockedBtn = assignDialog.getByRole("button", { name: "No elegibles (1)" }).nth(1);
+  await expect(driverBlockedBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(vehicleBlockedBtn).toHaveAttribute("aria-expanded", "false");
+  await driverBlockedBtn.press("Enter");
+  await vehicleBlockedBtn.click();
+  await expect(driverBlockedBtn).toHaveAttribute("aria-expanded", "true");
+  await expect(vehicleBlockedBtn).toHaveAttribute("aria-expanded", "true");
   await expect(assignDialog.getByText("Pedro Vencido")).toBeVisible();
   await expect(assignDialog.getByText("Licencia vencida")).toBeVisible();
   await expect(assignDialog.getByText("Sedán 02")).toBeVisible();
@@ -2494,6 +2516,243 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
   await expect(page.getByText("Flota propia · Elena Cercana · Minibús 12")).toBeVisible();
   await expect(page.getByText("Se aceptó solape con otro servicio cercano")).toBeVisible();
   await captureF29bSnapshot(page, "mision-historial-solape");
+
+  expect(errors).toEqual([]);
+});
+
+async function measureDisabledFleetContrast(page: Page) {
+  return page.evaluate(() => {
+    function parseColor(value: string): [number, number, number, number] {
+      const m = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/i);
+      if (!m) return [0, 0, 0, 0];
+      return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+    }
+    function effectiveBackground(el: Element | null): [number, number, number] {
+      let cur = el;
+      while (cur) {
+        const bg = parseColor(getComputedStyle(cur).backgroundColor);
+        if (bg[3] > 0.99) return [bg[0], bg[1], bg[2]];
+        cur = cur.parentElement;
+      }
+      return [255, 255, 255];
+    }
+    function srgb(c: number): number {
+      const v = c / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }
+    function contrast(fg: [number, number, number], bg: [number, number, number]): number {
+      const l1 = 0.2126 * srgb(fg[0]) + 0.7152 * srgb(fg[1]) + 0.0722 * srgb(fg[2]);
+      const l2 = 0.2126 * srgb(bg[0]) + 0.7152 * srgb(bg[1]) + 0.0722 * srgb(bg[2]);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    const card = document.querySelector(".fleet-resource-card-disabled");
+    const nameEl = card?.querySelector(".fleet-resource-card-body > strong") ?? null;
+    const reasonEl = card?.querySelector(".badge-inactive") ?? null;
+    if (!card || !nameEl || !reasonEl) {
+      return { opacity: 0, nameRatio: 0, reasonRatio: 0 };
+    }
+    const opacity = Number.parseFloat(getComputedStyle(card).opacity);
+    const nameFg = parseColor(getComputedStyle(nameEl).color);
+    const nameBg = effectiveBackground(nameEl);
+    const reasonFg = parseColor(getComputedStyle(reasonEl).color);
+    const reasonBg = effectiveBackground(reasonEl);
+    return {
+      opacity,
+      nameRatio: contrast([nameFg[0], nameFg[1], nameFg[2]], nameBg),
+      reasonRatio: contrast([reasonFg[0], reasonFg[1], reasonFg[2]], reasonBg),
+    };
+  });
+}
+
+test("F29b large fleet (30 drivers), local filter, assigned non-eligible, focus on error, contrast & dark theme shots with axe WCAG AA", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  const BLOCKED_ASSIGNED_DRIVER_ID = "11111111-1111-4111-8111-000000000030";
+  const drivers = Array.from({ length: 30 }, (_, index) => {
+    const n = index + 1;
+    const isBlocked = n > 22;
+    const isAssignedExpired = n === 30;
+    return {
+      id: `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`,
+      name: isAssignedExpired ? "Pedro Vencido" : `Chofer ${String(n).padStart(2, "0")}`,
+      languages: ["es", "en"],
+      eligibility: isBlocked ? ("blocked" as const) : ("eligible" as const),
+      reasons: isBlocked ? ["license_expired"] : [],
+      warnings: n === 1 ? ["license_missing"] : [],
+    };
+  });
+  const vehicles = Array.from({ length: 10 }, (_, index) => {
+    const n = index + 1;
+    const isBlocked = n > 8;
+    return {
+      id: `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`,
+      name: `Bus ${String(n).padStart(2, "0")}`,
+      plate: `P-${800 + n}`,
+      vehicle_type: "Minibús",
+      passenger_capacity: isBlocked ? 2 : 12,
+      luggage_capacity: 8,
+      eligibility: isBlocked ? ("blocked" as const) : ("eligible" as const),
+      reasons: isBlocked ? ["capacity_exceeded"] : [],
+      warnings: [],
+    };
+  });
+
+  let assignPostCalls = 0;
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().includes("/assignment")) {
+      assignPostCalls += 1;
+    }
+  });
+
+  await installMockOperationsBackend(
+    page,
+    [
+      {
+        id: SERVICE_1_ID,
+        mission_id: MISSION_1_ID,
+        revision: 3,
+        reservation_id: "cccc1111-1111-4111-8111-111111111111",
+        type: "transfer",
+        route_id: "dddd1111-1111-4111-8111-111111111111",
+        branch_id: "puj-01",
+        code: "R-0301",
+        kind: "arrival",
+        lead_name: "Elena Morales",
+        holder_name: "Elena Morales",
+        adults: 4,
+        children: 0,
+        infants: 0,
+        language: "es",
+        phone: "+1 809 555 0301",
+        flight: "AA 1900",
+        mode: "private",
+        origin_name: "Aeropuerto Punta Cana",
+        destination_name: "Hotel Coral",
+        scheduled_at: "2026-12-20T18:30:00Z",
+        business_date: "2026-12-20",
+        public_notes: null,
+        internal_notes: null,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: false,
+        assignment: {
+          kind: "own",
+          driver_id: BLOCKED_ASSIGNED_DRIVER_ID,
+          vehicle_id: vehicles[0].id,
+          driver_name: "Pedro Vencido",
+          vehicle_label: "Bus 01",
+        },
+        stops: [
+          {
+            id: "ffff1111-1111-4111-8111-111111111111",
+            position: 1,
+            stop_type: "pickup",
+            place_name: "Aeropuerto Punta Cana",
+          },
+          {
+            id: "ffff2222-2222-4222-8222-222222222222",
+            position: 2,
+            stop_type: "dropoff",
+            place_name: "Hotel Coral",
+          },
+        ],
+        attention: ["resource_conflict"],
+        as_of: "2026-12-20T17:00:00Z",
+      },
+    ],
+    {
+      customResourcesByMission: {
+        [MISSION_1_ID]: {
+          overlap_minutes: 60,
+          drivers,
+          vehicles,
+        },
+      },
+    },
+  );
+
+  await page.addInitScript(() => {
+    const style = document.createElement("style");
+    style.textContent =
+      "body, input, select, textarea, button { font-family: Verdana, sans-serif !important; }";
+    document.addEventListener("DOMContentLoaded", () => {
+      document.head.appendChild(style);
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/app/operaciones/${SERVICE_1_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operación R-0301" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Cambiar asignación" }).first().click();
+  const dialog = page.getByRole("alertdialog");
+
+  // Assigned blocked driver is explained on open, NOT selected, and Guardar does NOT submit
+  await expect(
+    dialog.getByText(
+      "El chofer asignado (Pedro Vencido) ya no es elegible: Licencia vencida. Elige otro para guardar.",
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Bus 01/ })).toBeChecked();
+
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog.getByText("Selecciona un chofer de flota propia.")).toBeVisible();
+  expect(assignPostCalls).toBe(0);
+  await expect(dialog.getByRole("radio", { name: /Chofer 01/ })).toBeFocused();
+
+  // Capture 30-driver dialog before expanding blocked group (1440 & 390)
+  await captureF29bSnapshot(page, "asignacion-flota-30", true);
+
+  // Select Chofer 05, filter by Chofer 19 -> Chofer 05 stays visible & checked; URL stays clean
+  await dialog.getByRole("radio", { name: /Chofer 05/ }).click();
+  const driverSearch = dialog.getByRole("searchbox", { name: "Filtrar choferes por nombre" });
+  await driverSearch.fill("Chofer 19");
+  await expect(dialog.getByRole("radio", { name: /Chofer 05/ })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /Chofer 19/ })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Chofer 01/ })).toHaveCount(0);
+  expect(page.url()).not.toContain("Chofer");
+
+  // Filter vehicle by plate
+  await dialog
+    .getByRole("searchbox", { name: "Filtrar vehículos por nombre o matrícula" })
+    .fill("P-802");
+  await expect(dialog.getByRole("radio", { name: /Bus 02/ })).toBeVisible();
+
+  // Clear filters and open No elegibles via keyboard
+  await driverSearch.fill("");
+  await dialog
+    .getByRole("searchbox", { name: "Filtrar vehículos por nombre o matrícula" })
+    .fill("");
+  const blockedDriversToggle = dialog.getByRole("button", { name: "No elegibles (8)" });
+  await expect(blockedDriversToggle).toHaveAttribute("aria-expanded", "false");
+  await blockedDriversToggle.press("Enter");
+  await expect(blockedDriversToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.getByRole("radio", { name: /Pedro Vencido/ })).not.toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /Pedro Vencido/ })).toBeDisabled();
+
+  // Measure contrast >= 4.5:1 on disabled card name and blocked reason in light theme
+  const lightContrast = await measureDisabledFleetContrast(page);
+  expect(lightContrast.opacity).toBe(1);
+  expect(lightContrast.nameRatio).toBeGreaterThanOrEqual(4.5);
+  expect(lightContrast.reasonRatio).toBeGreaterThanOrEqual(4.5);
+
+  // Switch to dark theme, verify contrast >= 4.5:1 and capture dark theme screenshot (1440 & 390)
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  const darkContrast = await measureDisabledFleetContrast(page);
+  expect(darkContrast.opacity).toBe(1);
+  expect(darkContrast.nameRatio).toBeGreaterThanOrEqual(4.5);
+  expect(darkContrast.reasonRatio).toBeGreaterThanOrEqual(4.5);
+  await captureF29bSnapshot(page, "asignacion-flota-30-oscuro", true);
 
   expect(errors).toEqual([]);
 });
