@@ -127,8 +127,7 @@ function DriverEditorForm({
   const languagesErrId = "driver-languages-err";
 
   type DriverCommandBody =
-    | Omit<OperationDriverCreate, "operation_id">
-    | Omit<OperationDriverRevision, "operation_id">;
+    Omit<OperationDriverCreate, "operation_id"> | Omit<OperationDriverRevision, "operation_id">;
 
   const writeMutation = useMutation({
     mutationFn: async (vars: {
