@@ -31,6 +31,7 @@ import {
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
 import { OperationActionDialogHost, type OperationActionRequest } from "./OperationActionDialogs";
 import { OperationAttentionBadges } from "./OperationAttentionBadges";
+import { OperationsViewNav } from "./OperationsViewNav";
 import {
   formatOperationAsOf,
   formatOperationAssignmentSummary,
@@ -495,6 +496,8 @@ export function OperationsListView({
           </Button>
         </div>
       </div>
+
+      <OperationsViewNav current="board" />
 
       <section className="operations-date-bar" aria-label={es.operations.filters.dateNavLabel}>
         <div className="actions">

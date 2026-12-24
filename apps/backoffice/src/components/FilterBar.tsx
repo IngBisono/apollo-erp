@@ -26,11 +26,13 @@ type Props = {
   statusOptions?: readonly FilterStatusOption[];
   searchLabel?: string;
   searchPlaceholder?: string;
+  searchMaxLength?: number;
   hideSearch?: boolean;
   statusLabel?: string;
   extraSelects?: readonly FilterSelectConfig[];
   extraFields?: React.ReactNode;
   extraActiveCount?: number;
+  activeSummary?: (count: number) => string;
   onClearAll?: () => void;
   disabled?: boolean;
 };
@@ -45,11 +47,13 @@ export function FilterBar({
   ],
   searchLabel = es.patterns.filters.searchLabel,
   searchPlaceholder = es.patterns.filters.searchPlaceholder,
+  searchMaxLength = 100,
   hideSearch = false,
   statusLabel = es.patterns.filters.statusLabel,
   extraSelects = [],
   extraFields,
   extraActiveCount: externalActiveCount = 0,
+  activeSummary = es.patterns.filters.activeSummary,
   onClearAll,
   disabled = false,
 }: Props) {
@@ -106,7 +110,7 @@ export function FilterBar({
               type="search"
               value={draftQuery}
               placeholder={searchPlaceholder}
-              maxLength={100}
+              maxLength={searchMaxLength}
               onChange={(event) => setDraftQuery(event.target.value)}
             />
           </div>
@@ -163,7 +167,7 @@ export function FilterBar({
       </fieldset>
       {activeCount > 0 && (
         <p className="help filter-summary" role="status">
-          {es.patterns.filters.activeSummary(activeCount)}
+          {activeSummary(activeCount)}
         </p>
       )}
     </form>

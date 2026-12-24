@@ -1963,3 +1963,44 @@ textarea.input {
   align-self: flex-start;
   margin-top: auto;
 }
+
+.catalog-editor .rate-options-box {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 12px;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.catalog-editor .rate-options-box > legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+
+.fleet-languages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.fleet-period-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fleet-period-grid .field {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .fleet-period-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fleet-period-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
