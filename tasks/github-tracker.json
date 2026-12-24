@@ -14,7 +14,7 @@
     {
       "key": "M1",
       "title": "M1 · Plataforma segura",
-      "description": "Plataforma mínima del Tramo 1 (ADR-0029/0030). Criterios reducidos: #9 conserva modules/Apollo/Identity tras el spike Keycloak (#182, aplazado el 2026-12-17 hasta Krayin o portales externos) y lo pendiente sigue detenido; #10 limitado a respaldos con restic hacia R2; #11 y #13 se conservan; #12 limitado a tokens y componentes mínimos; #14 reemplazado por Sentry y monitor externo (spike #183). Aislamiento multioperador diferido a M10. Gobernanza ligera: evidencia en la PR con ci-required y un solo cierre integral (CP3). El Tramo 1 consume el contrato de identidad existente sin esperar el cierre total de Identidad.",
+      "description": "Plataforma mínima del Tramo 1 (ADR-0029/0030). Criterios reducidos: #9 conserva modules/Apollo/Identity (incluido el perfil Ventas) tras los spikes S1 (#182, Keycloak aplazado hasta portales externos al quedar descartado Krayin en #184) y lo pendiente sigue detenido; #10 limitado a respaldos con restic hacia R2; #11 y #13 se conservan; #12 limitado a tokens y componentes mínimos; #14 reemplazado por Sentry y monitor externo (spike #183). Aislamiento multioperador diferido a M10. Gobernanza ligera: evidencia en la PR con ci-required y un solo cierre integral (CP3). El Tramo 1 consume el contrato de identidad existente sin esperar el cierre total de Identidad.",
       "number": 2,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/2"
     },
@@ -42,7 +42,7 @@
     {
       "key": "M5",
       "title": "M5 · CRM y ventas",
-      "description": "Tramo 2, CRM esencial (ADR-0029/0030): cuentas, contactos, captura de leads y actividades. Krayin o CRM propio según el spike #184. Cotización versionada, factibilidad, traspaso a Reservaciones y analítica comercial (#40 a #43) quedan diferidos y no forman parte del cierre de este hito.",
+      "description": "Posterior al MVP (precisión 2026-12-24 de ADR-0029/0030): el desarrollo completo del CRM (#36 a #43) sale del MVP hacia después del MVP. Krayin quedó descartado y el spike #184 cerrado (docs/audits/krayin-spike-2026-12.md); cuando se retome tras el MVP el punto de partida será CRM propio según ADR-0029 §5.",
       "number": 4,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/4"
     },
@@ -447,7 +447,7 @@
       "id": "APOLLO-068",
       "title": "Spike Krayin con Keycloak y membresías",
       "milestone": "M5",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 184,
       "url": "https://github.com/IngBisono/apollo-erp/issues/184"
     },
