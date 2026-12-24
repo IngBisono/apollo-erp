@@ -2419,7 +2419,7 @@ export const es = {
       expectedMinutesInvalid:
         "Minutos esperados: el fin de la espera debe ser igual o posterior a la llegada.",
       noCancellationNotice:
-        "Registrar un no-show no cancela la reservación ni genera un reembolso. Si corresponde cancelar o reembolsar, debe gestionarse por Reservaciones o Contabilidad.",
+        "Registrar un no-show no cancela la reservación ni genera un reembolso. Mientras siga en No-show, Reservaciones no puede cancelarla ni modificarla; si fue un error, Despacho debe corregir el estado.",
       dateFieldLabel: "Fecha (RD)",
       timeFieldLabel: "Hora (RD)",
       channelPlaceholder: "Selecciona un canal",

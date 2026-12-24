@@ -323,16 +323,18 @@ final readonly class Operations
             $expectedRevision,
             $fingerprint,
             function (string $operator, ?string $branchId, array $service, array $mission) use ($input): array {
+                $now = $this->clock->now();
+                $detail = $this->loadDetail($operator, $branchId, $service);
+                $input->validateAgainstService(new DateTimeImmutable((string) $detail['sort_instant']), $now);
+
                 $evidence = $input->toEvidenceArray();
-                $occurredAt = gmdate('c');
+                $occurredAt = $now->setTimezone(new DateTimeZone('UTC'))->format('c');
                 $missionEvidence = [
                     ...$evidence,
                     'reason'      => $input->reason,
-                    'recorded_at' => OperationText::formatBusinessInstant(new DateTimeImmutable($occurredAt)),
+                    'recorded_at' => OperationText::formatBusinessInstant($now),
                 ];
                 $after = MissionState::applyNoShow($mission, $missionEvidence);
-                $detail = $this->loadDetail($operator, $branchId, $service);
-                $input->validateAgainstService(new DateTimeImmutable((string) $detail['sort_instant']), $this->clock->now());
 
                 return ['no_show_recorded', $input->reason, $after, $evidence, $occurredAt];
             },

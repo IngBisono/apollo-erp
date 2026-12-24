@@ -126,7 +126,6 @@ export async function deployLocal(absoluteDescriptor, absoluteControlFile, syste
     signal?.throwIfAborted();
     const build = checkAndBuildDeployment(absoluteDescriptor, systemEnvironment);
     runDeploymentMigrations(absoluteDescriptor, absoluteControlFile, systemEnvironment);
-    runDeploymentCommand(absoluteDescriptor, 'apollo:reservations:sync-operations', systemEnvironment);
     runDeploymentCommand(absoluteDescriptor, 'config:cache', systemEnvironment);
     signal?.throwIfAborted();
     runtime = await startRuntimeChildren(

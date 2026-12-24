@@ -9,16 +9,13 @@ use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Rates\Contracts\ExcursionRateOptions;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
-use Apollo\Reservations\Application\OperationsBackfill;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
-use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Application\ResolveExcursionRate;
-use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
@@ -26,7 +23,6 @@ use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
-use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationSchedule;
@@ -458,159 +454,5 @@ foreach ([
 ] as $invalidSearch) {
     fails(fn () => new ReservationSearch(...$invalidSearch), InvalidArgumentException::class);
 }
-
-// OperationsBackfill: deterministic operationId, idempotence across runs, business-date cutoff via ReservationClock, and skipped count.
-$backfillTargets = [
-    [
-        'service_date'        => '2030-12-31',
-        'type'                => 'excursion',
-        'operator_id'         => 'operator-a',
-        'actor_user_id'       => 5,
-        'actor_membership_id' => $id,
-        'branch_id'           => null,
-        'reservation_id'      => '00000000-0000-4000-8000-000000000099',
-        'route_id'            => null,
-        'kind'                => null,
-        'supplier_id'         => $otherId,
-        'occurred_at'         => '2030-12-01T12:00:00+00:00',
-    ],
-    [
-        'service_date'        => '2031-01-01',
-        'type'                => 'excursion',
-        'operator_id'         => 'operator-a',
-        'actor_user_id'       => 5,
-        'actor_membership_id' => $id,
-        'branch_id'           => 'branch-1',
-        'reservation_id'      => $id,
-        'route_id'            => null,
-        'kind'                => null,
-        'supplier_id'         => $otherId,
-        'occurred_at'         => '2031-01-01T12:00:00+00:00',
-    ],
-    [
-        'service_date'        => '2031-01-02',
-        'type'                => 'transfer',
-        'operator_id'         => 'operator-a',
-        'actor_user_id'       => 5,
-        'actor_membership_id' => $id,
-        'branch_id'           => null,
-        'reservation_id'      => $otherId,
-        'route_id'            => $id,
-        'kind'                => 'local',
-        'supplier_id'         => null,
-        'occurred_at'         => '2031-01-02T12:00:00+00:00',
-    ],
-];
-$seenFromDate = null;
-$backfillStore = new class($backfillTargets, $seenFromDate) implements ReservationStore
-{
-    public function __construct(private array $targets, private ?string &$seenFromDate) {}
-
-    public function atomic(string $operator, string $operationId, callable $work): array
-    {
-        return $work();
-    }
-
-    public function previous(string $operator, string $operationId): ?array
-    {
-        return null;
-    }
-
-    public function find(string $operator, ?string $branchId, string $id): ?array
-    {
-        return null;
-    }
-
-    public function list(string $operator, ?string $branchId, array $filters, int $page, ?array $search = null): array
-    {
-        return ['data' => [], 'page' => 1, 'has_more' => false];
-    }
-
-    public function representativeIds(string $operator, ?string $branchId): array
-    {
-        return [];
-    }
-
-    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array
-    {
-        return [];
-    }
-
-    public function saveStatus(AuthorizedActor $actor, ReservationStatusCommand $command, array $before): array
-    {
-        return [];
-    }
-
-    public function lastSuspension(string $operator, string $id): ?array
-    {
-        return null;
-    }
-
-    public function revisionSnapshot(string $operator, string $id, int $revision): ?array
-    {
-        return null;
-    }
-
-    public function history(string $operator, string $id, int $page): array
-    {
-        return ['data' => [], 'page' => 1, 'has_more' => false];
-    }
-
-    public function runInTransaction(callable $work): mixed
-    {
-        return $work();
-    }
-
-    public function activeOperationalTargets(string $fromDate, ?string $operator = null): array
-    {
-        $this->seenFromDate = $fromDate;
-
-        return [
-            'targets' => array_values(array_filter(
-                $this->targets,
-                static fn (array $target): bool => $target['service_date'] >= $fromDate,
-            )),
-            'skipped' => 1,
-        ];
-    }
-};
-$seenRequests = [];
-$seenKeys = [];
-$backfillSync = new class($seenRequests, $seenKeys) implements RouteSync
-{
-    public function __construct(private array &$requests, private array &$keys) {}
-
-    public function syncRoute(RouteSyncRequest $request): bool
-    {
-        $this->requests[] = $request;
-        $key = $request->serviceType.':'.($request->routeId ?? $request->reservationId);
-        if (isset($this->keys[$key])) {
-            return false;
-        }
-        $this->keys[$key] = true;
-
-        return true;
-    }
-};
-$backfillClock = new class implements ReservationClock
-{
-    public function now(): DateTimeImmutable
-    {
-        // 03:30 UTC is 23:30 the previous day in America/Santo_Domingo (UTC-4).
-        return new DateTimeImmutable('2031-01-02T03:30:00Z');
-    }
-};
-$backfill = new OperationsBackfill($backfillStore, $backfillSync, $backfillClock);
-$firstRun = $backfill->syncActive('operator-a');
-$secondRun = $backfill->syncActive('operator-a');
-check($seenFromDate === '2031-01-01'
-    && $firstRun === ['synced' => 2, 'excursions' => 1, 'transfers' => 1, 'skipped' => 1]
-    && $secondRun === ['synced' => 0, 'excursions' => 0, 'transfers' => 0, 'skipped' => 1]
-    && count($seenRequests) === 4
-    && $seenRequests[0]->operationId === $seenRequests[2]->operationId
-    && $seenRequests[1]->operationId === $seenRequests[3]->operationId
-    && ! $seenRequests[0]->isCreate && $seenRequests[0]->changedFields === [] && $seenRequests[0]->supplierId === $otherId
-    && ! $seenRequests[1]->isCreate && $seenRequests[1]->changedFields === [] && $seenRequests[1]->kind === TransferRouteKind::Local,
-    'OperationsBackfill uses Santo Domingo today cutoff, skips missing audits, keeps deterministic operation IDs, and stays idempotent');
 
 echo "Apollo reservations domain verified\n";
