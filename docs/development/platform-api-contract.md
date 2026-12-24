@@ -126,13 +126,15 @@ siguen siendo obligatorias.
 
 ## Reservaciones de traslado y excursión
 
-`type` distingue `transfer` de `excursion` y queda fijo al crear. Los traslados llevan `routes`. Las excursiones llevan `excursion`, exigen correo o teléfono y requieren confirmar `rate.choice: pending`. Los reintentos de traslados registrados antes de este cambio conservan su huella y se siguen leyendo como `transfer`.
+`type` distingue `transfer` de `excursion` y queda fijo al crear. Los traslados llevan `routes`. Las excursiones llevan `excursion`, exigen correo o teléfono y llevan su propio `rate`. Los reintentos de traslados registrados antes de este cambio conservan su huella y se siguen leyendo como `transfer`.
 
 En una excursión, `pickup.time` y `pickup.location` en `null` usan la configuración congelada. Un valor explícito sustituye el campo correspondiente. Omitir `supplier_id` al editar conserva la asignación. El voucher incluye la recogida y las instrucciones públicas, y la asignación permanece en el registro interno.
 
+El `rate` de una excursión sigue las reglas del de una ruta: `authorized` envía la tarifa elegida y su revisión, `keep` conserva la congelada y `pending` confirma que no hay tarifa. Si existe una compatible, `pending` devuelve `409 rate_available`. En las tarifas por unidad, `units` es opcional. Si falta se usa el mínimo que cubre a los pasajeros y nunca se acepta menos. La respuesta añade el desglose congelado en `lines`. Un total `0.00` es válido y distinto de `null`.
+
 ## Tarifas de excursión y precio por edad
 
-`/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades.
+`/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.
 
 En las tarifas de traslado, `child_amount` e `infant_amount` se envían juntos. Omitir ambos al editar conserva los importes guardados y `null` los borra. `null` significa «sin declarar» y `0.00`, gratis.
 

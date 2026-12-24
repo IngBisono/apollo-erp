@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   AGENCY_ID,
   AIRPORT_ID,
@@ -13,9 +13,13 @@ import {
   LAST_LONG_VOUCHER_MEMBER,
   LODGING_ID,
   MULTI_ROUTE_ID,
+  PERSON_RATE_ID,
+  personExcursionRate,
   SHIFT_ID,
   SUPPLIERS,
   salesMembership,
+  UNIT_RATE_ID,
+  unitExcursionRate,
 } from "./reservations-fixture";
 
 test("creates and edits an excursion with accessible pickup overrides at desktop and 360 px", async ({
@@ -122,6 +126,155 @@ test("creates and edits an excursion with accessible pickup overrides at desktop
   ).toBeVisible();
   await snapshot("listado");
   expect(failures).toEqual([]);
+});
+
+async function startExcursion(page: Page, adults: string) {
+  await page.goto("/app/reservaciones/nueva");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page.getByRole("radio", { name: "Excursión", exact: true }).check();
+  await expect(page.getByText(/para consultar las tarifas\.$/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Excursión", exact: true }).selectOption(EXCURSION_ID);
+  await page.getByLabel("Fecha de excursión").fill(EXCURSION_DATE);
+  await page.getByLabel("Turno", { exact: true }).selectOption(SHIFT_ID);
+  await page.getByLabel("Nombre completo del titular").fill("Pasajera de prueba");
+  await page.getByLabel("Correo electrónico").fill("pasajera@example.invalid");
+  await page.getByRole("radio", { name: /Oficina/ }).check();
+  await page.getByLabel("Adultos", { exact: true }).fill(adults);
+}
+
+/** Accessible and without horizontal overflow at both sizes, with an optional picture of each. */
+async function inspectRates(page: Page, name: string) {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]);
+    expect((await axe.analyze()).violations).toEqual([]);
+    if (process.env.APOLLO_F23D_SHOTS) {
+      await page.screenshot({
+        path: join(process.env.APOLLO_F23D_SHOTS, `${name}-${width}.png`),
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+test("chooses a unit rate with the keyboard and asks again when the edit or the server invalidates it", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const fixture = await installExcursionReservationBackend(page);
+  fixture.setRates([personExcursionRate, unitExcursionRate]);
+  await startExcursion(page, "3");
+  const save = page.getByRole("button", { name: "Guardar", exact: true });
+  const person = page.getByRole("radio", { name: /Por persona · Todos los turnos · USD/ });
+  const unit = page.getByRole("radio", { name: /Por unidad · Mañana.*USD/ });
+  await expect(person).not.toBeChecked();
+  await expect(unit).not.toBeChecked();
+  await expect(page.getByLabel(/Confirmo guardar esta excursión/)).toHaveCount(0);
+  await inspectRates(page, "opciones");
+
+  await person.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(unit).toBeChecked();
+  await page.keyboard.press("Tab");
+  const units = page.getByLabel("Cantidad de unidades");
+  await expect(units).toBeFocused();
+  await expect(units).toHaveValue("2");
+  await page.keyboard.press("ArrowUp");
+  await expect(units).toHaveValue("3");
+  await expect(page.getByText("Total estimado: 360.00 USD")).toBeVisible();
+  await expect(page.getByText("Total estimado: 285.00 USD")).toBeVisible();
+  await inspectRates(page, "unidades");
+  await units.fill("1");
+  await save.click();
+  await expect(units).toBeFocused();
+  await expect(units).toHaveAttribute("aria-invalid", "true");
+  expect(fixture.writes).toHaveLength(0);
+  await units.fill("3");
+  await expect(page.getByText("Total estimado: 360.00 USD")).toBeVisible();
+  await save.click();
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
+  expect(fixture.writes[0].excursion.rate).toEqual({
+    choice: "authorized",
+    id: UNIT_RATE_ID,
+    revision: 1,
+    units: 3,
+  });
+  const breakdown = page.getByRole("table", { name: "Desglose del precio" });
+  await expect(
+    breakdown.getByRole("row", { name: /Buggy.*3.*120\.00 USD.*360\.00 USD/ }),
+  ).toBeVisible();
+  await expect(page.locator(".voucher-card")).toBeVisible();
+  await expect(page.locator(".voucher-card")).not.toContainText(/360|Buggy|USD/);
+  await inspectRates(page, "detalle");
+
+  await page.getByRole("link", { name: "Editar", exact: true }).click();
+  await expect(page.getByText(/3 × Buggy · 360\.00 USD$/)).toBeVisible();
+  await page.getByLabel("Adultos", { exact: true }).fill("5");
+  await expect(page.getByText(/^Cambiaron datos que afectan el precio/)).toBeVisible();
+  await expect(person).not.toBeChecked();
+  await save.click();
+  expect(fixture.writes).toHaveLength(1);
+  await person.check();
+  await page.getByLabel("Detalles", { exact: true }).fill("Texto que se conserva");
+  fixture.rejectNextWrite("rate_changed");
+  await save.click();
+  await expect(page.getByText(/^La tarifa que habías elegido cambió/).first()).toBeVisible();
+  await expect(person).not.toBeChecked();
+  await expect(page.getByLabel("Detalles", { exact: true })).toHaveValue("Texto que se conserva");
+  await inspectRates(page, "conflicto");
+  await person.check();
+  await save.click();
+  await expect(breakdown.getByRole("row", { name: /Adulto.*5.*475\.00 USD/ })).toBeVisible();
+  expect(fixture.writes[1].excursion.rate).toEqual({
+    choice: "authorized",
+    id: PERSON_RATE_ID,
+    revision: 1,
+  });
+  await page.getByRole("button", { name: "Historial" }).click();
+  await expect(page.getByText(/360\.00 USD → 475\.00 USD/)).toBeVisible();
+  await inspectRates(page, "historial");
+  const stored = await page.evaluate(() =>
+    JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
+  );
+  expect(stored).not.toMatch(/475|360\.00|Pasajera/);
+});
+
+test("creates excursions with a person rate and with the rate pending", async ({ page }) => {
+  test.setTimeout(60_000);
+  const fixture = await installExcursionReservationBackend(page);
+  fixture.setRates([personExcursionRate]);
+  await startExcursion(page, "2");
+  await page.getByLabel("Infantes", { exact: true }).fill("1");
+  await page.getByRole("radio", { name: /Por persona/ }).check();
+  await expect(page.getByText("Total: pendiente de regla")).toBeVisible();
+  await page.getByLabel("Infantes", { exact: true }).fill("0");
+  const person = page.getByRole("radio", { name: /Por persona/ });
+  await expect(person).not.toBeChecked();
+  await person.check();
+  await expect(page.getByText("Total estimado: 190.00 USD")).toBeVisible();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Ver", exact: true })).toBeVisible();
+  expect(fixture.writes[0].excursion.rate).toEqual({
+    choice: "authorized",
+    id: PERSON_RATE_ID,
+    revision: 1,
+  });
+
+  fixture.setRates([]);
+  await startExcursion(page, "2");
+  const confirm = page.getByLabel("Confirmo guardar esta excursión con tarifa pendiente");
+  await expect(confirm).not.toBeChecked();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  expect(fixture.writes).toHaveLength(1);
+  await inspectRates(page, "sin-tarifa");
+  await confirm.check();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Ver", exact: true })).toBeVisible();
+  expect(fixture.writes[1].excursion.rate).toEqual({ choice: "pending" });
 });
 
 function decodeUtf16BeHex(hex: string): string {

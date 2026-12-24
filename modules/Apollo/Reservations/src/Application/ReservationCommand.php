@@ -38,8 +38,14 @@ final readonly class ReservationCommand
         if ($excursion !== null && $header->email === null && $header->phone === null) {
             throw new ReservationFieldInvalid('email');
         }
+        if ($expectedRevision === 0 && $excursion?->rateChoice->choice === 'keep') {
+            throw new InvalidArgumentException('Keep rate choice requires an existing excursion.');
+        }
         $ids = [];
         foreach ($routes as $route) {
+            if ($route->rateChoice->units !== null) {
+                throw new InvalidArgumentException('Transfer rates have no units.');
+            }
             if ($route->id === null) {
                 continue;
             }
@@ -89,7 +95,7 @@ final readonly class ReservationCommand
             return $this->restore->fingerprint();
         }
         if ($this->excursion !== null) {
-            return $this->hashIntent(['excursion' => get_object_vars($this->excursion)]);
+            return $this->hashIntent(['excursion' => $this->excursion->fingerprintData()]);
         }
 
         return $this->hashIntent(array_map(static fn (ReservationRouteInput $route): array => $route->fingerprintData(), $this->routes));

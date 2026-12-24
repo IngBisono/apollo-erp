@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
+import { createExcursionRatesApi } from "../../api/excursion-rates-api";
 import { createExcursionsApi } from "../../api/excursions-api";
 import { createPartiesApi } from "../../api/parties-api";
 import { createRatesApi } from "../../api/rates-api";
@@ -65,6 +66,7 @@ export function ReservationsPage({
   const catalogApi = useMemo(() => createCatalogApi(), []);
   const partiesApi = useMemo(() => createPartiesApi(), []);
   const ratesApi = useMemo(() => createRatesApi(), []);
+  const excursionRatesApi = useMemo(() => createExcursionRatesApi(), []);
 
   if (snapshot.status !== "ready") return null;
 
@@ -158,6 +160,7 @@ export function ReservationsPage({
           excursionsApi={excursionsApi}
           partiesApi={partiesApi}
           ratesApi={ratesApi}
+          excursionRatesApi={excursionRatesApi}
           membership={membership}
           csrfToken={csrfToken}
           headingRef={headingRef}
@@ -187,6 +190,7 @@ export function ReservationsPage({
           excursionsApi={excursionsApi}
           partiesApi={partiesApi}
           ratesApi={ratesApi}
+          excursionRatesApi={excursionRatesApi}
           membership={membership}
           csrfToken={csrfToken}
           headingRef={headingRef}

@@ -6,6 +6,7 @@ use Apollo\Rates\Application\ExcursionRateCommand;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
+use Apollo\Rates\Contracts\TransferRateQuote;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\RatePriority;
@@ -77,6 +78,10 @@ check($fingerprint(['child' => '0.00']) !== $fingerprint([]), 'Free and undeclar
 foreach ([[-1, 2, 0], [0, 0, 0], [1000, 0, 0]] as [$adults, $children, $infants]) {
     fails(fn () => new ExcursionRateSearch($id, $id, '2030-03-01', $adults, $children, $infants), InvalidArgumentException::class);
 }
+foreach ([-1, 0, ExcursionRateQuote::MAX_UNITS + 1] as $units) {
+    fails(fn () => new ExcursionRateSearch($id, $id, '2030-03-01', 2, 0, 0, null, $units), InvalidArgumentException::class);
+}
+check((new ExcursionRateSearch($id, $id, '2030-03-01', 2, 0, 0, null, ExcursionRateQuote::MAX_UNITS))->units === 2997, 'Search accepts the largest unit count');
 
 // Golden quotes.
 $rate = fn (array $changes = []): array => $excursion($changes)->fields();
@@ -110,6 +115,25 @@ foreach ([[$rate(), 0, 0, 0], [$rate(), -1, 2, 0], [$rate(), 1, 0, 0, 1], [$grou
     fails(fn () => ExcursionRateQuote::calculate(...$invalid), InvalidArgumentException::class);
 }
 
+// Transfer quotes share the money rule of the excursion ones.
+$transferRate = fn (string $unit, string $adult, ?string $child = null, ?string $infant = null): array => ['charge_unit' => $unit, 'amount' => $adult, 'child_amount' => $child, 'infant_amount' => $infant];
+foreach ([
+    'Service'           => [$transferRate('service', '45.00'), [0, 2, 1], $quote([$line('service', 1, '45.00', '45.00')], '45.00')],
+    'Adults only'       => [$transferRate('person', '12.34'), [3, 0, 0], $quote([$line('adult', 3, '12.34', '37.02')], '37.02')],
+    'Declared ages'     => [$transferRate('person', '12.34', '6.17', '0.00'), [2, 3, 1],
+        $quote([$line('adult', 2, '12.34', '24.68'), $line('child', 3, '6.17', '18.51'), $line('infant', 1, '0.00', '0.00')], '43.19')],
+    'Undeclared child'  => [$transferRate('person', '12.34', null, '0.00'), [2, 1, 0], $quote([$line('adult', 2, '12.34', '24.68'), $line('child', 1, null, null)], null)],
+    'Undeclared infant' => [$transferRate('person', '12.34', '6.17'), [2, 0, 1], $quote([$line('adult', 2, '12.34', '24.68'), $line('infant', 1, null, null)], null)],
+    'Free passengers'   => [$transferRate('person', '12.34', null, '0.00'), [0, 0, 2], $quote([$line('infant', 2, '0.00', '0.00')], '0.00')],
+    'Largest adults'    => [$transferRate('person', '9999999999.99'), [999, 0, 0], $quote([$line('adult', 999, '9999999999.99', '9989999999990.01')], '9989999999990.01')],
+] as $case => [$input, $quantities, $expected]) {
+    check(TransferRateQuote::calculate($input, ...$quantities) === $expected, 'Golden transfer quote: '.$case);
+}
+foreach ([[$transferRate('service', '45.00'), 0, 0, 0], [$transferRate('person', '45.00'), -1, 2, 0], [$transferRate('group', '45.00'), 1, 0, 0],
+    [$transferRate('person', '45.000'), 1, 0, 0]] as $invalid) {
+    fails(fn () => TransferRateQuote::calculate(...$invalid), InvalidArgumentException::class);
+}
+
 // Properties over a fixed pseudo-random sample.
 mt_srand(20261225);
 $cents = fn (string $amount): int => (int) str_replace('.', '', $amount);
@@ -118,6 +142,7 @@ for ($i = 0; $i < 500; $i++) {
     $ages = [mt_rand(1, 30), mt_rand(0, 30), mt_rand(0, 30)];
     $sample = $rate(['amount' => $amount(1), 'child' => $amount(0), 'infant' => $amount(0)]);
     $result = ExcursionRateQuote::calculate($sample, ...$ages);
+    check(TransferRateQuote::calculate($sample, ...$ages) === $result, 'A person rate costs the same in transfers and excursions');
     check($cents($result['total']) === array_sum(array_map(fn (array $entry): int => $cents($entry['subtotal']), $result['lines'])), 'Total is the sum of its lines');
     check(array_sum(array_column($result['lines'], 'quantity')) === array_sum($ages), 'Every passenger is in the breakdown');
     foreach ([0, 1, 2] as $age) {
@@ -131,7 +156,7 @@ for ($i = 0; $i < 500; $i++) {
 }
 
 // Precedence does not depend on the order of the candidates.
-$candidate = fn (string $key, ?string $agency, string $currency, ?string $shift): array => ['id' => $key, 'agency_id' => $agency, 'currency' => $currency, 'shift_id' => $shift];
+$candidate = fn (string $key, ?string $agency, string $currency, ?string $shift, string $unit = 'person', ?string $name = null): array => ['id' => $key, 'charge_unit' => $unit, 'normalized_unit_name' => $name, 'agency_id' => $agency, 'currency' => $currency, 'shift_id' => $shift];
 $candidates = [$candidate('general-usd', null, 'USD', null), $candidate('shift-usd', null, 'USD', 's'), $candidate('general-eur', null, 'EUR', null),
     $candidate('agency-usd', 'a', 'USD', null), $candidate('agency-shift-usd', 'a', 'USD', 's'), $candidate('agency-dop', 'a', 'DOP', null)];
 foreach ([[$candidates, ['agency-dop', 'agency-shift-usd']], [array_slice($candidates, 0, 3), ['general-eur', 'shift-usd']], [[$candidates[0]], ['general-usd']], [[], []]] as [$input, $expected]) {
@@ -143,5 +168,13 @@ foreach ([[$candidates, ['agency-dop', 'agency-shift-usd']], [array_slice($candi
     }
 }
 check(count(RatePriority::forShift($candidates)) === 4, 'A shift rate only hides rates of its own buyer and currency');
+foreach (['person', 'group', 'unit'] as $general) {
+    foreach (['person', 'group', 'unit'] as $specific) {
+        $kept = array_column(RatePriority::forShift([$candidate('general', null, 'USD', null, $general), $candidate('shift', null, 'USD', 's', $specific)]), 'id');
+        check($kept === ($general === $specific ? ['shift'] : ['general', 'shift']), 'A shift rate only hides rates with its own charge unit');
+    }
+}
+$named = [$candidate('buggy', null, 'USD', null, 'unit', 'buggy'), $candidate('van', null, 'USD', null, 'unit', 'van'), $candidate('shift-buggy', null, 'USD', 's', 'unit', 'buggy')];
+check(array_column(RatePriority::forShift($named), 'id') === ['van', 'shift-buggy'], 'A shift rate only hides rates of its own unit name');
 
 echo "Apollo transfer rates domain verified\n";
