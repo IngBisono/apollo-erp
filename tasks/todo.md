@@ -233,6 +233,7 @@ M2 puede comenzar sin esperar CP3 ni el cierre verificado de M1, según ADR-0030
 - Aceptación: se bloquean días/pasajeros incompatibles; horario y lugar se precargan y solo cambian tras activación explícita.
 - Verificación: unitarias, integración y E2E de día no disponible, niños prohibidos y cambio de proveedor/pickup.
 - Dependencias: APOLLO-040, APOLLO-041.
+- Estado: completada el 2026-12-24 con aprobación del propietario; PR #214 y #220. Bloqueo por día, niños e infantes, recogida precargada y cambio explícito cubiertos en CI.
 
 ### APOLLO-044 — Motor de precios
 
@@ -254,6 +255,7 @@ M2 puede comenzar sin esperar CP3 ni el cierre verificado de M1, según ADR-0030
 - Aceptación: el calendario ofrece suspender la reserva completa con motivo opcional; reactivar exige edición y revalidación; cancelar exige justificación, es definitivo y no permite reactivar; rollback no revierte pagos, facturas ni estados de otros módulos.
 - Verificación: E2E de edición de rutas, suspensión, bandeja de reprogramación, reactivación, cancelación definitiva y restauración; auditoría inmutable y pruebas negativas de permisos/estados.
 - Dependencias: APOLLO-031, APOLLO-045.
+- Estado: completada el 2026-12-24 con aprobación del propietario; PR #222, #223 y #228. Suspender, reactivar, cancelar y restaurar como revisión nueva cubiertos en CI.
 
 ### APOLLO-047 — Voucher y notas permanentes
 
@@ -279,6 +281,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 - Aceptación: una ruta genera un servicio enlazado; una misión puede ejecutar varios compartidos y un privado permanece exclusivo; los eventos son auditables.
 - Verificación: unitarias de invariantes, integración reserva→servicio, contrato de eventos y reconstrucción de proyecciones.
 - Dependencias: APOLLO-032, APOLLO-042, APOLLO-043, APOLLO-022.
+- Estado: completada el 2026-12-24 con aprobación del propietario; PR #232 y #233 completan el corte de llegada. Cada misión tiene hoy un solo servicio: reunir varios compartidos en una misión pasa a APOLLO-053.
 
 ### APOLLO-051 — Torre de control manual
 
@@ -286,6 +289,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 - Aceptación: muestra sin asignar/confirmar, riesgo, retraso, incidentes y no-show/go-show sin depender del mapa. El costo diario se difiere junto con APOLLO-054.
 - Verificación: E2E, accesibilidad/teclado, prueba visual y rendimiento superior al día pico conocido.
 - Dependencias: APOLLO-050, APOLLO-025.
+- Estado: completada el 2026-12-24 con aprobación del propietario; PR #242. La confirmación del proveedor pasa a APOLLO-056 y los incidentes durante la ejecución, a APOLLO-058.
 
 ### APOLLO-052 — Elegibilidad y asignación de recursos
 
@@ -300,6 +304,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 - Descripción: soportar previsión D-7/D-2, coordinación D-1, línea base auditable, paradas y cambios posteriores justificados.
 - Aceptación: detecta déficit, servicios sin planificar y conflictos; recomponer no cambia precio ni datos comerciales.
+- Recibe de APOLLO-050 (2026-12-24): una misión puede reunir varios servicios compartidos y un privado permanece exclusivo.
 - Verificación: simulaciones por horizonte, diffs de línea base y E2E de misión compartida/privada.
 - Dependencias: APOLLO-051, APOLLO-052.
 
@@ -318,6 +323,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 - Descripción: cascada configurable de oferta, aceptación, rechazo, expiración, sustitución, datos operativos y SLA.
 - Aceptación: evidencia completa; solo proveedores autorizados/vigentes; excursión con transporte incluido no recibe asignación interna ficticia.
+- Recibe de APOLLO-051 (2026-12-24): el tablero del día distingue los servicios sin confirmar por el proveedor.
 - Verificación: contract tests del adaptador, E2E de aceptación/rechazo/expiración y prueba de no exposición externa.
 - Dependencias: APOLLO-041, APOLLO-052, APOLLO-053, APOLLO-054.
 
@@ -329,6 +335,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 - Aceptación: no-show conserva espera/contacto/evidencia; go-show enlaza autorización, ejecución, investigación y regularización; reposicionamiento no crea reserva ficticia.
 - Verificación: E2E por tipo, historial inmutable, permisos y conciliación con Reservaciones.
 - Dependencias: APOLLO-050, APOLLO-051.
+- Estado: completada el 2026-12-24 con aprobación del propietario; PR #234, #239, #240 y #241, con el alcance reducido de ADR-0030.
 
 ### APOLLO-058 — Alertas y control en vivo
 
@@ -336,6 +343,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 - Descripción: anticipación configurable, incluida una hora, ETA/riesgo derivado, escalamiento, acuse y seguimiento durante ejecución.
 - Aceptación: alertas sin duplicados y con dueño; toleran reinicios/reintentos y no permiten saltos de estado silenciosos.
+- Recibe de APOLLO-051 (2026-12-24): el tablero del día muestra los incidentes abiertos.
 - Verificación: reloj controlado, colas, eventos móviles fuera de orden y escenarios de retraso.
 - Dependencias: APOLLO-025, APOLLO-051, APOLLO-057.
 
