@@ -1436,8 +1436,8 @@ $bookMission = static function (string $instant, int $adults = 2) use ($reservat
     return ['reservation' => $id, ...$operations->findService((string) DB::table('apollo_operations_services')
         ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $id)->value('id'))];
 };
-$assignFleet = static fn (array $service, string $driver, string $vehicle, ?string $reason = null, ?string $operation = null): array => $operations->assign(
-    $service['mission_id'], $operation ?? (string) Str::uuid(), $service['revision'], AssignmentInput::ownFleet($driver, $vehicle), $reason);
+$assignFleet = static fn (array $service, string $driver, string $vehicle, ?string $reason = null, ?string $operation = null, bool $accept = false): array => $operations->assign(
+    $service['mission_id'], $operation ?? (string) Str::uuid(), $service['revision'], AssignmentInput::ownFleet($driver, $vehicle), $reason, $accept);
 $optionOf = static fn (array $service, string $kind, string $id): array => array_column($operations->resources($service['mission_id'])[$kind], null, 'id')[$id];
 
 // 15a. Append-only history, idempotent retry, stale revision, search and database guards.
@@ -1518,11 +1518,37 @@ $conflicts(fn () => $assignFleet($near, $driverA['id'], $smallVehicle['id']), 'c
 $vehicleB = $saveVehicle(['name' => 'Ficha 08', 'plate' => null]);
 $conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id']), 'resource_overlap', 'Same driver 59 minutes away needs a reason');
 $conflicts(fn () => $assignFleet($near, $lastDayDriver['id'], $vehicleA['id']), 'resource_overlap', 'Same vehicle 59 minutes away needs a reason');
+$bigVehicle = $saveVehicle(['name' => 'Ficha 09', 'plate' => null]);
 $exact = $bookMission('2032-01-20T11:00:00-04:00');
 check($optionOf($exact, 'drivers', $driverA['id'])['eligibility'] === 'eligible', 'Exactly 60 minutes away needs no reason');
-$nearAssigned = $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen');
-check($nearAssigned['attention'] === [] && $operations->events($near['id'], 1)['data'][0]['reason'] === 'Mismo hotel de origen',
-    'The accepted overlap keeps its reason in the event and raises no attention');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Cambio de chofer'), 'resource_overlap', 'A reason alone never accepts an overlap');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], accept: true), 'resource_overlap', 'Accepting an overlap still needs a reason');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $smallVehicle['id'], 'Con motivo', accept: true), 'capacity_exceeded', 'Accepting an overlap lifts no other block');
+$conflicts(fn () => $assignFleet($near, $inactiveDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'resource_inactive', 'Accepting an overlap never enables an inactive driver');
+$conflicts(fn () => $assignFleet($near, $expiredDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'license_expired', 'Accepting an overlap never lifts an expired license');
+$conflicts(fn () => $assignFleet($near, $restingDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'resource_unavailable', 'Accepting an overlap never lifts unavailability');
+check($operations->findService($near['id'])['revision'] === 1 && count($operations->events($near['id'], 1)['data']) === 1, 'Rejected overlaps write nothing');
+foreach ([AssignmentInput::own('Ana', 'Van'), AssignmentInput::supplier($transportSupplierId, null, null), AssignmentInput::clear()] as $withoutIds) {
+    fails(fn () => $operations->assign($near['mission_id'], (string) Str::uuid(), 1, $withoutIds, 'Con motivo', true), InvalidArgumentException::class);
+}
+$overlapOperation = (string) Str::uuid();
+$nearAssigned = $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation, true);
+$overlapEvent = $operations->events($near['id'], 1)['data'][0];
+check($nearAssigned['attention'] === [] && ! array_key_exists('overlap_accepted', $nearAssigned)
+    && $overlapEvent['reason'] === 'Mismo hotel de origen' && $overlapEvent['after']['overlap_accepted'] === true
+    && ! array_key_exists('overlap_accepted', $overlapEvent['before'])
+    && ! str_contains(json_encode($overlapEvent, JSON_THROW_ON_ERROR), $first['mission_id']),
+    'The accepted overlap stays in its event without data of the other service');
+check($assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation, true) == $nearAssigned, 'Accepted overlap retry is idempotent');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation), 'conflict', 'The acceptance is part of the operation');
+check(DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->where('operation_id', $assignOperation)->value('fingerprint')
+    === hash('sha256', json_encode(['action' => 'assign', 'mission_id' => $first['mission_id'], 'expected_revision' => 1,
+        'assignment'                         => ['kind' => 'own', 'driver_id' => $driverA['id'], 'vehicle_id' => $vehicleA['id']], 'reason' => null], JSON_THROW_ON_ERROR)),
+    'Requests without acceptance keep their previous fingerprint');
+$exactAssigned = $assignFleet($exact, $lastDayDriver['id'], $bigVehicle['id'], accept: true);
+check(! array_key_exists('overlap_accepted', $operations->events($exact['id'], 1)['data'][0]['after']), 'An unnecessary acceptance is ignored and not recorded');
+$conflicts(fn () => $assignFleet($exactAssigned, $driverA['id'], $bigVehicle['id'], 'Cambio de chofer'), 'resource_overlap',
+    'Reassigning for another reason never accepts a new overlap');
 
 // Overlaps cross the Santo Domingo midnight and ignore withdrawn missions.
 $beforeMidnight = $bookMission('2032-01-21T23:40:00-04:00');
@@ -1545,7 +1571,7 @@ $overCapacity = $operations->findService($moved['id']);
 check($overCapacity['assignment'] === $movedAssignment && $overCapacity['attention'] === ['route_changed', 'resource_conflict'],
     'More passengers than seats raises resource_conflict without unassigning');
 check(array_column($operations->listServices('2032-01-30', [], 1)['data'], 'attention') === [['route_changed', 'resource_conflict']], 'The list derives the same attention');
-$conflicts(fn () => $operations->reviewRoute($moved['mission_id'], (string) Str::uuid(), $overCapacity['revision'], 'Reviso'), 'capacity_exceeded',
+$conflicts(fn () => $operations->reviewRoute($moved['mission_id'], (string) Str::uuid(), $overCapacity['revision'], 'Reviso', true), 'capacity_exceeded',
     'A review cannot keep a vehicle without enough seats');
 $bus = $saveVehicle(['name' => 'Autobús', 'passengerCapacity' => 30]);
 $reassigned = $assignFleet($overCapacity, $driverA['id'], $bus['id']);
@@ -1558,8 +1584,19 @@ $assignFleet($shifting, $driverA['id'], $vehicleA['id']);
 $reservations->apply(opsReservationCommand($shifting['reservation'], (string) Str::uuid(), 1, '2032-01-24T10:30:00-04:00'));
 $shifted = $operations->findService($shifting['id']);
 check($shifted['attention'] === ['route_changed', 'resource_conflict'], 'A schedule change into an overlap raises resource_conflict');
-$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], null), 'resource_overlap', 'Reviewing an overlap needs a reason');
-check($operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], 'Traslado compartido')['attention'] === [], 'A reasoned review clears resource_conflict');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], null), 'resource_overlap', 'Reviewing an overlap needs its acceptance');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], 'Hora confirmada'), 'resource_overlap', 'A review reason alone never accepts an overlap');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], null, true), 'resource_overlap', 'Accepting an overlap in a review needs a reason');
+check($operations->findService($shifting['id'])['revision'] === $shifted['revision'], 'Rejected reviews write nothing');
+$reviewOperation = (string) Str::uuid();
+$reviewShifted = static fn (bool $accept): array => $operations->reviewRoute($shifting['mission_id'], $reviewOperation, $shifted['revision'], 'Traslado compartido', $accept);
+$reviewedOverlap = $reviewShifted(true);
+check($reviewedOverlap['attention'] === [] && $operations->events($shifting['id'], 1)['data'][0]['after']['overlap_accepted'] === true, 'An accepted review clears resource_conflict and is recorded');
+check($reviewShifted(true) == $reviewedOverlap, 'Accepted review retry is idempotent');
+$conflicts(fn () => $reviewShifted(false), 'conflict', 'The acceptance is part of the review operation');
+$reservations->apply(opsReservationCommand($shifting['reservation'], (string) Str::uuid(), 2, '2032-01-24T16:00:00-04:00'));
+$operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $reviewedOverlap['revision'] + 1, null, true);
+check(! array_key_exists('overlap_accepted', $operations->events($shifting['id'], 1)['data'][0]['after']), 'A review without overlap ignores the acceptance');
 
 // 15d. Deactivating keeps past assignments; renaming does not rewrite frozen names.
 $driverA = $saveDriver(['name' => 'Ana Renombrada', 'phone' => null, 'active' => false], $driverA['id'], $driverA['revision']);

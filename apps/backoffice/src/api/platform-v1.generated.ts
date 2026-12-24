@@ -532,7 +532,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Assign, reassign or unassign a mission
-         * @description Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless a reason is given.
+         * @description Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.
          */
         readonly post: operations["assignOperationMission"];
         readonly delete?: never;
@@ -2343,6 +2343,8 @@ export interface components {
             readonly expected_revision: number;
             readonly assignment: components["schemas"]["OperationAssignmentFleetInput"] | components["schemas"]["OperationAssignmentOwnInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
             readonly reason?: string | null;
+            /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. Allowed only when assigning by driver_id and vehicle_id. */
+            readonly accept_overlap?: boolean;
         };
         readonly OperationTransitionInput: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -2355,6 +2357,8 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
             readonly reason?: string | null;
+            /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. */
+            readonly accept_overlap?: boolean;
         };
         readonly OperationTransferService: {
             /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
@@ -2504,6 +2508,11 @@ export interface components {
             readonly assignment: components["schemas"]["OperationEventAssignment"];
             readonly revision: number;
             readonly closed: boolean;
+            /**
+             * @description Present only in the event that accepted an overlap.
+             * @constant
+             */
+            readonly overlap_accepted?: true;
         };
         readonly OperationMissionEvent: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -2532,7 +2541,7 @@ export interface components {
             readonly data: readonly components["schemas"]["OperationSupplier"][];
         };
         /**
-         * @description resource_overlap needs a reason; every other code blocks the assignment.
+         * @description resource_overlap needs accept_overlap and a reason; every other code blocks the assignment.
          * @enum {string}
          */
         readonly OperationResourceReason: "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap";

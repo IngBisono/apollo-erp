@@ -41,10 +41,13 @@ final readonly class FleetAssignments
     }
 
     /**
+     * An overlap needs both an explicit acceptance and a reason: a reason alone may have been given for something else.
+     *
      * @param  array{driver: array<string, mixed>, vehicle: array<string, mixed>}  $resources
      * @param  array<string, mixed>  $route
+     * @return bool Whether an overlap existed and was accepted.
      */
-    public function ensureAssignable(string $operator, string $missionId, array $resources, array $route, ?string $reason): void
+    public function ensureAssignable(string $operator, string $missionId, array $resources, array $route, ?string $reason, bool $acceptOverlap): bool
     {
         $serviceAt = new DateTimeImmutable((string) $route['sort_instant']);
         $nearby = $this->nearby($operator, [$serviceAt]);
@@ -57,9 +60,12 @@ final readonly class FleetAssignments
                 throw new OperationConflict($result['reasons'][0]);
             }
         }
-        if ($reason === null && in_array('reason_required', array_column($results, 'eligibility'), true)) {
+        $overlaps = in_array('reason_required', array_column($results, 'eligibility'), true);
+        if ($overlaps && (! $acceptOverlap || $reason === null)) {
             throw new OperationConflict(ResourceEligibility::OVERLAP);
         }
+
+        return $overlaps;
     }
 
     /**
@@ -91,7 +97,7 @@ final readonly class FleetAssignments
 
     /**
      * Pending missions whose assigned driver or vehicle no longer passes the rules. An overlap counts only while
-     * the reservation change is unreviewed: assigning or reviewing already demanded a reason for it.
+     * the reservation change is unreviewed: assigning or reviewing already demanded its explicit acceptance.
      *
      * @param  list<array{mission: array<string, mixed>, detail: array<string, mixed>}>  $services
      * @return array<string, true>

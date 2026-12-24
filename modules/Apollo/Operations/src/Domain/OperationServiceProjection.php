@@ -122,7 +122,7 @@ final class OperationServiceProjection
     /**
      * Builds the public-safe operational snapshot recorded in mission events (without customer PII or prices).
      *
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, revision: int}  $mission
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, overlap_accepted?: bool, revision: int}  $mission
      * @return array<string, mixed>
      */
     public static function eventState(array $mission): array
@@ -145,6 +145,8 @@ final class OperationServiceProjection
             'closed'           => $mission['closed'] ?? false,
             'assignment'       => $assignment,
             'revision'         => $mission['revision'],
+            // Present only in the event that accepted a real overlap; it never says with which service.
+            ...(($mission['overlap_accepted'] ?? false) ? ['overlap_accepted' => true] : []),
         ];
     }
 

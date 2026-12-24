@@ -1024,12 +1024,36 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   const nearby = await fleetMission('10:45');
   const overlap = await ops(`${nearby.path}/assignment`, 'POST', byId(driver.id, vehicle.id), 409);
-  assert.deepEqual(overlap, { error: { code: 'resource_overlap', message: 'El chofer o el vehículo tiene otro servicio cercano. Indica un motivo para continuar.' } });
+  assert.deepEqual(overlap, { error: { code: 'resource_overlap', message: 'El chofer o el vehículo tiene otro servicio cercano. Para continuar, acepta el solape e indica un motivo.' } });
   assert.equal((await ops(`${nearby.path}/resources`)).data.drivers.find(row => row.id === driver.id).eligibility, 'reason_required');
-  await ops(`${nearby.path}/assignment`, 'POST', byId(driver.id, vehicle.id, 1, 'Mismo vuelo'));
+  const accepting = (value, body) => ({ ...body, accept_overlap: value });
+  assert.equal((await ops(`${nearby.path}/assignment`, 'POST', byId(driver.id, vehicle.id, 1, 'Cambio de chofer'), 409)).error.code, 'resource_overlap');
+  assert.equal((await ops(`${nearby.path}/assignment`, 'POST', accepting(true, byId(driver.id, vehicle.id)), 409)).error.code, 'resource_overlap');
+  assert.equal((await ops(`${nearby.path}/assignment`, 'POST', accepting(true, byId(driver.id, small.id, 1, 'Insisto')), 409)).error.code, 'capacity_exceeded');
+  for (const value of ['true', 1, null]) await ops(`${nearby.path}/assignment`, 'POST', accepting(value, byId(driver.id, vehicle.id, 1, 'Mismo vuelo')), 422);
+  for (const [value, assignment] of [
+    [true, { kind: 'own', driver_name: 'Libre', vehicle_label: 'Van' }], [false, { kind: 'supplier', supplier_id: transportSupplier.id }], [true, null],
+  ]) await ops(`${nearby.path}/assignment`, 'POST', accepting(value, cmd({ assignment, reason: 'Motivo' }, 1)), 422);
+  const acceptOverlap = accepting(true, byId(driver.id, vehicle.id, 1, 'Mismo vuelo'));
+  await ops(`${nearby.path}/assignment`, 'POST', acceptOverlap);
+  assert.equal((await ops(`${nearby.path}/assignment`, 'POST', acceptOverlap)).data.revision, 2);
+  await ops(`${nearby.path}/assignment`, 'POST', accepting(false, acceptOverlap), 409);
   const [nearbyEvent] = (await ops(`${base}/services/${nearby.service.id}/events`)).data;
   assert.equal(nearbyEvent.reason, 'Mismo vuelo');
   assert.deepEqual(nearbyEvent.after.assignment, { ...frozen, supplier_name: null });
+  assert.equal(nearbyEvent.after.overlap_accepted, true);
+  assert.doesNotMatch(JSON.stringify(nearbyEvent), new RegExp(`${morning.service.mission_id}|${morning.service.id}`));
+
+  // Confirming a schedule change that still overlaps needs the same explicit acceptance.
+  await resActor(`${resBase}/${nearby.booked.id}`, 'PATCH', cmd(patchResPayload(nearby.booked, {
+    route: { scheduled_at: '2033-03-05T10:40:00-04:00' },
+  }), nearby.booked.revision));
+  const review = (body, status) => ops(`${nearby.path}/route-review`, 'POST', cmd(body, 3), status);
+  assert.equal((await review({ reason: 'Hora confirmada' }, 409)).error.code, 'resource_overlap');
+  assert.equal((await review({ accept_overlap: true }, 409)).error.code, 'resource_overlap');
+  await review({ accept_overlap: 'true', reason: 'Hora confirmada' }, 422);
+  assert.equal((await review({ accept_overlap: true, reason: 'Hora confirmada' })).data.revision, 4);
+  assert.equal((await ops(`${base}/services/${nearby.service.id}/events`)).data[0].after.overlap_accepted, true);
 
   // Deactivating keeps the assignment; the pending mission is flagged until somebody reviews it.
   await ops(`${base}/drivers/${driver.id}`, 'PATCH', driverBody({ active: false }, 2));

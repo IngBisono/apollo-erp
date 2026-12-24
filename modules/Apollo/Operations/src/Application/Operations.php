@@ -265,14 +265,18 @@ final readonly class Operations
     }
 
     /** @return array<string, mixed> */
-    public function assign(string $missionId, string $operationId, int $expectedRevision, AssignmentInput $assignment, ?string $reason): array
+    public function assign(string $missionId, string $operationId, int $expectedRevision, AssignmentInput $assignment, ?string $reason, bool $acceptOverlap = false): array
     {
+        if ($acceptOverlap && $assignment->driverId === null) {
+            throw new InvalidArgumentException('Only an own-fleet assignment by id can accept an overlap.');
+        }
         $fingerprint = hash('sha256', json_encode([
             'action'            => 'assign',
             'mission_id'        => $missionId,
             'expected_revision' => $expectedRevision,
             'assignment'        => $assignment->toArray(),
             'reason'            => $reason,
+            ...self::overlapIntent($acceptOverlap),
         ], JSON_THROW_ON_ERROR));
 
         return $this->mutateMission(
@@ -281,7 +285,7 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            function (string $operator, ?string $branchId, array $service, array $mission) use ($assignment, $reason): array {
+            function (string $operator, ?string $branchId, array $service, array $mission) use ($assignment, $reason, $acceptOverlap): array {
                 if ($service['service_type'] === 'excursion') {
                     if ($assignment->kind === 'own') {
                         throw new InvalidArgumentException('Excursion services only admit supplier assignment.');
@@ -304,9 +308,10 @@ final readonly class Operations
                     $resources = $this->fleet->lock($operator, $assignment->driverId, $assignment->vehicleId);
                     $after = MissionState::applyAssignment($mission,
                         $assignment->withNames($resources['driver']['name'], $resources['vehicle']['name']), $reason);
-                    $this->fleet->ensureAssignable($operator, $mission['id'], $resources, $this->loadDetail($operator, $branchId, $service), $reason);
+                    $overlapAccepted = $this->fleet->ensureAssignable($operator, $mission['id'], $resources,
+                        $this->loadDetail($operator, $branchId, $service), $reason, $acceptOverlap);
 
-                    return ['assigned', $reason, $after];
+                    return ['assigned', $reason, [...$after, 'overlap_accepted' => $overlapAccepted]];
                 }
                 $after = MissionState::applyAssignment($mission, $assignment, $reason);
 
@@ -381,13 +386,14 @@ final readonly class Operations
     }
 
     /** @return array<string, mixed> */
-    public function reviewRoute(string $missionId, string $operationId, int $expectedRevision, ?string $reason): array
+    public function reviewRoute(string $missionId, string $operationId, int $expectedRevision, ?string $reason, bool $acceptOverlap = false): array
     {
         $fingerprint = hash('sha256', json_encode([
             'action'            => 'route_review',
             'mission_id'        => $missionId,
             'expected_revision' => $expectedRevision,
             'reason'            => $reason,
+            ...self::overlapIntent($acceptOverlap),
         ], JSON_THROW_ON_ERROR));
 
         return $this->mutateMission(
@@ -396,17 +402,28 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            function (string $operator, ?string $branchId, array $service, array $mission) use ($reason): array {
+            function (string $operator, ?string $branchId, array $service, array $mission) use ($reason, $acceptOverlap): array {
                 $after = MissionState::applyRouteReview($mission);
                 // Keeping the driver and vehicle for the new schedule is subject to the same rules as assigning them.
                 if ($mission['driver_id'] !== null) {
                     $resources = $this->fleet->lock($operator, $mission['driver_id'], $mission['vehicle_id']);
-                    $this->fleet->ensureAssignable($operator, $mission['id'], $resources, $this->loadDetail($operator, $branchId, $service), $reason);
+                    $after['overlap_accepted'] = $this->fleet->ensureAssignable($operator, $mission['id'], $resources,
+                        $this->loadDetail($operator, $branchId, $service), $reason, $acceptOverlap);
                 }
 
                 return ['route_reviewed', $reason, $after];
             },
         );
+    }
+
+    /**
+     * Added to the fingerprint only when used, so operations recorded before it existed still replay.
+     *
+     * @return array{accept_overlap?: true}
+     */
+    private static function overlapIntent(bool $acceptOverlap): array
+    {
+        return $acceptOverlap ? ['accept_overlap' => true] : [];
     }
 
     /**
