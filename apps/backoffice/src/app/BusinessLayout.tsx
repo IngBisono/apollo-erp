@@ -41,7 +41,8 @@ export function useRouteMetadata(title: string) {
   const { pendingFocusPath, markRouteFocusConsumed } = useContext(RouteFocusContext);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
+  // Before the focus effect below: a screen reader must not announce the heading under the old title.
+  useLayoutEffect(() => {
     document.title = `${title} · ${es.routes.titleSuffix}`;
   }, [title]);
 
