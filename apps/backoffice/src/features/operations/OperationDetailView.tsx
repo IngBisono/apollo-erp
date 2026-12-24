@@ -264,6 +264,26 @@ export function OperationDetailView({
         </div>
       )}
 
+      {service.attention.includes("resource_conflict") && !service.closed && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title notice-title">
+            <AlertTriangle aria-hidden="true" />
+            <span>{es.operations.detail.resourceConflictTitle}</span>
+          </p>
+          <p>{es.operations.detail.resourceConflictDescription}</p>
+          {canDispatch &&
+            !service.route_changed &&
+            (service.execution_status === "pending" ||
+              service.execution_status === "in_progress") && (
+              <div className="actions">
+                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
+                  {es.operations.actions.changeAssignment}
+                </Button>
+              </div>
+            )}
+        </div>
+      )}
+
       <OperationStartFeedbackBanner controller={startController} />
 
       <div className="reservation-detail-grid">

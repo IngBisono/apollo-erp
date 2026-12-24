@@ -182,6 +182,7 @@ export function CatalogActivationConfirmDialog<TRecord extends { id: string; act
 export function CatalogEditorSection<
   TFieldValues extends FieldValues,
   TRecord extends { id: string; revision: number },
+  TCommandPayload = TFieldValues,
 >({
   heading,
   mode,
@@ -199,7 +200,7 @@ export function CatalogEditorSection<
   heading: string;
   mode: "create" | "edit";
   editingRecord: TRecord | null;
-  controller: ServerValidatedFormController<TFieldValues, TRecord>;
+  controller: ServerValidatedFormController<TFieldValues, TRecord, TCommandPayload>;
   errorFallback: string;
   fetchLatest: (id: string, signal?: AbortSignal) => Promise<TRecord>;
   buildConflictComparison: (serverRecord: TRecord) => readonly ConflictFieldComparison[];

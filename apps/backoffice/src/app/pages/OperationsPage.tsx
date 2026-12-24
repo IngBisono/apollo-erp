@@ -1,10 +1,12 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createOperationsApi } from "../../api/operations-api";
 import { StatePanel } from "../../components/StatePanel";
+import { DriversSection } from "../../features/operations/DriversSection";
 import { OperationDetailView } from "../../features/operations/OperationDetailView";
 import { OperationsListView } from "../../features/operations/OperationsListView";
+import { VehiclesSection } from "../../features/operations/VehiclesSection";
 import { es } from "../../i18n/es";
-import type { OperationsUrlSearch } from "../../lib/url-filters";
+import type { FleetUrlSearch, OperationsUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasCapability } from "../navigation";
@@ -15,7 +17,17 @@ export type OperationsPageView =
       search: OperationsUrlSearch;
       onNavigateSearch: (next: OperationsUrlSearch) => void;
     }
-  | { kind: "detail"; serviceId: string };
+  | { kind: "detail"; serviceId: string }
+  | {
+      kind: "drivers";
+      search: FleetUrlSearch;
+      onNavigateSearch: (next: FleetUrlSearch) => void;
+    }
+  | {
+      kind: "vehicles";
+      search: FleetUrlSearch;
+      onNavigateSearch: (next: FleetUrlSearch) => void;
+    };
 
 export function OperationsPage({
   authGateway,
@@ -31,9 +43,13 @@ export function OperationsPage({
   );
   const authorized =
     snapshot.status === "ready" && hasCapability(snapshot.membership, "operations.view");
-  const headingRef = useRouteMetadata(
-    authorized ? es.routes.operations.title : es.routes.forbidden.title,
-  );
+  const authorizedTitle =
+    view.kind === "drivers"
+      ? es.routes.operations.driversTitle
+      : view.kind === "vehicles"
+        ? es.routes.operations.vehiclesTitle
+        : es.routes.operations.title;
+  const headingRef = useRouteMetadata(authorized ? authorizedTitle : es.routes.forbidden.title);
 
   const operationsApi = useMemo(() => createOperationsApi(), []);
 
@@ -79,6 +95,26 @@ export function OperationsPage({
           membership={membership}
           csrfToken={csrfToken}
           serviceId={view.serviceId}
+          headingRef={headingRef}
+        />
+      )}
+      {view.kind === "drivers" && (
+        <DriversSection
+          operationsApi={operationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+          headingRef={headingRef}
+        />
+      )}
+      {view.kind === "vehicles" && (
+        <VehiclesSection
+          operationsApi={operationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
           headingRef={headingRef}
         />
       )}

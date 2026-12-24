@@ -31,6 +31,7 @@ import {
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
 import { OperationActionDialogHost, type OperationActionRequest } from "./OperationActionDialogs";
 import { OperationAttentionBadges } from "./OperationAttentionBadges";
+import { OperationsViewNav } from "./OperationsViewNav";
 import {
   formatOperationAsOf,
   formatOperationAssignmentSummary,
@@ -261,7 +262,14 @@ export function OperationsListView({
       {
         key: "attention",
         header: es.operations.columns.attention,
-        render: (row) => <OperationAttentionBadges attention={row.attention} />,
+        render: (row) => (
+          <div className="place-name-cell">
+            <OperationAttentionBadges attention={row.attention} />
+            {row.attention.includes("resource_conflict") && (
+              <span className="help">{es.operations.attention.resource_conflict_help}</span>
+            )}
+          </div>
+        ),
       },
       {
         key: "reservation",
@@ -496,6 +504,8 @@ export function OperationsListView({
           </Button>
         </div>
       </div>
+
+      <OperationsViewNav current="board" />
 
       <section className="operations-date-bar" aria-label={es.operations.filters.dateNavLabel}>
         <div className="actions">
