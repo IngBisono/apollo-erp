@@ -2760,10 +2760,14 @@ export const es = {
         candidatesEmptyDescription:
           "Reservaciones debe crear la reserva para esa fecha. Si ya existe, quita la asignación de su servicio automático, que debe estar pendiente, y vuelve a buscar.",
         candidatesRefresh: "Volver a buscar",
+        candidatesPartialNotice: (pages: number) =>
+          `Mostramos solo las primeras ${pages} páginas de traslados sin asignar de esa fecha; si la ruta que buscas no aparece, puede estar en páginas posteriores.`,
         routeRequired: "Elige la ruta de la reserva.",
         conflictTitle: "Otra persona cambió esta regularización",
         conflictDescription:
           "Consultamos el estado actual y conservamos lo que escribiste para que lo revises antes de decidir.",
+        conflictReloadFailed:
+          "No se pudo consultar el estado actual del servidor. Reintenta para comparar los cambios y aplicar la versión más reciente.",
         notApplicable: (status: string) =>
           `La regularización ahora está en «${status}» y esta acción ya no aplica. Cierra y revisa el detalle.`,
         invalidTransition:
@@ -2776,7 +2780,7 @@ export const es = {
           "La fecha de esa ruta ya no coincide con la del servicio. Actualizamos la lista; elige otra.",
         routeUnknown: "Esa ruta ya no está disponible para tu sucursal. Elige otra de la lista.",
         undoForbidden:
-          "Este servicio lo registró otra sucursal y al deshacer el enlace volvería a ella. Pídelo a esa sucursal o a alguien con acceso a todas.",
+          "No se pudo deshacer el enlace con tu acceso actual: puede deberse a permisos de tu perfil o a que el servicio pertenezca a otra sucursal.",
         forbidden: "Tu perfil activo ya no puede cambiar esta regularización.",
       },
       history: {

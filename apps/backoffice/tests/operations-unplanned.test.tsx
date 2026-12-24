@@ -69,17 +69,24 @@ function gatewayFor(membership: Membership): AuthGateway {
   };
 }
 
-function open(path: string, backend: UnplannedBackend, membership = opsMembership) {
+function open(
+  path: string,
+  backend: UnplannedBackend,
+  membership = opsMembership,
+  intercept?: (
+    method: string,
+    url: URL,
+    defaultReply: () => { status: number; body: unknown },
+  ) => { status: number; body: unknown },
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
       const text = request.method === "POST" ? await request.text() : "";
-      const reply = backend.handle(
-        request.method,
-        new URL(request.url),
-        text ? JSON.parse(text) : null,
-      );
+      const runDefault = () => backend.handle(request.method, url, text ? JSON.parse(text) : null);
+      const reply = intercept ? intercept(request.method, url, runDefault) : runDefault();
       return new Response(JSON.stringify(reply.body), {
         status: reply.status,
         headers: { "Content-Type": "application/json" },
@@ -685,5 +692,114 @@ describe("regularization", () => {
     const [first, second] = backend.writes(REGULARIZE);
     expect(second?.body).toEqual(first?.body);
     expect(backend.services.get(GO_SHOW_ID)?.unplanned?.regularization.revision).toBe(2);
+  });
+
+  it("shows reload failure explanation with Retry button after a 409 conflict and applies latest once retry succeeds", async () => {
+    const backend = createUnplannedBackend({ services: [goShowService()] });
+    let failConflictReload = false;
+    open(DETAIL, backend, opsMembership, (method, url, runDefault) => {
+      if (
+        method === "GET" &&
+        url.pathname === `/api/apollo/v1/operations/services/${GO_SHOW_ID}` &&
+        failConflictReload
+      ) {
+        return { status: 503, body: { error: { code: "unavailable", message: "No disponible" } } };
+      }
+      return runDefault();
+    });
+
+    const dialog = await openAction("investigate");
+    await typeReason(dialog, "Llamar a la agencia");
+    backend.services.set(
+      GO_SHOW_ID,
+      goShowService({
+        revision: 9,
+        regularization: { status: "investigating", resolution: null, revision: 2 },
+      }),
+    );
+    failConflictReload = true;
+    await confirm(dialog, "investigate");
+
+    expect(await within(dialog).findByText(copy.dialogs.conflictTitle)).toBeTruthy();
+    expect(await within(dialog).findByText(copy.dialogs.conflictReloadFailed)).toBeTruthy();
+    const retryBtn = within(dialog).getByRole("button", { name: es.catalog.actions.retry });
+    failConflictReload = false;
+    await userEvent.click(retryBtn);
+
+    expect(
+      await within(dialog).findByRole("button", {
+        name: es.operations.dialogs.applyLatestRevision,
+      }),
+    ).toBeTruthy();
+    const change = await within(dialog).findByRole("row", { name: /Regularización/ });
+    expect(change.textContent).toContain("En investigación");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.operations.dialogs.applyLatestRevision }),
+    );
+    expect(within(dialog).getByText(copy.dialogs.notApplicable("En investigación"))).toBeTruthy();
+  });
+
+  it("explains 403 on undo without assuming branch mismatch as the sole cause", async () => {
+    const linked = {
+      ...goShowService({
+        regularization: { status: "regularized", resolution: null, revision: 2 },
+      }),
+      attention: [],
+      closed: false,
+      closed_cause: null,
+      code: "R-0101",
+      holder_name: "Mateo Santana",
+      route_id: ROUTE_ID,
+      reservation_id: reservationService().reservation_id,
+    };
+    const backend = createUnplannedBackend({ services: [linked] });
+    open(DETAIL, backend);
+    const undo = await openAction("undo");
+    backend.failNext(REGULARIZE, { status: 403, code: "access_denied" });
+    await typeReason(undo, "Permiso cambiado");
+    await confirm(undo, "undo");
+
+    const feedback = await within(undo).findByText(copy.dialogs.undoForbidden);
+    expect(feedback.textContent).not.toContain("Este servicio lo registró otra sucursal");
+    expect(feedback.textContent).toContain("permisos");
+    expect(feedback.textContent).toContain("sucursal");
+  });
+
+  it("caps loadCandidates at 20 pages and displays a partial-list notice when more pages remain", async () => {
+    const backend = createUnplannedBackend({ services: [goShowService()] });
+    const servicePagesRequested: number[] = [];
+    open(DETAIL, backend, opsMembership, (method, url, runDefault) => {
+      if (
+        method === "GET" &&
+        url.pathname === "/api/apollo/v1/operations/services" &&
+        url.searchParams.get("planning_status") === "unassigned"
+      ) {
+        const page = Number(url.searchParams.get("page") ?? "1");
+        servicePagesRequested.push(page);
+        const routeNum = String(page).padStart(2, "0");
+        return {
+          status: 200,
+          body: {
+            data: [
+              reservationService({
+                id: `aaaa1111-1111-4111-8111-1111111111${routeNum}`,
+                mission_id: `bbbb1111-1111-4111-8111-1111111111${routeNum}`,
+                route_id: `dddd1111-1111-4111-8111-1111111111${routeNum}`,
+                code: `R-20${routeNum}`,
+              }),
+            ],
+            page,
+            has_more: true,
+            as_of: NOW,
+          },
+        };
+      }
+      return runDefault();
+    });
+
+    const dialog = await openAction("link");
+    expect(await within(dialog).findAllByRole("radio")).toHaveLength(20);
+    expect(servicePagesRequested).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(within(dialog).getByText(copy.dialogs.candidatesPartialNotice(20))).toBeTruthy();
   });
 });

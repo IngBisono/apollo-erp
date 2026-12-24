@@ -43,15 +43,22 @@ function failure(status: number, code: string, message: string, field?: keyof Va
   });
 }
 
-/** Every reservation transfer of that date whose own mission nobody has worked on. */
+const MAX_CANDIDATE_PAGES = 20;
+
+type LoadedCandidates = {
+  readonly items: readonly OperationTransferService[];
+  readonly partial: boolean;
+};
+
+/** Every reservation transfer of that date whose own mission nobody has worked on, capped at 20 pages. */
 async function loadCandidates(
   operationsApi: OperationsApi,
   membership: Membership,
   date: string,
   signal: AbortSignal,
-): Promise<readonly OperationTransferService[]> {
+): Promise<LoadedCandidates> {
   const byRoute = new Map<string, OperationTransferService>();
-  for (let page = 1; ; page += 1) {
+  for (let page = 1; page <= MAX_CANDIDATE_PAGES; page += 1) {
     const result = await operationsApi.listServices(
       membership,
       {
@@ -68,8 +75,11 @@ async function loadCandidates(
         byRoute.set(service.route_id, service);
       }
     }
-    if (!result.has_more) return [...byRoute.values()];
+    if (!result.has_more) {
+      return { items: [...byRoute.values()], partial: false };
+    }
   }
+  return { items: [...byRoute.values()], partial: true };
 }
 
 function buildComparison(server: OperationUnplannedService, seen: OperationUnplannedService) {
@@ -120,6 +130,7 @@ export function RegularizationDialog({
   const [base, setBase] = useState(initialService);
   const [latest, setLatest] = useState<OperationUnplannedService | null>(null);
   const [loadingLatest, setLoadingLatest] = useState(false);
+  const [reloadError, setReloadError] = useState("");
   const reasonId = useId();
   const resolutionId = useId();
   const routeErrorId = useId();
@@ -136,16 +147,25 @@ export function RegularizationDialog({
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const candidates = candidatesQuery.data ?? [];
+  const candidates = candidatesQuery.data?.items ?? [];
+  const partialCandidates = Boolean(candidatesQuery.data?.partial);
 
   const reloadService = async () => {
+    if (loadingLatest) return;
     void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
     setLoadingLatest(true);
+    setReloadError("");
     try {
       const fresh = await operationsApi.getService(membership, base.id);
-      if (fresh.type === "transfer" && fresh.unplanned) setLatest(fresh);
+      if (fresh.type === "transfer" && fresh.unplanned) {
+        setLatest(fresh);
+      } else {
+        setLatest(null);
+        setReloadError(texts.conflictReloadFailed);
+      }
     } catch {
       setLatest(null);
+      setReloadError(texts.conflictReloadFailed);
     } finally {
       setLoadingLatest(false);
     }
@@ -222,6 +242,7 @@ export function RegularizationDialog({
     },
     onSubmitCommand: async (body, operationId) => {
       setLatest(null);
+      setReloadError("");
       try {
         return await operationsApi.regularizeUnplannedService(membership, csrfToken, base.id, {
           operation_id: operationId,
@@ -297,20 +318,26 @@ export function RegularizationDialog({
           className="story-stack"
           conflictTitle={texts.conflictTitle}
           conflictDescription={texts.conflictDescription}
-          conflictReloadLabel={es.operations.dialogs.applyLatestRevision}
+          conflictReloadLabel={
+            latest ? es.operations.dialogs.applyLatestRevision : es.catalog.actions.retry
+          }
           conflictCurrentRevision={latest?.unplanned.regularization.revision}
           conflictComparison={latest ? buildComparison(latest, base) : undefined}
           conflictComparisonLoading={loadingLatest}
+          conflictComparisonError={reloadError || undefined}
           conflictDraftColumnLabel={es.operations.dialogs.conflictInitialColumn}
           onReloadLatest={
             latest
               ? () => {
                   setBase(latest);
                   setLatest(null);
+                  setReloadError("");
                   controller.dismissConflict();
                   reasonRef.current?.focus();
                 }
-              : undefined
+              : reloadError
+                ? () => void reloadService()
+                : undefined
           }
         >
           {!applicable && (
@@ -364,6 +391,11 @@ export function RegularizationDialog({
                   />
                 ) : candidates.length === 0 ? (
                   <>
+                    {partialCandidates && (
+                      <p className="status lab-notice" role="status">
+                        {texts.candidatesPartialNotice(MAX_CANDIDATE_PAGES)}
+                      </p>
+                    )}
                     <StatePanel
                       kind="empty"
                       title={texts.candidatesEmptyTitle}
@@ -379,24 +411,31 @@ export function RegularizationDialog({
                     </div>
                   </>
                 ) : (
-                  candidates.map((route) => (
-                    <label key={route.route_id} className="rate-option-card">
-                      <input type="radio" value={route.route_id} {...form.register("route_id")} />
-                      <span>
-                        <strong>
-                          {route.code} · {route.holder_name}
-                        </strong>
-                        <span className="rate-option-terms">
-                          {formatOperationTime(route.scheduled_at)} ·{" "}
-                          {formatPassengersCompact(route.adults, route.children, route.infants)}
+                  <>
+                    {partialCandidates && (
+                      <p className="status lab-notice" role="status">
+                        {texts.candidatesPartialNotice(MAX_CANDIDATE_PAGES)}
+                      </p>
+                    )}
+                    {candidates.map((route) => (
+                      <label key={route.route_id} className="rate-option-card">
+                        <input type="radio" value={route.route_id} {...form.register("route_id")} />
+                        <span>
+                          <strong>
+                            {route.code} · {route.holder_name}
+                          </strong>
+                          <span className="rate-option-terms">
+                            {formatOperationTime(route.scheduled_at)} ·{" "}
+                            {formatPassengersCompact(route.adults, route.children, route.infants)}
+                          </span>
+                          <span className="rate-option-terms">
+                            {route.origin_name ?? es.reservations.unavailableLabel} →{" "}
+                            {route.destination_name ?? es.reservations.unavailableLabel}
+                          </span>
                         </span>
-                        <span className="rate-option-terms">
-                          {route.origin_name ?? es.reservations.unavailableLabel} →{" "}
-                          {route.destination_name ?? es.reservations.unavailableLabel}
-                        </span>
-                      </span>
-                    </label>
-                  ))
+                      </label>
+                    ))}
+                  </>
                 )}
               </fieldset>
             </div>
