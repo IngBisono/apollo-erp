@@ -39,6 +39,7 @@ use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationStatus;
@@ -1380,7 +1381,9 @@ try {
 
 // 15. Active pre-existing excursions & transfer routes without operational services backfill idempotently via CLI command.
 $nextSeq = (int) DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->value('last_number');
-$seedMissingReservation = static function (string $resId, string $type, string $status) use (&$nextSeq): void {
+$bfMembershipId = 'b98c3a21-4e7d-4a12-9c5e-111122223333';
+$bfOccurredAt = '2032-02-10T14:30:00Z';
+$seedMissingReservation = static function (string $resId, string $type, string $status, bool $withCreationChange = true) use (&$nextSeq, $actorUserId, $bfMembershipId, $bfOccurredAt): void {
     $nextSeq++;
     DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->update(['last_number' => $nextSeq]);
     DB::table('apollo_reservations')->insert([
@@ -1407,46 +1410,53 @@ $seedMissingReservation = static function (string $resId, string $type, string $
         'representative_user_id' => null,
         'revision'               => 1,
     ]);
+    if ($withCreationChange) {
+        DB::table('apollo_reservation_changes')->insert([
+            'operator_id'         => OPS_OPERATOR,
+            'operation_id'        => (string) Str::uuid(),
+            'entity_id'           => $resId,
+            'actor_user_id'       => $actorUserId,
+            'actor_membership_id' => $bfMembershipId,
+            'fingerprint'         => hash('sha256', 'seed:'.$resId),
+            'before'              => null,
+            'after'               => json_encode(['revision' => 1], JSON_THROW_ON_ERROR),
+            'occurred_at'         => $bfOccurredAt,
+        ]);
+    }
+};
+
+$bfSeedExcursion = static function (string $resId, string $serviceDate) use ($excursionAId, $excursionAShiftId, $excSupplierA): void {
+    DB::table('apollo_reservation_excursions')->insert([
+        'operator_id'                => OPS_OPERATOR, 'reservation_id' => $resId,
+        'excursion_id'               => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => $serviceDate,
+        'shift_id'                   => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
+        'lodging_id'                 => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
+        'pickup_time'                => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
+        'pickup_configuration_id'    => null, 'pickup_configuration_revision' => null,
+        'pickup_configured_time'     => null, 'pickup_configured_location' => null,
+        'pickup_time_overridden'     => true, 'pickup_location_overridden' => true,
+    ]);
 };
 
 $bfActiveExcId = (string) Str::uuid();
 $seedMissingReservation($bfActiveExcId, 'excursion', 'active');
-DB::table('apollo_reservation_excursions')->insert([
-    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfActiveExcId,
-    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
-    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
-    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
-    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
-    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
-    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
-    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
-]);
+$bfSeedExcursion($bfActiveExcId, '2032-02-12');
+
+$bfYesterdayExcId = (string) Str::uuid();
+$seedMissingReservation($bfYesterdayExcId, 'excursion', 'active');
+$bfSeedExcursion($bfYesterdayExcId, '2032-02-11');
+
+$bfMissingChangeExcId = (string) Str::uuid();
+$seedMissingReservation($bfMissingChangeExcId, 'excursion', 'active', withCreationChange: false);
+$bfSeedExcursion($bfMissingChangeExcId, '2032-02-12');
 
 $bfCancelledExcId = (string) Str::uuid();
 $seedMissingReservation($bfCancelledExcId, 'excursion', 'cancelled');
-DB::table('apollo_reservation_excursions')->insert([
-    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfCancelledExcId,
-    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
-    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
-    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
-    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
-    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
-    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
-    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
-]);
+$bfSeedExcursion($bfCancelledExcId, '2032-02-12');
 
 $bfSuspendedExcId = (string) Str::uuid();
 $seedMissingReservation($bfSuspendedExcId, 'excursion', 'suspended');
-DB::table('apollo_reservation_excursions')->insert([
-    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfSuspendedExcId,
-    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
-    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
-    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
-    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
-    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
-    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
-    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
-]);
+$bfSeedExcursion($bfSuspendedExcId, '2032-02-12');
 
 $bfActiveTransferId = (string) Str::uuid();
 $bfActiveRouteId = (string) Str::uuid();
@@ -1473,23 +1483,40 @@ DB::table('apollo_reservation_routes')->insert([
     ],
 ]);
 
+// 2032-02-13T03:30:00Z equals 2032-02-12T23:30:00-04:00 in America/Santo_Domingo, so 2032-02-12 runs and 2032-02-11 does not.
+$app->instance(ReservationClock::class, new class implements ReservationClock
+{
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('2032-02-13T03:30:00Z');
+    }
+});
+
 $consoleKernel = $app->make(Kernel::class);
 check($consoleKernel->call('apollo:reservations:sync-operations', ['--operator' => OPS_OPERATOR]) === 0, 'Backfill CLI succeeds');
 $bfFirstSummary = json_decode(trim($consoleKernel->output()), true, flags: JSON_THROW_ON_ERROR);
-check($bfFirstSummary === ['synced' => 2, 'excursions' => 1, 'transfers' => 1],
-    'Backfill CLI creates missing services for active excursion and active transfer route only');
+check($bfFirstSummary === ['synced' => 2, 'excursions' => 1, 'transfers' => 1, 'skipped' => 1],
+    'Backfill CLI syncs today+ audited services and reports missing-change active reservation as skipped');
 
 $bfDay = $operations->listServices('2032-02-12', [], 1)['data'];
+$bfExcMission = DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)
+    ->where('mission_id', $bfDay[0]['mission_id'])->first();
 check(count($bfDay) === 2
+    && $bfExcMission !== null
+    && (int) $bfExcMission->actor_user_id === $actorUserId
+    && (string) $bfExcMission->actor_membership_id === $bfMembershipId
+    && (new DateTimeImmutable((string) $bfExcMission->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c') === '2032-02-10T14:30:00+00:00'
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfYesterdayExcId)->doesntExist()
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfMissingChangeExcId)->doesntExist()
     && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfCancelledExcId)->doesntExist()
     && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfSuspendedExcId)->doesntExist()
     && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('route_id', $bfRetiredRouteId)->doesntExist(),
-    'Cancelled, suspended, and retired routes receive no operational service');
+    'Backfill records real creation actor/time and excludes yesterday, missing-change, cancelled, suspended, and retired targets');
 
 $bfEventsBeforeSecond = DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->count();
 check($consoleKernel->call('apollo:reservations:sync-operations', ['--operator' => OPS_OPERATOR]) === 0, 'Second backfill CLI succeeds');
 $bfSecondSummary = json_decode(trim($consoleKernel->output()), true, flags: JSON_THROW_ON_ERROR);
-check($bfSecondSummary === ['synced' => 0, 'excursions' => 0, 'transfers' => 0]
+check($bfSecondSummary === ['synced' => 0, 'excursions' => 0, 'transfers' => 0, 'skipped' => 1]
     && DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->count() === $bfEventsBeforeSecond
     && count($operations->listServices('2032-02-12', [], 1)['data']) === 2,
     'Second backfill execution creates zero duplicates or extra mission events');

@@ -61,20 +61,24 @@ interface ReservationStore
     public function runInTransaction(callable $work): mixed;
 
     /**
-     * Active non-withdrawn excursion and transfer targets eligible for Operations sync.
+     * Active non-withdrawn excursion and transfer targets from $fromDate onward with creation audit metadata,
+     * plus the count of active eligible reservations omitted for lacking a creation change row.
      *
-     * @return list<array{
-     *     type: 'excursion'|'transfer',
-     *     operator_id: string,
-     *     actor_user_id: int,
-     *     actor_membership_id: string,
-     *     branch_id: ?string,
-     *     reservation_id: string,
-     *     route_id: ?string,
-     *     kind: ?string,
-     *     supplier_id: ?string,
-     *     occurred_at: string,
-     * }>
+     * @return array{
+     *     targets: list<array{
+     *         type: 'excursion'|'transfer',
+     *         operator_id: string,
+     *         actor_user_id: int,
+     *         actor_membership_id: string,
+     *         branch_id: ?string,
+     *         reservation_id: string,
+     *         route_id: ?string,
+     *         kind: ?string,
+     *         supplier_id: ?string,
+     *         occurred_at: string,
+     *     }>,
+     *     skipped: int,
+     * }
      */
-    public function activeOperationalTargets(?string $operator = null): array;
+    public function activeOperationalTargets(string $fromDate, ?string $operator = null): array;
 }

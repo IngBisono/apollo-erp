@@ -7,6 +7,8 @@ namespace Apollo\Reservations\Application;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\TransferRouteKind;
+use Apollo\Reservations\Domain\ReservationClock;
+use Apollo\Reservations\Domain\ReservationText;
 use Ramsey\Uuid\Uuid;
 
 final readonly class OperationsBackfill
@@ -16,15 +18,18 @@ final readonly class OperationsBackfill
     public function __construct(
         private ReservationStore $store,
         private RouteSync $routeSync,
+        private ReservationClock $clock,
     ) {}
 
-    /** @return array{synced: int, excursions: int, transfers: int} */
+    /** @return array{synced: int, excursions: int, transfers: int, skipped: int} */
     public function syncActive(?string $operator = null): array
     {
+        $fromDate = ReservationText::businessDate($this->clock->now());
+        $batch = $this->store->activeOperationalTargets($fromDate, $operator);
         $excursions = 0;
         $transfers = 0;
 
-        foreach ($this->store->activeOperationalTargets($operator) as $target) {
+        foreach ($batch['targets'] as $target) {
             if ($target['type'] === 'excursion') {
                 $operationId = Uuid::uuid5(
                     self::NAMESPACE_UUID,
@@ -77,6 +82,7 @@ final readonly class OperationsBackfill
             'synced'     => $excursions + $transfers,
             'excursions' => $excursions,
             'transfers'  => $transfers,
+            'skipped'    => $batch['skipped'],
         ];
     }
 }
