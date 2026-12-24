@@ -1456,7 +1456,7 @@ DB::table('apollo_reservation_routes')->insert([
     [
         'operator_id'    => OPS_OPERATOR, 'id' => $bfActiveRouteId, 'reservation_id' => $bfActiveTransferId,
         'position'       => 1, 'origin_id' => OPS_AIRPORT, 'destination_id' => OPS_LODGING,
-        'classification' => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T10:00:00Z',
+        'kind'           => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T10:00:00Z',
         'business_date'  => '2032-02-12', 'flight' => 'AA100', 'zone_id' => null, 'rate_status' => 'pending',
         'rate_id'        => null, 'rate_revision' => null, 'rate_amount' => null, 'rate_charge_unit' => null,
         'rate_currency'  => null, 'rate_vehicle' => null, 'rate_max_passengers' => null,
@@ -1465,7 +1465,7 @@ DB::table('apollo_reservation_routes')->insert([
     [
         'operator_id'    => OPS_OPERATOR, 'id' => $bfRetiredRouteId, 'reservation_id' => $bfActiveTransferId,
         'position'       => null, 'origin_id' => OPS_AIRPORT, 'destination_id' => OPS_LODGING,
-        'classification' => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T12:00:00Z',
+        'kind'           => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T12:00:00Z',
         'business_date'  => '2032-02-12', 'flight' => null, 'zone_id' => null, 'rate_status' => 'pending',
         'rate_id'        => null, 'rate_revision' => null, 'rate_amount' => null, 'rate_charge_unit' => null,
         'rate_currency'  => null, 'rate_vehicle' => null, 'rate_max_passengers' => null,

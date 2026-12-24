@@ -615,7 +615,7 @@ final readonly class PostgresReservationStore implements ReservationStore
                 res.branch_id,
                 res.representative_user_id,
                 route.id AS route_id,
-                route.classification,
+                route.kind,
                 chg.actor_user_id,
                 chg.actor_membership_id,
                 chg.occurred_at
@@ -650,7 +650,7 @@ final readonly class PostgresReservationStore implements ReservationStore
             ];
         }
         foreach ($transferRows as $row) {
-            $rawKind = (string) $row->classification;
+            $rawKind = (string) $row->kind;
             $targets[] = [
                 'type'                => 'transfer',
                 'operator_id'         => (string) $row->operator_id,
