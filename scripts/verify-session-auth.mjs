@@ -6,29 +6,33 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { createIntegrationDeadline, IntegrationTimeoutError, parseIntegrationTimeout } from './core/integration-deadline.mjs';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkCatalogSessions, checkExcursionSessions, checkOperationSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
-assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'operations', 'excursions', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
-const supportOnly = process.argv[3] === 'support';
-const mfaRecoveryOnly = process.argv[3] === 'mfa-recovery';
-const mfaAdministrationOnly = process.argv[3] === 'mfa-administration';
-const fencingOnly = process.argv[3] === 'fencing';
-const passwordOnly = process.argv[3] === 'password';
-const administrationOnly = process.argv[3] === 'administration';
-const contractMode = process.argv[3] === 'contracts';
-const catalogOnly = process.argv[3] === 'catalog';
-const partiesOnly = process.argv[3] === 'parties';
-const ratesOnly = process.argv[3] === 'rates';
-const reservationsOnly = process.argv[3] === 'reservations';
-const excursionsOnly = process.argv[3] === 'excursions';
-const operationsOnly = process.argv[3] === 'operations';
-const supportBrowserOnly = process.argv[3] === 'support-ui';
-const browserMode = process.argv[3] === 'ui' || supportBrowserOnly;
+const { args: positionalArgs, timeoutMs } = parseIntegrationTimeout(process.argv.slice(2));
+const [command, phase] = positionalArgs;
+assert.equal(command, 'integration');
+assert.ok(positionalArgs.length <= 2, 'Only command and optional diagnostic phase are supported');
+assert.ok(phase === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'operations', 'excursions', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(phase), 'Only known diagnostic phases are supported');
+const supportOnly = phase === 'support';
+const mfaRecoveryOnly = phase === 'mfa-recovery';
+const mfaAdministrationOnly = phase === 'mfa-administration';
+const fencingOnly = phase === 'fencing';
+const passwordOnly = phase === 'password';
+const administrationOnly = phase === 'administration';
+const contractMode = phase === 'contracts';
+const catalogOnly = phase === 'catalog';
+const partiesOnly = phase === 'parties';
+const ratesOnly = phase === 'rates';
+const reservationsOnly = phase === 'reservations';
+const excursionsOnly = phase === 'excursions';
+const operationsOnly = phase === 'operations';
+const supportBrowserOnly = phase === 'support-ui';
+const browserMode = phase === 'ui' || supportBrowserOnly;
 let responseContract;
 if (contractMode || catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
@@ -62,14 +66,39 @@ let expectedRecoveryUnavailable = false;
 let observedRecoveryUnavailable = false;
 let smtp;
 let storage;
+const deadline = createIntegrationDeadline(timeoutMs);
+const originalPlatformFetch = globalThis.fetch;
+if (deadline.timeoutMs !== null) {
+  globalThis.fetch = deadline.wrapFetch(originalPlatformFetch);
+}
+function runBounded(executable, args, options = {}) {
+  deadline.throwIfAborted();
+  const boundedTimeout = deadline.remainingMs(options.timeout ?? 300_000);
+  return run(executable, args, { ...options, timeout: boundedTimeout });
+}
 async function drainMail() {
+  deadline.throwIfAborted();
   const worker = spawn(php, [resolve(root, 'apps/apollo/artisan'), 'queue:work', 'database',
     '--stop-when-empty', '--tries=1', '--max-time=15', '--no-interaction'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
   await new Promise((done, reject) => {
-    const timer = globalThis.setTimeout(() => { worker.kill(); reject(new Error('Owned mail worker timeout')); }, 30000);
-    worker.once('error', () => { globalThis.clearTimeout(timer); reject(new Error('Owned mail worker failed to start')); });
-    worker.once('exit', code => {
+    const onAbort = () => {
       globalThis.clearTimeout(timer);
+      worker.kill();
+      reject(deadline.signal.reason ?? new IntegrationTimeoutError(deadline.timeoutMs));
+    };
+    const cleanup = () => {
+      globalThis.clearTimeout(timer);
+      deadline.signal?.removeEventListener('abort', onAbort);
+    };
+    const timer = globalThis.setTimeout(() => {
+      deadline.signal?.removeEventListener('abort', onAbort);
+      worker.kill();
+      reject(new Error('Owned mail worker timeout'));
+    }, deadline.remainingMs(30000));
+    deadline.signal?.addEventListener('abort', onAbort, { once: true });
+    worker.once('error', () => { cleanup(); reject(new Error('Owned mail worker failed to start')); });
+    worker.once('exit', code => {
+      cleanup();
       if (code === 0) done(); else reject(new Error('Owned mail worker failed'));
     });
   });
@@ -125,162 +154,172 @@ async function start(base, enabled = '1') {
     }
   });
   server.on('error', error => { errors += error.code ?? 'PHP startup error'; });
-  const deadline = Date.now() + 45_000;
+  const startupDeadline = Date.now() + 45_000;
   let lastTransportFailure;
-  while (Date.now() < deadline) {
+  while (Date.now() < startupDeadline) {
+    deadline.throwIfAborted();
     assert.equal(server.exitCode, null, 'Owned PHP server exited early');
     try {
       const response = await fetch(`${base}/api/apollo/v1/session`, {
-        signal: AbortSignal.timeout(Math.min(15_000, Math.max(1, deadline - Date.now()))),
+        signal: AbortSignal.timeout(Math.min(15_000, Math.max(1, startupDeadline - Date.now()))),
       });
       assert.equal(response.status, enabled === '1' ? 200 : 404, `Session startup failed: ${response.status}`);
       return;
     } catch (error) {
+      if (deadline.signal?.aborted) throw deadline.signal.reason;
       if (!(error instanceof TypeError) && error.name !== 'TimeoutError') throw error;
       lastTransportFailure = error.cause?.code ?? error.name;
     }
-    await setTimeout(250);
+    await setTimeout(250, undefined, { signal: deadline.signal });
   }
   throw new Error('Session test server did not start: ' + lastTransportFailure);
 }
 try {
-  storage = realpathSync(mkdtempSync(resolve(tmpdir(), 'apollo-session-storage-')));
-  assert.equal(dirname(storage), realpathSync(tmpdir()), 'Session storage must be inside the temporary directory');
-  for (const directory of ['app/private', 'logs', 'framework/cache', 'framework/views', 'framework/sessions']) {
-    mkdirSync(resolve(storage, directory), { recursive: true });
-  }
-  env.LARAVEL_STORAGE_PATH = storage;
-  smtp = await smtpSink(); env.MAIL_PORT = String(smtp.port);
-  writeFileSync(environmentFile, marker, { flag: 'wx' }); created = true;
-  run('docker', ['run', '--detach', '--rm', '--name', name, '--label', 'app=apollo-session-test',
-    '-e', 'POSTGRES_PASSWORD', '-e', 'POSTGRES_DB=apollo_session_test', '-p', '127.0.0.1::5432', 'postgres:16'], { env });
-  started = true;
-  const address = run('docker', ['port', name, '5432/tcp']);
-  assert.match(address, /^127\.0\.0\.1:\d+$/); env.DB_PORT = address.split(':')[1];
-  await waitForPostgres(run, name, 'apollo_session_test');
-  run(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env });
-  const fixture = (action, userId, input = {}) => {
-    if (['audit-fail', 'mfa-admin-reject-grant'].includes(action)) { expectedAuditFailure = true; observedAuditFailure = false; }
-    const result = run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
-      ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
-    if (['code', 'enrollment-code', 'mfa-recovery-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
-    else if (action === 'authorization-state') assert.match(result, /^[a-f0-9]{64}$/);
-    else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
-    else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures', 'parties-seed'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
-    if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
-    return result;
-  };
-  assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
-  if (catalogOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/catalog/integration.php')], { env });
-    assert.match(result, /Apollo catalog PostgreSQL restrictions and concurrency verified/);
-    console.log(result);
-  }
-  if (partiesOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/parties/integration.php')], { env });
-    assert.match(result, /Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified/);
-    console.log(result);
-  }
-  if (ratesOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/rates/integration.php')], { env });
-    assert.match(result, /Apollo transfer rates PostgreSQL constraints, audit and exclusion verified/);
-    console.log(result);
-  }
-  if (reservationsOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/reservations/integration.php')], { env });
-    assert.match(result, /Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified/);
-    console.log(result);
-  }
-  if (excursionsOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/excursions/integration.php')], { env });
-    assert.match(result, /Apollo excursions PostgreSQL constraints, uniqueness, concurrency and audit verified/);
-    console.log(result);
-  }
-  if (operationsOnly || contractMode) {
-    const result = run(php, [resolve(root, 'tests/operations/integration.php')], { env });
-    assert.match(result, /Apollo operations PostgreSQL sync, transactions, concurrency and audit verified/);
-    console.log(result);
-  }
-  const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly ? 'catalog' : undefined));
-  if (partiesOnly) env.APOLLO_PARTIES_TEST_DISPATCH_MEMBERSHIP = users.operations.membership;
-  const base = `http://127.0.0.1:${await port()}`;
-  const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
-  // The HTTP server and separate worker must share the trusted origin too.
-  Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: frontend });
-  await start(base);
-  const originalFetch = globalThis.fetch;
-  let contractCoverage;
-  try {
-    if (responseContract) globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
-      assert.equal(new URL(request.url).origin, base, 'Contract exercise must stay on its disposable server');
-      const capturedRequest = request.clone();
-      const response = await originalFetch(request);
-      try { await responseContract.observe(request.url, request.method, response, capturedRequest); }
-      catch (error) { error.name = 'ContractConformanceError'; throw error; }
-      return response;
+  await deadline.race((async () => {
+    storage = realpathSync(mkdtempSync(resolve(tmpdir(), 'apollo-session-storage-')));
+    assert.equal(dirname(storage), realpathSync(tmpdir()), 'Session storage must be inside the temporary directory');
+    for (const directory of ['app/private', 'logs', 'framework/cache', 'framework/views', 'framework/sessions']) {
+      mkdirSync(resolve(storage, directory), { recursive: true });
+    }
+    env.LARAVEL_STORAGE_PATH = storage;
+    smtp = await smtpSink(); env.MAIL_PORT = String(smtp.port);
+    writeFileSync(environmentFile, marker, { flag: 'wx' }); created = true;
+    runBounded('docker', ['run', '--detach', '--rm', '--name', name, '--label', 'app=apollo-session-test',
+      '-e', 'POSTGRES_PASSWORD', '-e', 'POSTGRES_DB=apollo_session_test', '-p', '127.0.0.1::5432', 'postgres:16'], { env });
+    started = true;
+    const address = runBounded('docker', ['port', name, '5432/tcp']);
+    assert.match(address, /^127\.0\.0\.1:\d+$/); env.DB_PORT = address.split(':')[1];
+    await waitForPostgres(runBounded, name, 'apollo_session_test', {
+      pause: () => setTimeout(1000, undefined, { signal: deadline.signal }),
+    });
+    runBounded(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env });
+    const fixture = (action, userId, input = {}) => {
+      if (['audit-fail', 'mfa-admin-reject-grant'].includes(action)) { expectedAuditFailure = true; observedAuditFailure = false; }
+      const result = runBounded(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
+        ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
+      if (['code', 'enrollment-code', 'mfa-recovery-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
+      else if (action === 'authorization-state') assert.match(result, /^[a-f0-9]{64}$/);
+      else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
+      else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures', 'parties-seed'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+      if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
+      return result;
     };
-    if (browserMode) {
-      const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
-      await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
-        mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
-    } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly && !excursionsOnly && !operationsOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
-      if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
-        expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
+    assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
+    if (catalogOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/catalog/integration.php')], { env });
+      assert.match(result, /Apollo catalog PostgreSQL restrictions and concurrency verified/);
+      console.log(result);
+    }
+    if (partiesOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/parties/integration.php')], { env });
+      assert.match(result, /Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified/);
+      console.log(result);
+    }
+    if (ratesOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/rates/integration.php')], { env });
+      assert.match(result, /Apollo transfer rates PostgreSQL constraints, audit and exclusion verified/);
+      console.log(result);
+    }
+    if (reservationsOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/reservations/integration.php')], { env });
+      assert.match(result, /Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified/);
+      console.log(result);
+    }
+    if (excursionsOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/excursions/integration.php')], { env });
+      assert.match(result, /Apollo excursions PostgreSQL constraints, uniqueness, concurrency and audit verified/);
+      console.log(result);
+    }
+    if (operationsOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/operations/integration.php')], { env });
+      assert.match(result, /Apollo operations PostgreSQL sync, transactions, concurrency and audit verified/);
+      console.log(result);
+    }
+    const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly ? 'catalog' : undefined));
+    if (partiesOnly) env.APOLLO_PARTIES_TEST_DISPATCH_MEMBERSHIP = users.operations.membership;
+    const base = `http://127.0.0.1:${await port()}`;
+    const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
+    // The HTTP server and separate worker must share the trusted origin too.
+    Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: frontend });
+    await start(base);
+    const originalFetch = globalThis.fetch;
+    let contractCoverage;
+    try {
+      if (responseContract) globalThis.fetch = async (input, init) => {
+        const request = new Request(input, init);
+        assert.equal(new URL(request.url).origin, base, 'Contract exercise must stay on its disposable server');
+        const capturedRequest = request.clone();
+        const response = await originalFetch(request);
+        try { await responseContract.observe(request.url, request.method, response, capturedRequest); }
+        catch (error) { error.name = 'ContractConformanceError'; throw error; }
+        return response;
+      };
+      if (browserMode) {
+        const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
+        await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
+          mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
+      } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly && !excursionsOnly && !operationsOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+        if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
+          expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
+        }
+        if ((overrides.MAIL_MAILER === 'smtp' || overrides.MAIL_URL === '(null)') && expectedRecoveryUnavailable) {
+          assert.ok(observedRecoveryUnavailable, 'Unsafe mail configuration must actually fail');
+          expectedRecoveryUnavailable = false;
+        }
+        Object.assign(env, overrides); await stop(); await start(base);
+      }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly, mfaAdministrationOnly, mfaRecoveryOnly, supportOnly);
+      if (contractMode || catalogOnly) {
+        const catalogUsers = catalogOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkCatalogSessions(base, catalogUsers, loginPassword, fixture);
       }
-      if ((overrides.MAIL_MAILER === 'smtp' || overrides.MAIL_URL === '(null)') && expectedRecoveryUnavailable) {
-        assert.ok(observedRecoveryUnavailable, 'Unsafe mail configuration must actually fail');
-        expectedRecoveryUnavailable = false;
+      if (contractMode || partiesOnly) {
+        const partyUsers = partiesOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkPartySessions(base, partyUsers, loginPassword, fixture);
       }
-      Object.assign(env, overrides); await stop(); await start(base);
-    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly, mfaAdministrationOnly, mfaRecoveryOnly, supportOnly);
-    if (contractMode || catalogOnly) {
-      const catalogUsers = catalogOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkCatalogSessions(base, catalogUsers, loginPassword, fixture);
-    }
-    if (contractMode || partiesOnly) {
-      const partyUsers = partiesOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkPartySessions(base, partyUsers, loginPassword, fixture);
-    }
-    if (contractMode || ratesOnly) {
-      const rateUsers = ratesOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkRateSessions(base, rateUsers, loginPassword, fixture);
-    }
-    if (contractMode || reservationsOnly) {
-      const reservationUsers = reservationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkReservationSessions(base, reservationUsers, loginPassword, fixture);
-    }
-    if (contractMode || excursionsOnly) {
-      const excursionUsers = excursionsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkExcursionSessions(base, excursionUsers, loginPassword, fixture);
-    }
-    if (contractMode || operationsOnly) {
-      const operationUsers = operationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
-      await checkOperationSessions(base, operationUsers, loginPassword, fixture);
-    }
-    if (contractMode) contractCoverage = responseContract.assertCoverage();
-  } finally { globalThis.fetch = originalFetch; }
-  if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
-  await stop(); await start(base, '0');
-  assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
-  assert.ok(existsSync(resolve(storage, 'app/private/observability/red.json')), 'Session diagnostics must use the owned storage');
-  assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
+      if (contractMode || ratesOnly) {
+        const rateUsers = ratesOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkRateSessions(base, rateUsers, loginPassword, fixture);
+      }
+      if (contractMode || reservationsOnly) {
+        const reservationUsers = reservationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkReservationSessions(base, reservationUsers, loginPassword, fixture);
+      }
+      if (contractMode || excursionsOnly) {
+        const excursionUsers = excursionsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkExcursionSessions(base, excursionUsers, loginPassword, fixture);
+      }
+      if (contractMode || operationsOnly) {
+        const operationUsers = operationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkOperationSessions(base, operationUsers, loginPassword, fixture);
+      }
+      if (contractMode) contractCoverage = responseContract.assertCoverage();
+    } finally { globalThis.fetch = originalFetch; }
+    if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
+    await stop(); await start(base, '0');
+    assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
+    assert.ok(existsSync(resolve(storage, 'app/private/observability/red.json')), 'Session diagnostics must use the owned storage');
+    assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
+  })());
 } catch (error) {
-  throw new Error(`${error.stdout ?? ''}\n${error.stderr ?? ''}\n${error.message}\n${errors}`
-    .replaceAll(password, '[redacted]').replaceAll(loginPassword, '[redacted]'));
+  const details = error instanceof IntegrationTimeoutError
+    ? [error.message, errors].filter(Boolean).join('\n')
+    : `${error.stdout ?? ''}\n${error.stderr ?? ''}\n${error.message}\n${errors}`;
+  throw new Error(details.replaceAll(password, '[redacted]').replaceAll(loginPassword, '[redacted]'));
 } finally {
+  deadline.dispose();
+  globalThis.fetch = originalPlatformFetch;
   try { await stop(); }
   finally {
     try { if (started) run('docker', ['stop', name]); }
     finally {
-      if (created && readFileSync(environmentFile, 'utf8') === marker) unlinkSync(environmentFile);
+      if (created && existsSync(environmentFile) && readFileSync(environmentFile, 'utf8') === marker) unlinkSync(environmentFile);
       try { if (smtp) await smtp.close(); }
       finally {
         if (storage) {
           assert.equal(realpathSync(storage), storage, 'Refuse redirected session storage');
           assert.equal(dirname(storage), realpathSync(tmpdir()));
           assert.match(basename(storage), /^apollo-session-storage-[a-zA-Z0-9]{6}$/);
-          rmSync(storage, { recursive: true });
+          rmSync(storage, { recursive: true, maxRetries: 5, retryDelay: 100 });
         }
       }
     }
