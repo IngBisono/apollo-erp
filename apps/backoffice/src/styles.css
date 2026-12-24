@@ -2020,9 +2020,13 @@ textarea.input {
 }
 
 .fleet-options-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   max-height: 240px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 6px;
+  scroll-padding-block: 8px;
 }
 
 .fleet-blocked-section {
@@ -2064,7 +2068,13 @@ textarea.input {
 
 .fleet-resource-card {
   align-items: flex-start;
+  flex-shrink: 0;
   min-width: 0;
+  scroll-margin-block: 8px;
+}
+
+.dialog-content .fleet-resource-card {
+  margin: 0;
 }
 
 .fleet-resource-card-disabled {

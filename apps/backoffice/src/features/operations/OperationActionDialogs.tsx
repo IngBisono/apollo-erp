@@ -629,6 +629,12 @@ function FleetResourceOptionsList<TOption extends FleetResourceOptionBase>({
           value={option.id}
           checked={selectedId === option.id}
           disabled={disabled || isBlocked}
+          onFocus={(event) => {
+            const card = event.currentTarget.closest<HTMLElement>(".fleet-resource-card");
+            if (card && typeof card.scrollIntoView === "function") {
+              card.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+          }}
           onChange={() => onSelect(option.id)}
         />
         <span className="fleet-resource-card-body">

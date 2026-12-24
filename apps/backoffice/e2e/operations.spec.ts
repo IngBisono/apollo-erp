@@ -2565,6 +2565,83 @@ async function measureDisabledFleetContrast(page: Page) {
   });
 }
 
+async function assertFleetCardsFitWithoutOverflow(page: Page) {
+  const issues = await page.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll<HTMLElement>(".fleet-resource-card"));
+    const problems: string[] = [];
+    for (const card of cards) {
+      if (card.scrollHeight > card.clientHeight) {
+        problems.push(
+          `scrollHeight (${card.scrollHeight}) > clientHeight (${card.clientHeight}) for ${card.textContent?.trim().slice(0, 40)}`,
+        );
+      }
+      const cardRect = card.getBoundingClientRect();
+      const bodyChildren = Array.from(
+        card.querySelectorAll<HTMLElement>(".fleet-resource-card-body > *"),
+      );
+      for (const child of bodyChildren) {
+        const rect = child.getBoundingClientRect();
+        if (rect.bottom > cardRect.bottom + 1 || rect.top < cardRect.top - 1) {
+          problems.push(
+            `child "${child.textContent?.trim()}" overflows card vertically (${rect.bottom} vs ${cardRect.bottom})`,
+          );
+        }
+      }
+    }
+    return { cardCount: cards.length, problems };
+  });
+  expect(issues.cardCount).toBeGreaterThan(0);
+  expect(issues.problems).toEqual([]);
+}
+
+async function assertFocusedFleetCardVisible(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return { ok: false, reason: "no active element" };
+    const card = active.closest<HTMLElement>(".fleet-resource-card");
+    const scroller = active.closest<HTMLElement>(".fleet-options-scroll");
+    const dialog = active.closest<HTMLElement>('[role="alertdialog"]');
+    if (!card || !scroller || !dialog) {
+      return { ok: false, reason: "missing card/scroller/dialog ancestor" };
+    }
+    const style = getComputedStyle(active);
+    const outlineWidth = Number.parseFloat(style.outlineWidth) || 0;
+    const outlineOffset = Number.parseFloat(style.outlineOffset) || 0;
+    const halo = outlineWidth + Math.max(0, outlineOffset);
+    const activeRect = active.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const dialogRect = dialog.getBoundingClientRect();
+    return {
+      ok: true,
+      cardTop: cardRect.top,
+      cardBottom: cardRect.bottom,
+      scrollerTop: scrollerRect.top,
+      scrollerBottom: scrollerRect.bottom,
+      dialogTop: Math.max(0, dialogRect.top),
+      dialogBottom: Math.min(window.innerHeight, dialogRect.bottom),
+      focusTop: activeRect.top - halo,
+      focusBottom: activeRect.bottom + halo,
+      focusLeft: activeRect.left - halo,
+      focusRight: activeRect.right + halo,
+      scrollerLeft: scrollerRect.left,
+      scrollerRight: scrollerRect.right,
+      outlineWidth,
+    };
+  });
+  expect(metrics).toMatchObject({ ok: true });
+  if (!metrics.ok) return;
+  expect(metrics.outlineWidth ?? 0).toBeGreaterThanOrEqual(2);
+  expect(metrics.cardTop ?? 0).toBeGreaterThanOrEqual((metrics.scrollerTop ?? 0) - 1);
+  expect(metrics.cardBottom ?? 0).toBeLessThanOrEqual((metrics.scrollerBottom ?? 0) + 1);
+  expect(metrics.focusTop ?? 0).toBeGreaterThanOrEqual((metrics.scrollerTop ?? 0) - 1);
+  expect(metrics.focusBottom ?? 0).toBeLessThanOrEqual((metrics.scrollerBottom ?? 0) + 1);
+  expect(metrics.focusLeft ?? 0).toBeGreaterThanOrEqual((metrics.scrollerLeft ?? 0) - 1);
+  expect(metrics.focusRight ?? 0).toBeLessThanOrEqual((metrics.scrollerRight ?? 0) + 1);
+  expect(metrics.cardTop ?? 0).toBeGreaterThanOrEqual((metrics.dialogTop ?? 0) - 1);
+  expect(metrics.cardBottom ?? 0).toBeLessThanOrEqual((metrics.dialogBottom ?? 0) + 1);
+}
+
 test("F29b large fleet (30 drivers), local filter, assigned non-eligible, focus on error, contrast & dark theme shots with axe WCAG AA", async ({
   page,
 }) => {
@@ -2707,6 +2784,24 @@ test("F29b large fleet (30 drivers), local filter, assigned non-eligible, focus 
   await expect(dialog.getByText("Selecciona un chofer de flota propia.")).toBeVisible();
   expect(assignPostCalls).toBe(0);
   await expect(dialog.getByRole("radio", { name: /Chofer 01/ })).toBeFocused();
+  await assertFocusedFleetCardVisible(page);
+
+  // Move focus with keyboard through the scrolled 30-driver list and verify card + focus ring stay in view
+  for (let step = 0; step < 6; step += 1) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(dialog.getByRole("radio", { name: /Chofer 07/ })).toBeFocused();
+  await assertFocusedFleetCardVisible(page);
+
+  // Every fleet card fits its contents cleanly (scrollHeight <= clientHeight) at 1440 and 390 px
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await assertFleetCardsFitWithoutOverflow(page);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.keyboard.press("ArrowDown");
+  await expect(dialog.getByRole("radio", { name: /Chofer 08/ })).toBeFocused();
+  await assertFocusedFleetCardVisible(page);
+  await assertFleetCardsFitWithoutOverflow(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // Capture 30-driver dialog before expanding blocked group (1440 & 390)
   await captureF29bSnapshot(page, "asignacion-flota-30", true);
