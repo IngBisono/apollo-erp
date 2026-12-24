@@ -5454,6 +5454,8 @@ export interface operations {
                 readonly adults: string;
                 readonly children: string;
                 readonly infants: string;
+                /** @description Units to price in unit rates, from 1 to 2997. A rate that needs more units to carry every passenger uses its own minimum, so read the priced quantity from the quote line. Person and group rates ignore it. */
+                readonly units?: string;
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */

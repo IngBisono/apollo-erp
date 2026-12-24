@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Reservations\Domain;
 
+use Apollo\Rates\Contracts\ExcursionRateQuote;
 use InvalidArgumentException;
 
 final readonly class RateChoice
@@ -11,7 +12,7 @@ final readonly class RateChoice
     public const CHOICES = ['authorized', 'pending', 'keep'];
 
     /** One unit per passenger of the largest reservation. */
-    public const MAX_UNITS = 2997;
+    public const MAX_UNITS = ExcursionRateQuote::MAX_UNITS;
 
     private function __construct(
         public string $choice,

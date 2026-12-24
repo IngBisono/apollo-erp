@@ -6,6 +6,7 @@ namespace Apollo\Rates\Interfaces;
 
 use Apollo\Rates\Application\ExcursionRateCommand;
 use Apollo\Rates\Application\ExcursionRates;
+use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
 use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\Money;
@@ -65,10 +66,12 @@ final readonly class ExcursionRateController
                 'adults'       => $count,
                 'children'     => $count,
                 'infants'      => $count,
+                'units'        => ['sometimes', 'required', 'string', 'regex:/^[1-9][0-9]{0,3}$/D', 'integer', 'max:'.ExcursionRateQuote::MAX_UNITS],
             ]);
 
             return ['data' => $this->rates->options(new ExcursionRateSearch($params['excursion_id'], $params['shift_id'], $params['date'],
-                (int) $params['adults'], (int) $params['children'], (int) $params['infants'], $params['agency_id'] ?? null))];
+                (int) $params['adults'], (int) $params['children'], (int) $params['infants'], $params['agency_id'] ?? null,
+                isset($params['units']) ? (int) $params['units'] : null))];
         });
     }
 

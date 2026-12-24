@@ -11,6 +11,9 @@ use InvalidArgumentException;
 /** Reproducible breakdown of an excursion rate. The same rate and quantities always give the same result. */
 final class ExcursionRateQuote
 {
+    /** One unit per passenger at the largest passenger count. */
+    public const MAX_UNITS = 2997;
+
     /**
      * An undeclared child or infant amount leaves the total as rule_pending; it is never estimated.
      *

@@ -134,7 +134,7 @@ El `rate` de una excursión sigue las reglas del de una ruta: `authorized` enví
 
 ## Tarifas de excursión y precio por edad
 
-`/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades.
+`/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.
 
 En las tarifas de traslado, `child_amount` e `infant_amount` se envían juntos. Omitir ambos al editar conserva los importes guardados y `null` los borra. `null` significa «sin declarar» y `0.00`, gratis.
 

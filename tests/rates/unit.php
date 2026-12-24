@@ -78,6 +78,10 @@ check($fingerprint(['child' => '0.00']) !== $fingerprint([]), 'Free and undeclar
 foreach ([[-1, 2, 0], [0, 0, 0], [1000, 0, 0]] as [$adults, $children, $infants]) {
     fails(fn () => new ExcursionRateSearch($id, $id, '2030-03-01', $adults, $children, $infants), InvalidArgumentException::class);
 }
+foreach ([-1, 0, ExcursionRateQuote::MAX_UNITS + 1] as $units) {
+    fails(fn () => new ExcursionRateSearch($id, $id, '2030-03-01', 2, 0, 0, null, $units), InvalidArgumentException::class);
+}
+check((new ExcursionRateSearch($id, $id, '2030-03-01', 2, 0, 0, null, ExcursionRateQuote::MAX_UNITS))->units === 2997, 'Search accepts the largest unit count');
 
 // Golden quotes.
 $rate = fn (array $changes = []): array => $excursion($changes)->fields();
