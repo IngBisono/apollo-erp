@@ -36,6 +36,11 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/parties/agencies/private/supplie
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/options', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/options', 'PATCH') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/options', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/private/history', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/private', 'PATCH') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/options', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/calendar', 'GET') === 'catalog');

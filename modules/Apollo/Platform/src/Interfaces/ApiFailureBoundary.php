@@ -87,7 +87,7 @@ final class ApiFailureBoundary
             $publicError['message'] = 'Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.';
         }
         $showsExistingId = ($code === 'catalog_duplicate' && $request->is('api/apollo/v1/catalog/*'))
-            || ($code === 'rate_overlap' && $request->is('api/apollo/v1/rates/transfers', 'api/apollo/v1/rates/transfers/*'));
+            || ($code === 'rate_overlap' && $request->is('api/apollo/v1/rates/transfers', 'api/apollo/v1/rates/transfers/*', 'api/apollo/v1/rates/excursions', 'api/apollo/v1/rates/excursions/*'));
         if ($status === 409 && $showsExistingId &&
             is_string($error['existing_id'] ?? null) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $error['existing_id'])) {
             $publicError['existing_id'] = $error['existing_id'];

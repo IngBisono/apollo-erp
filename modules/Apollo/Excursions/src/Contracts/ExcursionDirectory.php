@@ -7,6 +7,16 @@ namespace Apollo\Excursions\Contracts;
 interface ExcursionDirectory
 {
     /**
+     * Reads an excursion and all its shifts, including inactive ones. Null when it does not exist for the operator.
+     *
+     * @return array{id: string, name: string, active: bool, shifts: list<array{id: string, name: string, active: bool}>}|null
+     */
+    public function excursion(string $operator, string $excursionId): ?array;
+
+    /** @return list<string> Every excursion ID, active or not, sorted by normalized name and ID. */
+    public function orderedIds(string $operator): array;
+
+    /**
      * Evaluates excursion availability and active shifts for an America/Santo_Domingo business date.
      *
      * @return array{

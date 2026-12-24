@@ -185,6 +185,8 @@ const baseRate: TransferRate = {
   charge_unit: "service",
   currency: "USD",
   amount: "45.00",
+  child_amount: null,
+  infant_amount: null,
   starts_on: "2026-12-01",
   ends_on: null,
   agency_id: null,
