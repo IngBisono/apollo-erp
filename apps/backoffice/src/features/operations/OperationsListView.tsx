@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Plus,
   RefreshCw,
   StickyNote,
   TreePalm,
@@ -43,6 +44,7 @@ import {
   formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
+import { UnplannedTags } from "./UnplannedTags";
 
 const AUTO_REFRESH_MS = 60_000;
 
@@ -285,7 +287,8 @@ export function OperationsListView({
                   <span>{es.operations.notesBadge}</span>
                 </span>
               )}
-              <span>{row.holder_name ?? es.operations.noReservation}</span>
+              <UnplannedTags service={row} />
+              {row.holder_name && <span>{row.holder_name}</span>}
               {row.type === "transfer" && row.lead_name && row.lead_name !== row.holder_name && (
                 <span className="help">
                   {es.reservations.routes.lead} · {row.lead_name}
@@ -502,6 +505,16 @@ export function OperationsListView({
             <RefreshCw aria-hidden="true" />
             {es.operations.refresh.button}
           </Button>
+          <Link to="/app/operaciones/sin-regularizar" className="button-link">
+            <AlertTriangle aria-hidden="true" />
+            {es.operations.unplanned.trayAction}
+          </Link>
+          {canDispatch && (
+            <Link to="/app/operaciones/registrar" className="button-link">
+              <Plus aria-hidden="true" />
+              {es.operations.unplanned.registerAction}
+            </Link>
+          )}
         </div>
       </div>
 

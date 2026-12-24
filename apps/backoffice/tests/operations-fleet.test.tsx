@@ -2314,7 +2314,7 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
 
     expect(
       await screen.findByRole("heading", {
-        name: es.operations.detail.title(es.operations.noReservation),
+        name: es.operations.detail.titleWithoutReservation,
       }),
     ).toBeTruthy();
 

@@ -194,6 +194,9 @@ main {
   gap: 8px 16px;
   margin: 16px 0;
 }
+.context-details .badge {
+  white-space: normal;
+}
 .context-details dt {
   color: var(--muted);
 }
