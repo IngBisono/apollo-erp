@@ -1019,4 +1019,72 @@ async function checkOperationalStatusEndpoint(admin, resActor, branchActor, bran
     type: 'excursion',
     operational: { mission: 'open', planning_status: 'unassigned', execution_status: 'pending' },
   });
+
+  // Regularized go-show linked to a reservation route exposes the go-show mission status without leaking supplier, internal notes or authorization.
+  const goShowSupplierId = (await admin('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['transport'], partner: { name: 'GOSHOW-SUPPLIER-SECRET' },
+  }))).data.id;
+  const goShowBooked = (await resActor(base, 'POST', cmd({
+    type: 'transfer',
+    holder_name: 'Go Show Ops Holder',
+    adults: 2,
+    children: 0,
+    infants: 0,
+    source: 'office',
+    routes: [
+      { origin_id: airport, destination_id: lodging, scheduled_at: `${nsDate}T12:00:00-04:00`, mode: 'private', rate: { choice: 'pending' } },
+    ],
+  }))).data;
+  const goShowBookedRouteId = goShowBooked.routes[0].id;
+  const goShow = (await admin('/operations/unplanned-services', 'POST', cmd({
+    origin: 'go_show',
+    lead_name: 'GOSHOW-LEAD-SECRET',
+    adults: 2,
+    children: 0,
+    infants: 0,
+    origin_id: airport,
+    destination_id: lodging,
+    scheduled_at: `${nsDate}T12:15:00-04:00`,
+    mode: 'private',
+    flight: null,
+    phone: null,
+    language: null,
+    claimed_agency_name: 'GOSHOW-AGENCY-SECRET',
+    internal_note: 'GOSHOW-NOTE-SECRET',
+    authorized_by: 'GOSHOW-AUTH-SECRET',
+    authorization_reason: 'GOSHOW-AUTH-REASON-SECRET',
+    evidence: { available: true, kinds: ['verbal'], note: 'GOSHOW-EVIDENCE-SECRET' },
+  }))).data;
+  await admin(`/operations/missions/${goShow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: goShowSupplierId, driver_name: 'GOSHOW-DRIVER-SECRET', vehicle_label: 'GOSHOW-VEHICLE-SECRET' },
+  }, goShow.revision));
+  await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, goShow.revision + 1));
+  await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, goShow.revision + 2));
+  await admin(`/operations/unplanned-services/${goShow.id}/regularization`, 'POST', cmd({
+    target_status: 'regularized',
+    route_id: goShowBookedRouteId,
+    reason: 'GOSHOW-REGULARIZATION-REASON-SECRET',
+  }, 1));
+
+  const goShowStatus = (await resActor(`${base}/${goShowBooked.id}/operational-status`)).data;
+  assert.deepEqual(goShowStatus, {
+    reservation_id: goShowBooked.id,
+    type: 'transfer',
+    routes: [
+      { route_id: goShowBookedRouteId, operational: { mission: 'open', planning_status: 'assigned', execution_status: 'completed' } },
+    ],
+  });
+  assert.doesNotMatch(
+    JSON.stringify(goShowStatus),
+    /supplier|driver|vehicle|internal_note|authorized_by|authorization|evidence|reason|unplanned|go_show|GOSHOW/,
+  );
+  const goShowSnapshots = [
+    (await resActor(`${base}/${goShowBooked.id}`)).data,
+    (await resActor(`${base}/${goShowBooked.id}/voucher`)).data,
+    (await resActor(`${base}/${goShowBooked.id}/history`)).data,
+  ];
+  assert.doesNotMatch(
+    JSON.stringify(goShowSnapshots),
+    /execution_status|planning_status|supplier|authorized_by|authorization|unplanned|go_show|GOSHOW|"internal_note"/,
+  );
 }
