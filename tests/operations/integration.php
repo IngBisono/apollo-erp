@@ -2102,12 +2102,19 @@ $towerUnplanned = static function (string $day, int $count) use ($declare): void
     }
 };
 // Assignments and executions are written at once: 500 real commands would only repeat what sections 3 to 16 prove.
-$towerDispatch = static function (string $day) use ($towerFleet): void {
-    $missions = DB::table('apollo_operations_missions as m')
-        ->join('apollo_operations_mission_services as ms', fn ($join) => $join->on('ms.operator_id', '=', 'm.operator_id')->on('ms.mission_id', '=', 'm.id'))
-        ->join('apollo_operations_services as svc', fn ($join) => $join->on('svc.operator_id', '=', 'ms.operator_id')->on('svc.id', '=', 'ms.service_id'))
-        ->join('apollo_reservation_routes as route', fn ($join) => $join->on('route.operator_id', '=', 'svc.operator_id')->on('route.id', '=', 'svc.route_id'))
-        ->where('m.operator_id', OPS_OPERATOR)->where('route.business_date', $day)->orderBy('route.scheduled_at')->orderBy('m.id')->pluck('m.id')->all();
+$towerDispatch = static function (string $day) use ($operations, $towerFleet): void {
+    $missions = [];
+    for ($page = 1; ; $page++) {
+        $result = $operations->listServices($day, ['type' => 'transfer'], $page);
+        foreach ($result['data'] as $row) {
+            if ($row['origin'] === 'reservation') {
+                $missions[] = $row['mission_id'];
+            }
+        }
+        if (! $result['has_more']) {
+            break;
+        }
+    }
     foreach ($missions as $n => $mission) {
         if ($n % 5 === 0) {
             continue;
