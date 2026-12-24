@@ -3427,7 +3427,7 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationDrivers">
 <h2 id="listOperationDrivers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers</h2>
 <p><code>listOperationDrivers</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.</p>
+<p lang="en">Requires operations.view. Operator-wide list ordered by name, up to 50 items per page. Driver phone and unavailability reason are omitted unless the caller has operations.dispatch.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3544,7 +3544,7 @@ pre {
 <section class="api-operation" aria-labelledby="getOperationDriver">
 <h2 id="getOperationDriver" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}</h2>
 <p><code>getOperationDriver</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.view. Operator-wide record; another operator&#39;s id returns the same 404 as a missing one.</p>
+<p lang="en">Requires operations.view. Operator-wide record; another operator&#39;s id returns the same 404 as a missing one. Driver phone and unavailability reason are omitted unless the caller has operations.dispatch.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3640,7 +3640,7 @@ pre {
 <section class="api-operation" aria-labelledby="getOperationDriverHistory">
 <h2 id="getOperationDriverHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}/history</h2>
 <p><code>getOperationDriverHistory</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.view. Append-only changes, newest first, up to 25 items per page.</p>
+<p lang="en">Requires operations.view. Append-only changes, newest first, up to 25 items per page. Driver phone and unavailability reason in before/after are omitted unless the caller has operations.dispatch; when an omitted field changes, restricted_changes flags it without exposing values.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -12892,8 +12892,7 @@ pre {
   &quot;additionalProperties&quot;: false,
   &quot;required&quot;: [
     &quot;starts_at&quot;,
-    &quot;ends_at&quot;,
-    &quot;reason&quot;
+    &quot;ends_at&quot;
   ],
   &quot;properties&quot;: {
     &quot;starts_at&quot;: {
@@ -12905,7 +12904,8 @@ pre {
     &quot;reason&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;minLength&quot;: 1,
-      &quot;maxLength&quot;: 160
+      &quot;maxLength&quot;: 160,
+      &quot;description&quot;: &quot;Short reason. Always present for vehicles and for dispatch readers; omitted on driver records and history for memberships without operations.dispatch.&quot;
     }
   },
   &quot;description&quot;: &quot;Half-open period: the resource is available again exactly at ends_at.&quot;
@@ -12941,7 +12941,6 @@ pre {
   &quot;required&quot;: [
     &quot;id&quot;,
     &quot;name&quot;,
-    &quot;phone&quot;,
     &quot;languages&quot;,
     &quot;license_expires_on&quot;,
     &quot;active&quot;,
@@ -12967,7 +12966,8 @@ pre {
         {
           &quot;type&quot;: &quot;null&quot;
         }
-      ]
+      ],
+      &quot;description&quot;: &quot;Phone number (`null` when none is registered). Omitted for memberships without operations.dispatch.&quot;
     },
     &quot;languages&quot;: {
       &quot;type&quot;: &quot;array&quot;,
@@ -13237,6 +13237,19 @@ pre {
     },
     &quot;after&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/OperationDriver&quot;
+    },
+    &quot;restricted_changes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 2,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;enum&quot;: [
+          &quot;phone&quot;,
+          &quot;unavailability_reason&quot;
+        ]
+      },
+      &quot;description&quot;: &quot;Dispatch-only fields that changed in this revision. Present only for memberships without operations.dispatch when an omitted field changed.&quot;
     },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;

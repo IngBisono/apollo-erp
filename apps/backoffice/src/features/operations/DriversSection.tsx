@@ -442,14 +442,14 @@ export function DriversSection({
         operation_id: vars.operationId,
         expected_revision: vars.driver.revision,
         name: vars.driver.name,
-        phone: vars.driver.phone,
+        phone: vars.driver.phone ?? null,
         languages: [...vars.driver.languages],
         license_expires_on: vars.driver.license_expires_on,
         active: vars.nextActive,
         unavailability: vars.driver.unavailability.map((period) => ({
           starts_at: period.starts_at,
           ends_at: period.ends_at,
-          reason: period.reason,
+          reason: period.reason ?? "",
         })),
       });
     },
@@ -522,7 +522,11 @@ export function DriversSection({
       render: (row) => (
         <div className="place-name-cell">
           <strong>{row.name}</strong>
-          {row.phone && <span className="help">{row.phone}</span>}
+          {row.phone === undefined ? (
+            <span className="help">{es.operations.drivers.dispatchOnlyPhoneValue}</span>
+          ) : row.phone ? (
+            <span className="help">{row.phone}</span>
+          ) : null}
         </div>
       ),
     },
