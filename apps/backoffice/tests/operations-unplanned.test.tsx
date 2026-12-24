@@ -806,4 +806,32 @@ describe("regularization", () => {
     expect(servicePagesRequested).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     expect(within(dialog).getByText(copy.dialogs.candidatesPartialNotice(20))).toBeTruthy();
   });
+
+  it("explains 404 when regularizing and keeps the written reason", async () => {
+    const backend = createUnplannedBackend({ services: [goShowService()] });
+    open(DETAIL, backend);
+    const dialog = await openAction("investigate");
+    await typeReason(dialog, "Confirmar con aeropuerto");
+    backend.failNext(REGULARIZE, { status: 404, code: "not_found" });
+    await confirm(dialog, "investigate");
+
+    expect(await within(dialog).findByText(es.operations.dialogs.notInBranch404)).toBeTruthy();
+    expect(within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: /Motivo/ }).value).toBe(
+      "Confirmar con aeropuerto",
+    );
+  });
+
+  it("explains 403 on investigate and keeps the written reason", async () => {
+    const backend = createUnplannedBackend({ services: [goShowService()] });
+    open(DETAIL, backend);
+    const dialog = await openAction("investigate");
+    await typeReason(dialog, "Sin acceso tras cambio");
+    backend.failNext(REGULARIZE, { status: 403, code: "access_denied" });
+    await confirm(dialog, "investigate");
+
+    expect(await within(dialog).findByText(copy.dialogs.forbidden)).toBeTruthy();
+    expect(within(dialog).getByRole<HTMLTextAreaElement>("textbox", { name: /Motivo/ }).value).toBe(
+      "Sin acceso tras cambio",
+    );
+  });
 });
