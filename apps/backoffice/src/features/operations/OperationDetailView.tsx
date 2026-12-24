@@ -39,6 +39,8 @@ import {
   formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
+import { UnplannedServicePanel } from "./UnplannedServicePanel";
+import { formatOperationOrigin } from "./unplanned-helpers";
 
 function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 404 || error.code === "not_found");
@@ -165,10 +167,12 @@ export function OperationDetailView({
         <div>
           <p className="eyebrow">{es.operations.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1}>
-            {es.operations.detail.title(formatOperationServiceCode(service))}
+            {service.code
+              ? es.operations.detail.title(service.code)
+              : es.operations.detail.titleWithoutReservation}
           </h1>
           <p className="muted">
-            {service.holder_name ?? es.operations.noReservation} ·{" "}
+            {service.holder_name ?? formatOperationOrigin(service)} ·{" "}
             {es.operations.types[service.type]} ·{" "}
             {es.operations.detail.revisionLabel(service.revision)} ·{" "}
             {formatOperationAsOf(service.as_of)}
@@ -582,6 +586,17 @@ export function OperationDetailView({
           </dl>
         </section>
       </div>
+
+      {service.type === "transfer" && service.unplanned && (
+        <UnplannedServicePanel
+          key={service.id}
+          operationsApi={operationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          service={service}
+          onCompleted={handleMutationCompleted}
+        />
+      )}
 
       <OperationsHistoryPanel
         operationsApi={operationsApi}

@@ -593,3 +593,36 @@ export function serializeOperationsUrlSearch(
 
   return out;
 }
+
+export const REGULARIZATION_STATUSES = [
+  "pending",
+  "investigating",
+  "regularized",
+  "rejected",
+] as const;
+
+export type UnplannedUrlSearch = {
+  regularization_status: "all" | (typeof REGULARIZATION_STATUSES)[number];
+  page: number;
+};
+
+/** Anything else is dropped: the names declared in these services never belong in an address. */
+export function parseUnplannedUrlSearch(search: Record<string, unknown>): UnplannedUrlSearch {
+  const page = Number(search.page ?? 1);
+  return {
+    regularization_status:
+      REGULARIZATION_STATUSES.find((status) => status === search.regularization_status) ?? "all",
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
+  };
+}
+
+export function serializeUnplannedUrlSearch(
+  search: UnplannedUrlSearch,
+): Record<string, string | number> {
+  return {
+    ...(search.regularization_status !== "all"
+      ? { regularization_status: search.regularization_status }
+      : {}),
+    ...(search.page > 1 ? { page: search.page } : {}),
+  };
+}

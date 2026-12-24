@@ -9,6 +9,16 @@ export type OperationService = components["schemas"]["OperationService"];
 export type OperationAnyService = OperationService;
 export type OperationTransferService = components["schemas"]["OperationTransferService"];
 export type OperationUnregularizedService = components["schemas"]["OperationUnregularizedService"];
+export type OperationUnplannedService = components["schemas"]["OperationUnplannedService"];
+export type OperationUnplannedDetails = components["schemas"]["OperationUnplannedDetails"];
+export type OperationUnplannedServicePage = components["schemas"]["OperationUnplannedServicePage"];
+export type OperationUnplannedServiceInput =
+  components["schemas"]["OperationUnplannedServiceInput"];
+export type OperationRegularizationInput = components["schemas"]["OperationRegularizationInput"];
+export type OperationRegularizationEvent = components["schemas"]["OperationRegularizationEvent"];
+export type OperationRegularizationEventPage =
+  components["schemas"]["OperationRegularizationEventPage"];
+export type OperationRegularizationStatus = OperationUnplannedDetails["regularization"]["status"];
 export type OperationExcursionService = components["schemas"]["OperationExcursionService"];
 export type OperationExcursionPickup = components["schemas"]["OperationExcursionPickup"];
 export type OperationServicePage = components["schemas"]["OperationServicePage"];
@@ -322,6 +332,91 @@ export function createOperationsApi(
         signal,
       );
       return assertKnownOperationService(result.data);
+    },
+
+    /** The server admits one status per query; without it, unresolved services come first. */
+    listUnplannedServices(
+      actor: Membership,
+      filters: { regularization_status?: OperationRegularizationStatus; page?: number },
+      signal?: AbortSignal,
+    ): Promise<OperationUnplannedServicePage> {
+      return runPlatformCall<OperationUnplannedServicePage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/unplanned-services", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                ...(filters.regularization_status
+                  ? { regularization_status: filters.regularization_status }
+                  : {}),
+                ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
+              },
+            },
+            signal: bounded,
+          }),
+        es.operations.unplanned.errors.loadListFailed,
+        signal,
+      );
+    },
+
+    async registerUnplannedService(
+      actor: Membership,
+      csrf: string,
+      input: OperationUnplannedServiceInput,
+      signal?: AbortSignal,
+    ): Promise<OperationUnplannedService> {
+      const result = await runPlatformCall<{ readonly data: OperationUnplannedService }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/operations/unplanned-services", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.unplanned.errors.registerFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async regularizeUnplannedService(
+      actor: Membership,
+      csrf: string,
+      serviceId: string,
+      input: OperationRegularizationInput,
+      signal?: AbortSignal,
+    ): Promise<OperationUnplannedService> {
+      const result = await runPlatformCall<{ readonly data: OperationUnplannedService }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/operations/unplanned-services/{id}/regularization", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id: serviceId } },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.unplanned.errors.regularizeFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    getRegularizationEvents(
+      actor: Membership,
+      serviceId: string,
+      page = 1,
+      signal?: AbortSignal,
+    ): Promise<OperationRegularizationEventPage> {
+      return runPlatformCall<OperationRegularizationEventPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/unplanned-services/{id}/regularization-events", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id: serviceId },
+              query: page > 1 ? { page } : {},
+            },
+            signal: bounded,
+          }),
+        es.operations.unplanned.history.errorTitle,
+        signal,
+      );
     },
   };
 }

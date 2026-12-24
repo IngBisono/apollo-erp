@@ -404,6 +404,10 @@ function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
       },
       attention: [],
     }),
+    listUnplannedServices: vi.fn(),
+    registerUnplannedService: vi.fn(),
+    regularizeUnplannedService: vi.fn(),
+    getRegularizationEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
     ...overrides,
   };
 }
