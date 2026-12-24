@@ -724,6 +724,22 @@ footer {
   padding: 20px 22px;
   z-index: 50;
 }
+.dialog-content .context-details {
+  margin: 8px 0;
+  gap: 4px 12px;
+}
+.dialog-content label {
+  margin: 8px 0 4px;
+}
+.dialog-content .story-stack {
+  gap: 8px;
+}
+.dialog-content .status {
+  margin: 4px 0;
+}
+.dialog-content form .actions {
+  margin-top: 10px;
+}
 .dialog-title {
   margin: 0 0 8px;
   font-size: 18px;
@@ -732,6 +748,9 @@ footer {
 .dialog-description {
   margin: 0 0 18px;
   color: var(--muted);
+}
+.dialog-content .dialog-description {
+  margin-bottom: 10px;
 }
 .dialog-actions {
   justify-content: flex-end;
@@ -885,6 +904,9 @@ textarea.input {
   min-height: 76px;
   resize: vertical;
   padding: 8px 10px;
+}
+.dialog-content textarea.input {
+  min-height: 54px;
 }
 .place-zone-subform,
 .zone-picker {
@@ -1308,8 +1330,16 @@ textarea.input {
 }
 .operations-board-table .dense-table th,
 .operations-board-table .dense-table td {
-  padding: 8px;
+  padding: 8px 6px;
   font-size: 13px;
+}
+.operations-board-table .catalog-row-actions {
+  flex-wrap: wrap;
+  max-width: 170px;
+}
+.operations-board-table .catalog-row-actions .button-link,
+.operations-board-table .catalog-row-actions button {
+  padding: 6px 10px;
 }
 .conflict-comparison {
   max-height: 280px;
@@ -1330,10 +1360,6 @@ textarea.input {
 .restore-notice p,
 .restore-summary p {
   margin: 0;
-}
-.operations-board-table .catalog-row-actions {
-  flex-wrap: wrap;
-  max-width: 210px;
 }
 .operation-start-hint {
   margin: 0;

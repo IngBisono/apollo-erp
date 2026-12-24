@@ -2,7 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
-import type { OperationMissionEvent, OperationsApi } from "../../api/operations-api";
+import type {
+  OperationMissionEvent,
+  OperationServiceType,
+  OperationsApi,
+} from "../../api/operations-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
@@ -15,12 +19,14 @@ export function OperationsHistoryPanel({
   membership,
   serviceId,
   serviceCode,
+  serviceType = "transfer",
   onClose,
 }: {
   operationsApi: OperationsApi;
   membership: Membership;
   serviceId: string;
   serviceCode: string;
+  serviceType?: OperationServiceType;
   onClose?: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -47,7 +53,7 @@ export function OperationsHistoryPanel({
         key: "what",
         header: es.catalog.history.columns.what,
         render: (entry) => {
-          const lines = formatOperationEventLines(entry);
+          const lines = formatOperationEventLines(entry, serviceType);
           const seenCounts = new Map<string, number>();
           return (
             <ul className="catalog-change-list">
@@ -66,7 +72,7 @@ export function OperationsHistoryPanel({
         render: (entry) => entry.reason ?? es.operations.detail.history.noReason,
       },
     ],
-    [],
+    [serviceType],
   );
 
   const rows = historyQuery.data?.data ?? [];

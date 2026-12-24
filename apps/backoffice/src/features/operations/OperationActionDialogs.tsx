@@ -7,6 +7,7 @@ import type {
   OperationService,
   OperationSupplier,
   OperationsApi,
+  OperationTransferService,
 } from "../../api/operations-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -29,11 +30,16 @@ import {
   buildRouteReviewCommandBody,
   buildTransitionCommandBody,
   buildUnassignCommandBody,
+  findPendingRouteChangeEvent,
   formatOperationAssignmentSummary,
+  formatOperationChangedFields,
+  formatOperationDateHeading,
   formatOperationDateTime,
+  formatOperationExcursionPickupSummary,
   formatOperationExecutionStatus,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
+  formatOperationTime,
   type ReasonFormValues,
   validateAssignDraft,
   validateReasonDraft,
@@ -51,7 +57,9 @@ function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 404 || error.code === "not_found");
 }
 
-function formatServiceRoute(service: Pick<OperationService, "origin_name" | "destination_name">) {
+function formatServiceRoute(
+  service: Pick<OperationTransferService, "origin_name" | "destination_name">,
+) {
   return `${service.origin_name ?? es.reservations.unavailableLabel} → ${
     service.destination_name ?? es.reservations.unavailableLabel
   }`;
@@ -64,25 +72,51 @@ function OperationServiceSummary({
   service: OperationService;
   includeAssignment?: boolean;
 }) {
+  const isExcursion = service.type === "excursion";
   return (
     <dl className="context-details">
       <dt>{es.operations.columns.code}</dt>
       <dd>{service.code}</dd>
       <dt>{es.operations.columns.holder}</dt>
       <dd>{service.holder_name}</dd>
-      <dt>{es.operations.detail.scheduledAtLabel}</dt>
-      <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
-      <dt>{es.operations.columns.route}</dt>
-      <dd>{formatServiceRoute(service)}</dd>
-      <dt>{es.operations.columns.passengers}</dt>
-      <dd>{formatPassengersCompact(service.adults, service.children, service.infants)}</dd>
-      <dt>{es.operations.columns.mode}</dt>
-      <dd>{formatOperationModeSummary(service.mode)}</dd>
-      <dt>{es.operations.columns.flight}</dt>
-      <dd>{service.flight ?? es.operations.detail.emptyValue}</dd>
+      {service.type === "transfer" ? (
+        <>
+          <dt>{es.operations.detail.scheduledAtLabel}</dt>
+          <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
+          <dt>{es.operations.columns.route}</dt>
+          <dd>{formatServiceRoute(service)}</dd>
+          <dt>{es.operations.columns.passengers}</dt>
+          <dd>{formatPassengersCompact(service.adults, service.children, service.infants)}</dd>
+          <dt>{es.operations.columns.mode}</dt>
+          <dd>{formatOperationModeSummary(service.mode)}</dd>
+          <dt>{es.operations.columns.flight}</dt>
+          <dd>{service.flight ?? es.operations.detail.emptyValue}</dd>
+        </>
+      ) : (
+        <>
+          <dt>{es.operations.excursion.productLabel}</dt>
+          <dd>{service.excursion_name}</dd>
+          <dt>{es.operations.excursion.dateLabel}</dt>
+          <dd>{formatOperationDateHeading(service.business_date)}</dd>
+          <dt>{es.operations.excursion.shiftLabel}</dt>
+          <dd>
+            {service.shift_name} ({service.shift_time})
+          </dd>
+          <dt>{es.operations.excursion.effectiveTimeLabel}</dt>
+          <dd>{formatOperationTime(service.scheduled_at)}</dd>
+          <dt>{es.operations.excursion.pickupLabel}</dt>
+          <dd>{formatOperationExcursionPickupSummary(service.pickup)}</dd>
+          <dt>{es.operations.columns.passengers}</dt>
+          <dd>{formatPassengersCompact(service.adults, service.children, service.infants)}</dd>
+        </>
+      )}
       {includeAssignment && (
         <>
-          <dt>{es.operations.columns.assignment}</dt>
+          <dt>
+            {isExcursion
+              ? es.operations.assignment.supplierLabel
+              : es.operations.columns.assignment}
+          </dt>
           <dd>{formatOperationAssignmentSummary(service.assignment)}</dd>
         </>
       )}
@@ -95,22 +129,50 @@ function buildServerStateComparison(
   previousService: OperationService,
 ): readonly ConflictFieldComparison[] | undefined {
   if (!serverService) return undefined;
-  return [
+  const isExcursion = serverService.type === "excursion" && previousService.type === "excursion";
+  const rows: ConflictFieldComparison[] = [
     {
       label: es.operations.detail.scheduledAtLabel,
       serverValue: formatOperationDateTime(serverService.scheduled_at),
       draftValue: formatOperationDateTime(previousService.scheduled_at),
     },
-    {
-      label: es.operations.columns.route,
-      serverValue: formatServiceRoute(serverService),
-      draftValue: formatServiceRoute(previousService),
-    },
-    {
-      label: es.operations.columns.mode,
-      serverValue: formatOperationModeSummary(serverService.mode),
-      draftValue: formatOperationModeSummary(previousService.mode),
-    },
+    ...(serverService.type === "transfer" && previousService.type === "transfer"
+      ? [
+          {
+            label: es.operations.columns.route,
+            serverValue: formatServiceRoute(serverService),
+            draftValue: formatServiceRoute(previousService),
+          },
+          {
+            label: es.operations.columns.mode,
+            serverValue: formatOperationModeSummary(serverService.mode),
+            draftValue: formatOperationModeSummary(previousService.mode),
+          },
+          {
+            label: es.operations.columns.flight,
+            serverValue: serverService.flight ?? es.operations.detail.emptyValue,
+            draftValue: previousService.flight ?? es.operations.detail.emptyValue,
+          },
+        ]
+      : isExcursion
+        ? [
+            {
+              label: es.operations.excursion.productLabel,
+              serverValue: serverService.excursion_name,
+              draftValue: previousService.excursion_name,
+            },
+            {
+              label: es.operations.excursion.shiftLabel,
+              serverValue: `${serverService.shift_name} (${serverService.shift_time})`,
+              draftValue: `${previousService.shift_name} (${previousService.shift_time})`,
+            },
+            {
+              label: es.operations.excursion.pickupLabel,
+              serverValue: formatOperationExcursionPickupSummary(serverService.pickup),
+              draftValue: formatOperationExcursionPickupSummary(previousService.pickup),
+            },
+          ]
+        : []),
     {
       label: es.operations.columns.passengers,
       serverValue: formatPassengersCompact(
@@ -125,11 +187,6 @@ function buildServerStateComparison(
       ),
     },
     {
-      label: es.operations.columns.flight,
-      serverValue: serverService.flight ?? es.operations.detail.emptyValue,
-      draftValue: previousService.flight ?? es.operations.detail.emptyValue,
-    },
-    {
       label: es.operations.detail.planningLabel,
       serverValue: formatOperationPlanningStatus(serverService.planning_status),
       draftValue: formatOperationPlanningStatus(previousService.planning_status),
@@ -140,7 +197,10 @@ function buildServerStateComparison(
       draftValue: formatOperationExecutionStatus(previousService.execution_status),
     },
     {
-      label: es.operations.columns.assignment,
+      label:
+        serverService.type === "excursion"
+          ? es.operations.assignment.supplierLabel
+          : es.operations.columns.assignment,
       serverValue: formatOperationAssignmentSummary(serverService.assignment),
       draftValue: formatOperationAssignmentSummary(previousService.assignment),
     },
@@ -153,7 +213,8 @@ function buildServerStateComparison(
         ? es.operations.dialogs.booleanYes
         : es.operations.dialogs.booleanNo,
     },
-  ].filter((row) => row.serverValue !== row.draftValue);
+  ];
+  return rows.filter((row) => row.serverValue !== row.draftValue);
 }
 
 function ServerStateSnapshotBox({ service, title }: { service: OperationService; title: string }) {
@@ -170,15 +231,26 @@ function ServerStateSnapshotBox({ service, title }: { service: OperationService;
             {formatOperationExecutionStatus(service.execution_status)} ·{" "}
             {es.operations.detail.revisionLabel(service.revision)}
           </p>
+          {service.type === "transfer" ? (
+            <p className="help">
+              {formatOperationDateTime(service.scheduled_at)} · {formatServiceRoute(service)} ·{" "}
+              {formatPassengersCompact(service.adults, service.children, service.infants)} ·{" "}
+              {formatOperationModeSummary(service.mode)} · {es.operations.columns.flight}:{" "}
+              {service.flight ?? es.operations.detail.emptyValue}
+            </p>
+          ) : (
+            <p className="help">
+              {formatOperationDateTime(service.scheduled_at)} · {service.excursion_name} ·{" "}
+              {service.shift_name} ({service.shift_time}) ·{" "}
+              {formatOperationExcursionPickupSummary(service.pickup)} ·{" "}
+              {formatPassengersCompact(service.adults, service.children, service.infants)}
+            </p>
+          )}
           <p className="help">
-            {formatOperationDateTime(service.scheduled_at)} · {formatServiceRoute(service)} ·{" "}
-            {formatPassengersCompact(service.adults, service.children, service.infants)} ·{" "}
-            {formatOperationModeSummary(service.mode)} · {es.operations.columns.flight}:{" "}
-            {service.flight ?? es.operations.detail.emptyValue}
-          </p>
-          <p className="help">
-            {es.operations.columns.assignment}:{" "}
-            {formatOperationAssignmentSummary(service.assignment)}
+            {service.type === "excursion"
+              ? es.operations.assignment.supplierLabel
+              : es.operations.columns.assignment}
+            : {formatOperationAssignmentSummary(service.assignment)}
             {service.route_changed ? ` · ${es.operations.routeChangedBadge}` : ""}
           </p>
         </div>
@@ -302,6 +374,7 @@ function AssignActionForm({
   const [baseService, setBaseService] = useState(initialService);
   const baseServiceRef = useRef(baseService);
   baseServiceRef.current = baseService;
+  const isExcursion = baseService.type === "excursion";
 
   const supplierSelectId = useId();
   const supplierErrorId = useId();
@@ -310,8 +383,24 @@ function AssignActionForm({
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
 
   const suppliersQuery = useQuery<readonly OperationSupplier[]>({
-    queryKey: scopedQueryKey(membership, "operations", "suppliers"),
-    queryFn: ({ signal }) => operationsApi.listSuppliers(membership, signal),
+    queryKey:
+      baseService.type === "excursion"
+        ? scopedQueryKey(
+            membership,
+            "operations",
+            "suppliers",
+            "excursion",
+            baseService.excursion_id,
+          )
+        : scopedQueryKey(membership, "operations", "suppliers", "transport"),
+    queryFn: ({ signal }) =>
+      operationsApi.listSuppliers(
+        membership,
+        baseService.type === "excursion"
+          ? { service: "excursion", excursion_id: baseService.excursion_id }
+          : { service: "transport" },
+        signal,
+      ),
     enabled: baseService.execution_status !== "completed",
   });
 
@@ -320,6 +409,15 @@ function AssignActionForm({
   requireReasonRef.current = requireReason;
 
   const defaultValues: AssignFormValues = useMemo(() => {
+    if (initialService.type === "excursion") {
+      return {
+        kind: "supplier",
+        driver_name: "",
+        vehicle_label: "",
+        supplier_id: initialService.assignment?.supplier_id ?? "",
+        reason: "",
+      };
+    }
     if (initialService.assignment?.kind === "supplier") {
       return {
         kind: "supplier",
@@ -353,7 +451,11 @@ function AssignActionForm({
     fieldAliases: assignFieldAliases,
     expectedRevision: baseService.revision,
     prepareCommandPayload: (values) => {
-      const check = validateAssignDraft(values, requireReasonRef.current);
+      const check = validateAssignDraft(
+        values,
+        requireReasonRef.current,
+        baseServiceRef.current.type,
+      );
       if (Object.keys(check.fieldErrors).length > 0) {
         throw new ApiRequestError(422, "validation_failed", es.patterns.form.validationSummary, {
           fieldErrors: check.fieldErrors as Record<string, string>,
@@ -362,7 +464,8 @@ function AssignActionForm({
       }
       return buildAssignCommandBody({
         expectedRevision: baseServiceRef.current.revision,
-        kind: values.kind,
+        serviceType: baseServiceRef.current.type,
+        kind: baseServiceRef.current.type === "excursion" ? "supplier" : values.kind,
         driverName: check.driverName,
         vehicleLabel: check.vehicleLabel,
         supplierId: check.supplierId,
@@ -384,15 +487,14 @@ function AssignActionForm({
           (!error.fieldErrors || Object.keys(error.fieldErrors).length === 0) &&
           prepared.assignment?.kind === "supplier"
         ) {
-          throw new ApiRequestError(
-            422,
-            error.code,
-            es.operations.validation.supplierUnavailable422,
-            {
-              fieldErrors: { supplier_id: es.operations.validation.supplierUnavailable422 },
-              uncertain: false,
-            },
-          );
+          const message =
+            baseServiceRef.current.type === "excursion"
+              ? es.operations.validation.excursionSupplierUnavailable422
+              : es.operations.validation.supplierUnavailable422;
+          throw new ApiRequestError(422, error.code, message, {
+            fieldErrors: { supplier_id: message },
+            uncertain: false,
+          });
         }
         throw error;
       }
@@ -415,7 +517,7 @@ function AssignActionForm({
     pending,
   } = controller;
 
-  const currentKind = watch("kind");
+  const currentKind = isExcursion ? "supplier" : watch("kind");
   const currentSupplierId = watch("supplier_id");
   const activeSuppliers = suppliersQuery.data ?? [];
 
@@ -432,6 +534,7 @@ function AssignActionForm({
       assignedSupplier &&
       currentSupplierId === assignedSupplier.supplier_id,
   );
+  const suppliersEmpty = suppliersQuery.isSuccess && activeSuppliers.length === 0;
 
   if (baseService.execution_status === "completed") {
     return (
@@ -479,41 +582,45 @@ function AssignActionForm({
     >
       {requireReason && (
         <p className="status lab-notice" role="status">
-          {es.operations.dialogs.assignInProgressNotice}
+          {isExcursion
+            ? es.operations.dialogs.assignInProgressExcursionNotice
+            : es.operations.dialogs.assignInProgressNotice}
         </p>
       )}
 
       <OperationServiceSummary service={baseService} />
 
-      <fieldset className="party-services-fieldset" disabled={pending}>
-        <legend>{es.operations.dialogs.assignKindLabel}</legend>
-        <div className="source-selector-row">
-          <label className="checkbox-inline">
-            <input
-              type="radio"
-              value="own"
-              checked={currentKind === "own"}
-              onChange={() => {
-                setValue("kind", "own", { shouldDirty: true });
-                clearErrors();
-              }}
-            />
-            <span>{es.operations.assignment.ownKind}</span>
-          </label>
-          <label className="checkbox-inline">
-            <input
-              type="radio"
-              value="supplier"
-              checked={currentKind === "supplier"}
-              onChange={() => {
-                setValue("kind", "supplier", { shouldDirty: true });
-                clearErrors();
-              }}
-            />
-            <span>{es.operations.assignment.supplierKind}</span>
-          </label>
-        </div>
-      </fieldset>
+      {!isExcursion && (
+        <fieldset className="party-services-fieldset" disabled={pending}>
+          <legend>{es.operations.dialogs.assignKindLabel}</legend>
+          <div className="source-selector-row">
+            <label className="checkbox-inline">
+              <input
+                type="radio"
+                value="own"
+                checked={currentKind === "own"}
+                onChange={() => {
+                  setValue("kind", "own", { shouldDirty: true });
+                  clearErrors();
+                }}
+              />
+              <span>{es.operations.assignment.ownKind}</span>
+            </label>
+            <label className="checkbox-inline">
+              <input
+                type="radio"
+                value="supplier"
+                checked={currentKind === "supplier"}
+                onChange={() => {
+                  setValue("kind", "supplier", { shouldDirty: true });
+                  clearErrors();
+                }}
+              />
+              <span>{es.operations.assignment.supplierKind}</span>
+            </label>
+          </div>
+        </fieldset>
+      )}
 
       {currentKind === "own" ? (
         <>
@@ -537,7 +644,12 @@ function AssignActionForm({
       ) : (
         <>
           <div className="field">
-            <label htmlFor={supplierSelectId}>{es.operations.assignment.supplierKind} *</label>
+            <label htmlFor={supplierSelectId}>
+              {isExcursion
+                ? es.operations.assignment.supplierLabel
+                : es.operations.assignment.supplierKind}{" "}
+              *
+            </label>
             <select
               id={supplierSelectId}
               className="input"
@@ -547,7 +659,11 @@ function AssignActionForm({
               aria-describedby={errors.supplier_id ? supplierErrorId : undefined}
               {...register("supplier_id")}
             >
-              <option value="">{es.operations.dialogs.supplierSelectPlaceholder}</option>
+              <option value="">
+                {isExcursion
+                  ? es.operations.dialogs.excursionSupplierSelectPlaceholder
+                  : es.operations.dialogs.supplierSelectPlaceholder}
+              </option>
               {baseService.assignment?.kind === "supplier" &&
                 (suppliersQuery.isPending || assignedSupplierMissingFromList) && (
                   <option value={baseService.assignment.supplier_id}>
@@ -567,19 +683,36 @@ function AssignActionForm({
             </select>
             {suppliersQuery.isPending && (
               <p className="help" role="status">
-                {es.operations.dialogs.suppliersLoading}
+                {isExcursion
+                  ? es.operations.dialogs.excursionSuppliersLoading
+                  : es.operations.dialogs.suppliersLoading}
               </p>
             )}
             {suppliersQuery.isError && (
               <div className="zone-picker-error" role="alert">
-                <span>{es.operations.dialogs.suppliersError}</span>
+                <span>
+                  {isExcursion
+                    ? es.operations.dialogs.excursionSuppliersError
+                    : es.operations.dialogs.suppliersError}
+                </span>
                 <Button onClick={() => void suppliersQuery.refetch()}>
                   {es.catalog.actions.retry}
                 </Button>
               </div>
             )}
+            {suppliersEmpty && (
+              <p className={isExcursion ? "status lab-notice" : "help"} role="status">
+                {isExcursion
+                  ? es.operations.dialogs.excursionSuppliersEmpty
+                  : es.operations.dialogs.transportSuppliersEmpty}
+              </p>
+            )}
             {selectedUnavailableSupplier && !errors.supplier_id && (
-              <p className="help">{es.operations.dialogs.supplierUnavailableHint}</p>
+              <p className="help">
+                {isExcursion
+                  ? es.operations.dialogs.excursionSupplierUnavailableHint
+                  : es.operations.dialogs.supplierUnavailableHint}
+              </p>
             )}
             {errors.supplier_id && (
               <p id={supplierErrorId} className="field-error" role="alert">
@@ -587,20 +720,24 @@ function AssignActionForm({
               </p>
             )}
           </div>
-          <FormField
-            label={es.operations.assignment.driverOptionalLabel}
-            maxLength={80}
-            disabled={pending}
-            error={errors.driver_name?.message}
-            {...register("driver_name")}
-          />
-          <FormField
-            label={es.operations.assignment.vehicleOptionalLabel}
-            maxLength={80}
-            disabled={pending}
-            error={errors.vehicle_label?.message}
-            {...register("vehicle_label")}
-          />
+          {!isExcursion && (
+            <>
+              <FormField
+                label={es.operations.assignment.driverOptionalLabel}
+                maxLength={80}
+                disabled={pending}
+                error={errors.driver_name?.message}
+                {...register("driver_name")}
+              />
+              <FormField
+                label={es.operations.assignment.vehicleOptionalLabel}
+                maxLength={80}
+                disabled={pending}
+                error={errors.vehicle_label?.message}
+                {...register("vehicle_label")}
+              />
+            </>
+          )}
         </>
       )}
 
@@ -687,6 +824,19 @@ function SimpleReasonCommandForm({
   const reasonId = useId();
   const reasonErrorId = useId();
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
+  const isExcursion = baseService.type === "excursion";
+
+  const recentEventsQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "operations", "events", initialService.id, 1),
+    queryFn: ({ signal }) =>
+      operationsApi.getServiceEvents(membership, initialService.id, 1, signal),
+    enabled: kind === "route_review" && isExcursion,
+  });
+  const pendingChange =
+    kind === "route_review" && isExcursion
+      ? findPendingRouteChangeEvent(recentEventsQuery.data?.data)
+      : null;
+  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
   const controller = useServerValidatedForm<
     ReasonFormValues,
@@ -758,6 +908,15 @@ function SimpleReasonCommandForm({
       }
       className="story-stack"
     >
+      {kind === "route_review" && isExcursion && pendingChange && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title">
+            {formatOperationChangedFields(pendingChange.changed_fields, "excursion")}
+          </p>
+          {supplierChangedInReservation && <p>{es.operations.routeChangedSupplierNotice}</p>}
+        </div>
+      )}
+
       <OperationServiceSummary service={baseService} includeAssignment />
 
       <div className="field">
@@ -791,7 +950,9 @@ function SimpleReasonCommandForm({
         </Button>
         {kind === "route_review" && onSwitchToAssign && (
           <Button onClick={onSwitchToAssign} disabled={pending}>
-            {es.operations.actions.changeAssignment}
+            {isExcursion
+              ? es.operations.actions.changeSupplier
+              : es.operations.actions.changeAssignment}
           </Button>
         )}
         <Button
@@ -813,26 +974,44 @@ function getDialogTitleAndDescription(
   service?: OperationService,
 ): { title: string; description: string } {
   const code = service?.code ?? "…";
+  const isExcursion = service?.type === "excursion";
   switch (action.kind) {
     case "assign":
       return {
-        title: es.operations.dialogs.assignTitle(code, service?.planning_status === "assigned"),
-        description: es.operations.dialogs.assignDescription,
+        title: isExcursion
+          ? es.operations.dialogs.assignExcursionTitle(
+              code,
+              service?.planning_status === "assigned",
+            )
+          : es.operations.dialogs.assignTitle(code, service?.planning_status === "assigned"),
+        description: isExcursion
+          ? es.operations.dialogs.assignExcursionDescription
+          : es.operations.dialogs.assignDescription,
       };
     case "unassign":
       return {
-        title: es.operations.dialogs.unassignTitle(code),
-        description: es.operations.dialogs.unassignDescription,
+        title: isExcursion
+          ? es.operations.dialogs.unassignExcursionTitle(code)
+          : es.operations.dialogs.unassignTitle(code),
+        description: isExcursion
+          ? es.operations.dialogs.unassignExcursionDescription
+          : es.operations.dialogs.unassignDescription,
       };
     case "route_review":
       return {
         title: es.operations.dialogs.reviewTitle(code),
-        description: es.operations.dialogs.reviewDescription,
+        description: isExcursion
+          ? es.operations.dialogs.reviewExcursionDescription
+          : es.operations.dialogs.reviewDescription,
       };
     case "complete":
       return {
-        title: es.operations.dialogs.completeTitle(code),
-        description: es.operations.dialogs.completeDescription,
+        title: isExcursion
+          ? es.operations.dialogs.completeExcursionTitle(code)
+          : es.operations.dialogs.completeTitle(code),
+        description: isExcursion
+          ? es.operations.dialogs.completeExcursionDescription
+          : es.operations.dialogs.completeDescription,
       };
     case "return_to_pending":
       return {
@@ -841,8 +1020,12 @@ function getDialogTitleAndDescription(
       };
     case "reopen":
       return {
-        title: es.operations.dialogs.reopenTitle(code),
-        description: es.operations.dialogs.reopenDescription,
+        title: isExcursion
+          ? es.operations.dialogs.reopenExcursionTitle(code)
+          : es.operations.dialogs.reopenTitle(code),
+        description: isExcursion
+          ? es.operations.dialogs.reopenExcursionDescription
+          : es.operations.dialogs.reopenDescription,
       };
   }
 }
@@ -947,7 +1130,11 @@ export function OperationActionDialogHost({
                 operationsApi={operationsApi}
                 membership={membership}
                 requireReason={false}
-                confirmLabel={es.operations.actions.unassign}
+                confirmLabel={
+                  freshService.type === "excursion"
+                    ? es.operations.actions.unassignSupplier
+                    : es.operations.actions.unassign
+                }
                 dangerTone
                 buildBody={(expectedRevision, reason) =>
                   buildUnassignCommandBody(expectedRevision, reason)
@@ -975,7 +1162,11 @@ export function OperationActionDialogHost({
                 operationsApi={operationsApi}
                 membership={membership}
                 requireReason={false}
-                confirmLabel={es.operations.actions.keepAssignment}
+                confirmLabel={
+                  freshService.type === "excursion"
+                    ? es.operations.actions.keepSupplier
+                    : es.operations.actions.keepAssignment
+                }
                 buildBody={(expectedRevision, reason) =>
                   buildRouteReviewCommandBody(expectedRevision, reason)
                 }

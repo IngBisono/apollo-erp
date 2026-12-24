@@ -41,16 +41,13 @@ const SERVICE_2_ID = "aaaa2222-2222-4222-8222-222222222222";
 const MISSION_2_ID = "bbbb2222-2222-4222-8222-222222222222";
 const SUPPLIER_1_ID = "eeee1111-1111-4111-8111-111111111111";
 
-type MockOpService = {
+type MockOpCommon = {
   id: string;
   mission_id: string;
   revision: number;
   reservation_id: string;
-  type: "transfer";
-  route_id: string;
   branch_id: string | null;
   code: string;
-  kind?: "arrival";
   closed?: boolean;
   closed_cause?: "route_removed" | "reservation_suspended" | "reservation_cancelled" | null;
   holder_name: string;
@@ -59,10 +56,6 @@ type MockOpService = {
   infants: number;
   language: string | null;
   phone: string | null;
-  flight: string | null;
-  mode: "private" | "shared";
-  origin_name: string | null;
-  destination_name: string | null;
   scheduled_at: string;
   business_date: string;
   public_notes: string | null;
@@ -70,6 +63,19 @@ type MockOpService = {
   planning_status: "unassigned" | "assigned";
   execution_status: "pending" | "in_progress" | "completed";
   route_changed: boolean;
+  attention: ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+  as_of: string;
+};
+
+type MockTransferService = MockOpCommon & {
+  type: "transfer";
+  route_id: string;
+  kind?: "arrival";
+  lead_name?: string;
+  flight: string | null;
+  mode: "private" | "shared";
+  origin_name: string | null;
+  destination_name: string | null;
   assignment:
     | null
     | { kind: "own"; driver_name: string; vehicle_label: string }
@@ -86,14 +92,39 @@ type MockOpService = {
     stop_type: "pickup" | "dropoff";
     place_name: string | null;
   }[];
-  attention: ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
-  as_of: string;
 };
+
+type MockExcursionService = MockOpCommon & {
+  type: "excursion";
+  excursion_id: string;
+  excursion_name: string;
+  shift_id: string;
+  shift_name: string;
+  shift_time: string;
+  pickup: {
+    lodging_id: string | null;
+    lodging_name: string | null;
+    time: string | null;
+    location: string | null;
+    instructions: string | null;
+    pending: boolean;
+  };
+  details: string | null;
+  assignment: null | {
+    kind: "supplier";
+    supplier_id: string;
+    supplier_name: string | null;
+    driver_name: null;
+    vehicle_label: null;
+  };
+};
+
+type MockOpService = MockTransferService | MockExcursionService;
 
 function withdrawnService(
   index: number,
   closed_cause: NonNullable<MockOpService["closed_cause"]>,
-): MockOpService {
+): MockTransferService {
   return {
     id: `aaaa333${index}-3333-4333-8333-333333333333`,
     mission_id: `bbbb333${index}-3333-4333-8333-333333333333`,
@@ -146,7 +177,11 @@ function withdrawnService(
 async function installMockOperationsBackend(
   page: Page,
   initialServices?: MockOpService[],
-  options?: { failFirstAssignConflict?: boolean },
+  options?: {
+    failFirstAssignConflict?: boolean;
+    excursionSuppliersByExcursionId?: Record<string, { id: string; name: string }[]>;
+    initialEventsByService?: [string, unknown[]][];
+  },
 ) {
   let activeMembership = fullOpsMembership;
   let opsRequestsByReservations = 0;
@@ -244,69 +279,75 @@ async function installMockOperationsBackend(
     },
   ];
 
-  const eventsByService = new Map<string, unknown[]>([
-    [
-      SERVICE_1_ID,
+  const eventsByService = new Map<string, unknown[]>(
+    options?.initialEventsByService ?? [
       [
-        {
-          operation_id: "op-evt-init-1",
-          mission_id: MISSION_1_ID,
-          event_type: "mission_created",
-          actor_user_id: 7,
-          actor_name: "Despacho RD",
-          reason: null,
-          before: null,
-          after: {
-            planning_status: "unassigned",
-            execution_status: "pending",
-            route_changed: false,
-            assignment: null,
-            revision: 1,
+        SERVICE_1_ID,
+        [
+          {
+            operation_id: "op-evt-init-1",
+            mission_id: MISSION_1_ID,
+            event_type: "mission_created",
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            reason: null,
+            changed_fields: [],
+            before: null,
+            after: {
+              planning_status: "unassigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: null,
+              revision: 1,
+            },
+            occurred_at: "2026-12-20T15:00:00Z",
           },
-          occurred_at: "2026-12-20T15:00:00Z",
-        },
+        ],
+      ],
+      [
+        SERVICE_2_ID,
+        [
+          {
+            operation_id: "op-evt-rc-2",
+            mission_id: MISSION_2_ID,
+            event_type: "route_changed",
+            actor_user_id: 8,
+            actor_name: "Clara Gómez",
+            reason: "Reserva modificó horario y pasajeros",
+            changed_fields: ["scheduled_at", "passengers"],
+            before: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: {
+                kind: "own",
+                driver_name: "Luis Soto",
+                vehicle_label: "Van 04",
+                supplier_name: null,
+              },
+              revision: 1,
+            },
+            after: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: true,
+              closed: false,
+              assignment: {
+                kind: "own",
+                driver_name: "Luis Soto",
+                vehicle_label: "Van 04",
+                supplier_name: null,
+              },
+              revision: 2,
+            },
+            occurred_at: "2026-12-20T17:15:00Z",
+          },
+        ],
       ],
     ],
-    [
-      SERVICE_2_ID,
-      [
-        {
-          operation_id: "op-evt-rc-2",
-          mission_id: MISSION_2_ID,
-          event_type: "route_changed",
-          actor_user_id: 8,
-          actor_name: "Clara Gómez",
-          reason: "Reserva modificó horario y pasajeros",
-          changed_fields: ["scheduled_at", "passengers"],
-          before: {
-            planning_status: "assigned",
-            execution_status: "pending",
-            route_changed: false,
-            assignment: {
-              kind: "own",
-              driver_name: "Luis Soto",
-              vehicle_label: "Van 04",
-              supplier_name: null,
-            },
-            revision: 1,
-          },
-          after: {
-            planning_status: "assigned",
-            execution_status: "pending",
-            route_changed: true,
-            assignment: {
-              kind: "own",
-              driver_name: "Luis Soto",
-              vehicle_label: "Van 04",
-              supplier_name: null,
-            },
-            revision: 2,
-          },
-          occurred_at: "2026-12-20T17:15:00Z",
-        },
-      ],
-    ],
-  ]);
+  );
 
   const suppliers = [{ id: SUPPLIER_1_ID, name: "Transporte Este" }];
   const memberships = [fullOpsMembership, reservationsOnlyMembership];
@@ -365,7 +406,7 @@ async function installMockOperationsBackend(
           if (type && s.type !== type) return false;
           if (planning && s.planning_status !== planning) return false;
           if (execution && s.execution_status !== execution) return false;
-          if (mode && s.mode !== mode) return false;
+          if (mode && (s.type !== "transfer" || s.mode !== mode)) return false;
           return true;
         });
         await route.fulfill({
@@ -382,10 +423,16 @@ async function installMockOperationsBackend(
       }
 
       if (url.pathname === "/api/apollo/v1/operations/suppliers" && request.method() === "GET") {
+        const serviceKind = url.searchParams.get("service");
+        const excursionId = url.searchParams.get("excursion_id");
+        const list =
+          serviceKind === "excursion" && excursionId
+            ? (options?.excursionSuppliersByExcursionId?.[excursionId] ?? suppliers)
+            : suppliers;
         await route.fulfill({
           status: 200,
           headers,
-          body: JSON.stringify({ data: suppliers }),
+          body: JSON.stringify({ data: list }),
         });
         return;
       }
@@ -443,7 +490,7 @@ async function installMockOperationsBackend(
               };
           reason?: string | null;
         };
-        if (failNextAssignConflict) {
+        if (failNextAssignConflict && svc.type === "transfer") {
           failNextAssignConflict = false;
           svc.revision += 1;
           svc.scheduled_at = "2026-12-21T04:15:00Z";
@@ -466,6 +513,24 @@ async function installMockOperationsBackend(
           });
           return;
         }
+        if (svc.type === "excursion" && body.assignment?.kind === "own") {
+          await route.fulfill({
+            status: 422,
+            headers,
+            body: JSON.stringify({
+              error: { code: "validation_failed", message: "Solo proveedor." },
+            }),
+          });
+          return;
+        }
+        const beforeState = {
+          planning_status: svc.planning_status,
+          execution_status: svc.execution_status,
+          route_changed: svc.route_changed,
+          closed: Boolean(svc.closed),
+          assignment: svc.assignment,
+          revision: svc.revision,
+        };
         svc.revision += 1;
         svc.route_changed = false;
         if (body.assignment === null) {
@@ -473,24 +538,67 @@ async function installMockOperationsBackend(
           svc.assignment = null;
           svc.attention = ["unassigned"];
         } else if (body.assignment.kind === "own") {
-          svc.planning_status = "assigned";
-          svc.assignment = {
-            kind: "own",
-            driver_name: body.assignment.driver_name,
-            vehicle_label: body.assignment.vehicle_label,
-          };
-          svc.attention = ["next_60"];
+          if (svc.type === "transfer") {
+            svc.planning_status = "assigned";
+            svc.assignment = {
+              kind: "own",
+              driver_name: body.assignment.driver_name,
+              vehicle_label: body.assignment.vehicle_label,
+            };
+            svc.attention = ["next_60"];
+          }
         } else {
+          const supplierAssignment = body.assignment;
+          const allSuppliers = [
+            ...suppliers,
+            ...Object.values(options?.excursionSuppliersByExcursionId ?? {}).flat(),
+          ];
+          const matchedSupplier = allSuppliers.find(
+            (item) => item.id === supplierAssignment.supplier_id,
+          );
           svc.planning_status = "assigned";
-          svc.assignment = {
-            kind: "supplier",
-            supplier_id: body.assignment.supplier_id,
-            supplier_name: "Transporte Este",
-            driver_name: body.assignment.driver_name ?? null,
-            vehicle_label: body.assignment.vehicle_label ?? null,
-          };
+          if (svc.type === "excursion") {
+            svc.assignment = {
+              kind: "supplier",
+              supplier_id: supplierAssignment.supplier_id,
+              supplier_name: matchedSupplier?.name ?? "Transporte Este",
+              driver_name: null,
+              vehicle_label: null,
+            };
+          } else {
+            svc.assignment = {
+              kind: "supplier",
+              supplier_id: supplierAssignment.supplier_id,
+              supplier_name: matchedSupplier?.name ?? "Transporte Este",
+              driver_name: supplierAssignment.driver_name ?? null,
+              vehicle_label: supplierAssignment.vehicle_label ?? null,
+            };
+          }
           svc.attention = [];
         }
+        const prevEvts = eventsByService.get(svc.id) ?? [];
+        eventsByService.set(svc.id, [
+          {
+            operation_id: body.operation_id,
+            mission_id: svc.mission_id,
+            event_type: body.assignment === null ? "unassigned" : "assigned",
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            reason: body.reason ?? null,
+            changed_fields: [],
+            before: beforeState,
+            after: {
+              planning_status: svc.planning_status,
+              execution_status: svc.execution_status,
+              route_changed: svc.route_changed,
+              closed: Boolean(svc.closed),
+              assignment: svc.assignment,
+              revision: svc.revision,
+            },
+            occurred_at: "2026-12-20T16:10:00Z",
+          },
+          ...prevEvts,
+        ]);
         await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: svc }) });
         return;
       }
@@ -501,9 +609,41 @@ async function installMockOperationsBackend(
       if (reviewMatch && request.method() === "POST") {
         const svc = services.find((s) => s.mission_id === reviewMatch[1]);
         if (svc) {
+          const body = request.postDataJSON() as { operation_id: string; reason?: string | null };
+          const beforeState = {
+            planning_status: svc.planning_status,
+            execution_status: svc.execution_status,
+            route_changed: svc.route_changed,
+            closed: Boolean(svc.closed),
+            assignment: svc.assignment,
+            revision: svc.revision,
+          };
           svc.revision += 1;
           svc.route_changed = false;
           svc.attention = [];
+          const prevEvts = eventsByService.get(svc.id) ?? [];
+          eventsByService.set(svc.id, [
+            {
+              operation_id: body.operation_id,
+              mission_id: svc.mission_id,
+              event_type: "route_reviewed",
+              actor_user_id: 7,
+              actor_name: "Despacho RD",
+              reason: body.reason ?? null,
+              changed_fields: [],
+              before: beforeState,
+              after: {
+                planning_status: svc.planning_status,
+                execution_status: svc.execution_status,
+                route_changed: false,
+                closed: Boolean(svc.closed),
+                assignment: svc.assignment,
+                revision: svc.revision,
+              },
+              occurred_at: "2026-12-20T16:15:00Z",
+            },
+            ...prevEvts,
+          ]);
           await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: svc }) });
           return;
         }
@@ -516,11 +656,44 @@ async function installMockOperationsBackend(
         const svc = services.find((s) => s.mission_id === transMatch[1]);
         if (svc) {
           const body = request.postDataJSON() as {
+            operation_id: string;
             target_status: "pending" | "in_progress" | "completed";
+            reason?: string | null;
+          };
+          const beforeState = {
+            planning_status: svc.planning_status,
+            execution_status: svc.execution_status,
+            route_changed: svc.route_changed,
+            closed: Boolean(svc.closed),
+            assignment: svc.assignment,
+            revision: svc.revision,
           };
           svc.revision += 1;
           svc.execution_status = body.target_status;
           svc.attention = [];
+          const prevEvts = eventsByService.get(svc.id) ?? [];
+          eventsByService.set(svc.id, [
+            {
+              operation_id: body.operation_id,
+              mission_id: svc.mission_id,
+              event_type: "execution_transition",
+              actor_user_id: 7,
+              actor_name: "Despacho RD",
+              reason: body.reason ?? null,
+              changed_fields: [],
+              before: beforeState,
+              after: {
+                planning_status: svc.planning_status,
+                execution_status: svc.execution_status,
+                route_changed: svc.route_changed,
+                closed: Boolean(svc.closed),
+                assignment: svc.assignment,
+                revision: svc.revision,
+              },
+              occurred_at: "2026-12-20T16:20:00Z",
+            },
+            ...prevEvts,
+          ]);
           await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: svc }) });
           return;
         }
@@ -560,7 +733,7 @@ test("operations board & detail: assign, route review, transitions, corrections,
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/operaciones?date=2026-12-20");
   await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
-  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
   await expect(page.getByText("Mateo Santana")).toBeVisible();
   await expect(page.getByText("23:45")).toBeVisible();
   await expect(page.getByText("Actualizado a las 23:55")).toBeVisible();
@@ -647,7 +820,7 @@ test("operations board & detail: assign, route review, transitions, corrections,
 
   // Back to daily board, test 320px dark theme + overflow + axe WCAG AA
   await page.getByRole("link", { name: "Volver al tablero" }).click();
-  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";
   });
@@ -689,7 +862,7 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/operaciones?date=2026-12-20");
   await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
-  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
 
   await page.getByRole("button", { name: "Asignar", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
@@ -812,3 +985,447 @@ for (const tz of ["Asia/Tokyo", "America/Los_Angeles"] as const) {
     }
   });
 }
+
+function createExcursionFixtureData() {
+  const EXC_1_ID = "e1111111-1111-4111-8111-111111111111";
+  const EXC_2_ID = "e2222222-2222-4222-8222-222222222222";
+  const EXC_SVC_1_ID = "a4441111-1111-4111-8111-111111111111";
+  const EXC_MIS_1_ID = "b4441111-1111-4111-8111-111111111111";
+  const EXC_SVC_2_ID = "a4442222-2222-4222-8222-222222222222";
+  const EXC_MIS_2_ID = "b4442222-2222-4222-8222-222222222222";
+  const EXC_SVC_3_ID = "a4443333-3333-4333-8333-333333333333";
+  const EXC_MIS_3_ID = "b4443333-3333-4333-8333-333333333333";
+  const EXC_SVC_W_ID = "a4444444-4444-4444-8444-444444444444";
+  const EXC_MIS_W_ID = "b4444444-4444-4444-8444-444444444444";
+  const EXC_SUP_A = "f1111111-1111-4111-8111-111111111111";
+  const EXC_SUP_B = "f2222222-2222-4222-8222-222222222222";
+
+  const transferService: MockTransferService = {
+    id: SERVICE_1_ID,
+    mission_id: MISSION_1_ID,
+    revision: 1,
+    reservation_id: "cccc1111-1111-4111-8111-111111111111",
+    type: "transfer",
+    route_id: "dddd1111-1111-4111-8111-111111111111",
+    branch_id: "puj-01",
+    code: "R-0101",
+    kind: "arrival",
+    lead_name: "Mateo Santana",
+    holder_name: "Mateo Santana",
+    adults: 2,
+    children: 1,
+    infants: 0,
+    language: "es",
+    phone: "+1 809 555 0101",
+    flight: "AA 1042",
+    mode: "private",
+    origin_name: "Aeropuerto Punta Cana",
+    destination_name: "Hotel Sol Bávaro",
+    scheduled_at: "2026-12-20T10:30:00-04:00",
+    business_date: "2026-12-20",
+    public_notes: "Cartel en puerta 3",
+    internal_notes: null,
+    planning_status: "unassigned",
+    execution_status: "pending",
+    route_changed: false,
+    assignment: null,
+    stops: [
+      {
+        id: "ffff1111-1111-4111-8111-111111111111",
+        position: 1,
+        stop_type: "pickup",
+        place_name: "Aeropuerto Punta Cana",
+      },
+      {
+        id: "ffff2222-2222-4222-8222-222222222222",
+        position: 2,
+        stop_type: "dropoff",
+        place_name: "Hotel Sol Bávaro",
+      },
+    ],
+    attention: ["unassigned"],
+    as_of: "2026-12-20T07:00:00-04:00",
+  };
+
+  const excursionMain: MockExcursionService = {
+    id: EXC_SVC_1_ID,
+    mission_id: EXC_MIS_1_ID,
+    revision: 1,
+    reservation_id: "cccc4444-1111-4111-8111-111111111111",
+    type: "excursion",
+    branch_id: "puj-01",
+    code: "R-EX-101",
+    holder_name: "Sofía Rey",
+    adults: 2,
+    children: 1,
+    infants: 0,
+    language: "en",
+    phone: "+1 809 555 0244",
+    excursion_id: EXC_1_ID,
+    excursion_name: "Isla Saona Catamarán",
+    shift_id: "s1111111-1111-4111-8111-111111111111",
+    shift_name: "Mañana",
+    shift_time: "08:00",
+    pickup: {
+      lodging_id: "l1111111-1111-4111-8111-111111111111",
+      lodging_name: "Hotel Sol Bávaro",
+      time: "07:20",
+      location: "Lobby principal",
+      instructions: "Presentar voucher 10 min antes",
+      pending: false,
+    },
+    details: "Familia con cochecito plegable",
+    scheduled_at: "2026-12-20T07:20:00-04:00",
+    business_date: "2026-12-20",
+    public_notes: "Llevar toalla y bloqueador",
+    internal_notes: "CONFIDENCIAL: confirmar lancha rápida",
+    planning_status: "unassigned",
+    execution_status: "pending",
+    route_changed: false,
+    assignment: null,
+    attention: ["unassigned", "next_60"],
+    as_of: "2026-12-20T07:00:00-04:00",
+  };
+
+  const excursionEmptySuppliers: MockExcursionService = {
+    ...excursionMain,
+    id: EXC_SVC_2_ID,
+    mission_id: EXC_MIS_2_ID,
+    reservation_id: "cccc4444-2222-4222-8222-222222222222",
+    code: "R-EX-102",
+    holder_name: "Carlos Navarro",
+    excursion_id: EXC_2_ID,
+    excursion_name: "Buggy Macao Aventura",
+    shift_name: "Tarde",
+    shift_time: "13:30",
+    pickup: {
+      lodging_id: null,
+      lodging_name: null,
+      time: null,
+      location: null,
+      instructions: null,
+      pending: true,
+    },
+    details: null,
+    public_notes: null,
+    internal_notes: null,
+    scheduled_at: "2026-12-20T13:30:00-04:00",
+    attention: ["unassigned"],
+  };
+
+  const excursionRouteChanged: MockExcursionService = {
+    ...excursionMain,
+    id: EXC_SVC_3_ID,
+    mission_id: EXC_MIS_3_ID,
+    revision: 3,
+    reservation_id: "cccc4444-3333-4333-8333-333333333333",
+    code: "R-EX-103",
+    holder_name: "Elena Morales",
+    scheduled_at: "2026-12-20T08:15:00-04:00",
+    planning_status: "assigned",
+    route_changed: true,
+    assignment: {
+      kind: "supplier",
+      supplier_id: EXC_SUP_A,
+      supplier_name: "Operadora Isla",
+      driver_name: null,
+      vehicle_label: null,
+    },
+    attention: ["route_changed"],
+  };
+
+  const excursionWithdrawn: MockExcursionService = {
+    ...excursionMain,
+    id: EXC_SVC_W_ID,
+    mission_id: EXC_MIS_W_ID,
+    revision: 4,
+    reservation_id: "cccc4444-4444-4444-8444-444444444444",
+    code: "R-EX-104",
+    holder_name: "Lucía Ciclo",
+    scheduled_at: "2026-12-20T09:00:00-04:00",
+    planning_status: "assigned",
+    closed: true,
+    closed_cause: "reservation_suspended",
+    assignment: {
+      kind: "supplier",
+      supplier_id: EXC_SUP_A,
+      supplier_name: "Operadora Isla",
+      driver_name: null,
+      vehicle_label: null,
+    },
+    attention: [],
+  };
+
+  return {
+    EXC_1_ID,
+    EXC_2_ID,
+    EXC_SVC_1_ID,
+    EXC_MIS_1_ID,
+    EXC_SVC_3_ID,
+    EXC_MIS_3_ID,
+    EXC_SUP_A,
+    EXC_SUP_B,
+    services: [
+      excursionMain,
+      excursionRouteChanged,
+      transferService,
+      excursionEmptySuppliers,
+      excursionWithdrawn,
+    ] as MockOpService[],
+  };
+}
+
+async function captureF27bSnapshot(page: Page, name: string) {
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    if (width === 1280) {
+      const overflow = await page.evaluate(() => {
+        const scroller = document.querySelector(".operations-board-table .table-scroll");
+        return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+      });
+      expect(overflow).toBe(false);
+    }
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+    if (process.env.APOLLO_F27B_SHOTS) {
+      await page.screenshot({
+        path: join(process.env.APOLLO_F27B_SHOTS, `${name}-${width}.png`),
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+test("excursion operations board: mixed list, type filter clearing mode, empty suppliers, reservation supplier change & withdrawn with axe WCAG AA", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  const fx = createExcursionFixtureData();
+  await installMockOperationsBackend(page, fx.services, {
+    excursionSuppliersByExcursionId: {
+      [fx.EXC_1_ID]: [
+        { id: fx.EXC_SUP_A, name: "Operadora Isla" },
+        { id: fx.EXC_SUP_B, name: "Catamarán Caribe" },
+      ],
+      [fx.EXC_2_ID]: [],
+    },
+    initialEventsByService: [
+      [
+        fx.EXC_SVC_3_ID,
+        [
+          {
+            operation_id: "op-exc3-rc",
+            mission_id: fx.EXC_MIS_3_ID,
+            event_type: "route_changed",
+            actor_user_id: 8,
+            actor_name: "Clara Gómez",
+            reason: null,
+            changed_fields: ["shift", "pickup", "supplier"],
+            before: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: {
+                kind: "supplier",
+                supplier_id: fx.EXC_SUP_A,
+                supplier_name: "Operadora Isla",
+                driver_name: null,
+                vehicle_label: null,
+              },
+              revision: 2,
+            },
+            after: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: true,
+              closed: false,
+              assignment: {
+                kind: "supplier",
+                supplier_id: fx.EXC_SUP_A,
+                supplier_name: "Operadora Isla",
+                driver_name: null,
+                vehicle_label: null,
+              },
+              revision: 3,
+            },
+            occurred_at: "2026-12-20T06:30:00-04:00",
+          },
+        ],
+      ],
+    ],
+  });
+
+  // 1. Mixed list (excursions + transfer ordered by time, icon+text type)
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/app/operaciones?date=2026-12-20");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
+  const rows = page.locator("tbody tr");
+  await expect(rows.nth(0)).toContainText("R-EX-101");
+  await expect(rows.nth(0)).toContainText("Excursión");
+  await expect(rows.nth(0)).toContainText("Isla Saona Catamarán");
+  await expect(rows.nth(0)).toContainText("Mañana (08:00)");
+  await expect(rows.nth(2)).toContainText("R-0101");
+  await expect(rows.nth(2)).toContainText("Traslado");
+  await expect(rows.nth(3)).toContainText("Recogida pendiente");
+  await expect(page.getByText("CONFIDENCIAL")).toHaveCount(0);
+  await captureF27bSnapshot(page, "listado-mixto");
+
+  // 2. Select mode=private, then filter by type=excursion -> mode disabled & cleared in URL
+  await page.getByLabel("Modalidad", { exact: true }).selectOption("private");
+  await expect(page).toHaveURL(/mode=private/);
+  await page.getByLabel("Tipo", { exact: true }).selectOption("excursion");
+  await expect(page).toHaveURL(/type=excursion/);
+  await expect(page).not.toHaveURL(/mode=/);
+  await expect(page.getByLabel("Modalidad", { exact: true })).toBeDisabled();
+  await expect(page.getByText("R-0101")).toHaveCount(0);
+  await captureF27bSnapshot(page, "listado-filtrado");
+
+  // 3. Empty suppliers dialog on R-EX-102
+  await page
+    .getByRole("row", { name: /R-EX-102/ })
+    .getByRole("button", { name: "Asignar proveedor" })
+    .click();
+  const emptyDialog = page.getByRole("alertdialog");
+  await expect(emptyDialog.getByText(/Configúralos en el catálogo de la excursión/)).toBeVisible();
+  await captureF27bSnapshot(page, "proveedor-vacio");
+  await emptyDialog.getByRole("button", { name: "Cancelar" }).click();
+
+  // 4. Review reservation supplier change on R-EX-103
+  await page
+    .getByRole("row", { name: /R-EX-103/ })
+    .getByRole("button", { name: "Revisar cambio" })
+    .click();
+  const reviewDialog = page.getByRole("alertdialog");
+  await expect(
+    reviewDialog.getByText(/Cambió el proveedor en la reservación\. Operaciones conserva el suyo/),
+  ).toBeVisible();
+  await captureF27bSnapshot(page, "cambio-por-revisar");
+  await reviewDialog.getByRole("button", { name: "Mantener proveedor" }).click();
+  await expect(reviewDialog).toHaveCount(0);
+
+  // 5. Withdrawn excursion in board (Ver retirados) on the same date 2026-12-20
+  await page.getByRole("button", { name: "Ver retirados" }).click();
+  await expect(page).toHaveURL(/closed=true/);
+  await expect(
+    page.getByRole("row", { name: /R-EX-104.*Operadora Isla.*Reserva suspendida/ }),
+  ).toBeVisible();
+  await captureF27bSnapshot(page, "retirado");
+
+  expect(errors).toEqual([]);
+});
+
+test("excursion operations flow: assign supplier, detail without stops/driver/vehicle, start, complete & history with axe WCAG AA", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  const fx = createExcursionFixtureData();
+  await installMockOperationsBackend(page, fx.services, {
+    excursionSuppliersByExcursionId: {
+      [fx.EXC_1_ID]: [
+        { id: fx.EXC_SUP_A, name: "Operadora Isla" },
+        { id: fx.EXC_SUP_B, name: "Catamarán Caribe" },
+      ],
+    },
+    initialEventsByService: [
+      [
+        fx.EXC_SVC_1_ID,
+        [
+          {
+            operation_id: "op-exc1-init",
+            mission_id: fx.EXC_MIS_1_ID,
+            event_type: "mission_created",
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            reason: null,
+            changed_fields: [],
+            before: null,
+            after: {
+              planning_status: "unassigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: null,
+              revision: 1,
+            },
+            occurred_at: "2026-12-20T06:00:00-04:00",
+          },
+        ],
+      ],
+    ],
+  });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/app/operaciones?date=2026-12-20&type=excursion");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
+
+  // Assign supplier on R-EX-101 from list
+  await page
+    .getByRole("row", { name: /R-EX-101/ })
+    .getByRole("button", { name: "Asignar proveedor" })
+    .click();
+  const assignDialog = page.getByRole("alertdialog");
+  await expect(assignDialog.getByText("Flota propia")).toHaveCount(0);
+  await expect(assignDialog.getByLabel(/Chofer/)).toHaveCount(0);
+  await captureF27bSnapshot(page, "asignar-proveedor");
+  await assignDialog.getByLabel(/Proveedor \*/).selectOption(fx.EXC_SUP_A);
+  await assignDialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(assignDialog).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /R-EX-101/ })).toContainText("Operadora Isla");
+
+  // Open detail of R-EX-101
+  await page
+    .getByRole("row", { name: /R-EX-101/ })
+    .getByRole("link", { name: "Detalle" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Operación R-EX-101" })).toBeVisible();
+  await expect(page.getByText("Presentar voucher 10 min antes")).toBeVisible();
+  await expect(page.getByText("Familia con cochecito plegable")).toBeVisible();
+  await expect(page.getByText("CONFIDENCIAL: confirmar lancha rápida")).toBeVisible();
+  await expect(page.getByText("Paradas en orden")).toHaveCount(0);
+  await expect(page.getByText("Chofer")).toHaveCount(0);
+  await expect(page.getByText("Vehículo")).toHaveCount(0);
+  await captureF27bSnapshot(page, "detalle-excursion");
+
+  // Start & Complete & inspect history
+  await page.getByRole("button", { name: "Iniciar" }).click();
+  await expect(page.getByRole("button", { name: "Completar" })).toBeVisible();
+  await page.getByRole("button", { name: "Completar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Completar" }).click();
+  await expect(page.getByRole("button", { name: "Reabrir" })).toBeVisible();
+  await expect(page.getByText("Ejecución: En curso → Completado")).toBeVisible();
+  await expect(page.getByText("Ejecución: Pendiente → En curso (iniciado)")).toBeVisible();
+  await expect(page.getByText(/Asignar proveedor: Operadora Isla/)).toBeVisible();
+  await captureF27bSnapshot(page, "historial");
+
+  // Dark theme + axe WCAG 2.2 AA check at 360px
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await page.setViewportSize({ width: 360, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const darkAxe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(darkAxe.violations).toEqual([]);
+
+  expect(errors).toEqual([]);
+});

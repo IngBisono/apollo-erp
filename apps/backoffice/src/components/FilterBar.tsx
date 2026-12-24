@@ -15,6 +15,7 @@ export type FilterSelectConfig = {
   label: string;
   value: string;
   defaultValue?: string;
+  disabled?: boolean;
   options: readonly FilterStatusOption[];
   onChange: (value: string) => void;
 };
@@ -134,6 +135,7 @@ export function FilterBar({
                 id={selectId}
                 className="input"
                 value={selectConfig.value}
+                disabled={selectConfig.disabled}
                 onChange={(event) => selectConfig.onChange(event.target.value)}
               >
                 {selectConfig.options.map((option) => (

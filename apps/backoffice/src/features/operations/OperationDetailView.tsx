@@ -1,6 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArchiveX, ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArchiveX,
+  ArrowLeft,
+  Bus,
+  ExternalLink,
+  RefreshCw,
+  TreePalm,
+} from "lucide-react";
 import { type RefObject, useCallback, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { OperationService, OperationsApi } from "../../api/operations-api";
@@ -15,13 +23,16 @@ import { OperationActionDialogHost, type OperationActionRequest } from "./Operat
 import { OperationAttentionBadges } from "./OperationAttentionBadges";
 import { OperationsHistoryPanel } from "./OperationsHistoryPanel";
 import {
+  findPendingRouteChangeEvent,
   formatOperationAsOf,
   formatOperationAssignmentSummary,
+  formatOperationDateHeading,
   formatOperationDateTime,
   formatOperationExecutionStatus,
   formatOperationLanguage,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
+  formatOperationTime,
   formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
@@ -54,6 +65,14 @@ export function OperationDetailView({
     queryFn: ({ signal }) => operationsApi.getService(membership, serviceId, signal),
   });
 
+  const service = detailQuery.data;
+
+  const recentEventsQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "operations", "events", serviceId, 1),
+    queryFn: ({ signal }) => operationsApi.getServiceEvents(membership, serviceId, 1, signal),
+    enabled: Boolean(service?.type === "excursion" && service.route_changed && !service.closed),
+  });
+
   const handleMutationCompleted = useCallback(
     (updated: OperationService) => {
       setActiveAction(null);
@@ -73,10 +92,8 @@ export function OperationDetailView({
     onSuccess: handleMutationCompleted,
   });
 
-  const service = detailQuery.data;
-
   const sortedStops = useMemo(() => {
-    if (!service) return [];
+    if (service?.type !== "transfer") return [];
     return [...service.stops].sort((a, b) => a.position - b.position);
   }, [service]);
 
@@ -121,6 +138,12 @@ export function OperationDetailView({
     return null;
   }
 
+  const isExcursion = service.type === "excursion";
+  const pendingChange = isExcursion
+    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data)
+    : null;
+  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
+
   const canStartNow =
     service.execution_status === "pending" &&
     service.planning_status === "assigned" &&
@@ -128,7 +151,9 @@ export function OperationDetailView({
   const startBlockedReason = service.route_changed
     ? es.operations.startBlockedRouteChanged
     : service.planning_status !== "assigned"
-      ? es.operations.startBlockedUnassigned
+      ? isExcursion
+        ? es.operations.startBlockedUnassignedExcursion
+        : es.operations.startBlockedUnassigned
       : null;
 
   return (
@@ -140,7 +165,8 @@ export function OperationDetailView({
             {es.operations.detail.title(service.code)}
           </h1>
           <p className="muted">
-            {service.holder_name} · {es.operations.detail.revisionLabel(service.revision)} ·{" "}
+            {service.holder_name} · {es.operations.types[service.type]} ·{" "}
+            {es.operations.detail.revisionLabel(service.revision)} ·{" "}
             {formatOperationAsOf(service.as_of)}
           </p>
         </div>
@@ -193,7 +219,11 @@ export function OperationDetailView({
             {es.operations.withdrawn.detailTitle(formatOperationWithdrawal(service.closed_cause))}
           </p>
           {service.closed_cause && (
-            <p>{es.operations.withdrawn.detailDescription[service.closed_cause]}</p>
+            <p>
+              {isExcursion
+                ? es.operations.withdrawn.excursionDetailDescription[service.closed_cause]
+                : es.operations.withdrawn.detailDescription[service.closed_cause]}
+            </p>
           )}
         </div>
       )}
@@ -204,7 +234,14 @@ export function OperationDetailView({
             <AlertTriangle aria-hidden="true" />
             <div>
               <p className="state-title">{es.operations.routeChangedBannerTitle}</p>
-              <p>{es.operations.routeChangedBannerDescription}</p>
+              <p>
+                {isExcursion
+                  ? es.operations.routeChangedBannerDescriptionExcursion
+                  : es.operations.routeChangedBannerDescription}
+              </p>
+              {supplierChangedInReservation && (
+                <p className="help">{es.operations.routeChangedSupplierNotice}</p>
+              )}
             </div>
           </div>
           {canDispatch && (
@@ -228,29 +265,78 @@ export function OperationDetailView({
           <dl className="context-details">
             <dt>{es.operations.columns.code}</dt>
             <dd>{service.code}</dd>
+            <dt>{es.operations.columns.type}</dt>
+            <dd>
+              <span className="badge">
+                {service.type === "transfer" ? (
+                  <>
+                    <Bus aria-hidden="true" />
+                    <span>{es.operations.types.transfer}</span>
+                  </>
+                ) : (
+                  <>
+                    <TreePalm aria-hidden="true" />
+                    <span>{es.operations.types.excursion}</span>
+                  </>
+                )}
+              </span>
+            </dd>
             <dt>{es.operations.columns.holder}</dt>
             <dd>{service.holder_name}</dd>
-            <dt>{es.reservations.routes.lead}</dt>
-            <dd>{service.lead_name ?? service.holder_name}</dd>
-            <dt>{es.reservations.routes.type}</dt>
-            <dd>{es.reservations.routes.kinds[service.kind]}</dd>
-            <dt>{es.operations.detail.scheduledAtLabel}</dt>
-            <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
-            <dt>{es.operations.columns.mode}</dt>
-            <dd>{formatOperationModeSummary(service.mode)}</dd>
-            <dt>{es.operations.columns.flight}</dt>
-            <dd>{service.flight ?? es.operations.detail.emptyValue}</dd>
-            <dt>{es.operations.columns.passengers}</dt>
-            <dd>{formatPassengersCompact(service.adults, service.children, service.infants)}</dd>
-            <dt>{es.operations.detail.phoneLabel}</dt>
-            <dd>{service.phone ?? es.operations.detail.emptyValue}</dd>
-            <dt>{es.operations.detail.languageLabel}</dt>
-            <dd>{formatOperationLanguage(service.language)}</dd>
-            <dt>{es.operations.columns.route}</dt>
-            <dd>
-              {service.origin_name ?? es.reservations.unavailableLabel} →{" "}
-              {service.destination_name ?? es.reservations.unavailableLabel}
-            </dd>
+            {service.type === "transfer" ? (
+              <>
+                <dt>{es.reservations.routes.lead}</dt>
+                <dd>{service.lead_name ?? service.holder_name}</dd>
+                <dt>{es.reservations.routes.type}</dt>
+                <dd>{es.reservations.routes.kinds[service.kind]}</dd>
+                <dt>{es.operations.detail.scheduledAtLabel}</dt>
+                <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
+                <dt>{es.operations.columns.mode}</dt>
+                <dd>{formatOperationModeSummary(service.mode)}</dd>
+                <dt>{es.operations.columns.flight}</dt>
+                <dd>{service.flight ?? es.operations.detail.emptyValue}</dd>
+                <dt>{es.operations.columns.passengers}</dt>
+                <dd>
+                  {formatPassengersCompact(service.adults, service.children, service.infants)}
+                </dd>
+                <dt>{es.operations.detail.phoneLabel}</dt>
+                <dd>{service.phone ?? es.operations.detail.emptyValue}</dd>
+                <dt>{es.operations.detail.languageLabel}</dt>
+                <dd>{formatOperationLanguage(service.language)}</dd>
+                <dt>{es.operations.columns.route}</dt>
+                <dd>
+                  {service.origin_name ?? es.reservations.unavailableLabel} →{" "}
+                  {service.destination_name ?? es.reservations.unavailableLabel}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>{es.operations.excursion.productLabel}</dt>
+                <dd>{service.excursion_name}</dd>
+                <dt>{es.operations.excursion.dateLabel}</dt>
+                <dd>{formatOperationDateHeading(service.business_date)}</dd>
+                <dt>{es.operations.excursion.shiftLabel}</dt>
+                <dd>
+                  {service.shift_name} ({service.shift_time})
+                </dd>
+                <dt>{es.operations.excursion.effectiveTimeLabel}</dt>
+                <dd>
+                  {service.pickup.pending && !service.pickup.time
+                    ? `${formatOperationTime(service.scheduled_at)} (${es.operations.excursion.effectiveFromShift})`
+                    : formatOperationTime(service.scheduled_at)}
+                </dd>
+                <dt>{es.operations.columns.passengers}</dt>
+                <dd>
+                  {formatPassengersCompact(service.adults, service.children, service.infants)}
+                </dd>
+                <dt>{es.operations.detail.phoneLabel}</dt>
+                <dd>{service.phone ?? es.operations.detail.emptyValue}</dd>
+                <dt>{es.operations.detail.languageLabel}</dt>
+                <dd>{formatOperationLanguage(service.language)}</dd>
+                <dt>{es.operations.excursion.detailsLabel}</dt>
+                <dd>{service.details ?? es.operations.excursion.noDetails}</dd>
+              </>
+            )}
             <dt>{es.operations.columns.attention}</dt>
             <dd>
               <OperationAttentionBadges attention={service.attention} />
@@ -259,7 +345,11 @@ export function OperationDetailView({
         </section>
 
         <section className="editor home-card" aria-labelledby="op-state-heading">
-          <h2 id="op-state-heading">{es.operations.detail.stateAssignmentHeading}</h2>
+          <h2 id="op-state-heading">
+            {isExcursion
+              ? es.operations.detail.stateSupplierHeading
+              : es.operations.detail.stateAssignmentHeading}
+          </h2>
           <dl className="context-details">
             <dt>{es.operations.detail.planningLabel}</dt>
             <dd>{formatOperationPlanningStatus(service.planning_status)}</dd>
@@ -270,9 +360,13 @@ export function OperationDetailView({
                 : formatOperationExecutionStatus(service.execution_status)}
             </dd>
             <dt>
-              {service.closed
-                ? es.operations.withdrawn.assignmentLabel
-                : es.operations.columns.assignment}
+              {isExcursion
+                ? service.closed
+                  ? es.operations.withdrawn.supplierLabel
+                  : es.operations.assignment.supplierLabel
+                : service.closed
+                  ? es.operations.withdrawn.assignmentLabel
+                  : es.operations.columns.assignment}
             </dt>
             <dd>{formatOperationAssignmentSummary(service.assignment)}</dd>
           </dl>
@@ -288,9 +382,13 @@ export function OperationDetailView({
               )}
               {canDispatch && service.execution_status !== "completed" && (
                 <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
-                  {service.planning_status === "assigned"
-                    ? es.operations.actions.changeAssignment
-                    : es.operations.actions.assign}
+                  {isExcursion
+                    ? service.planning_status === "assigned"
+                      ? es.operations.actions.changeSupplier
+                      : es.operations.actions.assignSupplier
+                    : service.planning_status === "assigned"
+                      ? es.operations.actions.changeAssignment
+                      : es.operations.actions.assign}
                 </Button>
               )}
               {canDispatch &&
@@ -299,7 +397,9 @@ export function OperationDetailView({
                   <Button
                     onClick={() => setActiveAction({ kind: "unassign", serviceId: service.id })}
                   >
-                    {es.operations.actions.unassign}
+                    {isExcursion
+                      ? es.operations.actions.unassignSupplier
+                      : es.operations.actions.unassign}
                   </Button>
                 )}
               {canTransition && service.execution_status === "pending" && (
@@ -348,23 +448,48 @@ export function OperationDetailView({
             )}
         </section>
 
-        <section className="editor home-card" aria-labelledby="op-stops-heading">
-          <h2 id="op-stops-heading">{es.operations.detail.stopsHeading}</h2>
-          <ol className="operation-stops-list">
-            {sortedStops.map((stop) => {
-              const kindLabel =
-                stop.stop_type === "pickup"
-                  ? es.operations.detail.pickupStop
-                  : es.operations.detail.dropoffStop;
-              return (
-                <li key={stop.id} className="operation-stop-item">
-                  <strong>{es.operations.detail.stopOrderLabel(stop.position, kindLabel)}</strong>
-                  <span>{stop.place_name ?? es.reservations.unavailableLabel}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+        {service.type === "transfer" ? (
+          <section className="editor home-card" aria-labelledby="op-stops-heading">
+            <h2 id="op-stops-heading">{es.operations.detail.stopsHeading}</h2>
+            <ol className="operation-stops-list">
+              {sortedStops.map((stop) => {
+                const kindLabel =
+                  stop.stop_type === "pickup"
+                    ? es.operations.detail.pickupStop
+                    : es.operations.detail.dropoffStop;
+                return (
+                  <li key={stop.id} className="operation-stop-item">
+                    <strong>{es.operations.detail.stopOrderLabel(stop.position, kindLabel)}</strong>
+                    <span>{stop.place_name ?? es.reservations.unavailableLabel}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ) : (
+          <section className="editor home-card" aria-labelledby="op-pickup-heading">
+            <h2 id="op-pickup-heading">{es.operations.excursion.pickupHeading}</h2>
+            {service.pickup.pending && (
+              <div className="status lab-notice" role="status">
+                <p className="state-title notice-title">
+                  <AlertTriangle aria-hidden="true" />
+                  {es.operations.excursion.pickupPendingTitle}
+                </p>
+                <p>{es.operations.excursion.pickupPendingDescription}</p>
+              </div>
+            )}
+            <dl className="context-details">
+              <dt>{es.operations.excursion.lodgingLabel}</dt>
+              <dd>{service.pickup.lodging_name ?? es.operations.detail.emptyValue}</dd>
+              <dt>{es.operations.excursion.pickupTimeLabel}</dt>
+              <dd>{service.pickup.time ?? es.operations.detail.emptyValue}</dd>
+              <dt>{es.operations.excursion.pickupLocationLabel}</dt>
+              <dd>{service.pickup.location ?? es.operations.detail.emptyValue}</dd>
+              <dt>{es.operations.excursion.pickupInstructionsLabel}</dt>
+              <dd>{service.pickup.instructions ?? es.operations.detail.emptyValue}</dd>
+            </dl>
+          </section>
+        )}
 
         <section className="editor home-card" aria-labelledby="op-notes-heading">
           <h2 id="op-notes-heading">{es.operations.detail.notesHeading}</h2>
@@ -384,6 +509,7 @@ export function OperationDetailView({
         membership={membership}
         serviceId={service.id}
         serviceCode={service.code}
+        serviceType={service.type}
       />
 
       <OperationActionDialogHost

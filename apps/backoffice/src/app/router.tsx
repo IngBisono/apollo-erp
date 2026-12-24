@@ -299,6 +299,12 @@ export function createBusinessRouter(options: {
     getParentRoute: () => appLayoutRoute,
     path: "/operaciones",
     validateSearch: parseOperationsUrlSearch,
+    search: {
+      middlewares: [
+        ({ search, next }) =>
+          serializeOperationsUrlSearch(parseOperationsUrlSearch(next(search))) as never,
+      ],
+    },
     component: () => <OperationsListRouteView authGateway={authGateway} />,
   });
 
