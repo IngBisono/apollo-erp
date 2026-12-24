@@ -461,6 +461,8 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.deepEqual(revisionEvent.before.routes.map(route => route.id), multi.routes.map(route => route.id));
   assert.deepEqual(revisionEvent.after.routes.map(route => route.id), editedMulti.routes.map(route => route.id));
 
+  fixture('clear-limits');
+
   // Restore over HTTP: multi-route transfer, source checks, idempotent replay, suspended, inactive place & rate_changed.
   const expectConflict = async (path, method, body, code) => {
     const { error } = await resActor(path, method, body, 409);
@@ -517,8 +519,13 @@ export async function checkReservationsHttp(client, users, fixture) {
   await expectConflict(`${base}/${b2bRes.id}/restore`, 'POST', cmd({ source_revision: 1 }, keptInactive.revision), 'rate_changed');
   assert.equal((await resActor(`${base}/${b2bRes.id}`)).data.revision, keptInactive.revision);
 
+  fixture('clear-limits');
+
   await checkCalendarAndSearch(admin, resActor, branchActor,
     path => branchBClient.request(path, 'GET', undefined, 200, { 'X-Apollo-Membership': branchBMembership }), reorderedTransfer);
+
+  fixture('clear-limits');
+
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
   await checkExcursionPricing(admin, resActor, actors.operations, { agency: agencyUnused, seaport, lodging, personRate });
 

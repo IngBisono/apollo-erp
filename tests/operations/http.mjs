@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 export async function checkOperationsHttp(client, users, fixture) {
+  fixture('clear-limits');
   const base = '/operations';
   const resBase = '/reservations';
   const missing = randomUUID();
@@ -466,6 +467,8 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.deepEqual(activeDay29.map(row => row.route_id), restoredOpsRes.routes.map(route => route.id));
   assert.notEqual(activeDay29[1].mission_id, restoreSecondSvc.mission_id);
   assert.equal(activeDay29[0].route_changed, true);
+
+  fixture('clear-limits');
 
   // Excursion services, supplier rules, permissions, calendar projection, lifecycle and branch scope.
   for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
