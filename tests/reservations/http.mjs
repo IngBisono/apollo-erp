@@ -528,6 +528,10 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
 
+  fixture('clear-limits');
+
+  await checkExcursionPricing(admin, resActor, actors.operations, { agency: agencyUnused, seaport, lodging, personRate });
+
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
 }
 
@@ -724,6 +728,133 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   assert.equal(restoredExcursion.excursion.pickup.time_overridden, true);
   assert.equal((await resActor(`${path}/history`)).data[0].restored_from_revision, 1);
   assert.doesNotMatch(JSON.stringify((await resActor(`${path}/voucher`)).data), /EXCURSION-RESTORE-REASON/);
+}
+
+async function checkExcursionPricing(admin, resActor, operations, { agency, seaport, lodging, personRate }) {
+  const product = (await admin('/excursions', 'POST', cmd({
+    name: 'Synthetic priced excursion', active: true, description: null, duration_minutes: 120, transport_included: false,
+    children_allowed: true, infants_allowed: true, min_passengers: 1, max_passengers: 30, weekdays: [1, 2, 3, 4, 5, 6, 7], seasons: [], closed_dates: [],
+    shifts: [{ name: 'Morning', departure_time: '08:00', active: true }], supplier_ids: [],
+  }))).data;
+  const [shift] = product.shifts;
+  const terms = {
+    excursion_id: product.id, shift_id: null, agency_id: null, charge_unit: 'person', currency: 'USD', amount: '80.00',
+    child_amount: '40.00', infant_amount: null, max_passengers: null, unit_name: null, unit_capacity: null,
+    starts_on: '2031-01-01', ends_on: null, active: true,
+  };
+  const rate = async (changes = {}, id = '', revision = 0) =>
+    (await admin('/rates/excursions' + (id && '/' + id), id ? 'PATCH' : 'POST', cmd({ ...terms, ...changes }, revision))).data;
+  const choose = ({ id, revision }, extra = {}) => ({ choice: 'authorized', id, revision, ...extra });
+  const body = (choice, { excursion, ...header } = {}) => ({
+    type: 'excursion', holder_name: 'Synthetic priced passenger', email: 'priced@example.invalid', phone: null, adults: 2, children: 0, infants: 0,
+    members: [], language: null, public_notes: null, internal_notes: null, source: 'office', ...header,
+    excursion: {
+      excursion_id: product.id, service_date: '2031-02-03', shift_id: shift.id, lodging_id: null, details: null,
+      pickup: { time: null, location: null }, rate: choice, ...excursion,
+    },
+  });
+  const book = async (choice, changes) => (await resActor(base, 'POST', cmd(body(choice, changes)))).data;
+  const refused = async (choice, code, changes, path = base, method = 'POST', revision = 0) =>
+    assert.equal((await resActor(path, method, cmd(body(choice, changes), revision), 409)).error.code, code);
+
+  const waiting = await book({ choice: 'pending' });
+  assert.equal(waiting.excursion.total_status, 'rate_pending');
+  assert.deepEqual([waiting.excursion.rate, waiting.excursion.lines, waiting.excursion.total], [null, [], null]);
+  const person = await rate();
+  await refused({ choice: 'pending' }, 'rate_available');
+  await refused(choose({ ...person, revision: 2 }), 'rate_changed');
+  await refused(choose({ ...person, id: randomUUID() }), 'rate_changed');
+  await refused(choose(person), 'rate_changed', { excursion: { service_date: '2030-12-31' } });
+  for (const bad of [{}, { choice: 'authorized' }, { choice: 'pending', id: person.id }, choose(person, { units: 0 }), choose(person, { units: 1.5 }),
+    choose(person, { units: 2998 }), choose(person, { units: null }), choose(person, { amount: '1.00' })]) {
+    await resActor(base, 'POST', cmd(body(bad)), 422);
+  }
+
+  const command = cmd(body(choose(person), { children: 1 }));
+  const priced = (await resActor(base, 'POST', command)).data;
+  assert.equal(priced.excursion.total, '200.00');
+  assert.equal(priced.excursion.total_status, 'calculated');
+  assert.deepEqual(priced.excursion.lines, [
+    { concept: 'adult', quantity: 2, unit_amount: '80.00', subtotal: '160.00' }, { concept: 'child', quantity: 1, unit_amount: '40.00', subtotal: '40.00' },
+  ]);
+  assert.deepEqual((await resActor(base, 'POST', command)).data, priced);
+  const path = `${base}/${priced.id}`;
+  assert.deepEqual((await resActor(path)).data, priced);
+  await operations(path, 'GET', undefined, 403);
+  await operations(base, 'POST', command, 403);
+  assert.doesNotMatch(JSON.stringify(await operations('/operations/services?date=2031-02-03')), /200\.00|80\.00|rate_|amount|currency/);
+  assert.doesNotMatch(JSON.stringify((await resActor(path + '/voucher')).data), /200\.00|80\.00|rate|amount|currency/);
+  const infants = await book(choose(person), { infants: 1 });
+  assert.equal(infants.excursion.rate_status, 'authorized');
+  assert.equal(infants.excursion.total, null);
+  assert.equal(infants.excursion.total_status, 'rule_pending');
+
+  const tray = async status => (await resActor(`${base}?type=excursion&date_from=2031-02-03&date_to=2031-02-03&rate_status=${status}`)).data.map(row => row.id);
+  assert.deepEqual(await tray('pending'), [waiting.id]);
+  assert.deepEqual(await tray('authorized'), [priced.id, infants.id].sort());
+  const day = (await resActor(base + '/calendar/2031-02-03')).data;
+  assert.equal(day.find(entry => entry.reservation_id === waiting.id).rate_status, 'pending');
+  assert.equal(day.find(entry => entry.reservation_id === priced.id).rate_status, 'authorized');
+
+  // The rate changes afterwards: keep preserves the price and a new choice needs the current revision.
+  const raised = await rate({ amount: '90.00', infant_amount: '0.00' }, person.id, 1);
+  const kept = (await resActor(path, 'PATCH', cmd(body({ choice: 'keep' }, { children: 1, holder_name: 'Edited passenger' }), 1))).data;
+  assert.deepEqual(kept.excursion, priced.excursion);
+  await refused({ choice: 'keep' }, 'conflict', { children: 1 }, path, 'PATCH', 1);
+  await refused({ choice: 'keep' }, 'rate_selection_required', { children: 2 }, path, 'PATCH', 2);
+  await refused({ choice: 'keep' }, 'rate_selection_required', { children: 1, source: 'agency', agency_id: agency, contact_id: null }, path, 'PATCH', 2);
+  await refused(choose(person), 'rate_changed', { children: 1 }, path, 'PATCH', 2);
+  assert.equal((await resActor(path + '/restore', 'POST', cmd({ source_revision: 1 }, 2), 409)).error.code, 'rate_changed');
+  assert.equal((await book(choose(raised), { adults: 0, infants: 2 })).excursion.total, '0.00');
+  const history = (await resActor(path + '/history')).data;
+  assert.equal(history[0].before.excursion.total, '200.00');
+
+  const group = await rate({ charge_unit: 'group', amount: '500.00', child_amount: null, max_passengers: 4 });
+  assert.equal((await book(choose(group), { adults: 4 })).excursion.total, '500.00');
+  await refused(choose(group), 'rate_changed', { adults: 5 });
+  const unit = await rate({ charge_unit: 'unit', amount: '75.50', child_amount: null, unit_name: 'Buggy', unit_capacity: 2 });
+  assert.equal((await book(choose(unit), { adults: 3 })).excursion.rate.units, 2);
+  const more = await book(choose(unit, { units: 3 }), { adults: 3 });
+  assert.equal(more.excursion.rate.units, 3);
+  assert.equal(more.excursion.total, '226.50');
+  for (const [choice, adults] of [[choose(unit, { units: 1 }), 3], [choose(group, { units: 1 }), 3]]) {
+    assert.equal((await resActor(base, 'POST', cmd(body(choice, { adults })), 422)).error.field, 'excursion.rate.units');
+  }
+
+  const forAgency = await rate({ agency_id: agency, amount: '60.00' });
+  const buyer = { source: 'agency', agency_id: agency };
+  await refused(choose(forAgency), 'rate_changed');
+  await refused(choose(raised), 'rate_changed', buyer);
+  assert.equal((await book(choose(forAgency), buyer)).excursion.total, '120.00');
+
+  // Reactivation and restoration revalidate the rate.
+  const morePath = `${base}/${more.id}`;
+  await resActor(morePath + '/suspend', 'POST', cmd({}, 1));
+  await refused({ choice: 'keep' }, 'rate_selection_required', { adults: 3, excursion: { service_date: '2031-02-04' } }, morePath + '/reactivate', 'POST', 2);
+  const active = (await resActor(morePath + '/reactivate', 'POST', cmd(body(choose(unit), { adults: 3, excursion: { service_date: '2031-02-04' } }), 2))).data;
+  assert.equal(active.excursion.rate.units, 2);
+  assert.deepEqual((await resActor(morePath + '/restore', 'POST', cmd({ source_revision: 1 }, 3))).data.excursion, more.excursion);
+
+  // Transfers charge the ages declared by a person rate.
+  const { id, revision, ...transferTerms } = personRate;
+  const aged = (await admin('/rates/transfers/' + id, 'PATCH', cmd({ ...transferTerms, child_amount: '225.25', infant_amount: '0.00' }, revision))).data;
+  const transfer = (await resActor(base, 'POST', cmd({
+    type: 'transfer', holder_name: 'Synthetic family', adults: 2, children: 1, infants: 1, source: 'office',
+    routes: [{ origin_id: seaport, destination_id: lodging, scheduled_at: '2030-01-15T14:30:00-04:00', mode: 'shared', rate: choose(aged) }],
+  }))).data;
+  assert.equal(transfer.routes[0].total, '1126.25');
+  assert.equal(transfer.routes[0].rate.child_amount, '225.25');
+  const freeTransfer = (await resActor(base, 'POST', cmd({
+    type: 'transfer', holder_name: 'Infante gratuito', adults: 0, children: 0, infants: 1, source: 'office',
+    routes: [{ origin_id: seaport, destination_id: lodging, scheduled_at: '2030-01-15T15:30:00-04:00', mode: 'shared', rate: choose(aged) }],
+  }))).data;
+  assert.equal(freeTransfer.routes[0].total, '0.00');
+  assert.equal(freeTransfer.routes[0].total_status, 'calculated');
+  assert.equal((await resActor(`${base}/${freeTransfer.id}`)).data.routes[0].total, '0.00');
+  await resActor(base, 'POST', cmd({
+    type: 'transfer', holder_name: 'Synthetic family', adults: 2, children: 1, infants: 1, source: 'office',
+    routes: [{ origin_id: seaport, destination_id: lodging, scheduled_at: '2030-01-15T14:30:00-04:00', mode: 'shared', rate: choose(aged, { units: 1 }) }],
+  }), 422);
 }
 
 async function checkCalendarAndSearch(admin, resActor, branchActor, branchB, transfer) {

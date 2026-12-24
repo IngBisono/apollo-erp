@@ -15,10 +15,13 @@ use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Domain\PartyProfile;
+use Apollo\Rates\Application\ExcursionRateCommand;
+use Apollo\Rates\Application\ExcursionRates;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\TransferTerms;
 use Apollo\Reservations\Application\ReservationCalendar;
 use Apollo\Reservations\Application\ReservationCommand;
@@ -28,6 +31,7 @@ use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
@@ -385,10 +389,39 @@ check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] =
     && DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Rollback rehearsals leave data and schema untouched');
 
 $transferBeforeRollback = $reservations->find($firstId);
+$pricingMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_26_000001_price_reservations_by_age_and_excursion.php';
+$rehearseRollback(function () use ($pricingMigration, $ownRoute, $firstId): void {
+    $ownRoute($firstId)->update([
+        'zone_id'             => RES_ZONE,
+        'rate_status'         => 'authorized',
+        'rate_id'             => RES_RATE,
+        'rate_revision'       => 1,
+        'rate_amount'         => '9999999999.99',
+        'rate_charge_unit'    => 'person',
+        'rate_currency'       => 'USD',
+        'rate_vehicle'        => 'Bus XL',
+        'rate_max_passengers' => 6,
+        'rate_child_amount'   => null,
+        'rate_infant_amount'  => null,
+        'total_amount'        => '10000000000000.00',
+        'total_status'        => 'calculated',
+    ]);
+    try {
+        $pricingMigration->down();
+        check(false, 'Pricing rollback must refuse when a transfer total exceeds numeric(15,2)');
+    } catch (QueryException $error) {
+        check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'oversized transfer totals'),
+            'Pricing rollback refuses oversized transfer totals cleanly');
+    }
+});
+$pricingMigration->down();
+check(! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'rate_child_amount')
+    && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_excursions', 'total_amount'), 'Pricing rollback without priced data removes its columns');
 $excursionMigration->down();
 check(! DB::getSchemaBuilder()->hasTable('apollo_reservation_excursions')
     && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'reservation_type'), 'Rollback removes excursion schema');
 $excursionMigration->up();
+$pricingMigration->up();
 check($reservations->find($firstId) === $transferBeforeRollback, 'Rollback and reapply preserve existing transfers');
 
 $excursionId = (string) Str::uuid();
@@ -1120,5 +1153,225 @@ foreach (SearchCriterion::cases() as $criterion) {
 $reservationAccess->operator = RES_OPERATOR;
 $searchPages = array_map(static fn (int $page): array => $reservations->list([], $page, new ReservationSearch(SearchCriterion::Holder, 'paged')), [1, 2]);
 check(count($searchPages[0]['data']) === 25 && $searchPages[0]['has_more'] && count($searchPages[1]['data']) === 1 && ! $searchPages[1]['has_more'], 'Search results are paginated');
+
+// Excursion and age pricing. A separate operator keeps the rates away from the other cases.
+$reservationAccess->operator = 'operator-res-pricing';
+$pricedAgency = (string) Str::uuid();
+$pricedAgencyPartner = $partners->create(PartyKind::Agency, null, new PartnerDetails('Synthetic priced agency', null, null, null), $repA);
+$partyStore->save('operator-res-pricing', new PartyProfile(PartyKind::Agency, $pricedAgency, $pricedAgencyPartner->id, null, true, 1, 'unused', []));
+$tourId = (string) Str::uuid();
+$tour = $app->make(Excursions::class)->applyExcursion(new ExcursionCommand($tourId, $tourId, 0, new ExcursionInput(
+    'Synthetic priced excursion', null, true, 120, false, true, true, 1, 200, [1, 2, 3, 4, 5, 6, 7], [], [],
+    [['id' => null, 'name' => 'Morning', 'departure_time' => '08:00', 'active' => true], ['id' => null, 'name' => 'Afternoon', 'departure_time' => '14:00', 'active' => true]], [],
+)));
+[$morning, $afternoon] = array_column($tour['shifts'], 'id');
+$tourRate = static function (array $terms, ?string $id = null, int $revision = 0) use ($app, $tourId): string {
+    $operation = (string) Str::uuid();
+    $id ??= $operation;
+    $terms += ['shift' => null, 'agency' => null, 'unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child' => null, 'infant' => null,
+        'max'          => null, 'name' => null, 'capacity' => null, 'starts' => '2032-01-01', 'ends' => '2033-01-01', 'active' => true];
+    $app->make(ExcursionRates::class)->apply(new ExcursionRateCommand($id, $operation, $revision, new ExcursionTerms(
+        $tourId, $terms['shift'], $terms['agency'], $terms['unit'], $terms['currency'], $terms['amount'], $terms['child'], $terms['infant'],
+        $terms['max'], $terms['name'], $terms['capacity'], $terms['starts'], $terms['ends'], $terms['active'],
+    )));
+
+    return $id;
+};
+/** @param array{int, int, int} $people */
+$tourCommand = static fn (string $id, int $revision, ?RateChoice $choice, array $people = [2, 0, 0], string $date = '2032-01-05', ?string $shift = null, ?string $agency = null,
+    bool $reactivate = false, ?string $operation = null, string $holder = 'Priced Holder'): ReservationCommand => new ReservationCommand(
+        $id, $operation ?? ($revision === 0 ? $id : (string) Str::uuid()), $revision,
+        new ReservationHeaderInput($holder, null, '8095550100', ...$people, members: [], language: null, publicNotes: null, internalNotes: null,
+            source: $agency === null ? 'office' : 'agency', agencyId: $agency, contactId: null, agencyReference: null, hasAgencyReference: false, representativeUserId: null),
+        [], new ExcursionReservationInput($tourId, $date, $shift ?? $morning, null, null, false, null, null, null, $choice), reactivate: $reactivate,
+    );
+$book = static fn (?RateChoice $choice, mixed ...$options): array => $reservations->apply($tourCommand((string) Str::uuid(), 0, $choice, ...$options));
+$unpriced = ['rate_status' => 'pending', 'rate' => null, 'lines' => [], 'total' => null, 'total_status' => 'rate_pending'];
+$priceOf = static fn (array $reservation): array => array_intersect_key($reservation['excursion'], $unpriced);
+
+$waiting = $book(RateChoice::pending());
+check($priceOf($waiting) === $unpriced && $priceOf($reservations->find($waiting['id'])) === $unpriced, 'Without a rate the excursion is confirmed as pending');
+$perPerson = $tourRate(['child' => '40.00', 'infant' => '0.00']);
+$conflicts(fn () => $book(RateChoice::pending()), 'rate_available', 'Pending is not a way around an authorized rate');
+$pricedOperation = (string) Str::uuid();
+$pricedCommand = $tourCommand($pricedOperation, 0, RateChoice::authorized($perPerson, 1), [2, 1, 1]);
+$priced = $reservations->apply($pricedCommand);
+check($priceOf($priced) === [
+    'rate_status' => 'authorized',
+    'rate'        => ['id' => $perPerson, 'revision' => 1, 'charge_unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child_amount' => '40.00',
+        'infant_amount'    => '0.00', 'max_passengers' => null, 'unit_name' => null, 'unit_capacity' => null, 'units' => null],
+    'lines' => [
+        ['concept' => 'adult', 'quantity' => 2, 'unit_amount' => '80.00', 'subtotal' => '160.00'],
+        ['concept' => 'child', 'quantity' => 1, 'unit_amount' => '40.00', 'subtotal' => '40.00'],
+        ['concept' => 'infant', 'quantity' => 1, 'unit_amount' => '0.00', 'subtotal' => '0.00'],
+    ],
+    'total' => '200.00', 'total_status' => 'calculated',
+] && $reservations->find($priced['id']) == $priced && $reservations->apply($pricedCommand) == $priced, 'The chosen rate is frozen and a retry replays it');
+$conflicts(fn () => $reservations->apply($tourCommand($pricedOperation, 0, RateChoice::authorized($perPerson, 1, 2), [2, 1, 1])), 'conflict', 'A retry with other units is another intent');
+$freeTour = $book(RateChoice::authorized($perPerson, 1), [0, 0, 2]);
+check($freeTour['excursion']['total'] === '0.00' && $freeTour['excursion']['total_status'] === 'calculated'
+    && $reservations->find($freeTour['id'])['excursion']['total'] === '0.00', 'A free excursion stores a zero total');
+
+// Tray, list, search and calendar treat a pending excursion as a pending transfer.
+$idsWith = static fn (string $status, ?ReservationSearch $by = null): array => array_column($reservations->list(['rate_status' => $status], 1, $by)['data'], 'id');
+check($idsWith('pending') === [$waiting['id']] && count($idsWith('authorized')) === 2 && ! in_array($waiting['id'], $idsWith('authorized'), true)
+    && $idsWith('pending', new ReservationSearch(SearchCriterion::Holder, 'priced')) === [$waiting['id']], 'The rate filter separates priced and pending excursions');
+$statusOn = static fn (string $date): array => array_column($calendar->day($date, true, 1)['data'], 'rate_status', 'reservation_id');
+check($statusOn('2032-01-05')[$waiting['id']] === 'pending' && $statusOn('2032-01-05')[$priced['id']] === 'authorized', 'The calendar shows the rate status of each excursion');
+
+// A changed rate never recalculates what was frozen.
+$tourRate(['child' => '45.00', 'infant' => '0.00', 'amount' => '90.00'], $perPerson, 1);
+$conflicts(fn () => $book(RateChoice::authorized($perPerson, 1)), 'rate_changed', 'An older rate revision cannot be chosen');
+$kept = $reservations->apply($tourCommand($priced['id'], 1, RateChoice::keep(), [2, 1, 1], holder: 'Edited Holder'));
+check($priceOf($kept) === $priceOf($priced) && $kept['holder_name'] === 'Edited Holder', 'Keep preserves the frozen price');
+$conflicts(fn () => $reservations->apply($tourCommand($priced['id'], 1, RateChoice::keep(), [2, 1, 1])), 'conflict', 'A stale revision is rejected');
+foreach ([
+    'passengers' => [[3, 1, 1]], 'date' => [[2, 1, 1], '2032-01-06'], 'shift' => [[2, 1, 1], '2032-01-05', $afternoon],
+    'agency'     => [[2, 1, 1], '2032-01-05', null, $pricedAgency],
+] as $what => $changed) {
+    $conflicts(fn () => $reservations->apply($tourCommand($priced['id'], 2, RateChoice::keep(), ...$changed)), 'rate_selection_required', 'Changing the '.$what.' requires a new choice');
+}
+$repriced = $reservations->apply($tourCommand($priced['id'], 2, RateChoice::authorized($perPerson, 2), [3, 1, 1]));
+check($repriced['excursion']['total'] === '315.00' && $repriced['excursion']['rate']['revision'] === 2, 'A new choice prices the new revision');
+
+// Undeclared ages, shift, agency, currency and another operator.
+$tourRate(['active' => false], $perPerson, 2);
+$adultsOnly = $tourRate(['shift' => $afternoon, 'currency' => 'EUR', 'amount' => '70.00']);
+$undeclaredChild = $book(RateChoice::authorized($adultsOnly, 1), [2, 1, 0], '2032-01-05', $afternoon);
+check($undeclaredChild['excursion']['rate_status'] === 'authorized' && $undeclaredChild['excursion']['total'] === null && $undeclaredChild['excursion']['total_status'] === 'rule_pending'
+    && $undeclaredChild['excursion']['lines'][1]['unit_amount'] === null && $undeclaredChild['excursion']['rate']['currency'] === 'EUR', 'An undeclared child amount leaves the total pending');
+$conflicts(fn () => $book(RateChoice::authorized($adultsOnly, 1)), 'rate_changed', 'A rate of another shift is not compatible');
+$conflicts(fn () => $book(RateChoice::authorized($adultsOnly, 1), [2, 0, 0], '2033-01-01', $afternoon), 'rate_changed', 'A rate outside its validity is not compatible');
+$forAgency = $tourRate(['agency' => $pricedAgency, 'amount' => '60.00']);
+$conflicts(fn () => $book(RateChoice::authorized($forAgency, 1)), 'rate_changed', 'An agency rate is not offered to a direct sale');
+check($book(RateChoice::authorized($forAgency, 1), [2, 0, 0], '2032-01-05', null, $pricedAgency)['excursion']['total'] === '120.00', 'The agency buys at its rate');
+$reservationAccess->operator = RES_OPERATOR;
+$conflicts(fn () => $reservations->apply(new ReservationCommand($foreignTour = (string) Str::uuid(), $foreignTour, 0,
+    new ReservationHeaderInput('Foreign rate', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, null, null, false, null, null, null, RateChoice::authorized($forAgency, 1)))),
+    'rate_changed', 'A rate of another operator does not exist here');
+fails(fn () => $reservations->find($priced['id']), ReservationNotFound::class);
+$reservationAccess->operator = 'operator-res-pricing';
+
+// Groups and units.
+$forGroup = $tourRate(['unit' => 'group', 'max' => 10, 'amount' => '500.00']);
+check($book(RateChoice::authorized($forGroup, 1), [6, 3, 1])['excursion']['total'] === '500.00', 'A group pays once');
+$forUnit = $tourRate(['unit' => 'unit', 'name' => 'Buggy', 'capacity' => 2, 'amount' => '75.50']);
+$conflicts(fn () => $book(RateChoice::authorized($forGroup, 1), [11, 0, 0]), 'rate_changed', 'A group over its maximum is not covered');
+$fewest = $book(RateChoice::authorized($forUnit, 1), [3, 1, 1]);
+$extraUnits = $book(RateChoice::authorized($forUnit, 1, 5), [3, 1, 1]);
+check($fewest['excursion']['rate']['units'] === 3 && $fewest['excursion']['total'] === '226.50'
+    && $extraUnits['excursion']['rate']['units'] === 5 && $extraUnits['excursion']['total'] === '377.50', 'Units default to the fewest and accept more');
+foreach ([[$forUnit, 2], [$forGroup, 1]] as [$rateId, $units]) {
+    try {
+        $book(RateChoice::authorized($rateId, 1, $units), [3, 1, 1]);
+        check(false, 'Invalid units must be rejected');
+    } catch (ReservationFieldInvalid $invalid) {
+        check($invalid->field === 'excursion.rate.units', 'Units that do not fit the rate name their field');
+    }
+}
+
+// Suspend, edit, reactivate and restore follow the transfer rules.
+$changeStatus($extraUnits['id'], 1, ReservationStatus::Suspended);
+check($statusOn('2032-01-05')[$extraUnits['id']] === 'authorized', 'A suspended excursion keeps showing its current rate status');
+$reservations->apply($tourCommand($extraUnits['id'], 2, RateChoice::authorized($forUnit, 1, 4), [3, 1, 1], '2032-01-07'));
+$back = $reservations->apply($tourCommand($extraUnits['id'], 3, RateChoice::keep(), [3, 1, 1], '2032-01-07', reactivate: true));
+check($back['status'] === 'active' && $back['excursion']['rate']['units'] === 4 && $back['excursion']['total'] === '302.00', 'Reactivation keeps the frozen units of a valid rate');
+$restoredUnits = $restore($extraUnits['id'], 4, 1);
+check($priceOf($restoredUnits) === $priceOf($extraUnits), 'Restoring recovers the rate and its units');
+$changeStatus($extraUnits['id'], 5, ReservationStatus::Suspended);
+$reservations->apply($tourCommand($extraUnits['id'], 6, RateChoice::authorized($forUnit, 1, 4), [3, 1, 1], '2032-01-08'));
+$tourRate(['unit' => 'unit', 'name' => 'Buggy', 'capacity' => 2, 'amount' => '99.00'], $forUnit, 1);
+$conflicts(fn () => $reservations->apply($tourCommand($extraUnits['id'], 7, RateChoice::keep(), [3, 1, 1], '2032-01-08', reactivate: true)), 'rate_changed', 'Reactivation cannot keep a rate that changed');
+$conflicts(fn () => $restore($extraUnits['id'], 7, 1), 'rate_changed', 'Restoring cannot bring back a rate that changed');
+$conflicts(fn () => $restore($priced['id'], 3, 1), 'rate_changed', 'Restoring cannot bring back an inactive rate');
+$reservations->apply($tourCommand($waiting['id'], 1, RateChoice::keep(), holder: 'Still waiting'));
+$conflicts(fn () => $restore($waiting['id'], 2, 1), 'rate_available', 'Restoring a pending version cannot skip an available rate');
+
+// Operations receives the service without its price.
+$operational = json_encode($app->make(OperationalRouteDirectory::class)->excursionsByReservationIds('operator-res-pricing', null, [$priced['id']]), JSON_THROW_ON_ERROR);
+check(str_contains($operational, $priced['id']) && ! preg_match('/rate|amount|total|currency|315\.00/', $operational), 'Operations never receives the price');
+check(! preg_match('/rate|amount|total|currency|315\.00/', json_encode($reservations->voucher($priced['id']), JSON_THROW_ON_ERROR)), 'The voucher never shows the price');
+
+// Data written before this version: no price fields in snapshots.
+$beforeRestoreKeys = $reservations->history($waiting['id'], 1)['data'];
+DB::beginTransaction();
+DB::statement('SET LOCAL session_replication_role = replica');
+DB::statement("UPDATE apollo_reservation_changes SET
+    before = before #- '{excursion,rate}' #- '{excursion,lines}' #- '{excursion,total_status}',
+    after = after #- '{excursion,rate}' #- '{excursion,lines}' #- '{excursion,total_status}' WHERE operator_id = 'operator-res-pricing' AND entity_id = ?", [$waiting['id']]);
+check($reservations->history($waiting['id'], 1)['data'] == $beforeRestoreKeys, 'Older excursion snapshots read as pending');
+check($reservations->apply($tourCommand($waiting['id'], 0, null)) == $waiting, 'An older creation still replays');
+DB::rollBack();
+
+// Transfer person rates charge the declared ages.
+$pricedAirport = (string) Str::uuid();
+$pricedLodging = (string) Str::uuid();
+$pricedZone = (string) Str::uuid();
+DB::table('apollo_catalog_zones')->insert(['operator_id' => 'operator-res-pricing', 'id' => $pricedZone, 'name' => 'Priced Zone', 'code' => 'PRICED', 'active' => true, 'revision' => 1]);
+DB::table('apollo_catalog_places')->insert([
+    ['operator_id' => 'operator-res-pricing', 'id' => $pricedAirport, 'name' => 'Priced Airport', 'type' => 'airport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+    ['operator_id' => 'operator-res-pricing', 'id' => $pricedLodging, 'name' => 'Priced Lodging', 'type' => 'lodging', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+]);
+DB::table('apollo_catalog_place_zones')->insert(['operator_id' => 'operator-res-pricing', 'place_id' => $pricedLodging, 'zone_id' => $pricedZone, 'starts_on' => '2032-01-01', 'ends_on' => '2033-01-01']);
+$busRate = (string) Str::uuid();
+$busTerms = static fn (?string $child, ?string $infant, string $adult = '20.00'): TransferTerms => new TransferTerms($pricedAirport, $pricedZone, 'shared', 'Bus', 2997, 'person', 'USD', $adult,
+    '2032-01-01', '2033-01-01', null, true, false, $child, $infant);
+$app->make(TransferRates::class)->apply(new TransferRateCommand($busRate, $busRate, 0, $busTerms(null, '0.00'), true));
+$ride = static function (string $id, int $revision, RateChoice $choice, array $people) use ($reservations, $pricedAirport, $pricedLodging): array {
+    $routeId = $revision === 0 ? null : $reservations->find($id)['routes'][0]['id'];
+
+    return $reservations->apply(new ReservationCommand($id, $revision === 0 ? $id : (string) Str::uuid(), $revision,
+        new ReservationHeaderInput('Ride', null, null, ...$people, members: [], language: null, publicNotes: null, internalNotes: null, source: 'office',
+            agencyId: null, contactId: null, agencyReference: null, hasAgencyReference: false, representativeUserId: null),
+        [new ReservationRouteInput($pricedAirport, $pricedLodging, ReservationText::parseInstant('2032-01-05T10:00:00-04:00'), 'shared', null, $choice, $routeId)]));
+};
+$undeclaredRide = $ride((string) Str::uuid(), 0, RateChoice::authorized($busRate, 1), [2, 1, 0])['routes'][0];
+check($undeclaredRide['total'] === null && $undeclaredRide['total_status'] === 'rule_pending' && $undeclaredRide['rate']['child_amount'] === null, 'A transfer with undeclared children stays pending');
+$freeRide = $ride((string) Str::uuid(), 0, RateChoice::authorized($busRate, 1), [0, 0, 1]);
+check($freeRide['routes'][0]['total'] === '0.00' && $freeRide['routes'][0]['total_status'] === 'calculated', 'A free transfer stores a zero total');
+$app->make(TransferRates::class)->apply(new TransferRateCommand($busRate, (string) Str::uuid(), 1, $busTerms('10.50', '0.00'), true));
+$agedRide = $ride((string) Str::uuid(), 0, RateChoice::authorized($busRate, 2), [2, 3, 1]);
+check($agedRide['routes'][0]['total'] === '71.50' && $agedRide['routes'][0]['rate']['child_amount'] === '10.50' && $agedRide['routes'][0]['rate']['infant_amount'] === '0.00',
+    'A transfer charges the declared ages');
+check($ride($freeRide['id'], 1, RateChoice::keep(), [0, 0, 1])['routes'][0] == $freeRide['routes'][0], 'Keep does not recalculate a transfer');
+$app->make(TransferRates::class)->apply(new TransferRateCommand($busRate, (string) Str::uuid(), 2, $busTerms('9999999999.99', '9999999999.99', '9999999999.99'), true));
+check($ride((string) Str::uuid(), 0, RateChoice::authorized($busRate, 3), [999, 999, 999])['routes'][0]['total'] === '29969999999970.03', 'The largest possible total fits');
+DB::beginTransaction();
+DB::statement('SET LOCAL session_replication_role = replica');
+DB::statement("UPDATE apollo_reservation_changes SET after = after #- '{routes,0,rate,child_amount}' #- '{routes,0,rate,infant_amount}'
+    WHERE operator_id = 'operator-res-pricing' AND entity_id = ?", [$agedRide['id']]);
+$olderRide = $reservations->history($agedRide['id'], 1)['data'][0]['after']['routes'][0]['rate'];
+check($olderRide['child_amount'] === null && $olderRide['infant_amount'] === null, 'Older transfer snapshots read as undeclared');
+DB::rollBack();
+
+// PostgreSQL rejects incoherent prices.
+$pricedRow = static fn (string $id) => DB::table('apollo_reservation_excursions')->where('operator_id', 'operator-res-pricing')->where('reservation_id', $id);
+foreach ([
+    [$priced['id'], ['total_amount' => null]], [$priced['id'], ['total_amount'    => -1]], [$priced['id'], ['rate_units' => 1]], [$priced['id'], ['rate_status' => 'pending']],
+    [$priced['id'], ['rate_lines' => null]], [$priced['id'], ['rate_lines'        => '[]']], [$priced['id'], ['rate_charge_unit' => 'group']], [$priced['id'], ['total_status' => 'rate_pending']],
+    [$fewest['id'], ['rate_units' => null]], [$fewest['id'], ['rate_child_amount' => '1.00']], [$waiting['id'], ['rate_amount' => '1.00']], [$waiting['id'], ['total_amount' => '0.00']],
+] as [$rowId, $incoherent]) {
+    DB::beginTransaction();
+    try {
+        $pricedRow($rowId)->update($incoherent);
+        check(false, 'Incoherent excursion price accepted: '.json_encode($incoherent));
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Excursion price constraint');
+    } finally {
+        DB::rollBack();
+    }
+}
+try {
+    $pricingMigration->down();
+    check(false, 'Pricing rollback must refuse once prices exist');
+} catch (QueryException $error) {
+    check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with excursion rates, age amounts, free totals or oversized transfer totals'), 'Pricing rollback explains its refusal');
+}
+check($reservations->find($priced['id']) == $repriced, 'A rejected rollback preserves the price');
+$reservationAccess->capabilities = ['reservations.view'];
+fails(fn () => $book(RateChoice::authorized($forGroup, 1)), AccessDenied::class);
+$reservationAccess->capabilities = null;
+$reservationAccess->operator = RES_OPERATOR;
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

@@ -271,7 +271,10 @@ export function ReservationsListView({
       header: es.reservations.columns.price,
       align: "right",
       render: (item) => {
-        if (item.type === "excursion") return es.reservations.pricing.ratePendingBadge;
+        if (item.type === "excursion")
+          return (
+            <span className="tabular-amount">{formatReservationRouteTotal(item.excursion)}</span>
+          );
         const total = formatReservationTotal(item.routes);
         if (total) return <span className="tabular-amount">{total}</span>;
         return (

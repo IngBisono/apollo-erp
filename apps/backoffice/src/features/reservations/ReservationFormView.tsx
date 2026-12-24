@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type Path, useFieldArray } from "react-hook-form";
 import { type CatalogApi, loadOriginsDirectory } from "../../api/catalog-api";
+import type { ExcursionRatesApi } from "../../api/excursion-rates-api";
 import type { ExcursionsApi } from "../../api/excursions-api";
 import type { Membership } from "../../api/identity-response";
 import type { PartiesApi, PartyContactRead } from "../../api/parties-api";
@@ -111,12 +112,15 @@ const allowedReservationFields = new Set<Path<ReservationFormValues>>([
   "excursion.supplier_id",
   "excursion.pickup.time",
   "excursion.pickup.location",
-  "excursion.pendingSignature",
+  "excursion.rateSelection",
+  "excursion.units",
   "excursion.details",
 ]);
 
 const routeFieldAliases: Record<string, Path<ReservationFormValues>> = {
   excursion: "excursion.excursion_id",
+  "excursion.rate": "excursion.rateSelection",
+  "excursion.rate.units": "excursion.units",
 };
 for (let index = 0; index < maxRoutes; index++) {
   allowedReservationFields.add(`routes.${index}`);
@@ -159,6 +163,7 @@ function ReservationFormInner({
   catalogApi,
   partiesApi,
   ratesApi,
+  excursionRatesApi,
   membership,
   csrfToken,
   headingRef,
@@ -173,6 +178,7 @@ function ReservationFormInner({
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
+  excursionRatesApi: ExcursionRatesApi;
   membership: Membership;
   csrfToken: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -431,7 +437,9 @@ function ReservationFormInner({
         if (prepared.body.type === "excursion") {
           if (
             error instanceof ApiRequestError &&
-            (error.status === 422 || error.code === "excursion_unavailable")
+            (error.status === 422 ||
+              error.code === "excursion_unavailable" ||
+              isReservationRateConflictError(error))
           ) {
             focusRequested.current = true;
           }
@@ -515,7 +523,9 @@ function ReservationFormInner({
     existingReservation?.type === "excursion" ? existingReservation : undefined;
   const excursionModel = useExcursionReservation({
     api: excursionsApi,
+    ratesApi: excursionRatesApi,
     membership,
+    form: controller.form,
     values: draftValues,
     existing: existingExcursion,
     asNew: reactivate,
@@ -546,20 +556,19 @@ function ReservationFormInner({
   useLayoutEffect(() => {
     if (pending || !focusRequested.current) return;
     const target = Object.keys(errors).length
-      ? '[aria-invalid="true"]:not(:disabled)'
+      ? '[aria-invalid="true"]:not(:disabled), [data-invalid="true"]'
       : rootErrors.length && ".form-error-summary";
     if (!target) return;
     focusRequested.current = false;
     formContainer.current?.querySelector<HTMLElement>(target)?.focus();
   }, [errors, pending, rootErrors]);
 
-  // The confirmed price and the availability errors only hold for the service they were given for.
-  const checkedService = useRef(excursionModel.rateSignature);
+  // Price and availability errors only hold for the service they were given for.
+  const checkedService = useRef(excursionModel.pricing.signature);
   useEffect(() => {
-    if (checkedService.current === excursionModel.rateSignature) return;
-    checkedService.current = excursionModel.rateSignature;
+    if (checkedService.current === excursionModel.pricing.signature) return;
+    checkedService.current = excursionModel.pricing.signature;
     if (type !== "excursion") return;
-    setValue("excursion.pendingSignature", "", { shouldDirty: true });
     clearErrors([
       "adults",
       "children",
@@ -568,8 +577,10 @@ function ReservationFormInner({
       "excursion.service_date",
       "excursion.shift_id",
       "excursion.lodging_id",
+      "excursion.rateSelection",
+      "excursion.units",
     ]);
-  }, [type, excursionModel.rateSignature, setValue, clearErrors]);
+  }, [type, excursionModel.pricing.signature, clearErrors]);
 
   useLayoutEffect(() => {
     if (pending) return;
@@ -793,6 +804,7 @@ function ReservationFormInner({
 
   const excursionConflict = useExcursionConflict({
     server: conflict ? serverSnapshot : null,
+    existing: existingExcursion,
     draft: draftValues.excursion,
     model: excursionModel,
     catalogApi,
@@ -1024,6 +1036,7 @@ function ReservationFormInner({
             existing={existingExcursion}
             form={controller.form}
             model={excursionModel}
+            reactivate={reactivate}
             pending={pending}
           />
         )}
@@ -1601,6 +1614,7 @@ function ReservationEditHost({
   catalogApi,
   partiesApi,
   ratesApi,
+  excursionRatesApi,
   membership,
   csrfToken,
   headingRef,
@@ -1612,6 +1626,7 @@ function ReservationEditHost({
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
+  excursionRatesApi: ExcursionRatesApi;
   membership: Membership;
   csrfToken: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -1647,6 +1662,7 @@ function ReservationEditHost({
       catalogApi={catalogApi}
       partiesApi={partiesApi}
       ratesApi={ratesApi}
+      excursionRatesApi={excursionRatesApi}
       membership={membership}
       csrfToken={csrfToken}
       headingRef={headingRef}
@@ -1664,6 +1680,7 @@ export function ReservationFormView({
   catalogApi,
   partiesApi,
   ratesApi,
+  excursionRatesApi,
   membership,
   csrfToken,
   headingRef,
@@ -1676,6 +1693,7 @@ export function ReservationFormView({
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
+  excursionRatesApi: ExcursionRatesApi;
   membership: Membership;
   csrfToken: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -1732,7 +1750,9 @@ export function ReservationFormView({
                   createdReservation.type === "excursion"
                     ? createdReservation.excursion.rate_status
                     : createdRoute?.rate_status,
-                  createdRoute?.total_status,
+                  createdReservation.type === "excursion"
+                    ? createdReservation.excursion.total_status
+                    : createdRoute?.total_status,
                 )}
               </p>
             </div>
@@ -1829,6 +1849,7 @@ export function ReservationFormView({
         catalogApi={catalogApi}
         partiesApi={partiesApi}
         ratesApi={ratesApi}
+        excursionRatesApi={excursionRatesApi}
         membership={membership}
         csrfToken={csrfToken}
         headingRef={headingRef}
@@ -1848,6 +1869,7 @@ export function ReservationFormView({
       catalogApi={catalogApi}
       partiesApi={partiesApi}
       ratesApi={ratesApi}
+      excursionRatesApi={excursionRatesApi}
       membership={membership}
       csrfToken={csrfToken}
       headingRef={headingRef}

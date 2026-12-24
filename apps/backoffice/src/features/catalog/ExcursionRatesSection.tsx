@@ -33,6 +33,7 @@ import {
   type ExcursionRateNameResolvers,
   formatExcursionAmount,
   formatExcursionCapacity,
+  pickExcursionRateTerms,
 } from "./excursion-rates-helpers";
 import {
   AgeAmountLines,
@@ -144,12 +145,12 @@ export function ExcursionRatesSection({
   }
 
   const toggle = useCatalogActivationToggle<ExcursionRate>({
-    executeToggle: ({ id, revision, ...terms }, nextActive, operationId) =>
-      ratesApi.reviseExcursionRate(membership, csrfToken, id, {
-        ...terms,
+    executeToggle: (rate, nextActive, operationId) =>
+      ratesApi.reviseExcursionRate(membership, csrfToken, rate.id, {
+        ...pickExcursionRateTerms(rate),
         active: nextActive,
         operation_id: operationId,
-        expected_revision: revision,
+        expected_revision: rate.revision,
       }),
     activeOf: (rate) => rate.active,
     onSuccess: (updated) => {

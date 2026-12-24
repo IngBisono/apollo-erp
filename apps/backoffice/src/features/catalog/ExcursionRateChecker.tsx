@@ -4,7 +4,6 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type {
   ExcursionRateOption,
   ExcursionRateOptionsQuery,
-  ExcursionRateQuoteLine,
   ExcursionRatesApi,
 } from "../../api/excursion-rates-api";
 import type { ExcursionDirectory } from "../../api/excursions-api";
@@ -17,11 +16,11 @@ import { StatePanel } from "../../components/StatePanel";
 import { es } from "../../i18n/es";
 import { AgencyPicker } from "./AgencyPicker";
 import { isValidCalendarDate, todayInSantoDomingo } from "./catalog-format";
+import { ExcursionQuoteTable } from "./ExcursionQuoteTable";
 import {
   type ExcursionRateNameResolvers,
   formatExcursionCapacity,
 } from "./excursion-rates-helpers";
-import { formatAgeAmount } from "./rates-helpers";
 
 const copy = es.catalog.excursionRates;
 const checker = copy.checker;
@@ -64,35 +63,9 @@ function readDraft(draft: CheckerDraft): {
   };
 }
 
-function QuoteLine({
-  line,
-  option,
-}: {
-  line: ExcursionRateQuoteLine;
-  option: ExcursionRateOption;
-}) {
-  const concept =
-    line.concept === "unit" && option.unit_name ? option.unit_name : checker.concepts[line.concept];
-  return (
-    <tr>
-      <th scope="row">{concept}</th>
-      <td data-label={checker.columns.quantity} className="align-right tabular-amount">
-        {line.quantity}
-      </td>
-      <td data-label={checker.columns.unitAmount} className="align-right tabular-amount">
-        {formatAgeAmount(line.unit_amount, option.currency)}
-      </td>
-      <td data-label={checker.columns.subtotal} className="align-right tabular-amount">
-        {line.subtotal === null ? checker.pendingSubtotal : `${line.subtotal} ${option.currency}`}
-      </td>
-    </tr>
-  );
-}
-
 function QuoteOption({ option, shift }: { option: ExcursionRateOption; shift: string }) {
   const titleId = useId();
   const capacity = formatExcursionCapacity(option);
-  const { lines, total, total_status } = option.quote;
   return (
     <article className="excursion-checker-result" aria-labelledby={titleId}>
       <div className="excursion-result-header">
@@ -101,37 +74,7 @@ function QuoteOption({ option, shift }: { option: ExcursionRateOption; shift: st
         </h4>
         {capacity && <span className="help">{capacity}</span>}
       </div>
-      <table className="dense-table data-table-responsive" aria-labelledby={titleId}>
-        <thead>
-          <tr>
-            <th scope="col">{checker.columns.concept}</th>
-            <th scope="col" className="align-right">
-              {checker.columns.quantity}
-            </th>
-            <th scope="col" className="align-right">
-              {checker.columns.unitAmount}
-            </th>
-            <th scope="col" className="align-right">
-              {checker.columns.subtotal}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => (
-            <QuoteLine key={line.concept} line={line} option={option} />
-          ))}
-        </tbody>
-      </table>
-      {total_status === "calculated" && total !== null ? (
-        <p className="rate-quote-total tabular-amount">
-          {checker.total(`${total} ${option.currency}`)}
-        </p>
-      ) : (
-        <div>
-          <p className="rate-quote-total">{checker.totalPending}</p>
-          <p className="help align-right">{checker.totalPendingHelp}</p>
-        </div>
-      )}
+      <ExcursionQuoteTable quote={option.quote} rate={option} aria-labelledby={titleId} />
     </article>
   );
 }

@@ -9,6 +9,7 @@ import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { es } from "../../i18n/es";
+import { ExcursionRateFields } from "./ExcursionRateFields";
 import type { useExcursionReservation } from "./excursion-reservation";
 import { LodgingPicker } from "./LodgingPicker";
 import type { ReservationFormValues } from "./reservation-helpers";
@@ -23,6 +24,7 @@ export function ExcursionReservationFields({
   draft,
   existing,
   model,
+  reactivate,
   pending,
 }: {
   api: ExcursionsApi;
@@ -32,6 +34,7 @@ export function ExcursionReservationFields({
   draft: ReservationFormValues["excursion"];
   existing?: ExcursionReservation;
   model: ReturnType<typeof useExcursionReservation>;
+  reactivate: boolean;
   pending: boolean;
 }) {
   const id = useId();
@@ -421,34 +424,15 @@ export function ExcursionReservationFields({
           )}
         </div>
       </fieldset>
-      <fieldset className="editor catalog-editor" disabled={pending}>
-        <legend>{copy.blocks.rate}</legend>
-        <p className="badge badge-inactive">{es.reservations.pricing.ratePendingBadge}</p>
-        <label className="catalog-checkbox" htmlFor={`${id}-pending`}>
-          <input
-            id={`${id}-pending`}
-            type="checkbox"
-            checked={draft.pendingSignature === model.rateSignature}
-            aria-invalid={!!errors.excursion?.pendingSignature}
-            aria-describedby={
-              errors.excursion?.pendingSignature ? `${id}-pending-error` : undefined
-            }
-            onChange={(event) =>
-              setValue(
-                "excursion.pendingSignature",
-                event.target.checked ? model.rateSignature : "",
-                editValues,
-              )
-            }
-          />
-          {copy.pendingConfirm}
-        </label>
-        {errors.excursion?.pendingSignature && (
-          <p id={`${id}-pending-error`} className="field-error">
-            {errors.excursion.pendingSignature.message}
-          </p>
-        )}
-      </fieldset>
+      <ExcursionRateFields
+        pricing={model.pricing}
+        shifts={model.excursionQuery.data?.shifts ?? []}
+        existing={existing}
+        reactivate={reactivate}
+        units={draft.units}
+        errors={errors.excursion}
+        pending={pending}
+      />
     </>
   );
 }

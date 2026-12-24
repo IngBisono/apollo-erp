@@ -588,6 +588,12 @@ export function OperationsListView({
         }}
       />
 
+      {search.type === "all" && effectiveMode !== "all" && (
+        <p className="status lab-notice" role="status">
+          {es.operations.filters.modeTransfersOnlyNotice}
+        </p>
+      )}
+
       {search.closed && (
         <p className="status lab-notice" role="status">
           {es.operations.withdrawn.notice}

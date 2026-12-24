@@ -80,3 +80,83 @@ test('membership history rejects raw PostgreSQL and noncanonical occurrence inst
       page: 1, has_more: false })), /Contract mismatch/);
   }
 });
+
+test('transfer reservation routes accept free (0.00) and 14-digit calculated totals and reject leading zeros', async () => {
+  const contract = createResponseContract(document);
+  const resId = '00000000-0000-4000-8000-000000000021';
+  const routeId = '00000000-0000-4000-8000-000000000022';
+  const originId = '00000000-0000-4000-8000-000000000023';
+  const destId = '00000000-0000-4000-8000-000000000024';
+  const zoneId = '00000000-0000-4000-8000-000000000025';
+  const rateId = '00000000-0000-4000-8000-000000000026';
+  const reservationUrl = url.replace('/session', `/reservations/${resId}`);
+  const freeRoute = {
+    id: routeId,
+    origin_id: originId,
+    origin_name: 'Aeropuerto Punta Cana',
+    destination_id: destId,
+    destination_name: 'Hotel Sol Bávaro',
+    mode: 'shared',
+    scheduled_at: '2030-01-15T15:30:00-04:00',
+    business_date: '2030-01-15',
+    flight: null,
+    zone_id: zoneId,
+    rate_status: 'authorized',
+    rate: {
+      id: rateId,
+      revision: 1,
+      amount: '450.50',
+      child_amount: '225.25',
+      infant_amount: '0.00',
+      charge_unit: 'person',
+      currency: 'USD',
+      vehicle: 'Bus Res',
+      max_passengers: 20,
+    },
+    total: '0.00',
+    total_status: 'calculated',
+    kind: 'arrival',
+    lead_name: null,
+    adults: null,
+    children: null,
+    infants: null,
+    effective: { lead_name: 'Infante gratuito', adults: 0, children: 0, infants: 1 },
+  };
+  const baseReservation = {
+    id: resId,
+    code: 'R-000001',
+    type: 'transfer',
+    status: 'active',
+    status_reason: null,
+    branch_id: null,
+    holder_name: 'Infante gratuito',
+    email: null,
+    phone: null,
+    adults: 0,
+    children: 0,
+    infants: 1,
+    members: [],
+    language: null,
+    public_notes: null,
+    internal_notes: null,
+    source: 'office',
+    channel: 'b2c',
+    agency_id: null,
+    agency_name: null,
+    contact_id: null,
+    agency_reference: null,
+    representative_user_id: null,
+    revision: 1,
+    routes: [freeRoute],
+  };
+  await contract.observe(reservationUrl, 'GET', response({ data: baseReservation }));
+  await contract.observe(reservationUrl, 'GET', response({
+    data: { ...baseReservation, routes: [{ ...freeRoute, total: '29969999999970.03' }] },
+  }));
+  await assert.rejects(
+    contract.observe(reservationUrl, 'GET', response({
+      data: { ...baseReservation, routes: [{ ...freeRoute, total: '00.00' }] },
+    })),
+    /Contract mismatch/,
+  );
+});

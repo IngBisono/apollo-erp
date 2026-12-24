@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { ExcursionRateOption } from "../src/api/excursion-rates-api";
 import type { Excursion } from "../src/api/excursions-api";
 import type {
   ExcursionReservation,
@@ -999,10 +1000,88 @@ function excursionPickup(supplier: string | null) {
       };
 }
 
+export const PERSON_RATE_ID = "c1111111-1111-4111-8111-111111111131";
+export const UNIT_RATE_ID = "c1111111-1111-4111-8111-111111111132";
+
+type ExcursionRateTerms = Omit<ExcursionRateOption, "quote">;
+
+/** Applies to every shift and leaves infants undeclared. */
+export const personExcursionRate: ExcursionRateTerms = {
+  id: PERSON_RATE_ID,
+  revision: 1,
+  shift_id: null,
+  charge_unit: "person",
+  currency: "USD",
+  amount: "95.00",
+  child_amount: "50.00",
+  infant_amount: null,
+  max_passengers: null,
+  unit_name: null,
+  unit_capacity: null,
+};
+
+export const unitExcursionRate: ExcursionRateTerms = {
+  ...personExcursionRate,
+  id: UNIT_RATE_ID,
+  shift_id: SHIFT_ID,
+  charge_unit: "unit",
+  amount: "120.00",
+  child_amount: null,
+  unit_name: "Buggy",
+  unit_capacity: 2,
+};
+
+/** Plays the server: the screen only shows the amounts it receives. */
+export function quoteExcursionRate(
+  rate: ExcursionRateTerms,
+  party: { adults: number; children: number; infants: number; units?: number },
+): ExcursionRateOption {
+  const line = (
+    concept: ExcursionRateOption["quote"]["lines"][number]["concept"],
+    quantity: number,
+    unit_amount: string | null,
+  ) => ({
+    concept,
+    quantity,
+    unit_amount,
+    subtotal: unit_amount === null ? null : (Number(unit_amount) * quantity).toFixed(2),
+  });
+  const people = party.adults + party.children + party.infants;
+  const lines =
+    rate.charge_unit === "unit"
+      ? [
+          line(
+            "unit",
+            Math.max(party.units ?? 0, Math.ceil(people / (rate.unit_capacity ?? 1))),
+            rate.amount,
+          ),
+        ]
+      : rate.charge_unit === "group"
+        ? [line("group", 1, rate.amount)]
+        : [
+            line("adult", party.adults, rate.amount),
+            line("child", party.children, rate.child_amount),
+            line("infant", party.infants, rate.infant_amount),
+          ].filter(({ quantity }) => quantity > 0);
+  const declared = lines.every(({ subtotal }) => subtotal !== null);
+  return {
+    ...rate,
+    quote: {
+      lines,
+      total: declared
+        ? lines.reduce((sum, { subtotal }) => sum + Number(subtotal), 0).toFixed(2)
+        : null,
+      total_status: declared ? "calculated" : "rule_pending",
+    },
+  };
+}
+
 export async function installExcursionReservationBackend(page: Page) {
   await installMockReservationsBackend(page);
   type ExcursionWrite = Extract<ReservationCreate | ReservationRevision, { type: "excursion" }>;
   const writes: ExcursionWrite[] = [];
+  let rates: readonly ExcursionRateTerms[] = [];
+  let rejection: string | undefined;
   let saved: ExcursionReservation | undefined;
   let previous: ExcursionReservation | null = null;
   const endpoint = "/api/apollo/v1";
@@ -1039,6 +1118,16 @@ export async function installExcursionReservationBackend(page: Page) {
         },
       });
     }
+    if (path === `${endpoint}/rates/excursions/options`) {
+      const number = (name: string) => Number(url.searchParams.get(name) ?? 0);
+      const party = {
+        adults: number("adults"),
+        children: number("children"),
+        infants: number("infants"),
+        units: number("units"),
+      };
+      return respond({ data: rates.map((rate) => quoteExcursionRate(rate, party)) });
+    }
     const foundSupplier = SUPPLIERS.find(
       (supplier) => path === `${endpoint}/parties/suppliers/${supplier.id}`,
     );
@@ -1049,6 +1138,11 @@ export async function installExcursionReservationBackend(page: Page) {
     ) {
       const command = request.postDataJSON() as ReservationCreate | ReservationRevision;
       if (command.type !== "excursion") return route.fallback();
+      if (rejection) {
+        const code = rejection;
+        rejection = undefined;
+        return respond({ error: { code } }, 409);
+      }
       writes.push(command);
       previous = saved ?? null;
       const input = command.excursion;
@@ -1056,6 +1150,35 @@ export async function installExcursionReservationBackend(page: Page) {
       const configuredTime = pickup ? pickup.time : null;
       const configuredLocation = pickup ? pickup.location : null;
       const { operation_id: _operation, expected_revision, ...header } = command;
+      const choice = input.rate;
+      const chosen =
+        choice.choice === "authorized" ? rates.find((rate) => rate.id === choice.id) : undefined;
+      const units = choice.choice === "authorized" ? choice.units : undefined;
+      const frozen = chosen && quoteExcursionRate(chosen, { ...header, units });
+      const { shift_id: _shift, quote, ...terms } = frozen ?? {};
+      const price: Pick<
+        ExcursionReservation["excursion"],
+        "rate_status" | "rate" | "lines" | "total" | "total_status"
+      > =
+        choice.choice === "keep" && saved
+          ? saved.excursion
+          : quote
+            ? {
+                rate_status: "authorized",
+                rate: {
+                  ...(terms as Omit<ExcursionRateOption, "quote" | "shift_id">),
+                  units: chosen?.charge_unit === "unit" ? (quote.lines[0]?.quantity ?? null) : null,
+                },
+                ...quote,
+              }
+            : {
+                rate_status: "pending",
+                rate: null,
+                lines: [],
+                total: null,
+                total_status: "rate_pending",
+              };
+      const { rate_status, rate, lines, total, total_status } = price;
       saved = {
         ...header,
         id: EXCURSION_RESERVATION_ID,
@@ -1087,8 +1210,11 @@ export async function installExcursionReservationBackend(page: Page) {
           lodging_id: input.lodging_id ?? null,
           supplier_id: input.supplier_id ?? null,
           details: input.details ?? null,
-          rate_status: "pending",
-          total: null,
+          rate_status,
+          rate,
+          lines,
+          total,
+          total_status,
           pickup: {
             time: input.pickup.time ?? configuredTime,
             location: input.pickup.location ?? configuredLocation,
@@ -1174,5 +1300,13 @@ export async function installExcursionReservationBackend(page: Page) {
     }
     return route.fallback();
   });
-  return { writes };
+  return {
+    writes,
+    setRates: (next: readonly ExcursionRateTerms[]) => {
+      rates = next;
+    },
+    rejectNextWrite: (code: string) => {
+      rejection = code;
+    },
+  };
 }

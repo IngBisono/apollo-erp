@@ -254,7 +254,7 @@ final readonly class ReservationController
                 $input['expected_revision'],
                 $header,
                 $type === 'transfer' ? $this->parseRoutes($raw['routes'], $creating) : [],
-                $type === 'excursion' ? $this->parseExcursion($raw['excursion']) : null,
+                $type === 'excursion' ? $this->parseExcursion($raw['excursion'], $creating) : null,
                 $implicitTransfer,
                 $reactivate,
             ))];
@@ -320,7 +320,7 @@ final readonly class ReservationController
         }, $routes);
     }
 
-    private function parseExcursion(mixed $raw): ExcursionReservationInput
+    private function parseExcursion(mixed $raw, bool $creating): ExcursionReservationInput
     {
         if (! $raw instanceof stdClass || ! ($raw->pickup ?? null) instanceof stdClass || ! ($raw->rate ?? null) instanceof stdClass) {
             throw new ReservationFieldInvalid('excursion');
@@ -339,7 +339,6 @@ final readonly class ReservationController
             'time'     => ['present', 'nullable', 'string', 'regex:'.ExcursionReservationInput::TIME_PATTERN],
             'location' => ['present', 'nullable', 'string', 'max:200', self::SINGLE_LINE, self::NONBLANK],
         ]);
-        $this->validate((array) $raw->rate, ['choice' => ['required', 'in:pending']]);
 
         return new ExcursionReservationInput(
             $input['excursion_id'],
@@ -351,6 +350,7 @@ final readonly class ReservationController
             $pickup['time'],
             $pickup['location'],
             $input['details'] ?? null,
+            $this->parseRateChoice((array) $raw->rate, $creating, true),
         );
     }
 
@@ -375,7 +375,7 @@ final readonly class ReservationController
     }
 
     /** @param array<string, mixed> $rate */
-    private function parseRateChoice(array $rate, bool $creating): RateChoice
+    private function parseRateChoice(array $rate, bool $creating, bool $withUnits = false): RateChoice
     {
         $choice = $rate['choice'] ?? null;
         if (! is_string($choice) || ! in_array($choice, RateChoice::CHOICES, true)) {
@@ -399,9 +399,10 @@ final readonly class ReservationController
             'choice'   => ['required', 'in:authorized'],
             'id'       => $this->idRules(required: true),
             'revision' => ['required', 'integer:strict', 'between:1,2147483647'],
+            ...($withUnits ? ['units' => ['sometimes', 'required', 'integer:strict', 'between:1,'.RateChoice::MAX_UNITS]] : []),
         ]);
 
-        return RateChoice::authorized($validated['id'], $validated['revision']);
+        return RateChoice::authorized($validated['id'], $validated['revision'], $validated['units'] ?? null);
     }
 
     /** @return array<string, mixed> */

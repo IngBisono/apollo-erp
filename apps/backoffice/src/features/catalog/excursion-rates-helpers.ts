@@ -30,6 +30,26 @@ const copy = es.catalog.excursionRates;
 
 export type ExcursionRateTerms = Omit<ExcursionRateCreate, "operation_id" | "expected_revision">;
 
+/** Exactly the terms a write accepts, whatever else the source carries. */
+export function pickExcursionRateTerms(source: ExcursionRateTerms): ExcursionRateTerms {
+  return {
+    excursion_id: source.excursion_id,
+    shift_id: source.shift_id,
+    agency_id: source.agency_id,
+    charge_unit: source.charge_unit,
+    currency: source.currency,
+    amount: source.amount,
+    child_amount: source.child_amount,
+    infant_amount: source.infant_amount,
+    max_passengers: source.max_passengers,
+    unit_name: source.unit_name,
+    unit_capacity: source.unit_capacity,
+    starts_on: source.starts_on,
+    ends_on: source.ends_on,
+    active: source.active,
+  };
+}
+
 /** Fields whose meaning depends on the charge unit. */
 type ExcursionUnitValues = AgeAmountsDraft & {
   amount: string;
@@ -118,7 +138,7 @@ export function buildExcursionRateTerms(
   if (!amount.ok || Object.keys(errors).length > 0) return { terms: null, errors };
   return {
     errors: {},
-    terms: {
+    terms: pickExcursionRateTerms({
       excursion_id: values.excursion_id,
       shift_id: values.shift_id || null,
       agency_id: values.agency_id || null,
@@ -132,7 +152,7 @@ export function buildExcursionRateTerms(
       starts_on: values.starts_on,
       ends_on: inclusiveLastDayToExclusiveEnd(values.last_valid_on),
       active: values.active,
-    },
+    }),
   };
 }
 

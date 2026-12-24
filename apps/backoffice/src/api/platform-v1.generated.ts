@@ -631,13 +631,13 @@ export interface paths {
         };
         /**
          * List reservations
-         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.
+         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
         /**
          * Create a reservation
-         * @description Requires reservations.write and an explicit reservation type. Excursions require contact, available date and shift, and confirmation of a pending rate. Replay with the same actor and operation ID returns the recorded snapshot.
+         * @description Requires reservations.write and an explicit reservation type. Excursions require contact, an available date and shift, and an explicit rate choice. Pending is accepted only when no authorized rate is compatible; the chosen rate is frozen in the revision. Replay with the same actor and operation ID returns the recorded snapshot.
          */
         readonly post: operations["createReservation"];
         readonly delete?: never;
@@ -740,7 +740,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise a reservation
-         * @description Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.
+         * @description Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. Keep preserves a frozen rate only while its excursion or route, date, shift or mode, agency and passengers are unchanged. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.
          */
         readonly patch: operations["reviseReservation"];
         readonly trace?: never;
@@ -940,7 +940,7 @@ export interface paths {
         };
         /**
          * Find authorized excursion rate options
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer and currency, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer, currency, charge unit and unit name, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.
          */
         readonly get: operations["getExcursionRateOptions"];
         readonly put?: never;
@@ -2763,12 +2763,70 @@ export interface components {
             readonly id: components["schemas"]["Uuid"];
             readonly revision: number;
             readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared. */
+            readonly infant_amount: string | null;
             /** @enum {string} */
             readonly charge_unit: "service" | "person";
             /** @enum {string} */
             readonly currency: "USD" | "DOP" | "EUR";
             readonly vehicle: string;
             readonly max_passengers: number;
+        };
+        readonly ReservationExcursionRateChoiceCreate: {
+            /** @constant */
+            readonly choice: "authorized";
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /** @description Only for unit rates. Defaults to the fewest units that carry every passenger and cannot be lower. */
+            readonly units?: number;
+        } | {
+            /** @constant */
+            readonly choice: "pending";
+        };
+        readonly ReservationExcursionRateChoiceRevision: {
+            /** @constant */
+            readonly choice: "authorized";
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /** @description Only for unit rates. Defaults to the fewest units that carry every passenger and cannot be lower. */
+            readonly units?: number;
+        } | {
+            /** @constant */
+            readonly choice: "pending";
+        } | {
+            /** @constant */
+            readonly choice: "keep";
+        };
+        readonly ReservationFrozenExcursionRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** @description Units charged. Present for unit rates and null otherwise. */
+            readonly units: number | null;
         };
         readonly ReservationRouteSnapshot: {
             readonly id: components["schemas"]["Uuid"];
@@ -2784,6 +2842,7 @@ export interface components {
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
             readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            /** @description 0.00 is a free total. Null means there is no amount yet. */
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";
@@ -2815,6 +2874,7 @@ export interface components {
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
             readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            /** @description 0.00 is a free total. Null means there is no amount yet. */
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";
@@ -2843,10 +2903,22 @@ export interface components {
                 readonly time: string | null;
                 readonly location: string | null;
             };
-            readonly rate: {
-                /** @constant */
-                readonly choice: "pending";
+            readonly rate: components["schemas"]["ReservationExcursionRateChoiceCreate"];
+        };
+        readonly ReservationExcursionRevisionInput: {
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly service_date: string;
+            readonly shift_id: components["schemas"]["Uuid"];
+            readonly lodging_id?: components["schemas"]["Uuid"] | null;
+            /** @description Internal. Omit to preserve the supplier on edit. Null clears the assignment. */
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+            readonly details?: string | null;
+            readonly pickup: {
+                readonly time: string | null;
+                readonly location: string | null;
             };
+            readonly rate: components["schemas"]["ReservationExcursionRateChoiceRevision"];
         };
         readonly ReservationExcursionPickup: {
             readonly time: string | null;
@@ -2871,9 +2943,15 @@ export interface components {
             readonly shift_name: string;
             readonly shift_time: string;
             readonly pickup: components["schemas"]["ReservationExcursionPickup"];
-            /** @constant */
-            readonly rate_status: "pending";
-            readonly total: null;
+            /** @enum {string} */
+            readonly rate_status: "authorized" | "pending";
+            readonly rate: components["schemas"]["ReservationFrozenExcursionRate"] | null;
+            /** @description Frozen breakdown of the total. Empty while the rate is pending. */
+            readonly lines: readonly components["schemas"]["ExcursionRateQuoteLine"][];
+            /** @description 0.00 is a free total. Null means there is no amount yet. */
+            readonly total: string | null;
+            /** @enum {string} */
+            readonly total_status: "calculated" | "rule_pending" | "rate_pending";
             /** @description Internal. Omit to preserve the supplier on edit. Null clears the assignment. */
             readonly supplier_id?: components["schemas"]["Uuid"] | null;
         };
@@ -3206,7 +3284,7 @@ export interface components {
             readonly agency_reference?: string | null;
             /** @constant */
             readonly type: "excursion";
-            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+            readonly excursion: components["schemas"]["ReservationExcursionRevisionInput"];
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
@@ -3225,7 +3303,7 @@ export interface components {
             readonly representative_user_id: number;
             /** @constant */
             readonly type: "excursion";
-            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+            readonly excursion: components["schemas"]["ReservationExcursionRevisionInput"];
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
@@ -3243,7 +3321,7 @@ export interface components {
             readonly source: "office";
             /** @constant */
             readonly type: "excursion";
-            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+            readonly excursion: components["schemas"]["ReservationExcursionRevisionInput"];
         };
         readonly ReservationResponse: {
             readonly data: components["schemas"]["Reservation"];
@@ -3368,7 +3446,7 @@ export interface components {
                 readonly code: "validation_failed";
                 readonly message: string;
                 /** @enum {string} */
-                readonly field?: "type" | "email" | "excursion" | "excursion.shift_id" | "excursion.lodging_id" | "excursion.supplier_id";
+                readonly field?: "type" | "email" | "excursion" | "excursion.shift_id" | "excursion.lodging_id" | "excursion.supplier_id" | "excursion.rate.units";
             };
         };
         /**
@@ -3432,8 +3510,8 @@ export interface components {
             readonly holder_name: string;
             /** @description Shift time in America/Santo_Domingo. */
             readonly time: string;
-            /** @constant */
-            readonly rate_status: "pending";
+            /** @enum {string} */
+            readonly rate_status: "authorized" | "pending";
             readonly excursion_name: string;
             readonly shift_name: string;
             readonly pickup: {
@@ -6230,6 +6308,8 @@ export interface operations {
                 readonly adults: string;
                 readonly children: string;
                 readonly infants: string;
+                /** @description Units to price in unit rates, from 1 to 2997. A rate that needs more units to carry every passenger uses its own minimum, so read the priced quantity from the quote line. Person and group rates ignore it. */
+                readonly units?: string;
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */

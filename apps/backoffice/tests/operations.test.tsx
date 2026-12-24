@@ -22,6 +22,7 @@ import type {
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
 import { OperationsPage } from "../src/app/pages/OperationsPage";
+import { createBusinessRouter } from "../src/app/router";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { todayInSantoDomingo } from "../src/features/catalog/catalog-format";
 import { OperationDetailView } from "../src/features/operations/OperationDetailView";
@@ -46,6 +47,7 @@ import {
 } from "../src/lib/url-filters";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   cleanup();
 });
@@ -3093,5 +3095,149 @@ describe("F33a no-show UI", () => {
       reason: "Pasajero llegó con demora del vuelo",
     });
     detailView.unmount();
+  });
+
+  it("shows mode notice only when type is all and mode is chosen, and hides it for transfer or all modes", async () => {
+    const listServices = vi.fn<OperationsApi["listServices"]>().mockResolvedValue({
+      data: [baseService],
+      page: 1,
+      has_more: false,
+      as_of: baseService.as_of,
+    });
+    const view = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({ listServices })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+      {
+        ...createDefaultOperationsUrlSearch(),
+        date: "2026-12-20",
+      },
+    );
+
+    expect(await screen.findByText("R-0101")).toBeTruthy();
+    expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "private");
+    expect(await screen.findByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "transfer");
+    await waitFor(() =>
+      expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull(),
+    );
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "all");
+    expect(await screen.findByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "all");
+    await waitFor(() =>
+      expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull(),
+    );
+    view.unmount();
+  });
+
+  it("normalizes /app/operaciones search params via router middleware including type=excursion&mode=private", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        if (parsed.pathname === "/api/apollo/v1/operations/services") {
+          requestedUrls.push(parsed.search);
+          return new Response(
+            JSON.stringify({
+              data: [baseService],
+              page: 1,
+              has_more: false,
+              as_of: baseService.as_of,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const snapshot = {
+      status: "ready" as const,
+      csrfToken: "csrf-synth",
+      identity: {
+        user_id: 7,
+        operator_id: "alcega-rd",
+        memberships: [fullOpsMembership],
+      },
+      membership: fullOpsMembership,
+    };
+    const fakeGateway: AuthGateway = {
+      getSnapshot: () => snapshot,
+      subscribe: () => () => {},
+      onCacheClear: vi.fn(() => () => {}),
+      bootstrap: vi.fn(),
+      selectMembership: vi.fn(),
+      revalidateActiveMembership: vi.fn(),
+      logout: vi.fn(),
+      invalidate: vi.fn(),
+      syncFromAccessWorkspace: vi.fn(),
+      getLoginUrl: vi.fn(() => "/access"),
+      navigateToLogin: vi.fn(),
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createBusinessRouter({
+      authGateway: fakeGateway,
+      queryClient,
+      onNavigateExternal: vi.fn(),
+      history: createMemoryHistory({
+        initialEntries: ["/app/operaciones?type=excursion&mode=private&page=1"],
+      }),
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("R-0101")).toBeTruthy();
+    const modeSelect = screen.getByLabelText<HTMLSelectElement>(es.operations.filters.mode);
+    expect(modeSelect.disabled).toBe(true);
+    expect(modeSelect.value).toBe("all");
+    await waitFor(() => expect(requestedUrls.some((q) => !q.includes("mode="))).toBe(true));
+
+    await act(async () => {
+      await router.navigate({
+        to: "/app/operaciones",
+        search: {
+          ...createDefaultOperationsUrlSearch(),
+          type: "excursion",
+          mode: "private",
+          page: 1,
+        },
+        replace: true,
+      });
+    });
+    expect(router.state.location.searchStr).toBe("?type=excursion");
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "all");
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "private");
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?mode=private"));
+    expect(screen.getByText(es.operations.filters.modeTransfersOnlyNotice)).toBeTruthy();
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "excursion");
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?type=excursion"));
+    expect(modeSelect.disabled).toBe(true);
+    expect(modeSelect.value).toBe("all");
+    expect(screen.queryByText(es.operations.filters.modeTransfersOnlyNotice)).toBeNull();
   });
 });

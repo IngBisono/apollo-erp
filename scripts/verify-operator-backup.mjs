@@ -106,9 +106,10 @@ try {
   source.sql(
     "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,status,status_reason,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office','cancelled','Synthetic cancellation reason',2);" +
-    "INSERT INTO apollo_reservation_excursions (operator_id,reservation_id,excursion_id,excursion_name,service_date,shift_id,shift_name,shift_time,pickup_time,pickup_location,pickup_time_overridden,pickup_location_overridden) VALUES " +
+    "INSERT INTO apollo_reservation_excursions (operator_id,reservation_id,excursion_id,excursion_name,service_date,shift_id,shift_name,shift_time,pickup_time,pickup_location,pickup_time_overridden,pickup_location_overridden,rate_status,rate_id,rate_revision,rate_charge_unit,rate_currency,rate_amount,rate_unit_name,rate_unit_capacity,rate_units,rate_lines,total_amount,total_status) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000013','10000000-0000-4000-a000-000000000009','Synthetic backup excursion','2031-01-01'," +
-    "'10000000-0000-4000-a000-000000000010','Morning','09:00','08:15','Main lobby',true,true);" +
+    "'10000000-0000-4000-a000-000000000010','Morning','09:00','08:15','Main lobby',true,true,'authorized','10000000-0000-4000-a000-000000000018',1,'unit','USD',75.50,'Synthetic buggy',2,2," +
+    "'[{\"concept\":\"unit\",\"quantity\":2,\"unit_amount\":\"75.50\",\"subtotal\":\"151.00\"}]',151.00,'calculated');" +
     "UPDATE apollo_reservations SET status='suspended',status_reason='Synthetic suspension reason',revision=2 WHERE operator_id='operator-i21' AND id='10000000-0000-4000-a000-000000000006';" +
     "INSERT INTO apollo_operations_services (operator_id,id,route_id,reservation_id,branch_id) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000014','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',null);" +
@@ -282,6 +283,12 @@ try {
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','reservation_id','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_routes','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_routes','rate_child_amount','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_excursions','total_amount','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_excursions','rate_lines','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_excursions','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_excursions','reservation_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_excursions','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','SELECT') " +
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','INSERT') " +
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','UPDATE') " +
