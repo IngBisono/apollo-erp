@@ -6,11 +6,16 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierRead;
+use Apollo\Rates\Contracts\ExcursionRateOptions;
+use Apollo\Rates\Contracts\ExcursionRateQuote;
+use Apollo\Rates\Contracts\ExcursionRateSearch;
 use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Application\ResolveExcursionRate;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
@@ -25,11 +30,11 @@ use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
-use Apollo\Reservations\Domain\TransferTotalCalculator;
 use Apollo\Reservations\Domain\VoucherProjection;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
+$loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
 $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 
 $id = '00000000-0000-4000-8000-000000000013';
@@ -84,13 +89,6 @@ fails(fn () => new ReservationRouteInput(
     RateChoice::pending(),
 ), InvalidArgumentException::class);
 
-// Exact fixed-point decimal pricing without float.
-check(TransferTotalCalculator::calculate('service', '45.00', 0, 2, 1) === ['total' => '45.00', 'total_status' => 'calculated'], 'Service rate total');
-check(TransferTotalCalculator::calculate('person', '12.34', 3, 0, 0) === ['total' => '37.02', 'total_status' => 'calculated'], 'Person rate adults only');
-check(TransferTotalCalculator::calculate('person', '9999999999.99', 999, 0, 0) === ['total' => '9989999999990.01', 'total_status' => 'calculated'], 'Exact large integer multiplication without float');
-check(TransferTotalCalculator::calculate('person', '12.34', 2, 1, 0) === ['total' => null, 'total_status' => 'rule_pending'], 'Person rate with children is rule_pending');
-check(TransferTotalCalculator::calculate('person', '12.34', 2, 0, 1) === ['total' => null, 'total_status' => 'rule_pending'], 'Person rate with infants is rule_pending');
-
 // Header invariants: missing contact allowed, counts independent of members, C1 rejected, multiline notes allowed.
 $header = new ReservationHeaderInput(
     'Ana María Pérez',
@@ -134,12 +132,21 @@ $frozen = FrozenRate::authorized($id, [
     'id'             => $id,
     'revision'       => 1,
     'amount'         => '50.00',
+    'child_amount'   => null,
+    'infant_amount'  => null,
     'charge_unit'    => 'service',
     'currency'       => 'USD',
     'vehicle'        => 'SUV',
     'max_passengers' => 4,
 ], 2, 0, 0);
 check($frozen->total === '50.00' && $frozen->totalStatus === 'calculated', 'Frozen rate computes total');
+$aged = static fn (?string $child, ?string $infant, int ...$ages): FrozenRate => FrozenRate::authorized($id, [
+    'id'             => $id, 'revision' => 1, 'amount' => '50.00', 'child_amount' => $child, 'infant_amount' => $infant,
+    'charge_unit'    => 'person', 'currency' => 'USD', 'vehicle' => 'SUV', 'max_passengers' => 9,
+], ...$ages);
+check($aged('20.50', '0.00', 2, 2, 1)->total === '141.00' && $aged('20.50', '0.00', 2, 2, 1)->rate['child_amount'] === '20.50', 'Declared ages are charged and frozen');
+check($aged('20.50', '0.00', 0, 0, 1)->total === '0.00' && $aged('20.50', '0.00', 0, 0, 1)->totalStatus === 'calculated', 'A free total is a calculated amount');
+check($aged(null, '0.00', 2, 1, 0)->total === null && $aged(null, '0.00', 2, 1, 0)->totalStatus === 'rule_pending', 'An undeclared child amount is never estimated');
 
 $voucher = VoucherProjection::fromReservation([
     'id'                     => $id,
@@ -270,6 +277,106 @@ fails(fn () => new ReservationCommand($id, $id, 0, $header, [], $excursion), Res
 fails(fn () => new ReservationCommand($id, $id, 0, $header, [$routeA], $excursion), InvalidArgumentException::class);
 fails(fn () => new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, '24:00', null, null), InvalidArgumentException::class);
 fails(fn () => new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, null, null, str_repeat('a', 2001)), InvalidArgumentException::class);
+
+// Excursion rate choice: explicit, revalidated and frozen.
+$excursionHeader = static fn (int $adults, int $children = 0, int $infants = 0): ReservationHeaderInput => new ReservationHeaderInput(
+    'Ana', null, '8095550100', $adults, $children, $infants, [], null, null, null, 'office', null, null, null, false, null,
+);
+$chosen = static fn (?RateChoice $choice, string $date = '2031-01-01'): ExcursionReservationInput => new ExcursionReservationInput($id, $date, $otherId, null, null, false, '07:30', null, null, $choice);
+$legacyExcursionFingerprint = hash('sha256', json_encode([$id, 0, $excursionHeader(2)->fingerprintData(), ['excursion' => [
+    'excursionId' => $id, 'serviceDate' => '2031-01-01', 'shiftId' => $otherId, 'lodgingId' => null, 'supplierId' => null, 'hasSupplier' => false,
+    'pickupTime'  => '07:30', 'pickupLocation' => null, 'details' => null,
+]]], JSON_THROW_ON_ERROR));
+$excursionFingerprint = static fn (?RateChoice $choice): string => (new ReservationCommand($id, $id, 0, $excursionHeader(2), [], $chosen($choice)))->fingerprint();
+check($excursionFingerprint(null) === $legacyExcursionFingerprint && $excursionFingerprint(RateChoice::pending()) === $legacyExcursionFingerprint,
+    'Excursions recorded before rates still replay');
+check(count(array_unique(array_map($excursionFingerprint, [null, RateChoice::authorized($id, 1), RateChoice::authorized($id, 2), RateChoice::authorized($id, 1, 1), RateChoice::authorized($id, 1, 2)]))) === 5,
+    'Rate, revision and units are part of the excursion intent');
+fails(fn () => $excursionFingerprint(RateChoice::keep()), InvalidArgumentException::class);
+foreach ([0, RateChoice::MAX_UNITS + 1] as $units) {
+    fails(fn () => RateChoice::authorized($id, 1, $units), InvalidArgumentException::class);
+}
+fails(fn () => new ReservationCommand($id, $id, 0, $header, [new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', null, RateChoice::authorized($id, 1, 2))]), InvalidArgumentException::class);
+
+$rateCatalog = new class implements ExcursionRateOptions
+{
+    /** @var list<array<string, mixed>> */
+    public array $rates = [];
+
+    public ?ExcursionRateSearch $last = null;
+
+    public function options(string $operator, ExcursionRateSearch $search): array
+    {
+        $this->last = $search;
+
+        return array_map(static fn (array $rate): array => [
+            ...$rate, 'quote' => ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants),
+        ], $this->rates);
+    }
+};
+$excursionRate = static fn (array $changes): array => [...[
+    'id'             => $id, 'revision' => 1, 'shift_id' => null, 'charge_unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child_amount' => null,
+    'infant_amount'  => null, 'max_passengers' => null, 'unit_name' => null, 'unit_capacity' => null,
+], ...$changes];
+$excursionPricing = new ResolveExcursionRate($rateCatalog);
+$price = static fn (?RateChoice $choice, ReservationHeaderInput $who, ?array $before = null, bool $reactivate = false, string $date = '2031-01-01'): array => $excursionPricing->resolve('operator', $chosen($choice, $date), $who, $before, $reactivate);
+$refused = static function (callable $work, string $code): void {
+    try {
+        $work();
+    } catch (ReservationConflict $conflict) {
+        check($conflict->errorCode === $code, 'Expected '.$code.', got '.$conflict->errorCode);
+
+        return;
+    }
+    check(false, 'Expected '.$code);
+};
+$pendingRate = ['rate_status' => 'pending', 'rate' => null, 'lines' => [], 'total' => null, 'total_status' => 'rate_pending'];
+check($price(null, $excursionHeader(2)) === $pendingRate, 'Without a compatible rate the excursion is pending and has no amount');
+$refused(fn () => $price(RateChoice::authorized($id, 1), $excursionHeader(2)), 'rate_changed');
+$rateCatalog->rates = [$excursionRate(['child_amount' => '40.00', 'infant_amount' => '0.00'])];
+$refused(fn () => $price(null, $excursionHeader(2)), 'rate_available');
+$refused(fn () => $price(RateChoice::authorized($id, 2), $excursionHeader(2)), 'rate_changed');
+$family = $price(RateChoice::authorized($id, 1), $excursionHeader(2, 1, 1));
+check($family['total'] === '200.00' && $family['total_status'] === 'calculated' && count($family['lines']) === 3 && $family['rate']['units'] === null
+    && ! array_key_exists('quote', $family['rate']), 'The chosen rate, lines and total are frozen');
+check($rateCatalog->last == new ExcursionRateSearch($id, $otherId, '2031-01-01', 2, 1, 1), 'The rate is searched for the exact service');
+check($price(RateChoice::authorized($id, 1), $excursionHeader(0, 0, 1))['total'] === '0.00', 'A free excursion has a calculated total');
+$rateCatalog->rates = [$excursionRate([])];
+$undeclared = $price(RateChoice::authorized($id, 1), $excursionHeader(2, 1));
+check($undeclared['rate_status'] === 'authorized' && $undeclared['total'] === null && $undeclared['total_status'] === 'rule_pending', 'Undeclared children leave the total pending');
+fails(fn () => $price(RateChoice::authorized($id, 1, 1), $excursionHeader(2)), ReservationFieldInvalid::class);
+$rateCatalog->rates = [$excursionRate(['charge_unit' => 'unit', 'unit_name' => 'Buggy', 'unit_capacity' => 2])];
+mt_srand(20261226);
+for ($i = 0; $i < 200; $i++) {
+    [$adults, $children, $infants] = [mt_rand(1, 20), mt_rand(0, 20), mt_rand(0, 20)];
+    $minimum = intdiv($adults + $children + $infants + 1, 2);
+    $who = $excursionHeader($adults, $children, $infants);
+    $extra = mt_rand(0, 5);
+    check($price(RateChoice::authorized($id, 1), $who)['rate']['units'] === $minimum, 'Units default to the minimum');
+    check($price(RateChoice::authorized($id, 1, $minimum + $extra), $who)['total'] === 80 * ($minimum + $extra).'.00', 'More units are charged as chosen');
+    if ($minimum > 1) {
+        fails(fn () => $price(RateChoice::authorized($id, 1, $minimum - 1), $who), ReservationFieldInvalid::class);
+    }
+}
+
+// Keep preserves the frozen amounts; reactivation revalidates them.
+$frozenExcursion = $price(RateChoice::authorized($id, 1, 3), $excursionHeader(2));
+$before = ['agency_id' => null, 'adults' => 2, 'children' => 0, 'infants' => 0,
+    'excursion'        => ['excursion_id' => $id, 'service_date' => '2031-01-01', 'shift_id' => $otherId, ...$frozenExcursion]];
+$rateCatalog->rates[0] = [...$rateCatalog->rates[0], 'revision' => 2, 'amount' => '95.00'];
+check($price(RateChoice::keep(), $excursionHeader(2), $before) === $frozenExcursion, 'Keep never recalculates');
+$refused(fn () => $price(RateChoice::keep(), $excursionHeader(2), $before, true), 'rate_changed');
+foreach ([
+    fn () => $price(RateChoice::keep(), $excursionHeader(3), $before),
+    fn () => $price(RateChoice::keep(), $excursionHeader(2), $before, false, '2031-01-08'),
+    fn () => $price(RateChoice::keep(), $excursionHeader(2), [...$before, 'agency_id' => $otherId]),
+    fn () => $price(RateChoice::keep(), $excursionHeader(2), [...$before, 'excursion' => [...$before['excursion'], 'shift_id' => $id]]),
+] as $contextChanged) {
+    $refused($contextChanged, 'rate_selection_required');
+}
+$rateCatalog->rates[0] = [...$rateCatalog->rates[0], 'revision' => 1, 'amount' => '80.00'];
+check($price(RateChoice::keep(), $excursionHeader(2), $before, true) === $frozenExcursion, 'Reactivation keeps the frozen units of a rate that is still valid');
+check(ResolveExcursionRate::choiceFrom(['rate_status' => 'pending', 'total' => null]) == RateChoice::pending(), 'Excursions recorded before rates restore as pending');
 
 $access = new class($id) implements OperatorAccess
 {

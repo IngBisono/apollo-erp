@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-q9+u9prAuuCS52M06xm8lkivmwW2anhdUxxtgbk7SEI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-HhhBOY61JV+tCIdEkosFOklOhAMhpuzSwy25c6VKaS8='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1117,6 +1117,14 @@ textarea.input {
   border-radius: 5px;
   background: var(--canvas);
   cursor: pointer;
+}
+.rate-option-terms {
+  display: block;
+}
+.rate-option-details {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 0;
 }
 .internal-note-box {
   padding: 8px 10px;
@@ -3123,7 +3131,7 @@ pre {
 <section class="api-operation" aria-labelledby="listReservations">
 <h2 id="listReservations" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations</h2>
 <p><code>listReservations</code> · Sesión autenticada</p>
-<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.</p>
+<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3282,7 +3290,7 @@ pre {
 <section class="api-operation" aria-labelledby="createReservation">
 <h2 id="createReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations</h2>
 <p><code>createReservation</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.write and an explicit reservation type. Excursions require contact, available date and shift, and confirmation of a pending rate. Replay with the same actor and operation ID returns the recorded snapshot.</p>
+<p lang="en">Requires reservations.write and an explicit reservation type. Excursions require contact, an available date and shift, and an explicit rate choice. Pending is accepted only when no authorized rate is compatible; the chosen rate is frozen in the revision. Replay with the same actor and operation ID returns the recorded snapshot.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3531,7 +3539,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseReservation">
 <h2 id="reviseReservation" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</h2>
 <p><code>reviseReservation</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.</p>
+<p lang="en">Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. Keep preserves a frozen rate only while its excursion or route, date, shift or mode, agency and passengers are unchanged. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4117,7 +4125,7 @@ pre {
 <section class="api-operation" aria-labelledby="getExcursionRateOptions">
 <h2 id="getExcursionRateOptions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/options</h2>
 <p><code>getExcursionRateOptions</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer and currency, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer, currency, charge unit and unit name, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4188,6 +4196,16 @@ pre {
     &quot;schema&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;units&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;Units to price in unit rates, from 1 to 2997. A rate that needs more units to carry every passenger uses its own minimum, so read the priced quantity from the quote line. Person and group rates ignore it.&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[1-9][0-9]{0,2}|1[0-9]{3}|2[0-8][0-9]{2}|29[0-8][0-9]|299[0-7])$&quot;
     }
   }
 ]</code></pre></details>
@@ -10504,6 +10522,8 @@ pre {
     &quot;id&quot;,
     &quot;revision&quot;,
     &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
     &quot;charge_unit&quot;,
     &quot;currency&quot;,
     &quot;vehicle&quot;,
@@ -10521,6 +10541,30 @@ pre {
     &quot;amount&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared.&quot;
     },
     &quot;charge_unit&quot;: {
       &quot;type&quot;: &quot;string&quot;,
@@ -10547,6 +10591,239 @@ pre {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;minimum&quot;: 1,
       &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationExcursionRateChoiceCreate" tabindex="-1"><details><summary>ReservationExcursionRateChoiceCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationExcursionRateChoiceCreate: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;,
+        &quot;id&quot;,
+        &quot;revision&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;authorized&quot;
+        },
+        &quot;id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;units&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2997,
+          &quot;description&quot;: &quot;Only for unit rates. Defaults to the fewest units that carry every passenger and cannot be lower.&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;pending&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationExcursionRateChoiceRevision" tabindex="-1"><details><summary>ReservationExcursionRateChoiceRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationExcursionRateChoiceRevision: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;,
+        &quot;id&quot;,
+        &quot;revision&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;authorized&quot;
+        },
+        &quot;id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;units&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2997,
+          &quot;description&quot;: &quot;Only for unit rates. Defaults to the fewest units that carry every passenger and cannot be lower.&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;pending&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;keep&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationFrozenExcursionRate" tabindex="-1"><details><summary>ReservationFrozenExcursionRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationFrozenExcursionRate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;revision&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
+    &quot;max_passengers&quot;,
+    &quot;unit_name&quot;,
+    &quot;unit_capacity&quot;,
+    &quot;units&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ],
+      &quot;description&quot;: &quot;person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;,
+      &quot;examples&quot;: [
+        &quot;0.10&quot;,
+        &quot;9999999999.99&quot;
+      ],
+      &quot;description&quot;: &quot;Amount per adult, per group or per unit, depending on charge_unit.&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for group rates and null otherwise.&quot;
+    },
+    &quot;unit_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for unit rates and null otherwise, for example a vehicle or a buggy.&quot;
+    },
+    &quot;unit_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers carried by each unit. Required for unit rates and null otherwise.&quot;
+    },
+    &quot;units&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2997
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Units charged. Present for unit rates and null otherwise.&quot;
     }
   }
 }</code></pre></details></div>
@@ -10642,12 +10919,13 @@ pre {
       &quot;anyOf&quot;: [
         {
           &quot;type&quot;: &quot;string&quot;,
-          &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,12}\\.[0-9]{2})$&quot;
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,13})\\.[0-9]{2}$&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
         }
-      ]
+      ],
+      &quot;description&quot;: &quot;0.00 is a free total. Null means there is no amount yet.&quot;
     },
     &quot;total_status&quot;: {
       &quot;type&quot;: &quot;string&quot;,
@@ -10960,7 +11238,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ReservationExcursionInput" tabindex="-1"><details><summary>ReservationExcursionInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ReservationExcursionInput" tabindex="-1"><details><summary>ReservationExcursionInput</summary><p>Referencias: <a href="#schemas-ReservationExcursionRateChoiceCreate">ReservationExcursionRateChoiceCreate</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationExcursionInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -11048,17 +11326,99 @@ pre {
       }
     },
     &quot;rate&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceCreate&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationExcursionRevisionInput" tabindex="-1"><details><summary>ReservationExcursionRevisionInput</summary><p>Referencias: <a href="#schemas-ReservationExcursionRateChoiceRevision">ReservationExcursionRateChoiceRevision</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationExcursionRevisionInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;excursion_id&quot;,
+    &quot;service_date&quot;,
+    &quot;shift_id&quot;,
+    &quot;pickup&quot;,
+    &quot;rate&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;service_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;lodging_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Internal. Omit to preserve the supplier on edit. Null clears the assignment.&quot;
+    },
+    &quot;details&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;pickup&quot;: {
       &quot;type&quot;: &quot;object&quot;,
       &quot;additionalProperties&quot;: false,
       &quot;required&quot;: [
-        &quot;choice&quot;
+        &quot;time&quot;,
+        &quot;location&quot;
       ],
       &quot;properties&quot;: {
-        &quot;choice&quot;: {
-          &quot;type&quot;: &quot;string&quot;,
-          &quot;const&quot;: &quot;pending&quot;
+        &quot;time&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;location&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 200
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
         }
       }
+    },
+    &quot;rate&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceRevision&quot;
     }
   }
 }</code></pre></details></div>
@@ -11166,7 +11526,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ReservationExcursionSnapshot" tabindex="-1"><details><summary>ReservationExcursionSnapshot</summary><p>Referencias: <a href="#schemas-ReservationExcursionPickup">ReservationExcursionPickup</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ReservationExcursionSnapshot" tabindex="-1"><details><summary>ReservationExcursionSnapshot</summary><p>Referencias: <a href="#schemas-ExcursionRateQuoteLine">ExcursionRateQuoteLine</a> · <a href="#schemas-ReservationExcursionPickup">ReservationExcursionPickup</a> · <a href="#schemas-ReservationFrozenExcursionRate">ReservationFrozenExcursionRate</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationExcursionSnapshot: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -11181,7 +11541,10 @@ pre {
     &quot;shift_time&quot;,
     &quot;pickup&quot;,
     &quot;rate_status&quot;,
-    &quot;total&quot;
+    &quot;rate&quot;,
+    &quot;lines&quot;,
+    &quot;total&quot;,
+    &quot;total_status&quot;
   ],
   &quot;properties&quot;: {
     &quot;excursion_id&quot;: {
@@ -11233,10 +11596,48 @@ pre {
     },
     &quot;rate_status&quot;: {
       &quot;type&quot;: &quot;string&quot;,
-      &quot;const&quot;: &quot;pending&quot;
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationFrozenExcursionRate&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;lines&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 3,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateQuoteLine&quot;
+      },
+      &quot;description&quot;: &quot;Frozen breakdown of the total. Empty while the rate is pending.&quot;
     },
     &quot;total&quot;: {
-      &quot;type&quot;: &quot;null&quot;
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,13})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;0.00 is a free total. Null means there is no amount yet.&quot;
+    },
+    &quot;total_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;calculated&quot;,
+        &quot;rule_pending&quot;,
+        &quot;rate_pending&quot;
+      ]
     },
     &quot;supplier_id&quot;: {
       &quot;anyOf&quot;: [
@@ -13519,7 +13920,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-ExcursionReservationRevision" tabindex="-1"><details><summary>ExcursionReservationRevision</summary><p>Referencias: <a href="#schemas-ReservationExcursionInput">ReservationExcursionInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ExcursionReservationRevision" tabindex="-1"><details><summary>ExcursionReservationRevision</summary><p>Referencias: <a href="#schemas-ReservationExcursionRevisionInput">ReservationExcursionRevisionInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ExcursionReservationRevision: JSON" lang="en"><code>{
   &quot;oneOf&quot;: [
     {
@@ -13676,7 +14077,7 @@ pre {
           &quot;const&quot;: &quot;excursion&quot;
         },
         &quot;excursion&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRevisionInput&quot;
         }
       },
       &quot;not&quot;: {
@@ -13823,7 +14224,7 @@ pre {
           &quot;const&quot;: &quot;excursion&quot;
         },
         &quot;excursion&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRevisionInput&quot;
         }
       },
       &quot;not&quot;: {
@@ -13964,7 +14365,7 @@ pre {
           &quot;const&quot;: &quot;excursion&quot;
         },
         &quot;excursion&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRevisionInput&quot;
         }
       },
       &quot;not&quot;: {
@@ -14708,7 +15109,8 @@ pre {
             &quot;excursion&quot;,
             &quot;excursion.shift_id&quot;,
             &quot;excursion.lodging_id&quot;,
-            &quot;excursion.supplier_id&quot;
+            &quot;excursion.supplier_id&quot;,
+            &quot;excursion.rate.units&quot;
           ]
         }
       }
@@ -14992,7 +15394,10 @@ pre {
     },
     &quot;rate_status&quot;: {
       &quot;type&quot;: &quot;string&quot;,
-      &quot;const&quot;: &quot;pending&quot;
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
     },
     &quot;excursion_name&quot;: {
       &quot;type&quot;: &quot;string&quot;,

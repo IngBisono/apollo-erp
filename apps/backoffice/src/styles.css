@@ -1080,6 +1080,14 @@ textarea.input {
   background: var(--canvas);
   cursor: pointer;
 }
+.rate-option-terms {
+  display: block;
+}
+.rate-option-details {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 0;
+}
 .internal-note-box {
   padding: 8px 10px;
   border: 1px solid var(--line);

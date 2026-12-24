@@ -88,8 +88,8 @@ final readonly class PostgresReservationCalendar implements ReservationCalendarS
                 $join->on('exc.operator_id', '=', 'res.operator_id')->on('exc.reservation_id', '=', 'res.id');
             })
             ->whereBetween('exc.service_date', [$from, $to])
-            ->selectRaw("exc.service_date, exc.shift_time, 'pending', NULL::uuid, NULL, NULL, NULL, NULL::uuid, NULL::uuid,
-                exc.excursion_name, exc.shift_name, exc.pickup_time, exc.pickup_location");
+            ->selectRaw('exc.service_date, exc.shift_time, exc.rate_status, NULL::uuid, NULL, NULL, NULL, NULL::uuid, NULL::uuid,
+                exc.excursion_name, exc.shift_name, exc.pickup_time, exc.pickup_location');
 
         $inactiveTransfers = $this->withLastActiveSchedule($this->reservations($operator, $branchId, 'transfer', $inactive))
             ->crossJoin(new Expression("LATERAL jsonb_array_elements(departure.after->'routes') AS snapshot(route)"))
@@ -106,9 +106,12 @@ final readonly class PostgresReservationCalendar implements ReservationCalendarS
                 NULL, NULL, NULL::time, NULL");
 
         $inactiveExcursions = $this->withLastActiveSchedule($this->reservations($operator, $branchId, 'excursion', $inactive))
+            ->join('apollo_reservation_excursions as exc', function ($join): void {
+                $join->on('exc.operator_id', '=', 'res.operator_id')->on('exc.reservation_id', '=', 'res.id');
+            })
             ->whereRaw("(departure.after->'excursion'->>'service_date')::date BETWEEN ? AND ?", [$from, $to])
             ->selectRaw("(departure.after->'excursion'->>'service_date')::date, (departure.after->'excursion'->>'shift_time')::time,
-                'pending', NULL::uuid, NULL, NULL, NULL, NULL::uuid, NULL::uuid,
+                exc.rate_status, NULL::uuid, NULL, NULL, NULL, NULL::uuid, NULL::uuid,
                 departure.after->'excursion'->>'excursion_name', departure.after->'excursion'->>'shift_name',
                 (departure.after->'excursion'->'pickup'->>'time')::time, departure.after->'excursion'->'pickup'->>'location'");
 

@@ -80,7 +80,8 @@ final readonly class PostgresExcursionRateStore implements ExcursionRateStore
             ->orderBy('charge_unit')->orderByRaw('normalized_unit_name NULLS FIRST')->orderBy('currency')->orderBy('id')->get();
 
         return array_map(static fn (array $rate): array => array_intersect_key($rate, array_flip(self::OPTION_FIELDS)),
-            RatePriority::forShift(RatePriority::forBuyer(array_values($rows->map($this->snapshot(...))->all()))));
+            RatePriority::forShift(RatePriority::forBuyer(array_values($rows->map(
+                fn (stdClass $row): array => [...$this->snapshot($row), 'normalized_unit_name' => $row->normalized_unit_name])->all()))));
     }
 
     public function save(AuthorizedActor $actor, ExcursionRateCommand $command, ?array $before): array

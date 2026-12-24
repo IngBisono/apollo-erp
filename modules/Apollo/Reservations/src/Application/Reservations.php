@@ -66,6 +66,7 @@ final readonly class Reservations
         private TransferRateOptions $rates,
         private RouteSync $routeSync,
         private ResolveExcursion $resolveExcursion,
+        private ResolveExcursionRate $resolveExcursionRate,
         private SupplierRead $supplierRead,
         private ReservationClock $clock,
     ) {}
@@ -314,7 +315,10 @@ final readonly class Reservations
         $asNew = $command->reactivate || $command->restore !== null;
         $this->validateAttribution($operator, $command, $before, $asNew);
         if ($command->excursion !== null) {
-            $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $asNew);
+            $excursion = [
+                ...$this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $asNew),
+                ...$this->resolveExcursionRate->resolve($operator, $command->excursion, $command->header, $before, $command->reactivate),
+            ];
             $after = $this->store->save($actor, $command, [], $before, $excursion);
             if ($after['status'] === ReservationStatus::Suspended->value) {
                 // Operations receives these changes when the reservation is reactivated.
@@ -601,6 +605,7 @@ final readonly class Reservations
                     ($pickup['time_overridden'] ?? false) ? ($pickup['time'] ?? null) : null,
                     ($pickup['location_overridden'] ?? false) ? ($pickup['location'] ?? null) : null,
                     $exc['details'] ?? null,
+                    ResolveExcursionRate::choiceFrom($exc),
                 ),
                 restore: $command,
             );

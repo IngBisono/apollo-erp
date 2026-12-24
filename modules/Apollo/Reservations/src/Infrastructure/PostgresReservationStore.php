@@ -26,6 +26,9 @@ use stdClass;
 
 final readonly class PostgresReservationStore implements ReservationStore
 {
+    private const EXCURSION_RATE_FIELDS = ['id', 'revision', 'charge_unit', 'currency', 'amount', 'child_amount', 'infant_amount',
+        'max_passengers', 'unit_name', 'unit_capacity', 'units'];
+
     public function __construct(private ConnectionInterface $database) {}
 
     public function atomic(string $operator, string $operationId, callable $work): array
@@ -115,7 +118,7 @@ final readonly class PostgresReservationStore implements ReservationStore
             $query->where('route.mode', $filters['mode']);
         }
         if (isset($filters['rate_status'])) {
-            $query->whereRaw("COALESCE(route.rate_status, CASE WHEN exc.reservation_id IS NOT NULL THEN 'pending' END) = ?", [$filters['rate_status']]);
+            $query->whereRaw('COALESCE(route.rate_status, exc.rate_status) = ?', [$filters['rate_status']]);
         }
 
         if ($search !== null) {
@@ -275,6 +278,8 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'rate_id'             => $rate->rate['id'] ?? null,
                 'rate_revision'       => $rate->rate['revision'] ?? null,
                 'rate_amount'         => $rate->rate['amount'] ?? null,
+                'rate_child_amount'   => $rate->rate['child_amount'] ?? null,
+                'rate_infant_amount'  => $rate->rate['infant_amount'] ?? null,
                 'rate_charge_unit'    => $rate->rate['charge_unit'] ?? null,
                 'rate_currency'       => $rate->rate['currency'] ?? null,
                 'rate_vehicle'        => $rate->rate['vehicle'] ?? null,
@@ -359,7 +364,13 @@ final readonly class PostgresReservationStore implements ReservationStore
     private function saveExcursion(string $operator, string $id, array $excursion): void
     {
         $pickup = $excursion['pickup'];
-        unset($excursion['pickup']);
+        $rate = $excursion['rate'];
+        $excursion['rate_lines'] = $rate === null ? null : json_encode($excursion['lines'], JSON_THROW_ON_ERROR);
+        $excursion['total_amount'] = $excursion['total'];
+        unset($excursion['pickup'], $excursion['rate'], $excursion['lines'], $excursion['total']);
+        foreach (self::EXCURSION_RATE_FIELDS as $field) {
+            $excursion['rate_'.$field] = $rate[$field] ?? null;
+        }
         foreach (['time', 'location', 'instructions', 'configuration_id', 'configuration_revision', 'configured_time',
             'configured_location', 'time_overridden', 'location_overridden'] as $field) {
             $excursion['pickup_'.$field] = $pickup[$field];
@@ -438,6 +449,8 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'id'             => $route->rate_id,
                 'revision'       => (int) $route->rate_revision,
                 'amount'         => (string) $route->rate_amount,
+                'child_amount'   => $route->rate_child_amount,
+                'infant_amount'  => $route->rate_infant_amount,
                 'charge_unit'    => $route->rate_charge_unit,
                 'currency'       => $route->rate_currency,
                 'vehicle'        => $route->rate_vehicle,
@@ -511,8 +524,28 @@ final readonly class PostgresReservationStore implements ReservationStore
             'lodging_id'     => $row->lodging_id,
             'supplier_id'    => $row->supplier_id,
             'details'        => $row->details,
-            'rate_status'    => 'pending',
-            'total'          => null,
+            'rate_status'    => $row->rate_status,
+            'rate'           => $row->rate_status === 'authorized' ? [
+                'id'             => $row->rate_id,
+                'revision'       => (int) $row->rate_revision,
+                'charge_unit'    => $row->rate_charge_unit,
+                'currency'       => $row->rate_currency,
+                'amount'         => (string) $row->rate_amount,
+                'child_amount'   => $row->rate_child_amount,
+                'infant_amount'  => $row->rate_infant_amount,
+                'max_passengers' => $row->rate_max_passengers === null ? null : (int) $row->rate_max_passengers,
+                'unit_name'      => $row->rate_unit_name,
+                'unit_capacity'  => $row->rate_unit_capacity === null ? null : (int) $row->rate_unit_capacity,
+                'units'          => $row->rate_units === null ? null : (int) $row->rate_units,
+            ] : null,
+            'lines' => array_map(static fn (array $line): array => [
+                'concept'     => $line['concept'],
+                'quantity'    => $line['quantity'],
+                'unit_amount' => $line['unit_amount'],
+                'subtotal'    => $line['subtotal'],
+            ], json_decode($row->rate_lines ?? '[]', true, flags: JSON_THROW_ON_ERROR)),
+            'total'          => $row->total_amount,
+            'total_status'   => $row->total_status,
             'pickup'         => [
                 'time'                   => $row->pickup_time === null ? null : substr($row->pickup_time, 0, 5),
                 'location'               => $row->pickup_location,
@@ -548,6 +581,8 @@ final readonly class PostgresReservationStore implements ReservationStore
         $reservation['type'] ??= 'transfer';
         $reservation += ['status' => 'active', 'status_reason' => null];
         if ($reservation['type'] === 'excursion') {
+            // Snapshots predating excursion rates were always pending.
+            $reservation['excursion'] += ['rate' => null, 'lines' => [], 'total_status' => 'rate_pending'];
             $pickup = $reservation['excursion']['pickup'];
             $reservation['excursion']['pickup']['pending'] = ExcursionPickup::isPending($pickup['time'], $pickup['location']);
 
@@ -563,6 +598,10 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'infants'   => null,
             ];
             unset($route['classification']);
+            if (($route['rate'] ?? null) !== null) {
+                // Rates frozen before age pricing never declared these amounts.
+                $route['rate'] += ['child_amount' => null, 'infant_amount' => null];
+            }
             $route['effective'] = RouteTravelers::effective($route, $reservation);
         }
 

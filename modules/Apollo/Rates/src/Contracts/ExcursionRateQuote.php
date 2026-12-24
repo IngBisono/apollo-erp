@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Apollo\Rates\Contracts;
 
 use Apollo\Rates\Domain\Money;
+use Apollo\Rates\Domain\RateCharges;
 use InvalidArgumentException;
 
 /** Reproducible breakdown of an excursion rate. The same rate and quantities always give the same result. */
 final class ExcursionRateQuote
 {
+    /** One unit per passenger at the largest passenger count. */
+    public const MAX_UNITS = 2997;
+
     /**
      * An undeclared child or infant amount leaves the total as rule_pending; it is never estimated.
      *
@@ -24,7 +28,7 @@ final class ExcursionRateQuote
             throw new InvalidArgumentException('Invalid excursion quote quantities.');
         }
 
-        return self::total(match ($rate['charge_unit']) {
+        return RateCharges::total(match ($rate['charge_unit']) {
             'person' => [
                 ['adult', $adults, $rate['amount']],
                 ['child', $children, $rate['child_amount']],
@@ -56,29 +60,5 @@ final class ExcursionRateQuote
         }
 
         return $units ?? $minimum;
-    }
-
-    /**
-     * @param  list<array{string, int, ?string}>  $charges
-     * @return array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string}
-     */
-    private static function total(array $charges): array
-    {
-        $lines = [];
-        $total = 0;
-        $pending = false;
-        foreach ($charges as [$concept, $quantity, $amount]) {
-            if ($quantity === 0) {
-                continue;
-            }
-            $subtotal = $amount === null ? null : Money::multiply(Money::cents($amount), $quantity);
-            $pending = $pending || $subtotal === null;
-            $total = Money::add($total, $subtotal ?? 0);
-            $lines[] = ['concept' => $concept, 'quantity' => $quantity, 'unit_amount' => $amount,
-                'subtotal'        => $subtotal === null ? null : Money::format($subtotal)];
-        }
-
-        return ['lines'    => $lines, 'total' => $pending ? null : Money::format($total),
-            'total_status' => $pending ? 'rule_pending' : 'calculated'];
     }
 }

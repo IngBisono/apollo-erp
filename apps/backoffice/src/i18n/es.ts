@@ -1564,7 +1564,7 @@ export const es = {
       reactivateKeepRate:
         "Esta es la tarifa guardada. Al reactivar se comprueba que siga vigente; si cambió, tendrás que elegir otra.",
       reactivateKeepPending:
-        "Esta ruta tenía la tarifa pendiente. Al reactivar se comprueba si ya existe una tarifa autorizada; si la hay, tendrás que elegirla.",
+        "Este servicio tenía la tarifa pendiente. Al reactivar se comprueba si ya existe una tarifa autorizada; si la hay, tendrás que elegirla.",
       reactivateDeniedTitle: "No tienes permiso para reactivar reservaciones",
       reactivateDeniedDescription:
         "Para reactivar hacen falta los permisos de suspender y de modificar reservaciones.",
@@ -1724,6 +1724,21 @@ export const es = {
       manualLocationRequired: "Indica el lugar o desactiva la modificación.",
       pendingConfirm: "Confirmo guardar esta excursión con tarifa pendiente",
       pendingRequired: "Confirma que deseas guardar con tarifa pendiente.",
+      rateNeedsData:
+        "Completa la excursión, la fecha, el turno, los pasajeros y, si la venta es de agencia, la agencia para consultar las tarifas.",
+      rateGone: "La tarifa que habías elegido ya no está vigente. Elige otra de la lista.",
+      units: "Cantidad de unidades",
+      changeUnits: "Cambiar cantidad",
+      unitsHint: (minimum: number, name: string) =>
+        `Mínimo ${minimum} × ${name} para llevar a todos los pasajeros. Puedes subir la cantidad, no bajarla.`,
+      unitsInvalid: (minimum: number, maximum: number) =>
+        `Indica una cantidad entera entre ${minimum} y ${maximum}.`,
+      unitsLoading: "Calculando el total para esta cantidad…",
+      unitsQuoteError: "No se pudo calcular el total para esta cantidad.",
+      unitsRejected: "El servidor no aceptó esta cantidad. Revisa el mínimo y vuelve a guardar.",
+      total: "Total",
+      estimatedTotal: (amount: string) => `Total estimado: ${amount}`,
+      breakdown: "Desglose del precio",
       details: "Detalles",
       detailsHelp: "Información interna de muestreo. Máximo 2000 caracteres.",
       detailsTooLong: "Escribe hasta 2000 caracteres.",
@@ -1875,9 +1890,9 @@ export const es = {
       keepPendingNotice:
         "Esta reservación sigue con tarifa pendiente. Puedes guardar otros cambios o consultar si ya existen tarifas vigentes.",
       rateChangedParamsNotice:
-        "Cambiaron datos que afectan el precio; debes seleccionar una tarifa vigente o guardar con tarifa pendiente.",
+        "Cambiaron datos que afectan el precio. Revisa la tarifa y vuelve a elegir antes de guardar.",
       optionsPromptNotice:
-        "Elige explícitamente una de las tarifas autorizadas disponibles para esta ruta y fecha:",
+        "Elige explícitamente una de las tarifas autorizadas disponibles para este servicio y fecha:",
       optionsLoading: "Consultando tarifas autorizadas…",
       optionsError: "No se pudieron consultar las opciones de tarifa.",
       optionsEmptyPendingNotice:
@@ -1890,7 +1905,7 @@ export const es = {
         rate_changed:
           "La tarifa que habías elegido cambió o ya no está vigente en el catálogo. Actualizamos las opciones disponibles y conservamos tus datos: elige otra tarifa y vuelve a guardar.",
         rate_available:
-          "Mientras completabas la reserva apareció al menos una tarifa autorizada disponible para esta ruta. Actualizamos las opciones y conservamos tus datos: elige una antes de guardar.",
+          "Mientras completabas la reserva apareció al menos una tarifa autorizada disponible para este servicio. Actualizamos las opciones y conservamos tus datos: elige una antes de guardar.",
         rate_selection_required:
           "Los datos que determinan el precio cambiaron respecto a la versión guardada y ya no se puede conservar la tarifa anterior. Elige una de las opciones actuales y vuelve a guardar.",
         service_in_progress:

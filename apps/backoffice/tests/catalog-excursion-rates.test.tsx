@@ -418,6 +418,16 @@ describe("excursion rate address and permissions", () => {
     ).toEqual({ tab: "tarifas-excursion" });
   });
 
+  it("reads the identifiers of an address in lower case", () => {
+    expect(
+      parseCatalogUrlSearch({
+        tab: "tarifas-excursion",
+        excursion_id: saona.id.toUpperCase(),
+        shift_id: morning.id.toUpperCase(),
+      }),
+    ).toMatchObject({ excursion_id: saona.id, shift_id: morning.id });
+  });
+
   it("uses the same permissions as transfer rates", () => {
     for (const capability of ["reservations.view", "sales.view", "finance.view"]) {
       expect(hasCatalogTabAccess(membership(capability), "tarifas-excursion")).toBe(true);
@@ -638,8 +648,8 @@ describe("excursion rates section", () => {
     expect(editor.getByText("Sin declarar", { selector: "td" })).toBeTruthy();
   });
 
-  it("deactivates with the full terms of the rate", async () => {
-    const { ratesApi } = setup();
+  it("deactivates with the terms of the rate and nothing else it carries", async () => {
+    const { ratesApi } = setup({ rates: [{ ...personRate, future_field: "x" } as ExcursionRate] });
     await screen.findByText("95.00 USD por adulto");
     await userEvent.click(
       screen.getAllByRole("button", { name: es.catalog.actions.deactivate })[0] as HTMLElement,
@@ -742,6 +752,30 @@ describe("excursion price checker", () => {
       expect.anything(),
     );
     await userEvent.type(panel.getByLabelText(copy.checker.adults), "0");
+    expect(panel.queryByText("Total: 190.00 USD")).toBeNull();
+  });
+
+  it("sends the agency only once it is chosen and drops the result when it changes", async () => {
+    const { ratesApi } = setup({
+      api: { getExcursionRateOptions: vi.fn().mockResolvedValue({ data: [calculated] }) },
+    });
+    const sentAgency = () =>
+      vi.mocked(ratesApi.getExcursionRateOptions).mock.lastCall?.[1].agency_id;
+    const panel = await openChecker();
+    await check(panel);
+    expect(await panel.findByText("Total: 190.00 USD")).toBeTruthy();
+    expect(sentAgency()).toBeUndefined();
+
+    const picker = panel.getByRole<HTMLSelectElement>("combobox", { name: /agencia/i });
+    await panel.findByRole("option", { name: /Viajes Caribe/ });
+    await userEvent.selectOptions(picker, agency.id);
+    expect(panel.queryByText("Total: 190.00 USD")).toBeNull();
+    expect(ratesApi.getExcursionRateOptions).toHaveBeenCalledTimes(1);
+    await userEvent.click(panel.getByRole("button", { name: copy.checker.submit }));
+    expect(await panel.findByText("Total: 190.00 USD")).toBeTruthy();
+    expect(sentAgency()).toBe(agency.id);
+
+    await userEvent.selectOptions(picker, "");
     expect(panel.queryByText("Total: 190.00 USD")).toBeNull();
   });
 
