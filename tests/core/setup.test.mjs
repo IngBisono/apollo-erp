@@ -125,7 +125,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
