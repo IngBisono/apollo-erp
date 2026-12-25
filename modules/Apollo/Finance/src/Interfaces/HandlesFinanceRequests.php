@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
+use Symfony\Component\HttpFoundation\Response;
 
 trait HandlesFinanceRequests
 {
@@ -82,8 +83,19 @@ trait HandlesFinanceRequests
 
     private function respond(callable $operation): JsonResponse
     {
+        return $this->guard(fn (): JsonResponse => response()->json($operation()));
+    }
+
+    /**
+     * @template T of Response
+     *
+     * @param  callable(): T  $operation
+     * @return T|JsonResponse
+     */
+    private function guard(callable $operation): Response
+    {
         try {
-            return response()->json($operation());
+            return $operation();
         } catch (AccessDenied) {
             return response()->json(['error' => ['code' => 'access_denied']], 403);
         } catch (FinanceNotFound) {

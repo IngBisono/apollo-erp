@@ -7,6 +7,7 @@ use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
@@ -96,6 +97,7 @@ if (isset($argv[1])) {
             'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
             'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
             'issue'   => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
+            'print'   => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
             // What the reservation module does to its row while cancelling.
             'cancel'  => ['updated' => DB::table('apollo_reservations')->where('id', $input['id'])->update(['status' => 'cancelled', 'status_reason' => 'Motivo', 'revision' => DB::raw('revision + 1')])],
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
@@ -455,7 +457,7 @@ DB::statement('GRANT SELECT ON TABLE public.users, public.companies, public.curr
 DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.partners_partners, public.chatter_followers TO apollo_finance_runtime');
 DB::statement('GRANT USAGE, SELECT ON SEQUENCE public.chatter_followers_id_seq TO apollo_finance_runtime');
 DB::statement('GRANT SELECT ON TABLE public.apollo_reservation_routes, public.apollo_reservation_excursions, public.apollo_catalog_places, public.apollo_parties_profiles,
-    public.apollo_operations_services, public.apollo_operations_missions, public.apollo_operations_mission_services, public.apollo_operations_regularizations TO apollo_finance_runtime');
+    public.apollo_operations_services, public.apollo_operations_missions, public.apollo_operations_mission_services, public.apollo_operations_regularizations, public.apollo_reservation_voucher_settings TO apollo_finance_runtime');
 DB::statement('GRANT SELECT, UPDATE (status, revision) ON TABLE public.apollo_reservations TO apollo_finance_runtime');
 foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as $grant) {
     DB::statement('GRANT '.$grant.' TO apollo_finance_runtime');
@@ -466,12 +468,13 @@ $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $approve($ask($runtimeInvoice['id']));
 check($credited($runtimeInvoice['id']) === '12.00' && $issue($byHand([$runtimeSale['service']]))['total_amount'] === '12.00', 'The runtime role credits and invoices again');
+check(str_starts_with($documents->download($uuid(), $sold['id'])['pdf'], '%PDF-'), 'The runtime role saves and reads a PDF');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

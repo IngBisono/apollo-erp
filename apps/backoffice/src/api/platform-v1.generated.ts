@@ -329,6 +329,32 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/invoices/{id}/pdf": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Download an issued invoice as PDF
+         * @description Requires finance.view. The first download fixes the company details and the logo; every later one returns the same bytes, even after the voucher settings change. Each request is recorded with its actor and instant. An identical retry is recorded once. Another operator's id returns the same 404 as a missing one. The file name only carries the invoice number.
+         */
+        readonly post: operations["downloadFinanceInvoice"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/exchange-rates": {
         readonly parameters: {
             readonly query?: never;
@@ -2958,6 +2984,9 @@ export interface components {
             readonly issued_by_user_id: number;
             readonly issued_at: components["schemas"]["UtcInstant"];
             readonly issued_by_name: string | null;
+        };
+        readonly FinanceInvoiceDownload: {
+            readonly operation_id: components["schemas"]["Uuid"];
         };
         readonly FinanceInvoicePage: {
             readonly data: readonly components["schemas"]["FinanceInvoiceListItem"][];
@@ -6931,6 +6960,40 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceCreditNoteDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly downloadFinanceInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceInvoiceDownload"];
+            };
+        };
+        readonly responses: {
+            /** @description Invoice document */
+            readonly 200: {
+                headers: {
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/pdf": string;
                 };
             };
             readonly default: components["responses"]["Failure"];

@@ -8,10 +8,11 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Reservations\Contracts\CompanyDetails;
 use Apollo\Reservations\Domain\VoucherBrand;
 
 /** Company details, logo and guidance texts printed on vouchers. Only administrators of the whole operator manage them. */
-final readonly class VoucherSettings
+final readonly class VoucherSettings implements CompanyDetails
 {
     private const MANAGE = ['reservations.voucher_settings'];
 
@@ -43,6 +44,13 @@ final readonly class VoucherSettings
         return $current === null
             ? ['brand' => $this->defaults->brand(), 'logo' => $this->defaults->logo()]
             : ['brand' => $current['brand'], 'logo' => $current['logo']];
+    }
+
+    public function of(string $operator): array
+    {
+        ['brand' => $brand, 'logo' => $logo] = $this->printed($operator);
+
+        return ['company' => $brand->company, 'logo' => $logo];
     }
 
     /** @return array<string, mixed> Revision 0 are the values of the installation. */
