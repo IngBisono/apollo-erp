@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +11,7 @@ import {
 } from "../e2e/finance-fixture";
 import type { Membership } from "../src/api/identity-response";
 import type { AuthGateway } from "../src/app/auth-gateway";
+import { createBusinessQueryClient } from "../src/app/query-client";
 import { createBusinessRouter } from "../src/app/router";
 
 function gatewayFor(membership: Membership, userId: number): AuthGateway {
@@ -26,7 +27,7 @@ function gatewayFor(membership: Membership, userId: number): AuthGateway {
     onCacheClear: vi.fn(() => () => {}),
     bootstrap: vi.fn(),
     selectMembership: vi.fn(),
-    revalidateActiveMembership: vi.fn(),
+    revalidateActiveMembership: vi.fn(async () => true),
     logout: vi.fn(),
     invalidate: vi.fn(),
     syncFromAccessWorkspace: vi.fn(),
@@ -65,9 +66,10 @@ export function openFinance(
       });
     }),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const authGateway = gatewayFor(membership, userId);
+  const queryClient = createBusinessQueryClient(authGateway);
   const router = createBusinessRouter({
-    authGateway: gatewayFor(membership, userId),
+    authGateway,
     queryClient,
     onNavigateExternal: vi.fn(),
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -85,3 +87,5 @@ export const button = (scope: HTMLElement, name: string) =>
   within(scope).getByRole("button", { name });
 export const press = async (scope: HTMLElement, name: string) =>
   userEvent.click(button(scope, name));
+/** Amounts keep their currency next to them with a space that never breaks. */
+export const textOf = (element: Element) => element.textContent?.replaceAll("\u00a0", " ");
