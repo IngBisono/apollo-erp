@@ -31,7 +31,9 @@ switch (process.argv[2]) {
   case 'integration': {
     const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'rates'], { cwd: root });
     assert.match(output, /Apollo transfer rates PostgreSQL constraints, audit and exclusion verified/);
+    assert.match(output, /Apollo supplier rates PostgreSQL overlap, contract, retention and guarded rollback verified/);
     assert.match(output, /Apollo transfer rates HTTP and options verified/);
+    assert.match(output, /Apollo supplier rates HTTP, permissions and confidentiality verified/);
     console.log(output);
     break;
   }

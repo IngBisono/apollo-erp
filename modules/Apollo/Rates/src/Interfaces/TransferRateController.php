@@ -23,12 +23,10 @@ final readonly class TransferRateController
     public function index(Request $request): JsonResponse
     {
         return $this->respond(function () use ($request): array {
-            $rules = array_fill_keys(['origin_id', 'zone_id', 'agency_id'], $this->idRules());
-            $params = $this->query($request, $rules + [
-                'mode'     => ['sometimes', 'required', Rule::in(TransferTerms::MODES)],
-                'active'   => ['sometimes', 'required', 'string', 'in:true,false'],
-                'valid_on' => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
-                'page'     => $this->pageRules(),
+            $params = $this->query($request, [
+                ...array_fill_keys(['origin_id', 'zone_id', 'agency_id'], $this->idRules()),
+                'mode' => ['sometimes', 'required', Rule::in(TransferTerms::MODES)],
+                ...$this->stateRules(),
             ]);
 
             return $this->rates->list($params, (int) ($params['page'] ?? 1));
@@ -77,8 +75,7 @@ final readonly class TransferRateController
     {
         return $this->respond(function () use ($request, $id): array {
             $input = $this->command($request, [
-                'operation_id'            => $this->idRules(required: true),
-                'expected_revision'       => ['required', 'integer:strict', $id === null ? 'in:0' : 'between:1,2147483646'],
+                ...$this->commandRules($id),
                 'origin_id'               => $this->idRules(required: true),
                 'zone_id'                 => $this->idRules(required: true),
                 'mode'                    => ['required', Rule::in(TransferTerms::MODES)],

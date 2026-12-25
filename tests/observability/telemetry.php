@@ -41,6 +41,16 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/options', 'GET'
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/private', 'PATCH') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/excursions/options', 'PATCH') === 'other');
+foreach (['supplier-transfers', 'supplier-excursions'] as $supplierRates) {
+    foreach (['GET', 'POST'] as $method) {
+        telemetryCheck(RedMetrics::route('api/apollo/v1/rates/'.$supplierRates, $method) === 'catalog');
+    }
+    foreach (['GET', 'PATCH'] as $method) {
+        telemetryCheck(RedMetrics::route('api/apollo/v1/rates/'.$supplierRates.'/private', $method) === 'catalog');
+    }
+    telemetryCheck(RedMetrics::route('api/apollo/v1/rates/'.$supplierRates.'/private/history', 'GET') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/rates/'.$supplierRates.'/private', 'DELETE') === 'other');
+}
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/calendar', 'GET') === 'catalog');

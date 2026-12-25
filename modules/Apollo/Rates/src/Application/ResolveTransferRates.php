@@ -8,6 +8,7 @@ use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\TransferTerms;
 
 final readonly class ResolveTransferRates implements TransferRateOptions
 {
@@ -29,7 +30,16 @@ final readonly class ResolveTransferRates implements TransferRateOptions
         return $this->store->options($operator, $search, $agency);
     }
 
-    public function activeHub(string $operator, string $originId, string $date): bool
+    /** The stored places of a rate only need to be active while the rate is, so it can still be withdrawn. */
+    public function acceptsService(string $operator, TransferTerms $terms, ?array $before): bool
+    {
+        $validateAll = $terms->active || $before === null;
+
+        return ((! $validateAll && $before['origin_id'] === $terms->originId) || $this->activeHub($operator, $terms->originId, $terms->startsOn))
+            && ((! $validateAll && $before['zone_id'] === $terms->zoneId) || $this->catalog->zoneActive($operator, $terms->zoneId));
+    }
+
+    private function activeHub(string $operator, string $originId, string $date): bool
     {
         $origin = $this->catalog->placeOn($operator, $originId, $date);
 

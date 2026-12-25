@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
+import { agreedExcursion, agreedTransfer, SUPPLIER_COST, withoutCosts } from '../rates/confidential.mjs';
 
 const base = '/reservations';
 const settingsPath = base + '/voucher-settings';
@@ -21,7 +22,9 @@ export function pdfText(pdf) {
       lines.push(Buffer.from(text.replace(/\\([\s\S])/g, (_, char) => ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' })[char] ?? char), 'latin1').swap16().toString('utf16le'));
     }
   }
-  return lines.join(' ');
+  const text = lines.join(' ');
+  assert.ok(!text.includes(SUPPLIER_COST), 'No document prints a supplier cost');
+  return text;
 }
 
 export async function checkReservationsHttp(client, users, fixture) {
@@ -43,7 +46,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     const actor = client();
     const needsMfa = ['administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'].includes(profile);
     await actor.login(user, needsMfa ? { code: fixture('code', user.id) } : {});
-    actors[profile] = (route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user));
+    actors[profile] = withoutCosts((route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user)));
   }
   const admin = actors.administrator;
   const resActor = actors.reservations;
@@ -82,6 +85,10 @@ export async function checkReservationsHttp(client, users, fixture) {
     charge_unit: 'person', currency: 'DOP', amount: '450.50', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
     applies_both_directions: true,
   }))).data;
+
+  // An agreed cost for the same route: reservations, quotes and vouchers never carry it.
+  const carrier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['transport'], partner: { name: 'Transporte Res Acordado' } }))).data.id;
+  await admin('/rates/supplier-transfers', 'POST', cmd(agreedTransfer(carrier, airport, zone, '2030-01-01')));
 
   // Representatives endpoint: reservations.write only, never email/role/membership, excludes technical-support.
   const reps = (await resActor(base + '/representatives')).data;
@@ -716,6 +723,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   const excursionBase = '/excursions';
   const product = (await admin(excursionBase, 'POST', cmd(setup))).data;
   const other = (await admin(excursionBase, 'POST', cmd({ ...setup, name: 'Other synthetic excursion' }))).data;
+  await admin('/rates/supplier-excursions', 'POST', cmd(agreedExcursion(firstSupplier, product.id, '2031-01-01')));
   const [shift, closedShift] = product.shifts;
   const pickupPath = excursionBase + '/' + product.id + '/pickups';
   const pickup = (location, pickup_time, options = {}) => admin(pickupPath, 'POST', cmd({
