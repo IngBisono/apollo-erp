@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Apollo\Operations\Interfaces;
 
 use Apollo\Operations\Application\Operations;
+use Apollo\Operations\Application\ServiceCosts;
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\MissionState;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\ServiceCost;
 use Apollo\Operations\Domain\ServiceIndicators;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,7 @@ final readonly class OperationsController
 
     private const MULTILINE = 'regex:/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]*$/uD';
 
-    public function __construct(private Operations $operations) {}
+    public function __construct(private Operations $operations, private ServiceCosts $costs) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -69,6 +71,31 @@ final readonly class OperationsController
             $params = $this->query($request, ['page' => $this->pageRules()]);
 
             return $this->operations->events($id, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function serviceCosts(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $date = ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'];
+            $params = $this->query($request, [
+                'from'        => $date,
+                'to'          => $date,
+                'supplier_id' => $this->idRules(),
+                'status'      => ['sometimes', 'required', Rule::in(ServiceCost::OWED)],
+                'page'        => $this->pageRules(),
+            ]);
+
+            return $this->costs->list($params['from'], $params['to'], $params['supplier_id'] ?? null, $params['status'] ?? null, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function costs(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $params = $this->query($request, ['page' => $this->pageRules()]);
+
+            return $this->costs->history($id, (int) ($params['page'] ?? 1));
         });
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Operations\Infrastructure;
 
+use Apollo\Operations\Application\CommittedCosts;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
@@ -18,7 +19,7 @@ use stdClass;
 
 final readonly class PostgresRouteSync implements RouteSync
 {
-    public function __construct(private ConnectionInterface $database) {}
+    public function __construct(private ConnectionInterface $database, private CommittedCosts $costs) {}
 
     public function syncRoute(RouteSyncRequest $request): bool
     {
@@ -149,6 +150,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($afterState), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
+        $this->costs->follow($request->operatorId, $missionId);
 
         return true;
     }
@@ -241,6 +243,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($initialMission), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
+        $this->costs->follow($request->operatorId, $missionId);
     }
 
     /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null, driver_id: null, vehicle_id: null} */

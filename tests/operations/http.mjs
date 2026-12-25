@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { agreedExcursion, agreedTransfer, withoutCosts } from '../rates/confidential.mjs';
+import { agreedExcursion, agreedTransfer, SUPPLIER_COST, withoutCosts } from '../rates/confidential.mjs';
 
 export async function checkOperationsHttp(client, users, fixture) {
   fixture('clear-limits');
@@ -98,7 +98,7 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Permission denials: reservations, sales, finance, support-enrolled receive 403 across all operations endpoints.
   for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
-    for (const path of [`${base}/services?date=2033-01-15`, `${base}/services/${missing}`, `${base}/services/${missing}/events`, `${base}/suppliers`]) {
+    for (const path of [`${base}/services?date=2033-01-15`, `${base}/services/${missing}`, `${base}/services/${missing}/events`, `${base}/services/${missing}/costs`, `${base}/service-costs?from=2033-01-15&to=2033-01-15`, `${base}/suppliers`]) {
       assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
     await actors[role](`${base}/missions/${missing}/assignment`, 'POST', cmd({ assignment: null }, 1), 403);
@@ -107,6 +107,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   }
   await ops(`${base}/services/${missing}`, 'GET', undefined, 404);
   await ops(`${base}/services/${missing}/events`, 'GET', undefined, 404);
+  await ops(`${base}/services/${missing}/costs`, 'GET', undefined, 404);
 
   // Operations cannot read rates/transfers or reservations.
   await ops('/rates/transfers', 'GET', undefined, 403);
@@ -634,6 +635,28 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal(adoptedExc.route_changed, false);
   assert.equal(adoptedExc.assignment.supplier_id, excursionSupplier.id);
 
+  // The cost of the agreed rate is read apart, by whoever manages costs, and never by the rest of the profiles.
+  const costPath = `${base}/services/${excAssignedRow.id}/costs`;
+  const [committed] = (await ops(costPath)).data;
+  const travelers = excAssignedRes.adults + excAssignedRes.children + excAssignedRes.infants;
+  assert.deepEqual([committed.status, committed.currency, committed.amount, committed.rate_revision, committed.supplier_name, committed.service_date],
+    ['agreed', 'USD', (Number(SUPPLIER_COST) * travelers).toFixed(2), 1, 'Excursion Ops Solo', '2033-02-02']);
+  assert.deepEqual((await admin(costPath)).data, [committed]);
+  const costList = query => `${base}/service-costs?from=2033-02-02&to=2033-02-02${query}`;
+  const listed = await ops(costList(`&supplier_id=${excursionSupplier.id}&status=agreed`));
+  assert.deepEqual(listed.data.map(row => row.service_id).sort(), [excAssignedRow.id, excUnassignedRow.id].sort());
+  assert.deepEqual(Object.keys(listed.data[0]).sort(), ['branch_id', 'cost', 'execution_status', 'reservation_id', 'route_id', 'service_date', 'service_id', 'supplier_id',
+    'supplier_name', 'type', 'withdrawn']);
+  assert.deepEqual((await ops(costList('&status=none'))).data, []);
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    for (const path of [costPath, costList('')]) assert.equal((await actors[role](path, 'GET', undefined, 403)).error.code, 'access_denied');
+  }
+  await branchActor(costPath, 'GET', undefined, 404);
+  assert.deepEqual((await branchActor(costList(''))).data, []);
+  for (const invalid of ['?from=2033-02-02', '?from=2033-02-02&to=2033-02-01', '?from=2033-01-01&to=2033-12-31', '?from=2033-02-02&to=2033-02-02&status=released',
+    '?from=2033-02-02&to=2033-02-02&page=0', '?from=2033-02-02&to=2033-02-02&other=1']) await ops(base + '/service-costs' + invalid, 'GET', undefined, 422);
+  await ops(costPath + '?page=0', 'GET', undefined, 422);
+
   // Excursion missions forbid own-fleet assignment, transport-only, inactive, or unauthorized suppliers.
   await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
     assignment: await registered(),
@@ -647,6 +670,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id },
   }, excAssignedRow.revision))).data;
   assert.equal(excReassigned.assignment.supplier_id, otherExcursionSupplier.id);
+  assert.deepEqual((await ops(costPath)).data.map(entry => [entry.status, entry.amount]), [['none', null], ['agreed', committed.amount]]);
 
   // Changing supplier/excursion on Reservations preserves Operations assignment & flags route_changed with supplier/excursion/shift fields.
   excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({

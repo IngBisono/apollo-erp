@@ -169,7 +169,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_services, public.apollo_operations_mission_services, public.apollo_operations_mission_stops TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, closed, closed_cause, closed_scheduled_at, assignment_kind, supplier_id, driver_name, vehicle_label, driver_id, vehicle_id, no_show_evidence, revision) ON TABLE public.apollo_operations_missions TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events, public.apollo_operations_service_costs TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, phone, languages, license_expires_on, active, unavailability, revision) ON TABLE public.apollo_operations_drivers TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, plate, vehicle_type, passenger_capacity, luggage_capacity, active, unavailability, revision) ON TABLE public.apollo_operations_vehicles TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_fleet_changes TO '.$role);

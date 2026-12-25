@@ -813,6 +813,55 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/operations/services/{id}/costs": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the committed supplier costs of a service
+         * @description Requires operations.costs. Branch-scoped memberships receive 404 outside their branch. The first entry is the current cost and the rest its append-only history, up to 25 per page. A change of supplier, date, passengers or route adds an entry; a later revision of the rate does not. A service that never had a supplier, or only own fleet, has no entries.
+         */
+        readonly get: operations["getOperationServiceCosts"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/service-costs": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier services with their current cost
+         * @description Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.
+         */
+        readonly get: operations["listOperationServiceCosts"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/operations/services/{id}/events": {
         readonly parameters: {
             readonly query?: never;
@@ -4385,6 +4434,109 @@ export interface components {
             readonly after: components["schemas"]["OperationEventMissionState"];
             readonly evidence: components["schemas"]["OperationNoShowEventEvidence"] | null;
             readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        /** @description What the cost was worked out for. Null once released. */
+        readonly OperationServiceCostBasis: {
+            /** Format: date */
+            readonly date: string;
+            /** @enum {string} */
+            readonly kind: "arrival" | "departure" | "interport" | "local";
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly destination_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+        } | {
+            /** Format: date */
+            readonly date: string;
+            readonly excursion_id: components["schemas"]["Uuid"];
+            readonly shift_id: components["schemas"]["Uuid"];
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+        } | null;
+        readonly OperationServiceCostLine: {
+            /** @enum {string} */
+            readonly concept: "adult" | "child" | "infant" | "service" | "group" | "unit";
+            readonly quantity: number;
+            /** @description Null when the rate does not declare the amount. */
+            readonly unit_amount: string | null;
+            readonly subtotal: string | null;
+        };
+        readonly OperationServiceCostCandidate: {
+            readonly rate_id: components["schemas"]["Uuid"];
+            readonly rate_revision: number;
+            /** @enum {string} */
+            readonly charge_unit: "service" | "person" | "group" | "unit";
+            /** @description Vehicle or unit of the rate. */
+            readonly name: string | null;
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            readonly amount: string | null;
+        };
+        readonly OperationServiceCost: {
+            /** @description Position in the cost history of the service, from 1. */
+            readonly revision: number;
+            /**
+             * @description agreed is the only one with an amount. rule_pending: the rate does not price one of the ages. ambiguous: several rates fit and none is chosen. none: no agreed rate. released: the service stopped having a supplier.
+             * @enum {string}
+             */
+            readonly status: "agreed" | "rule_pending" | "ambiguous" | "none" | "released";
+            readonly supplier_id: components["schemas"]["Uuid"] | null;
+            readonly supplier_name: string | null;
+            readonly service_date: string | null;
+            readonly rate_id: components["schemas"]["Uuid"] | null;
+            readonly rate_revision: number | null;
+            readonly currency: ("USD" | "DOP") | null;
+            readonly amount: string | null;
+            readonly basis: components["schemas"]["OperationServiceCostBasis"];
+            readonly lines: readonly components["schemas"]["OperationServiceCostLine"][];
+            /** @description Every fitting rate while the status is ambiguous. */
+            readonly candidates: readonly components["schemas"]["OperationServiceCostCandidate"][];
+            readonly committed_at: components["schemas"]["UtcInstant"];
+            readonly actor_name: string | null;
+        };
+        readonly OperationServiceCostPage: {
+            readonly data: readonly components["schemas"]["OperationServiceCost"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationSupplierService: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly route_id: components["schemas"]["Uuid"] | null;
+            readonly branch_id: string | null;
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly supplier_name: string | null;
+            /** Format: date */
+            readonly service_date: string;
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
+            /** @constant */
+            readonly withdrawn: false;
+            readonly cost: {
+                /**
+                 * @description agreed is the only one with an amount. rule_pending: the rate does not price one of the ages. ambiguous: several rates fit and none is chosen. none: no agreed rate.
+                 * @enum {string}
+                 */
+                readonly status: "agreed" | "rule_pending" | "ambiguous" | "none";
+                /** @description Null for a supplier assigned before costs were recorded. */
+                readonly revision: number | null;
+                readonly rate_id: components["schemas"]["Uuid"] | null;
+                readonly rate_revision: number | null;
+                readonly currency: ("USD" | "DOP") | null;
+                readonly amount: string | null;
+                readonly committed_at: components["schemas"]["UtcInstant"] | null;
+            };
+        };
+        readonly OperationSupplierServicePage: {
+            readonly data: readonly components["schemas"]["OperationSupplierService"][];
+            readonly page: number;
+            readonly has_more: boolean;
         };
         readonly OperationEventPage: {
             readonly data: readonly components["schemas"]["OperationMissionEvent"][];
@@ -8233,6 +8385,67 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationServiceCosts: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Paginated cost history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceCostPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationServiceCosts: {
+        readonly parameters: {
+            readonly query: {
+                readonly from: string;
+                readonly to: string;
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                readonly status?: "agreed" | "rule_pending" | "ambiguous" | "none";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Paginated supplier services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationSupplierServicePage"];
                 };
             };
             readonly default: components["responses"]["Failure"];
