@@ -164,18 +164,14 @@ jobs:
       - name: Install isolated contract generator
         run: npm ci --ignore-scripts
         working-directory: tools/api-contracts
-      - name: Check generated API types and negative controls
-        run: npm run check && npm test && npm audit
-        working-directory: tools/api-contracts
-      - name: Compare API contract with the exact protected base
-        run: npm run compatible
-        working-directory: tools/api-contracts
+      # exec hands the runner's cancellation signals to the script, which prints what each part had written.
+      - name: Check the API contract and the backoffice at the same time
         env:
           APOLLO_CONTRACT_BASE: ${{ needs.changes.outputs.base }}
-      - run: npm run verify
-      - run: npm test
-      - run: npm audit
-      - run: node ../../scripts/frontend-sbom.mjs --check
+        run: |
+          exec node ../../scripts/ci/run-parallel.mjs \
+            'contracts=cd ../../tools/api-contracts && npm run check && npm test && npm audit && npm run compatible' \
+            'backoffice=npm run verify && npm test && npm audit && node ../../scripts/frontend-sbom.mjs --check'
       - name: Bound runner APT acquisition before browser provisioning
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v node)" ../../scripts/ci/configure-apt.mjs
@@ -186,11 +182,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - name: Build Storybook and verify the design catalog in the browser
+      - name: Run the browser suite and the Storybook design catalog at the same time
         run: |
-          npm run build:storybook
-          node node_modules/@playwright/test/cli.js test --config .storybook/playwright.config.ts
+          exec node ../../scripts/ci/run-parallel.mjs \
+            'e2e=npm run test:e2e' \
+            'storybook=npm run build:storybook && node node_modules/@playwright/test/cli.js test --config .storybook/playwright.config.ts'
 
   core:
     needs: changes
