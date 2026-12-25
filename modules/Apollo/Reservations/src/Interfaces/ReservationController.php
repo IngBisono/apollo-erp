@@ -325,6 +325,8 @@ final readonly class ReservationController
                 $input['adults'] ?? null,
                 $input['children'] ?? null,
                 $input['infants'] ?? null,
+                isset($input['flight_departure_at']) ? ReservationText::parseInstant($input['flight_departure_at']) : null,
+                array_key_exists('flight_departure_at', $input),
             );
         }, $routes);
     }
@@ -379,7 +381,9 @@ final readonly class ReservationController
             'children'  => [...$nullable, 'integer:strict', 'between:0,999'],
             'infants'   => [...$nullable, 'integer:strict', 'between:0,999'],
             'flight'    => [...$nullable, 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
-            'rate'      => ['required'],
+            // Optional even when editing: clients written before this field do not send it.
+            'flight_departure_at' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'rate'                => ['required'],
         ]);
     }
 

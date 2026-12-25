@@ -154,6 +154,7 @@ export async function installMockReservationsBackend(page: Page) {
     scheduled_at: string;
     business_date: string;
     flight: string | null;
+    flight_departure_at?: string | null;
     zone_id: string | null;
     rate_status: "authorized" | "pending";
     rate: typeof rateOption | null;
@@ -443,6 +444,7 @@ export async function installMockReservationsBackend(page: Page) {
         kind: arrival ? "arrival" : "departure",
         business_date: item.scheduled_at.slice(0, 10),
         flight: item.flight ?? null,
+        flight_departure_at: item.flight_departure_at ?? null,
         zone_id: ZONE_ID,
         rate_status: rate ? "authorized" : "pending",
         total_status: rate ? "calculated" : "rate_pending",
