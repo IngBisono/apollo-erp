@@ -36,6 +36,7 @@ $receipt = static fn (array $change = []): ReceiptDraft => new ReceiptDraft(...[
     'method'                                                                                   => 'transfer', 'currency' => 'USD', 'amount' => '10.00', 'date' => BusinessDate::on('2026-12-05'), 'reference' => ' TRX-1 '], ...$change]);
 check($receipt()->reference === 'TRX-1' && $receipt(['method' => 'cash', 'reference' => null])->reference === null, 'The reference is optional in cash');
 check([ReceiptDraft::box('cash', 'DOP'), ReceiptDraft::box('transfer', 'USD'), ReceiptDraft::box('terminal', 'DOP')] === ['cash_dop', 'bank_usd', 'bank_dop'], 'Where each method enters');
+check(ReceiptDraft::boxes() === ['cash_dop', 'cash_usd', 'bank_dop', 'bank_usd'], 'What a branch needs to receive money');
 foreach ([['reference' => null], ['method' => 'terminal', 'reference' => null], ['reference' => ' '], ['agencyId' => null], ['reservationId' => '22222222-2222-4222-8222-222222222222'], ['amount' => '0.00'], ['amount' => '-1.00'],
     ['currency' => 'EUR'], ['method'       => 'cheque'], ['branchId' => 'Sucursal 1'], ['reference' => '4242424242424242'], ['reference' => 'Visa 4242 4242 4242 4242'], ['reference' => '3782-822463-10005']] as $change) {
     fails(fn () => $receipt($change), $invalid);

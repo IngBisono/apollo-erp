@@ -57,7 +57,7 @@ final readonly class PostEntry
                 throw new FinanceConflict('The branch is not provisioned.');
             }
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
-                throw new FinanceConflict('The month is not open.');
+                throw new FinanceConflict('The month is not open.', FinanceConflict::PERIOD_NOT_OPEN);
             }
             $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, $draft->accounts());
             $original = $reverses === null ? null : $this->entries->find($operator, null, $reverses) ?? throw new FinanceNotFound;
@@ -67,7 +67,7 @@ final readonly class PostEntry
             $rate = match (true) {
                 $draft->currency === EntryDraft::LOCAL_CURRENCY => null,
                 $original !== null                              => ['id' => $original['rate_id'], 'rate' => $original['rate']],
-                default                                         => $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.'),
+                default                                         => $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.', FinanceConflict::RATE_MISSING),
             };
             $pesos = $draft->pesos($rate === null ? null : new ExchangeRate($rate['rate']), $reversed);
             $lines = [];

@@ -15,6 +15,9 @@ interface ReceiptStore
     /** @param array{from?: string, to?: string, agency_id?: string, reservation_id?: string, branch_id?: string, method?: string, currency?: string, status?: string, unapplied?: string} $filters */
     public function list(string $operator, ?string $branchId, array $filters, int $page): array;
 
+    /** @return list<string> Branches with a cash box and a bank in every currency. */
+    public function branches(string $operator, ?string $branchId): array;
+
     /** Makes everything that uses the money of one receipt wait until the transaction ends. */
     public function hold(string $operator, string $id): void;
 

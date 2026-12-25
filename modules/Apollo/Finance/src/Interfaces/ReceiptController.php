@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Finance\Interfaces;
 
+use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\Receipts;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntryDraft;
@@ -30,7 +31,21 @@ final readonly class ReceiptController
 
             return ['data' => $this->receipts->register($input['operation_id'], new ReceiptDraft($input['agency_id'] ?? null, $input['reservation_id'] ?? null, $input['branch_id'],
                 $input['method'], $input['currency'], $input['amount'], BusinessDate::on($input['receipt_date']), $input['reference'] ?? null))];
+        }, [FinanceConflict::RATE_MISSING, FinanceConflict::PERIOD_NOT_OPEN]);
+    }
+
+    public function branches(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $this->query($request, []);
+
+            return ['data' => $this->receipts->branches()];
         });
+    }
+
+    public function directSale(Request $request): JsonResponse
+    {
+        return $this->respond(fn (): array => ['data' => $this->receipts->directSale($this->query($request, ['code' => ['required', 'string', 'regex:/^R-[0-9]{6,14}$/D']])['code'])]);
     }
 
     public function requestReversal(Request $request, string $id): JsonResponse

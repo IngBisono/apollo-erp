@@ -308,12 +308,23 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   await finance('/finance/periods', 'POST', cmd({ month: today.slice(0, 7) }));
   const todayRate = (await finance(base, 'POST', cmd({ rate_date: today, rate: '61.5' }))).data;
   const paying = cmd({ agency_id: agency, branch_id: 'branch-b', method: 'transfer', currency: 'USD', amount: '100.00', receipt_date: today, reference: 'TRX-77' });
-  await finance(receipts, 'POST', paying, 409);
+  assert.equal((await finance(receipts, 'POST', paying, 409)).error.code, 'rate_missing');
   await finance(`${base}/${todayRate.id}/approval`, 'POST', cmd({}, 1));
   const paid = (await finance(receipts, 'POST', paying)).data;
-  assert.deepEqual([paid.id, paid.status, paid.rate, paid.amount, paid.customer.name, paid.reversal], [paying.operation_id, 'registered', '61.50000000', '100.00', 'Agencia Facturas', null]);
+  assert.deepEqual([paid.id, paid.status, paid.rate, paid.amount, paid.customer.name, 'reversal' in paid], [paying.operation_id, 'registered', '61.50000000', '100.00', 'Agencia Facturas', false]);
   assert.deepEqual((await finance(receipts, 'POST', paying)).data, paid);
-  await finance(receipts, 'POST', { ...paying, amount: '100.01' }, 409);
+  assert.equal((await finance(receipts, 'POST', { ...paying, amount: '100.01' }, 409)).error.code, 'conflict');
+  assert.equal((await finance(receipts, 'POST', { ...paying, operation_id: randomUUID(), receipt_date: '2025-01-02' }, 409)).error.code, 'period_not_open');
+
+  // What the form needs: where the money can enter and which direct sale it pays.
+  const branches = '/finance/receipt-branches';
+  assert.deepEqual((await finance(branches)).data, [{ branch_id: 'branch-a' }, { branch_id: 'branch-b' }]);
+  assert.deepEqual((await branch(branches)).data, [{ branch_id: 'branch-a' }]);
+  await finance(`${branches}?page=1`, 'GET', undefined, 422);
+  const sales = '/finance/direct-sales';
+  assert.deepEqual((await finance(`${sales}?code=${direct.code}`)).data, { reservation_id: direct.id, reservation_code: direct.code, holder_name: direct.holder_name, branch_id: direct.branch_id });
+  for (const code of [edge.code, 'R-999999']) await finance(`${sales}?code=${code}`, 'GET', undefined, 404);
+  for (const query of ['', '?code=', '?code=R-1', `?code=${direct.code.toLowerCase()}`, `?code=${direct.code}&page=1`]) await finance(sales + query, 'GET', undefined, 422);
   assert.deepEqual((await finance(`${entries}/${paid.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['bank_usd', '6150.00', '0.00'], ['customer_advances', '0.00', '6150.00']]);
   const { operation_id: _, expected_revision: __, ...money } = paying;
   for (const fields of [{ reference: undefined }, { reference: '4242 4242 4242 4242' }, { amount: 100 }, { amount: '0.00' }, { amount: '1' }, { method: 'gateway' }, { currency: 'EUR' }, { agency_id: undefined },
@@ -348,9 +359,9 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.deepEqual([gone.status, gone.revision, gone.reversal.status, gone.reversal.reversal_date, gone.reversal.reason], ['reversed', 2, 'issued', today, 'Se registró dos veces']);
   assert.deepEqual((await finance(`${entries}/${gone.reversal.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['customer_advances', '6150.00', '0.00'], ['bank_usd', '0.00', '6150.00']]);
   for (const url of [receipts, `${receipt}/reversal`]) await guest.request(url, 'POST', {}, 419);
-  for (const url of [receipts, receipt]) await guest.request(url, 'GET', undefined, 401);
+  for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await guest.request(url, 'GET', undefined, 401);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
-    for (const url of [receipts, receipt]) await requests[role](url, 'GET', undefined, 403);
+    for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await requests[role](url, 'GET', undefined, 403);
     await requests[role](receipts, 'POST', paying, 403);
     await requests[role](`${receipt}/reversal`, 'POST', taking, 403);
   }

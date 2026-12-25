@@ -55,6 +55,13 @@ interface BillableServices
     public function customer(string $operator, ?string $branchId, string $reservationId): ?array;
 
     /**
+     * The direct sale with exactly this code, in any status. It finds the same reservations as customer(), except the ones of an agency.
+     *
+     * @return ?array{reservation_id: string, reservation_code: string, holder_name: string, branch_id: ?string}
+     */
+    public function directSale(string $operator, ?string $branchId, string $code): ?array;
+
+    /**
      * Keeps the reservations unchanged until the transaction of the caller ends.
      *
      * @param  list<string>  $reservationIds

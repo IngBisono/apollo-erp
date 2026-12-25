@@ -43,6 +43,19 @@ final readonly class ReceiptDraft
         return ($method === 'cash' ? 'cash_' : 'bank_').strtolower($currency);
     }
 
+    /** @return list<string> */
+    public static function boxes(): array
+    {
+        $boxes = [];
+        foreach (self::METHODS as $method) {
+            foreach (EntryDraft::CURRENCIES as $currency) {
+                $boxes[] = self::box($method, $currency);
+            }
+        }
+
+        return array_values(array_unique($boxes));
+    }
+
     /** @return array<string, ?string> */
     public function fields(): array
     {
