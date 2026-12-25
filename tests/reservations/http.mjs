@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const base = '/reservations';
+const settingsPath = base + '/voucher-settings';
 const cmd = (fields, expected_revision = 0) => ({
   operation_id: randomUUID(), expected_revision, ...fields,
 });
@@ -27,10 +28,11 @@ export async function checkReservationsHttp(client, users, fixture) {
   fixture('clear-limits');
   const guest = client();
   const missing = randomUUID();
-  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', `${base}/${missing}/voucher/issues/${missing}/pdf`, base + '/' + missing + '/history']) {
+  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', settingsPath, settingsPath + '/history', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', `${base}/${missing}/voucher/issues/${missing}/pdf`, base + '/' + missing + '/history']) {
     await guest.request(route, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
+  await guest.request(settingsPath, 'POST', {}, 419);
   await guest.request(base + '/' + missing, 'PATCH', {}, 419);
   for (const action of ['suspend', 'reactivate', 'cancel', 'restore', 'voucher/issues']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
 
@@ -598,7 +600,90 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   await checkExcursionPricing(admin, resActor, actors.operations, { agency: agencyUnused, seaport, lodging, personRate });
 
+  fixture('clear-limits');
+
+  await checkVoucherSettings(actors, b2bRes);
+
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
+}
+
+/** A 48 x 24 PNG of one synthetic color. */
+function syntheticPng() {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    const check = Buffer.alloc(4);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, check]);
+  };
+  const header = Buffer.from([0, 0, 0, 48, 0, 0, 0, 24, 8, 2, 0, 0, 0]);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(48 * 3, Buffer.from([20, 80, 120]))]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array(24).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Only an administrator of the whole operator sees and changes what vouchers print. */
+async function checkVoucherSettings(actors, reservation) {
+  const { administrator: admin, reservations: resActor } = actors;
+  const initial = (await admin(settingsPath)).data;
+  assert.deepEqual([initial.revision, initial.saved_at, initial.logo, initial.company.trade_name], [0, null, null, 'Agencia de Ejemplo']);
+  assert.deepEqual(await admin(settingsPath + '/history'), { data: [], page: 1, has_more: false });
+  const { company, instructions } = initial;
+  const save = (fields = {}, revision = 0) => cmd({ company, instructions, logo: { action: 'keep' }, ...fields }, revision);
+
+  for (const profile of ['reservations', 'operations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch']) {
+    for (const [path, method, body] of [[settingsPath], [settingsPath + '/history'], [settingsPath, 'POST', save()], [settingsPath, 'POST', { invalid: true }]]) {
+      assert.equal((await actors[profile](path, method, body, 403)).error.code, 'access_denied', `${profile} never manages the voucher settings`);
+    }
+  }
+  assert.equal((await admin(settingsPath)).data.revision, 0);
+
+  const issues = `${base}/${reservation.id}/voucher/issues`;
+  const current = (await resActor(`${base}/${reservation.id}`)).data.revision;
+  const beforeCommand = cmd({}, current);
+  const before = (await resActor(issues, 'POST', beforeCommand)).data;
+  const beforePdf = (await resActor(`${issues}/${before.id}/pdf`)).pdf;
+
+  const png = syntheticPng();
+  for (const [fields, field] of [
+    [{ company: { ...company, trade_name: '' } }, 'company.trade_name'], [{ company: { ...company, email: 'sin-arroba' } }, 'company.email'],
+    [{ company: { ...company, phone: 5 } }, 'company.phone'],
+    [{ instructions: { ...instructions, excursion: [] } }, 'instructions.excursion'], [{ instructions: { ...instructions, transfer: ['Hola {nombre}'] } }, 'instructions.transfer'],
+    [{ logo: { action: 'replace', content: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64') } }, 'logo'],
+    [{ logo: { action: 'replace', content: 'no es base64' } }, 'logo'],
+  ]) assert.equal((await admin(settingsPath, 'POST', save(fields), 422)).error.field, field);
+  for (const invalid of [{ ...save(), extra: true }, save({ logo: { action: 'replace' } }), save({ logo: { action: 'keep', content: 'QQ==' } }), save({ logo: null }),
+    save({ company: { ...company, color: 'red' } }), save({}, -1), { ...save(), operation_id: 'x' }]) await admin(settingsPath, 'POST', invalid, 422);
+
+  // The declared name or type of the file is not even part of the request, and what follows the image is lost.
+  const command = save({ company: { ...company, trade_name: 'Marca Sintética HTTP' }, instructions: { ...instructions, transfer: ['Llame al {phone}.', 'Segunda indicación'] },
+    logo: { action: 'replace', content: Buffer.concat([png, Buffer.from('PRIVATE-PAYLOAD')]).toString('base64') } });
+  const saved = (await admin(settingsPath, 'POST', command)).data;
+  assert.deepEqual([saved.revision, saved.company.trade_name, saved.instructions.transfer[0]], [1, 'Marca Sintética HTTP', 'Llame al {phone}.']);
+  const logo = Buffer.from(saved.logo, 'base64');
+  assert.ok(logo.subarray(0, 8).equals(png.subarray(0, 8)) && !logo.includes('PRIVATE-PAYLOAD'));
+  assert.deepEqual((await admin(settingsPath, 'POST', command)).data, saved);
+  assert.deepEqual((await admin(settingsPath)).data, saved);
+  for (const conflict of [{ ...command, logo: { action: 'remove' } }, save()]) {
+    assert.equal((await admin(settingsPath, 'POST', conflict, 409)).error.code, 'conflict');
+  }
+
+  const after = (await resActor(issues, 'POST', cmd({}, current))).data;
+  assert.notEqual(after.id, before.id);
+  const printed = pdfText((await resActor(`${issues}/${after.id}/pdf`)).pdf).replace(/\s+/g, '');
+  for (const text of ['MarcaSintéticaHTTP', `Llameal${company.phone}.`, 'Segundaindicación']) assert.ok(printed.includes(text), `The PDF must print ${text}`);
+  assert.deepEqual((await resActor(issues, 'POST', beforeCommand)).data, before, 'A repeated request keeps its issue after the settings change');
+  assert.ok((await resActor(`${issues}/${before.id}/pdf`)).pdf.equals(beforePdf));
+
+  // A photo of several megabytes is within the limits of the request.
+  const large = Buffer.concat([png, Buffer.alloc(4_900_000)]).toString('base64');
+  assert.equal((await admin(settingsPath, 'POST', save({ logo: { action: 'replace', content: large } }, 1))).data.revision, 2);
+  assert.equal((await admin(settingsPath, 'POST', save({ logo: { action: 'remove' } }, 2))).data.logo, null);
+  const history = await admin(settingsPath + '/history');
+  assert.deepEqual(history.data.map(change => [change.after.revision, change.actor_name, change.after.logo_fingerprint === null]),
+    [[3, 'Synthetic session user', true], [2, 'Synthetic session user', false], [1, 'Synthetic session user', false]]);
+  assert.equal(history.data[2].before, null);
 }
 
 async function checkExcursionReservations(admin, resActor, branchActor, lodging) {

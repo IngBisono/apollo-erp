@@ -928,6 +928,56 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/reservations/voucher-settings": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the voucher settings of the operator
+         * @description Requires reservations.voucher_settings, which only an administrator of the whole operator has. Returns the current company details, guidance texts and logo. Revision 0 means that nothing was saved yet and the values come from the server configuration.
+         */
+        readonly get: operations["getReservationVoucherSettings"];
+        readonly put?: never;
+        /**
+         * Save a new revision of the voucher settings
+         * @description Requires reservations.voucher_settings. Replaces every field and appends a revision with its actor and instant. Later vouchers print it; issued ones never change. Replay with identical actor and intent returns the recorded revision. A new logo is accepted by its content, never by its name, and only its trimmed PNG is kept.
+         */
+        readonly post: operations["saveReservationVoucherSettings"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/voucher-settings/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the revisions of the voucher settings
+         * @description Requires reservations.voucher_settings. Returns every saved revision, newest first, with its previous one and the visible actor name. The logo is represented by the SHA-256 of its stored image.
+         */
+        readonly get: operations["getReservationVoucherSettingsHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/reservations/{id}/voucher": {
         readonly parameters: {
             readonly query?: never;
@@ -971,7 +1021,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Issue the voucher of the current revision
-         * @description Requires reservations.view and an active reservation. Records actor, instant, revision and printed content in an append-only registry. Unchanged content returns its earlier issue; any change creates another. Replay with identical actor and intent returns the recorded issue.
+         * @description Requires reservations.view and an active reservation. Records actor, instant, revision and printed content in an append-only registry. Unchanged content returns its earlier issue; any change creates another. Every request is recorded with its actor. Replay with identical actor and intent always returns the same issue, even after the voucher settings change.
          */
         readonly post: operations["issueReservationVoucher"];
         readonly delete?: never;
@@ -3866,7 +3916,7 @@ export interface components {
         readonly ReservationVoucherResponse: {
             readonly data: components["schemas"]["ReservationVoucher"];
         };
-        /** @description Company details configured on the server. */
+        /** @description Company details saved by the operator, or those of the server configuration. */
         readonly ReservationVoucherCompany: {
             readonly trade_name: string;
             readonly legal_name: string;
@@ -3875,6 +3925,81 @@ export interface components {
             readonly phone: string;
             readonly email: string;
             readonly website: string;
+        };
+        /** @description address, email and website may be empty. A non-empty email must be valid. */
+        readonly ReservationVoucherCompanyInput: {
+            readonly trade_name: string;
+            readonly legal_name: string;
+            readonly tax_id: string;
+            readonly address: string;
+            readonly phone: string;
+            readonly email: string;
+            readonly website: string;
+        };
+        /** @description Plain text lines in printing order. {phone} is the only marker and prints the phone of the company. */
+        readonly ReservationVoucherInstructionsInput: {
+            readonly transfer: readonly string[];
+            readonly excursion: readonly string[];
+        };
+        /** @description Texts by reservation type, with their {phone} marker. */
+        readonly ReservationVoucherInstructions: {
+            readonly transfer: readonly string[];
+            readonly excursion: readonly string[];
+        };
+        /** @description keep leaves the logo that vouchers print now. */
+        readonly ReservationVoucherLogoChoice: {
+            /** @enum {string} */
+            readonly action: "keep" | "remove";
+        } | {
+            /** @constant */
+            readonly action: "replace";
+            /** @description PNG or JPEG of at most 5,000,000 bytes and 4,000,000 pixels. */
+            readonly content: string;
+        };
+        readonly ReservationVoucherSettingsInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly company: components["schemas"]["ReservationVoucherCompanyInput"];
+            readonly instructions: components["schemas"]["ReservationVoucherInstructionsInput"];
+            readonly logo: components["schemas"]["ReservationVoucherLogoChoice"];
+        };
+        readonly ReservationVoucherSettings: {
+            readonly revision: number;
+            readonly company: components["schemas"]["ReservationVoucherCompany"];
+            readonly instructions: components["schemas"]["ReservationVoucherInstructions"];
+            readonly logo: string | null;
+            readonly saved_at: components["schemas"]["UtcInstant"] | null;
+        };
+        readonly ReservationVoucherSettingsResponse: {
+            readonly data: components["schemas"]["ReservationVoucherSettings"];
+        };
+        readonly ReservationVoucherSettingsSnapshot: {
+            readonly revision: number;
+            readonly company: components["schemas"]["ReservationVoucherCompany"];
+            readonly instructions: components["schemas"]["ReservationVoucherInstructions"];
+            readonly logo_fingerprint: string | null;
+        };
+        readonly ReservationVoucherSettingsChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly before: components["schemas"]["ReservationVoucherSettingsSnapshot"] | null;
+            readonly after: components["schemas"]["ReservationVoucherSettingsSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+            readonly actor_name: string | null;
+        };
+        readonly ReservationVoucherSettingsHistoryPage: {
+            readonly data: readonly components["schemas"]["ReservationVoucherSettingsChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ReservationVoucherSettingsValidationError: {
+            readonly error: {
+                /** @constant */
+                readonly code: "validation_failed";
+                readonly message: string;
+                /** @enum {string} */
+                readonly field?: "logo" | "instructions.transfer" | "instructions.excursion" | "company.trade_name" | "company.legal_name" | "company.tax_id" | "company.address" | "company.phone" | "company.email" | "company.website";
+            };
         };
         readonly ReservationVoucherIssueInput: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -6805,6 +6930,105 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationVoucherSettings: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current voucher settings */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherSettingsResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly saveReservationVoucherSettings: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationVoucherSettingsInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Saved revision */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherSettingsResponse"];
+                };
+            };
+            /** @description Revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherSettingsValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationVoucherSettingsHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Saved revisions */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherSettingsHistoryPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

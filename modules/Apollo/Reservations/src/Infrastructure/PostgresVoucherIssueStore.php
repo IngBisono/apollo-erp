@@ -30,6 +30,30 @@ final readonly class PostgresVoucherIssueStore implements VoucherIssueStore
         return $this->issue($this->issues($operator)->where('operation_id', $id)->first(self::COLUMNS));
     }
 
+    public function requested(string $operator, string $operationId): ?array
+    {
+        $request = $this->database->table('apollo_reservation_voucher_requests')->where('operator_id', $operator)
+            ->where('operation_id', $operationId)->first(['issue_id', 'actor_user_id', 'actor_membership_id']);
+
+        return $request === null ? null : [
+            'issue'               => $this->issue($this->issues($operator)->where('operation_id', $request->issue_id)->firstOrFail(self::COLUMNS)),
+            'actor_user_id'       => (int) $request->actor_user_id,
+            'actor_membership_id' => $request->actor_membership_id,
+        ];
+    }
+
+    public function addRequest(AuthorizedActor $actor, string $operationId, string $issueId): void
+    {
+        $this->database->table('apollo_reservation_voucher_requests')->insert([
+            'operator_id'         => $actor->operatorId,
+            'operation_id'        => $operationId,
+            'issue_id'            => $issueId,
+            'actor_user_id'       => $actor->userId,
+            'actor_membership_id' => $actor->membershipId,
+            'requested_at'        => gmdate('c'),
+        ]);
+    }
+
     public function sameContent(string $operator, string $reservationId, string $fingerprint): ?array
     {
         return $this->issue($this->issues($operator)->where('reservation_id', $reservationId)

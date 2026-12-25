@@ -11,6 +11,7 @@ use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\VoucherBrand;
 use Apollo\Reservations\Domain\VoucherProjection;
 
 final readonly class Vouchers
@@ -25,7 +26,7 @@ final readonly class Vouchers
         private Reservations $reservations,
         private ReservationStore $store,
         private VoucherIssueStore $issues,
-        private VoucherBranding $branding,
+        private VoucherSettings $settings,
         private VoucherRenderer $renderer,
         private CatalogDirectory $catalog,
         private AgencyDirectory $agencies,
@@ -37,11 +38,12 @@ final readonly class Vouchers
     {
         $operator = $this->access->authorizeAny(self::READ)->operatorId;
 
-        return $this->content($operator, $this->reservations->find($id));
+        return $this->content($operator, $this->reservations->find($id), $this->settings->printed($operator)['brand']);
     }
 
     /**
-     * Records the voucher of the current revision. Unchanged content returns its earlier issue.
+     * Records the voucher of the current revision. Unchanged content returns its earlier issue,
+     * and every request is recorded with who made it.
      *
      * @return array<string, mixed>
      */
@@ -55,24 +57,28 @@ final readonly class Vouchers
             }
             $this->issues->lockReservation($operator, $command->reservationId);
             $reservation = $this->validReservation($command->reservationId);
-            $previous = $this->issues->find($operator, $command->operationId);
+            $previous = $this->issues->requested($operator, $command->operationId);
             if ($previous !== null) {
-                if ($previous['reservation_id'] !== $command->reservationId || $previous['revision'] !== $command->expectedRevision
+                $issue = $previous['issue'];
+                if ($issue['reservation_id'] !== $command->reservationId || $issue['revision'] !== $command->expectedRevision
                     || $previous['actor_user_id'] !== $actor->userId || $previous['actor_membership_id'] !== $actor->membershipId) {
                     throw new ReservationConflict;
                 }
 
-                return $previous;
+                return $issue;
             }
             if ($reservation['revision'] !== $command->expectedRevision) {
                 throw new ReservationConflict;
             }
-            $content = $this->content($operator, $reservation);
-            $logo = $this->branding->logo();
+            ['brand' => $brand, 'logo' => $logo] = $this->settings->printed($operator);
+            $content = $this->content($operator, $reservation, $brand);
             $fingerprint = hash('sha256', json_encode([self::TEMPLATE, $content, $logo === null ? null : hash('sha256', $logo)], JSON_THROW_ON_ERROR));
 
-            return $this->issues->sameContent($operator, $command->reservationId, $fingerprint)
+            $issue = $this->issues->sameContent($operator, $command->reservationId, $fingerprint)
                 ?? $this->issues->add($actor, $command, $fingerprint, $content, $this->renderer->render($content, $logo));
+            $this->issues->addRequest($actor, $command->operationId, $issue['id']);
+
+            return $issue;
         });
 
         return [
@@ -116,7 +122,7 @@ final readonly class Vouchers
     }
 
     /** @param array<string, mixed> $reservation @return array<string, mixed> */
-    private function content(string $operator, array $reservation): array
+    private function content(string $operator, array $reservation, VoucherBrand $brand): array
     {
         $places = [];
         foreach ($reservation['routes'] ?? [] as $index => $route) {
@@ -149,8 +155,8 @@ final readonly class Vouchers
                 },
                 'zones' => array_map(static fn (string $zoneId): ?string => $names[$zoneId] ?? null, $zoneIds),
             ],
-            $this->branding->company(),
-            $this->branding->instructions($reservation['type']),
+            $brand->company,
+            $brand->guidance($reservation['type']),
         );
     }
 }
