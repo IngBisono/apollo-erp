@@ -5276,6 +5276,14 @@ export interface components {
             readonly destination_zone_name: string | null;
             /** @description Flight departure of a departure route. scheduled_at is its pickup. */
             readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
+            /** @description Person in charge of this route, only when different from the holder. */
+            readonly lead_name: string | null;
+            /** @description Passengers of this route, only when different from the reservation. */
+            readonly passengers: {
+                readonly adults: number;
+                readonly children: number;
+                readonly infants: number;
+            } | null;
         };
         readonly ReservationVoucher: components["schemas"]["TransferReservationVoucher"] | components["schemas"]["ExcursionReservationVoucher"];
         readonly TransferReservationVoucher: {

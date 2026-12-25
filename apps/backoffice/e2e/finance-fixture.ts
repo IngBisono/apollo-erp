@@ -1,12 +1,14 @@
 import type {
   FinanceApprovalListItem,
   FinanceBillableService,
+  FinanceCreditNoteDetail,
   FinanceEntry,
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinanceExcludedService,
   FinanceInvoiceDetail,
   FinanceInvoiceException,
+  FinanceInvoiceLine,
   FinanceInvoicePreview,
   FinancePeriod,
   FinancePeriodChange,
@@ -219,7 +221,7 @@ const invoiceBase = {
   issued_by_name: "Teresa Sintética",
   issued_at: "2026-12-24T19:30:00+00:00",
 };
-const invoicedLine = (index: number, amount: string): FinanceInvoiceDetail["lines"][number] => ({
+const invoicedLine = (index: number, amount: string): FinanceInvoiceLine => ({
   service_id: uuid("99999999", index),
   type: "transfer",
   reservation_id: uuid("77777777", 100 + index),
@@ -274,6 +276,69 @@ export const directInvoice: FinanceInvoiceDetail = {
   lines: [{ ...invoicedLine(3, "9000.00"), agency_reference: null }],
 };
 
+const cents = (amount: string) => Number(amount.replace(".", ""));
+const sumOf = (amounts: readonly string[]) =>
+  (amounts.reduce((sum, amount) => sum + cents(amount), 0) / 100).toFixed(2);
+
+/** A request over some lines of an invoice, still to be decided. */
+export function creditRequest(
+  invoice: FinanceInvoiceDetail,
+  serviceIds: readonly string[],
+  patch: Partial<FinanceCreditNoteDetail> = {},
+): FinanceCreditNoteDetail {
+  const lines = invoice.lines.filter((line) => serviceIds.includes(line.service_id));
+  const total = sumOf(lines.map((line) => line.total_amount));
+  return {
+    id: uuid("aaaaaaaa", 1),
+    status: "pending",
+    number: null,
+    entry_id: null,
+    note_date: null,
+    invoice_id: invoice.id,
+    invoice_number: invoice.number,
+    invoice_date: invoice.invoice_date,
+    voids_invoice: lines.length === invoice.lines.length,
+    branch_id: invoice.branch_id,
+    customer: invoice.customer,
+    currency: invoice.currency,
+    rate: invoice.rate,
+    base_amount: total,
+    tax_amount: "0.00",
+    total_amount: total,
+    reason: "Se facturó un servicio que no se prestó",
+    notice: invoice.notice,
+    approval_id: uuid("bbbbbbbb", 1),
+    approval_revision: 1,
+    requested_by_user_id: TREASURER_ID,
+    requested_by_name: "Teresa Sintética",
+    requested_at: "2026-12-25T13:30:00+00:00",
+    decided_by_user_id: null,
+    decided_by_name: null,
+    decided_at: null,
+    obstacles: [],
+    lines,
+    ...patch,
+  };
+}
+
+/** The approval that goes with a request, with the text that the server gives for it. */
+const approvalOf = (note: FinanceCreditNoteDetail): FinanceApprovalListItem => ({
+  id: note.approval_id,
+  kind: "credit_note",
+  subject_id: note.id,
+  subject_revision: 1,
+  subject: `${note.voids_invoice ? "Anular la factura" : "Nota de crédito de la factura"} ${note.invoice_number} · ${note.currency} ${note.total_amount} · ${note.customer.name}`,
+  reason: note.reason,
+  status: note.status === "issued" ? "approved" : note.status,
+  requested_by_user_id: note.requested_by_user_id,
+  requested_by_name: note.requested_by_name,
+  requested_at: note.requested_at,
+  decided_by_user_id: note.decided_by_user_id,
+  decided_by_name: note.decided_by_name,
+  decided_at: note.decided_at,
+  revision: note.approval_revision,
+});
+
 const invoicedFacts = {
   customer_name: SOL.agency_name,
   holder_name: "Titular Sintético",
@@ -301,6 +366,7 @@ export const invoiceExceptions: FinanceInvoiceException[] = [
   { ...exceptionOf(2), differences: ["removed"], current: null },
 ];
 
+/** A string body is a PDF; anything else is JSON. */
 type Reply = { status: number; body: unknown };
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -318,6 +384,7 @@ export function createFinanceBackend({
   entries = [dollarEntry, pesoEntry],
   services = fortnightServices,
   invoices = [agencyInvoice, directInvoice],
+  notes = [],
   exceptions = invoiceExceptions,
   pageSize = 25,
 }: {
@@ -329,13 +396,15 @@ export function createFinanceBackend({
   entries?: FinanceEntry[];
   services?: FinanceBillableService[];
   invoices?: FinanceInvoiceDetail[];
+  notes?: FinanceCreditNoteDetail[];
   exceptions?: FinanceInvoiceException[];
   pageSize?: number;
 } = {}) {
   const state = {
     rates: [...rates],
     periods: [...periods],
-    approvals: [...approvals],
+    approvals: [...notes.map(approvalOf), ...approvals],
+    notes: [...notes],
     entries: [...entries],
     services: [...services],
     invoices: [...invoices],
@@ -371,8 +440,74 @@ export function createFinanceBackend({
     return next;
   };
 
+  const creditOf = (invoiceId: string, serviceId: string) =>
+    state.notes.find(
+      (note) =>
+        note.status === "issued" &&
+        note.invoice_id === invoiceId &&
+        note.lines.some((line) => line.service_id === serviceId),
+    )?.id ?? null;
   const invoiced = (id: string) =>
-    state.invoices.some((invoice) => invoice.lines.some((line) => line.service_id === id));
+    state.invoices.some((invoice) =>
+      invoice.lines.some((line) => line.service_id === id && !creditOf(invoice.id, id)),
+    );
+  /** Why approving it now would be a conflict. */
+  const obstaclesOf = (note: FinanceCreditNoteDetail): FinanceCreditNoteDetail["obstacles"] =>
+    note.status !== "pending"
+      ? []
+      : [
+          ...(note.lines.some((line) => creditOf(note.invoice_id, line.service_id))
+            ? (["already_credited"] as const)
+            : []),
+          ...(state.periods.some((item) => TODAY.startsWith(item.month) && item.status === "open")
+            ? []
+            : (["period_not_open"] as const)),
+        ];
+
+  function requestNote(body: Record<string, unknown>): Reply {
+    const invoice = state.invoices.find((item) => item.id === body.invoice_id);
+    if (!invoice) return failure(404, "not_found");
+    const left = invoice.lines
+      .map((line) => line.service_id)
+      .filter((id) => !creditOf(invoice.id, id));
+    const ids = (body.service_ids as string[] | undefined) ?? left;
+    if (ids.length === 0 || ids.some((id) => !left.includes(id))) return conflict();
+    const note = creditRequest(invoice, ids, {
+      id: String(body.operation_id),
+      approval_id: uuid("bbbbbbbb", 2 + state.notes.length),
+      voids_invoice: ids.length === left.length,
+      reason: String(body.reason),
+      requested_by_user_id: userId,
+      requested_at: occurred_at,
+    });
+    state.notes.unshift(note);
+    state.approvals.unshift(approvalOf(note));
+    const { lines, obstacles, requested_by_name, decided_by_name, ...answer } = note;
+    return reply({ data: answer });
+  }
+
+  function decideNote(note: FinanceCreditNoteDetail, approving: boolean) {
+    const number = `NCR/2026/${String(state.notes.filter((item) => item.number).length + 1).padStart(4, "0")}`;
+    const entry = { ...dollarEntry, id: uuid("cccccccc", state.entries.length), number };
+    if (approving) {
+      state.entries.unshift({ ...entry, journal: "credit_notes", entry_date: TODAY });
+      state.exceptions = state.exceptions.filter(
+        (item) =>
+          item.invoice_id !== note.invoice_id ||
+          !note.lines.some((line) => line.service_id === item.service_id),
+      );
+    }
+    replace(state.notes, {
+      ...note,
+      ...(approving
+        ? { status: "issued" as const, number, entry_id: entry.id, note_date: TODAY }
+        : { status: "rejected" as const }),
+      approval_revision: note.approval_revision + 1,
+      decided_by_user_id: userId,
+      decided_by_name: "Marta Sintética",
+      decided_at: occurred_at,
+    });
+  }
 
   /** The same split as the server: what is charged, what stays out and what prevents issuing. */
   function preview(body: Record<string, unknown>): FinanceInvoicePreview | Reply {
@@ -514,6 +649,23 @@ export function createFinanceBackend({
           .map(({ lines, ...invoice }) => invoice),
       );
     }
+    if (resource === "credit-notes") {
+      if (id) {
+        const note = state.notes.find((item) => item.id === id);
+        return note
+          ? reply({ data: { ...note, obstacles: obstaclesOf(note) } })
+          : failure(404, "not_found");
+      }
+      const invoice = url.searchParams.get("invoice_id");
+      return page(
+        url,
+        state.notes
+          .filter(
+            (note) => withStatus(url, note.status) && [null, note.invoice_id].includes(invoice),
+          )
+          .map(({ lines, obstacles, ...note }) => note),
+      );
+    }
     if (resource === "billable-services") {
       const agency = url.searchParams.get("agency_id");
       const direct = url.searchParams.has("customer");
@@ -591,7 +743,13 @@ export function createFinanceBackend({
     const operation_id = String(body.operation_id);
     const log = { operation_id, ...actor, occurred_at };
     const fresh = (revision: number) => revision === body.expected_revision;
+    if (resource === "invoices" && action === "pdf") {
+      return state.invoices.some((invoice) => invoice.id === id)
+        ? reply("%PDF-1.7\n")
+        : failure(404, "not_found");
+    }
     if (resource === "invoices") return issue(body);
+    if (resource === "credit-notes") return requestNote(body);
     if (resource === "exchange-rates") {
       const [units, decimals = ""] = String(body.rate ?? "").split(".");
       const stored = `${units}.${decimals.padEnd(8, "0")}`;
@@ -664,10 +822,14 @@ export function createFinanceBackend({
       if (before.requested_by_user_id === userId) return failure(403, "access_denied");
       const period = state.periods.find((item) => item.id === before.subject_id);
       const approving = body.decision === "approved";
-      const stale = period?.status !== "closed" || period.revision !== before.subject_revision;
+      const note = state.notes.find((item) => item.id === before.subject_id);
+      const stale = note
+        ? obstaclesOf(note).length > 0
+        : period?.status !== "closed" || period.revision !== before.subject_revision;
       if (!fresh(before.revision) || before.status !== "pending" || (approving && stale)) {
         return conflict();
       }
+      if (note) decideNote(note, approving);
       if (approving && period) {
         replace(state.periods, { ...period, status: "open", revision: period.revision + 1 });
       }

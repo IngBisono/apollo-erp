@@ -94,6 +94,57 @@ describe("issued invoices", () => {
   });
 });
 
+describe("invoice download", () => {
+  const saved: string[] = [];
+  const open = async (backend: ReturnType<typeof createFinanceBackend>) => {
+    openFinance(`${LIST}/${agencyInvoice.id}`, backend, {
+      membership: financeMembership({ capabilities: ["finance.view"] }),
+    });
+    return screen.findByRole("button", { name: copy.download });
+  };
+  beforeEach(() => {
+    saved.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    // jsdom has neither of them.
+    Object.assign(URL, { createObjectURL: () => "blob:invoice", revokeObjectURL: () => {} });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("saves the PDF with only the number in its name", async () => {
+    const backend = createFinanceBackend();
+    await userEvent.click(await open(backend));
+    await waitFor(() => expect(saved).toEqual(["factura-VEN-2026-0001.pdf"]));
+    expect(backend.writes).toEqual([
+      {
+        method: "POST",
+        path: `invoices/${agencyInvoice.id}/pdf`,
+        body: { operation_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+      },
+    ]);
+  });
+
+  it("says that it failed and retries the same download", async () => {
+    const backend = createFinanceBackend();
+    backend.beforeNextWrite(() => "lose-reply");
+    const button = await open(backend);
+    await userEvent.click(button);
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect(saved).toEqual([]);
+    await userEvent.click(button);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(button);
+    await waitFor(() => expect(saved).toHaveLength(2));
+    const [first, second, third] = backend.writes.map((write) => write.body.operation_id);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+});
+
 describe("changes after invoicing", () => {
   it("says with words what changed and what was invoiced", async () => {
     openFinance(`${LIST}/cambios`, createFinanceBackend(), { membership: withReservations });

@@ -953,6 +953,15 @@ export async function installMockReservationsBackend(page: Page) {
               scheduled_at: routeItem.scheduled_at,
               flight: routeItem.flight,
               flight_departure_at: routeItem.flight_departure_at,
+              lead_name: routeItem.lead_name ?? null,
+              passengers:
+                routeItem.adults == null
+                  ? null
+                  : {
+                      adults: routeItem.adults,
+                      children: routeItem.children ?? 0,
+                      infants: routeItem.infants ?? 0,
+                    },
             })),
           },
         }),

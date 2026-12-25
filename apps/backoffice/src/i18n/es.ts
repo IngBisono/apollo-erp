@@ -183,6 +183,7 @@ export const es = {
     eyebrow: "CONFIGURACIÓN / CATÁLOGO",
     heading: "Catálogo operativo",
     subtitle: "Zonas, lugares, agencias y proveedores operativos para traslados y excursiones.",
+    subtitleWithoutSuppliers: "Zonas, lugares y agencias para traslados y excursiones.",
     tabsLabel: "Apartados del catálogo",
     readOnlyNotice:
       "Tu perfil tiene acceso de solo lectura al catálogo. Para crear o modificar registros se requiere el permiso de gestión de configuración.",
@@ -694,7 +695,7 @@ export const es = {
       validation: {
         zoneCodeRequired: "El código de zona es obligatorio.",
         zoneCodeInvalid:
-          "El código solo admite letras mayúsculas, números, guion o guion bajo (máx. 32).",
+          "El código empieza por letra o número y solo admite letras, números, guion o guion bajo (máx. 32).",
         zoneNameTooLong: "El nombre supera los 160 caracteres.",
         placeTypeRequired: "El tipo de lugar es obligatorio.",
         placeTypeInvalid: (raw: string) =>
@@ -2021,8 +2022,19 @@ export const es = {
       phone: "Teléfono",
       email: "Correo",
       passengers: "Pasajeros",
+      /** Without zeros: «2 adultos · 1 niño». */
       passengersSummary: (adults: number, children: number, infants: number) =>
-        `${adults} Adulto · ${children} Niño · ${infants} Infante`,
+        (
+          [
+            [adults, "adulto"],
+            [children, "niño"],
+            [infants, "infante"],
+          ] as const
+        )
+          .filter(([count]) => count > 0)
+          .map(([count, name]) => `${count} ${name}${count === 1 ? "" : "s"}`)
+          .join(" · "),
+      lead: "Encargado",
       languages: "Idiomas",
       members: "Miembros",
       bookedThrough: "Reserva vía",
@@ -2334,6 +2346,8 @@ export const es = {
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
     startBlockedUnassignedExcursion: "No se puede iniciar: asigna un proveedor primero.",
+    startNotPending: "El servicio ya no está pendiente: no hace falta iniciarlo.",
+    startWithdrawn: "El servicio se retiró de la operación y ya no se puede iniciar.",
     startServiceChangedNotice: "El servicio cambió; revísalo y vuelve a pulsar Iniciar",
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
@@ -3160,9 +3174,11 @@ export const es = {
     errors: {
       read: "No se pudo consultar la información de finanzas.",
       write: "No se pudo guardar el cambio.",
+      downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
+    reason: { label: "Motivo", hint: "Lo leerá quien decida. Hasta 500 caracteres." },
     filters: {
       all: "Todos",
       from: "Desde",
@@ -3268,8 +3284,6 @@ export const es = {
       reopenTitle: (month: string) => `Pedir la reapertura de ${month}`,
       reopenDescription:
         "El mes sigue cerrado hasta que otra persona apruebe la solicitud. Quien la pide no puede aprobarla.",
-      reason: "Motivo",
-      reasonHint: "Lo leerá quien decida. Hasta 500 caracteres.",
       reasonMissing: "Explica por qué hay que reabrir el mes.",
       reopenConflict:
         "No se registró la solicitud: el mes cambió o ya hay otra esperando decisión. La lista ya muestra lo último.",
@@ -3319,6 +3333,8 @@ export const es = {
       reopening: (month: string) => `Reabrir ${month}`,
       ownRequest: "La pediste tú: otra persona debe decidirla.",
       waiting: "Espera la decisión de una persona autorizada.",
+      reviewNote: "Revisar y decidir",
+      seeNote: "Ver la nota",
       actions: { approved: "Aprobar", rejected: "Rechazar" },
       confirmTitle: {
         approved: (what: string) => `Aprobar: ${what}`,
@@ -3492,7 +3508,7 @@ export const es = {
         issue: "Emitir factura",
         confirmTitle: "Emitir la factura",
         confirm: (customer: string, total: string, date: string) =>
-          `Se emitirá una factura a ${customer} por ${total} con fecha ${date}. Una vez emitida no se puede cambiar, y sus servicios no se podrán volver a facturar.`,
+          `Se emitirá una factura a ${customer} por ${total} con fecha ${date}. Una vez emitida no se puede cambiar: para corregirla habrá que pedir una nota de crédito y que otra persona la apruebe.`,
         conflict:
           "No se emitió: algo cambió desde la vista previa. Abajo está como queda ahora; revísala antes de emitir.",
         totalChanged: (before: string, now: string) => `El total era ${before} y ahora es ${now}.`,
@@ -3534,12 +3550,110 @@ export const es = {
       detailFallback: "Detalle de la factura",
       detailTitle: (number: string) => `Factura ${number}`,
       back: "Volver a las facturas",
+      download: "Descargar PDF",
+      downloading: "Preparando PDF…",
       missingTitle: "No encontramos esta factura",
       missingDescription: "No existe o pertenece a otra sucursal.",
       reservation: "Reserva",
       entry: "Asiento contable",
       services: "Servicios facturados",
       servicesCaption: "Servicios de la factura tal como estaban al emitirla",
+    },
+    credits: {
+      nav: "Notas de crédito",
+      title: "Notas de crédito",
+      subtitle:
+        "Lo que se resta de una factura ya emitida. Una persona la pide y otra distinta la aprueba o la rechaza.",
+      branchNotice: "Ves solo las notas de las facturas de tu sucursal.",
+      loading: "Cargando notas de crédito…",
+      loadingDetail: "Cargando nota de crédito…",
+      tableTitle: "Notas y solicitudes",
+      tableCaption: "Notas de crédito y solicitudes, de la más reciente a la más antigua",
+      emptyTitle: "Todavía no hay notas de crédito",
+      emptyDescription: "Se piden desde el detalle de una factura.",
+      statuses: { pending: "Pendiente", issued: "Aprobada", rejected: "Rechazada" },
+      columns: {
+        what: "Nota o solicitud",
+        status: "Estado",
+        invoice: "Factura",
+        customer: "Cliente",
+        requested: "Quién la pidió",
+        total: "Total que se acredita",
+      },
+      numbered: (number: string) => `Nota de crédito ${number}`,
+      creditRequest: (invoice: string) => `Acreditar servicios de la factura ${invoice}`,
+      voidRequest: (invoice: string) => `Anular la factura ${invoice}`,
+      detailFallback: "Detalle de la nota de crédito",
+      back: "Volver a las notas",
+      missingTitle: "No encontramos esta nota de crédito",
+      missingDescription: "No existe o pertenece a otra sucursal.",
+      summary: "Resumen de la nota",
+      effect: "Qué hace",
+      effects: {
+        void: "Anula la factura: acredita todos los servicios que quedaban",
+        credit: "Acredita solo algunos servicios de la factura",
+      },
+      decidedBy: "Quién decidió",
+      date: "Fecha de la nota",
+      rateOfInvoice: (rate: string) => `${rate} por dólar, la misma de la factura`,
+      services: "Servicios que se acreditan",
+      servicesCaption: "Servicios de la nota tal como están en la factura",
+      issuedHelp:
+        "La factura no cambia: esta nota le resta su importe. Los servicios que se pueden volver a facturar aparecen en «Por facturar».",
+      seeBilling: "Ver «Por facturar»",
+      rejectedHelp: "Se rechazó: la factura sigue igual y no se registró nada.",
+      decisionTitle: "Decisión",
+      pendingHelp:
+        "Todavía no ha cambiado nada. Al aprobarla se registran la nota y su asiento con la fecha de ese día, y no se puede deshacer. No importa si el mes de la factura ya está cerrado.",
+      rateHelp: "Se usa la tasa de la factura, así que no hace falta la tasa de hoy.",
+      obstaclesTitle: "Ahora no se puede aprobar:",
+      obstacles: {
+        already_credited:
+          "Alguno de estos servicios ya se acreditó con otra nota. Rechaza esta solicitud y, si hace falta, pide otra con los que quedan.",
+        period_not_open:
+          "El mes en el que se registraría la nota no está abierto. Ábrelo o pide su reapertura; la solicitud se conserva.",
+        journal_not_provisioned:
+          "La contabilidad de la empresa todavía no está preparada para notas de crédito. Pídelo a la persona que administra Apollo.",
+      },
+      decisionOf: (name: string, total: string, customer: string) =>
+        `${name}, ${total}, ${customer}`,
+      decisionConflict:
+        "No se aplicó la decisión: otra persona ya decidió, o algo impide aprobarla. Abajo está como queda ahora.",
+      request: {
+        title: "Acreditar o anular",
+        hint: "Elige en la tabla los servicios que hay que acreditar, o pide la anulación para acreditar todos los que quedan. Cada servicio se acredita completo. Nada cambia hasta que otra persona lo apruebe.",
+        waitingHint:
+          "Hay servicios en una solicitud pendiente. Para volver a pedirlos o anular la factura, otra persona tiene que decidirla antes.",
+        nothingLeft: "Todos los servicios de esta factura ya están acreditados.",
+        unknown:
+          "No se pudo comprobar qué está acreditado, así que no se puede pedir una nota ahora",
+        chosen: (count: number, total: string) =>
+          `${count === 1 ? "1 servicio elegido" : `${count} servicios elegidos`}: ${total}`,
+        credit: "Pedir nota de crédito",
+        void: "Pedir la anulación",
+        notesTitle: "Notas de esta factura",
+        notesCaption: "Notas de crédito y solicitudes de esta factura",
+        noteColumn: "Nota de crédito",
+        creditedWith: (number: string) => `Acreditado con ${number}`,
+        waitingLine: "En una solicitud pendiente",
+        notCredited: "Sin acreditar",
+        creditTitle: (invoice: string) => `Pedir una nota de crédito de la factura ${invoice}`,
+        voidTitle: (invoice: string) => `Pedir la anulación de la factura ${invoice}`,
+        description:
+          "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+        credited: "Se acredita",
+        kept: "Queda en la factura",
+        keptNothing: "Nada: la factura queda anulada",
+        amountOf: (total: string, count: number) =>
+          `${total} (${count === 1 ? "1 servicio" : `${count} servicios`})`,
+        line: (code: string, holder: string, amount: string) => `${code}, ${holder}: ${amount}`,
+        more: (count: number) => `y ${count} más`,
+        submitCredit: "Enviar solicitud",
+        submitVoid: "Enviar solicitud de anulación",
+        reasonMissing: "Explica por qué hay que acreditarlo.",
+        conflict:
+          "No se registró la solicitud: alguno de estos servicios ya se acreditó. La factura ya muestra lo último.",
+      },
     },
     exceptions: {
       nav: "Cambios tras facturar",
@@ -3558,6 +3672,9 @@ export const es = {
         current: "Lo que dice hoy la reserva",
       },
       invoice: (number: string) => `Factura ${number}`,
+      credit: "Acreditar este servicio",
+      creditOne: (code: string, invoice: string) =>
+        `Acreditar este servicio: ${code} en la factura ${invoice}`,
       removedNow: "El servicio ya no está en la reserva.",
       differences: {
         removed: "Se quitó de la reserva",
@@ -3605,6 +3722,7 @@ export const es = {
         sales: "Ventas",
         purchases: "Compras",
         general: "Diario general",
+        credit_notes: "Notas de crédito",
         exchange_difference: "Diferencia de cambio",
         cash_dop: "Caja en pesos",
         cash_usd: "Caja en dólares",
