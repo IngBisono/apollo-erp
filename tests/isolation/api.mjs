@@ -1052,6 +1052,9 @@ for (const path of [invoicePath, invoicePath + '/exceptions']) {
 route('get', invoicePath + '/{id}', async local => {
   expect(await admin(local, 'get', `${invoicePath}/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${invoicePath}/${absent.membership}`));
+route('post', invoicePath + '/{id}/pdf', async local => {
+  expect(await admin(local, 'post', `${invoicePath}/${absent.membership}/pdf`, { operation_id: randomUUID() }), 404, 'not_found');
+}, foreignActor('post', `${invoicePath}/${absent.membership}/pdf`, () => ({ operation_id: randomUUID() })), { changesState: false });
 route('get', financePath + '/entries', async local => {
   assert.deepEqual(expect(await admin(local, 'get', financePath + '/entries'), 200), []);
 }, foreignActor('get', financePath + '/entries'));
