@@ -507,8 +507,9 @@ $runtimeDeposit = $deposit(['branchId' => 'branch-a', 'date' => '2031-12-05', 'a
 $decide($second, $deposits->requestReversal($uuid(), $runtimeDeposit['id'], 1, 'Motivo')['id'], true);
 $runtimeClosing = $count('2031-12-05', '0.00', 'Motivo', 'branch-a');
 $decide($second, $closings->find($runtimeClosing['id'])['adjustment']['approval_id'], true);
+check($treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role reads what moved a box');
 $decide($second, $closings->requestReopening($uuid(), $runtimeClosing['id'], 1, 'Motivo')['id'], true);
-check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
+check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] === [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
 $runtimeSheet = $openSheet('2031-12-05', '0.00', ['branchId' => 'branch-a']);
 $runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 1, [], array_column($sheets->movements($runtimeSheet['id'], 'in_transit', 1)['data'], 'entry_id'), []);
 $runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 2, ['statement_balance' => $runtimeSheet['marked_amount']], [], []);

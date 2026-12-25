@@ -19,9 +19,22 @@ final readonly class Treasury
         return $this->store->boxes($actor->operatorId, $actor->branchId, $this->clock->today()->value);
     }
 
-    /** @param array{from?: string, to?: string} $filters */
+    /**
+     * A cash box only tells what moved it until its last closed day: the rest would add up to what the next count expects.
+     *
+     * @param  array{from?: string, to?: string}  $filters
+     */
     public function movements(TreasuryBox $box, array $filters, int $page): array
     {
-        return $this->store->movements($this->records->reader($box->branchId)->operatorId, $box->branchId, $box->role, $filters, $page);
+        $operator = $this->records->reader($box->branchId)->operatorId;
+        if (in_array($box->role, TreasuryBox::CASH, true)) {
+            $closed = $this->store->closedThrough($operator, $box->branchId, $box->role);
+            if ($closed === null) {
+                return ['data' => [], 'page' => $page, 'has_more' => false];
+            }
+            $filters['to'] = min($filters['to'] ?? $closed, $closed);
+        }
+
+        return $this->store->movements($operator, $box->branchId, $box->role, $filters, $page);
     }
 }

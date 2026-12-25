@@ -468,13 +468,18 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   const cashBox = async () => (await branch(boxes)).data.find(row => row.type === 'cash' && row.currency === 'DOP');
   assert.deepEqual((await branch(boxes)).data.map(row => [row.branch_id, row.type, row.currency]), [['branch-a', 'cash', 'DOP'], ['branch-a', 'cash', 'USD'], ['branch-a', 'bank', 'DOP'], ['branch-a', 'bank', 'USD']]);
   assert.deepEqual([(await cashBox()).balance, (await cashBox()).balance_date, (await finance(boxes)).data.length], [null, null, 8]);
+  const movements = (type, more = '') => `/finance/treasury-movements?branch_id=branch-a&currency=DOP&type=${type}${more}`;
+  const inBox = async (more = '') => (await branch(movements('cash', more))).data.map(row => row.amount);
+  assert.deepEqual(await branch(movements('cash', '&page=2')), { data: [], page: 2, has_more: false });
   const slip = { branch_id: 'branch-a', currency: 'DOP', amount: '30.00', deposit_date: today, reference: 'Volante 12' };
   const depositing = cmd(slip);
   const banked = (await branch(deposits, 'POST', depositing)).data;
   assert.deepEqual([banked.id, banked.status, banked.amount, banked.rate, banked.reference, 'reversal' in banked], [depositing.operation_id, 'registered', '30.00', null, 'Volante 12', false]);
   assert.deepEqual((await branch(deposits, 'POST', depositing)).data, banked);
   for (const [fields, code] of [[{ amount: '70.01' }, 'cash_insufficient'], [{ deposit_date: '2025-01-02' }, 'period_not_open'], [{ currency: 'USD', amount: '1.00' }, 'cash_insufficient'], [{ branch_id: 'branch-z' }, 'conflict']]) {
-    assert.equal((await finance(deposits, 'POST', cmd({ ...slip, ...fields }), 409)).error.code, code);
+    const { error } = await finance(deposits, 'POST', cmd({ ...slip, ...fields }), 409);
+    assert.deepEqual([error.code, Object.keys(error).sort()], [code, ['code', 'message']]);
+    assert.doesNotMatch(error.message, /[0-9]/);
   }
   for (const fields of [{ amount: '0.00' }, { amount: 30 }, { reference: undefined }, { reference: ' ' }, { currency: 'EUR' }, { deposit_date: '2031-05-01' }, { method: 'cash' }]) await finance(deposits, 'POST', cmd({ ...slip, ...fields }), 422);
   const slipped = `${deposits}/${banked.id}`;
@@ -500,6 +505,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.deepEqual([settled.status, settled.entry_date], ['approved', today]);
   assert.deepEqual((await finance(`${entries}/${settled.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['cash_difference', '5.00', '0.00'], ['cash_dop', '0.00', '5.00']]);
   assert.equal((await cashBox()).balance, '65.00');
+  assert.deepEqual([await inBox(), await inBox(`&from=${today}&to=${today}`)], Array(2).fill(['-5.00', '-30.00', '100.00']));
   const returning = (await finance(`${slipped}/reversal`, 'POST', cmd({ reason: 'El banco lo rechazó' }, 1))).data;
   assert.equal(returning.kind, 'deposit_reversal');
   assert.equal((await administrator(verdict(returning.id), 'POST', cmd({ decision: 'approved' }, 1), 409)).error.code, 'conflict');
@@ -510,8 +516,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   await administrator(verdict(reopenCash.id), 'POST', cmd({ decision: 'approved' }, 1));
   await administrator(verdict(returning.id), 'POST', cmd({ decision: 'approved' }, 1));
   assert.deepEqual([(await finance(closing)).data.status, (await finance(slipped)).data.reversal.status, (await cashBox()).balance], ['reopened', 'approved', null]);
-  const movements = (type, more = '') => `/finance/treasury-movements?branch_id=branch-a&currency=DOP&type=${type}${more}`;
-  assert.deepEqual((await branch(movements('cash', `&from=${today}&to=${today}`))).data.map(row => row.amount), ['30.00', '-5.00', '-30.00', '100.00']);
+  assert.deepEqual([await inBox(), await inBox(`&from=${today}&to=${today}`)], [[], []]);
   assert.deepEqual((await finance(movements('bank'))).data.map(row => [row.amount, row.label]), [['-30.00', 'Volante 12'], ['30.00', 'Volante 12']]);
   assert.deepEqual((await finance(`${closings}?status=reopened&branch_id=branch-a&currency=DOP&from=${today}&to=${today}&page=1`)).data.map(row => row.id), [counted.id]);
   assert.deepEqual((await finance(`${deposits}?status=reversed&branch_id=branch-a&currency=DOP`)).data.map(row => row.id), [banked.id]);
