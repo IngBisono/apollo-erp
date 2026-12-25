@@ -8,6 +8,8 @@ use Apollo\Finance\Application\Approvals;
 use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
+use Apollo\Finance\Application\InvoiceDocumentStore;
+use Apollo\Finance\Application\InvoiceRenderer;
 use Apollo\Finance\Application\InvoiceStore;
 use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
@@ -18,9 +20,11 @@ use Apollo\Finance\Domain\FinanceText;
 use Apollo\Finance\Infrastructure\Aureus\AureusCatalogWriter;
 use Apollo\Finance\Infrastructure\Aureus\AureusLedger;
 use Apollo\Finance\Infrastructure\Aureus\AureusMigrations;
+use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
 use Apollo\Finance\Infrastructure\PostgresApprovalStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
+use Apollo\Finance\Infrastructure\PostgresInvoiceDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
@@ -28,7 +32,9 @@ use Apollo\Finance\Interfaces\ApprovalController;
 use Apollo\Finance\Interfaces\EntryController;
 use Apollo\Finance\Interfaces\ExchangeRateController;
 use Apollo\Finance\Interfaces\InvoiceController;
+use Apollo\Finance\Interfaces\InvoiceDocumentController;
 use Apollo\Finance\Interfaces\PeriodController;
+use Apollo\Platform\Documents\PdfPrinter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -43,6 +49,8 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(EntryStore::class, fn () => new PostgresEntryStore(DB::connection()));
         $this->app->bind(PeriodStore::class, fn () => new PostgresPeriodStore(DB::connection()));
         $this->app->bind(InvoiceStore::class, fn () => new PostgresInvoiceStore(DB::connection()));
+        $this->app->bind(InvoiceDocumentStore::class, fn () => new PostgresInvoiceDocumentStore(DB::connection()));
+        $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
         $this->app->bind(ApprovalStore::class, fn () => new PostgresApprovalStore(DB::connection()));
         // Every action that needs a second person registers here.
         $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class)]);
@@ -81,6 +89,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/invoices', [InvoiceController::class, 'issue'])->middleware('throttle:apollo-business-write');
             Route::get('/invoices/exceptions', [InvoiceController::class, 'exceptions']);
             Route::get('/invoices/{id}', [InvoiceController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/invoices/{id}/pdf', [InvoiceDocumentController::class, 'download'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
         });
