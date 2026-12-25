@@ -1,0 +1,263 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { CalendarRange, DollarSign } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import type { Membership } from "../../api/identity-response";
+import { scopedQueryKey } from "../../app/query-client";
+import { useUnsavedChangesController } from "../../app/unsaved-changes";
+import { Input } from "../../components/Input";
+import { UncertainOperationBanner } from "../../components/ValidatedForm";
+import { es } from "../../i18n/es";
+import { isValidCalendarDate } from "../../lib/calendar-date";
+import { isRevisionConflictError } from "../../lib/server-errors";
+import { useCatalogActivationToggle } from "../catalog/catalog-shared";
+import { canChangeFinance, explainedConflict } from "./finance-helpers";
+
+const copy = es.finance;
+
+const views = [
+  { id: "rates", to: "/app/finanzas", icon: DollarSign },
+  { id: "periods", to: "/app/finanzas/meses", icon: CalendarRange },
+] as const;
+
+export type FinanceViewId = (typeof views)[number]["id"];
+
+export function FinancePageFrame({
+  current,
+  membership,
+  /** Capabilities that change something in this view; without them the page says it is read only. */
+  writeCapabilities,
+  headingRef,
+  children,
+}: {
+  current: FinanceViewId;
+  membership: Membership;
+  writeCapabilities?: readonly string[];
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  children: ReactNode;
+}) {
+  const readOnly = writeCapabilities && !canChangeFinance(membership, ...writeCapabilities);
+  const limitedByBranch =
+    readOnly && writeCapabilities.some((item) => membership.capabilities.includes(item));
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{copy.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {copy[current].title}
+          </h1>
+          <p className="muted">{copy[current].subtitle}</p>
+        </div>
+      </div>
+      <nav className="catalog-subnav" aria-label={copy.viewsLabel}>
+        {views.map(({ id, to, icon: Icon }) => (
+          <Link
+            key={id}
+            to={to}
+            activeOptions={{ exact: true }}
+            aria-current={current === id ? "page" : undefined}
+            className="catalog-subnav-link"
+          >
+            <Icon aria-hidden="true" />
+            <span>{copy[id].nav}</span>
+          </Link>
+        ))}
+      </nav>
+      {readOnly && (
+        <p className="status lab-notice">
+          {limitedByBranch ? copy.branchNotice : copy.readOnlyNotice}
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Warns before leaving a finance screen with an open form that has changes. */
+export function useFinanceBlocker() {
+  const unsaved = useUnsavedChangesController();
+  return useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      unsaved.hasUnsavedChanges() && current.pathname !== next.pathname,
+    withResolver: true,
+    enableBeforeUnload: unsaved.anyDirty,
+  });
+}
+
+/**
+ * One confirmed action over a row, on top of the shared confirmation state machine: same operation id on a
+ * retry, an explained conflict, a refreshed list, and the focus back on the result or on the button used.
+ */
+export function useFinanceAction<TRecord extends { id: string }>({
+  membership,
+  run,
+  conflictMessage,
+  successNotice,
+  headingRef,
+}: {
+  membership: Membership;
+  run: (record: TRecord, operationId: string) => Promise<unknown>;
+  conflictMessage: string;
+  successNotice: (record: TRecord) => string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  const queryClient = useQueryClient();
+  const [notice, setNotice] = useState("");
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "finance") });
+
+  // A mutation, so that an expired session or a lost permission reaches the shell.
+  const mutation = useMutation({
+    mutationFn: (vars: { record: TRecord; operationId: string }) =>
+      run(vars.record, vars.operationId),
+  });
+  const action = useCatalogActivationToggle<TRecord>({
+    executeToggle: async (record, _next, operationId) => {
+      try {
+        await mutation.mutateAsync({ record, operationId });
+        return record;
+      } catch (error) {
+        throw isRevisionConflictError(error) ? explainedConflict(conflictMessage) : error;
+      }
+    },
+    activeOf: () => false,
+    onSuccess: (record) => {
+      setNotice(successNotice(record));
+      refresh();
+    },
+    onError: refresh,
+  });
+
+  function returnFocus() {
+    window.setTimeout(() => {
+      const trigger = triggerRef.current;
+      (feedbackRef.current ?? (trigger?.isConnected ? trigger : headingRef?.current))?.focus();
+    }, 0);
+  }
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
+
+  const open = action.target !== null;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) returnFocusRef.current();
+    wasOpen.current = open;
+  }, [open]);
+
+  const { uncertain, blockedByUncertain, pending, discardUncertain } = action.command;
+  const hasFeedback = Boolean(notice || action.errorMessage || uncertain);
+
+  return {
+    target: action.target,
+    pending,
+    /** Until an unconfirmed attempt is resolved no other row may start one. */
+    locked: uncertain,
+    request(record: TRecord, trigger: HTMLElement) {
+      triggerRef.current = trigger;
+      setNotice("");
+      action.requestToggle(record);
+    },
+    cancel: () => action.setTarget(null),
+    confirm: () => void action.confirmToggle(),
+    refresh,
+    /** For the forms of the same screen, which share its messages and its focus. */
+    begin(trigger: HTMLElement) {
+      triggerRef.current = trigger;
+      setNotice("");
+    },
+    finish(message = "") {
+      setNotice(message);
+      returnFocus();
+    },
+    feedback: hasFeedback && (
+      <div ref={feedbackRef} tabIndex={-1}>
+        {notice && (
+          <p className="status lab-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {action.errorMessage && (
+          <p className="error" role="alert">
+            {action.errorMessage}
+          </p>
+        )}
+        {uncertain && (
+          <UncertainOperationBanner
+            blockedByEdit={blockedByUncertain}
+            pending={pending}
+            onRetryOriginal={() => void action.retryToggle().then(returnFocus)}
+            onDiscard={() => {
+              discardUncertain();
+              refresh();
+              returnFocus();
+            }}
+          />
+        )}
+      </div>
+    ),
+  };
+}
+
+export type FinanceAction<TRecord extends { id: string }> = ReturnType<
+  typeof useFinanceAction<TRecord>
+>;
+
+/** Dates the finance contract accepts; the first digits of a year still being typed are not one. */
+const isFinanceDate = (value: string) => isValidCalendarDate(value) && /^[2-9]/.test(value);
+
+function FinanceDateFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <div className="filter-field filter-status">
+      <label htmlFor={id}>{label}</label>
+      <Input
+        id={id}
+        type="date"
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          if (next === "" || isFinanceDate(next)) onChange(next);
+        }}
+      />
+    </div>
+  );
+}
+
+export function FinanceDateRange({
+  from,
+  to,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  onChange: (range: { from?: string; to?: string }) => void;
+}) {
+  return (
+    <>
+      <FinanceDateFilter
+        label={copy.filters.from}
+        value={from}
+        onChange={(value) => onChange({ from: value })}
+      />
+      <FinanceDateFilter
+        label={copy.filters.to}
+        value={to}
+        onChange={(value) => onChange({ to: value })}
+      />
+    </>
+  );
+}

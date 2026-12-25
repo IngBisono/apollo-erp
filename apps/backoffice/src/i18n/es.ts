@@ -85,6 +85,13 @@ export const es = {
       unavailableDescription:
         "El tablero operativo de servicios, misiones y asignaciones todavía no está habilitado en esta interfaz.",
     },
+    finance: {
+      title: "Finanzas",
+      eyebrow: "ADMINISTRACIÓN / FINANZAS",
+      heading: "Finanzas",
+      unavailableTitle: "Sección aún no disponible",
+      unavailableDescription: "Las pantallas de finanzas todavía no están habilitadas.",
+    },
     forbidden: {
       title: "Acceso denegado",
       heading: "Sin permiso para esta sección",
@@ -3056,6 +3063,133 @@ export const es = {
         vehicleTypeMaxLength: "El tipo de vehículo no puede superar 80 caracteres.",
         passengerCapacityInvalid: "Indica una capacidad de pasajeros entera entre 1 y 999.",
         luggageCapacityInvalid: "La capacidad de equipaje debe ser un entero entre 0 y 999.",
+      },
+    },
+  },
+  finance: {
+    eyebrow: "ADMINISTRACIÓN / FINANZAS",
+    viewsLabel: "Pantallas de finanzas",
+    readOnlyNotice:
+      "Puedes consultar esta pantalla. Los cambios los hace una persona con permiso de tesorería.",
+    branchNotice:
+      "Tu perfil está limitado a una sucursal. Estos cambios valen para toda la empresa y los hace una persona con un perfil sin sucursal.",
+    errors: {
+      read: "No se pudo consultar la información de finanzas.",
+      write: "No se pudo guardar el cambio.",
+    },
+    actions: { column: "Acciones", close: "Cerrar" },
+    filters: {
+      all: "Todos",
+      from: "Desde",
+      to: "Hasta",
+      summary: (count: number) => (count === 1 ? "1 filtro activo" : `${count} filtros activos`),
+      emptyTitle: "Nada coincide con los filtros",
+      emptyDescription: "Cambia los filtros y revisa que «Desde» no sea posterior a «Hasta».",
+    },
+    rates: {
+      nav: "Tasa del dólar",
+      title: "Tasa del dólar",
+      subtitle:
+        "Cuántos pesos vale un dólar cada día. Una persona propone la tasa y, cuando se aprueba, se usa en los movimientos de ese día.",
+      loading: "Cargando tasas…",
+      todayHeading: (date: string) => `Hoy, ${date}`,
+      todayError: "No se pudo consultar la tasa de hoy",
+      todayMissing:
+        "Falta la tasa de hoy. Hasta que se proponga y se apruebe no se pueden registrar movimientos en dólares con esta fecha.",
+      todayProposed:
+        "La tasa de hoy está propuesta y falta aprobarla. Todavía no se pueden registrar movimientos en dólares con esta fecha.",
+      perDollar: "por cada dólar",
+      proposeToday: "Proponer la tasa de hoy",
+      proposeOther: "Proponer una tasa",
+      propose: "Proponer tasa",
+      approve: "Aprobar",
+      correct: "Corregir",
+      saveCorrection: "Guardar corrección",
+      statuses: { proposed: "Propuesta, falta aprobar", approved: "Aprobada" },
+      columns: { date: "Día", rate: "Pesos por dólar", status: "Estado" },
+      tableTitle: "Tasas por día",
+      tableCaption: "Tasas del dólar por día, de la más reciente a la más antigua",
+      emptyTitle: "Todavía no hay tasas",
+      emptyDescription: "Cuando alguien proponga la primera tasa aparecerá aquí.",
+      proposeHeading: "Proponer una tasa",
+      editHeading: (date: string) => `Corregir la tasa del ${date}`,
+      dateHint: "Solo hay una tasa por día.",
+      rateHint:
+        "Usa punto para los decimales, por ejemplo 58.25. Se guardan hasta 8 decimales, sin redondear.",
+      approvalLostNotice:
+        "Esta tasa ya está aprobada. Al guardar la corrección vuelve a quedar propuesta y hay que aprobarla otra vez.",
+      checkingUsage: "Comprobando si la tasa ya se usó…",
+      usedExplanation:
+        "Esta tasa ya se usó en un asiento contable y no se puede cambiar. Los importes en pesos se calcularon con ella, y cambiarla los dejaría sin respaldo.",
+      savedNotice: (date: string, rate: string) =>
+        `Se guardó ${rate} para el ${date}. Falta aprobarla.`,
+      approvedNotice: (date: string, rate: string) =>
+        `Se aprobó ${rate} por dólar para el ${date}.`,
+      approveTitle: "Aprobar la tasa",
+      approveDescription: (date: string, rate: string) =>
+        `Se usará ${rate} por dólar en los movimientos del ${date}. En cuanto un asiento la use, ya no se podrá cambiar.`,
+      approveConflict:
+        "No se aprobó: otra persona cambió o aprobó esta tasa antes. La lista ya muestra lo último.",
+      historyName: (date: string) => `tasa del ${date}`,
+      history: {
+        proposed: (rate: string) => `Propuesta: ${rate}`,
+        revised: (from: string, to: string) => `Corregida: ${from} → ${to}`,
+        approvalLost: "Perdió la aprobación y volvió a quedar propuesta",
+        approved: (rate: string) => `Aprobada: ${rate}`,
+      },
+      validation: {
+        date: "Indica un día válido.",
+        dayTaken: "Ese día ya tiene una tasa. Búscala en la lista y corrígela.",
+        required: "Escribe la tasa.",
+        comma: "Usa punto para los decimales y no separes los miles.",
+        format: "Escribe solo números, por ejemplo 58.25.",
+        decimals: "La tasa admite hasta 8 decimales.",
+        tooLarge: "La tasa admite hasta 10 cifras antes del punto.",
+        positive: "La tasa debe ser mayor que cero.",
+      },
+    },
+    periods: {
+      nav: "Meses contables",
+      title: "Meses contables",
+      subtitle:
+        "Solo se registran movimientos en un mes abierto. Al cerrarlo, sus cifras quedan fijas.",
+      loading: "Cargando meses…",
+      columns: { month: "Mes", status: "Estado" },
+      statuses: { open: "Abierto", closed: "Cerrado" },
+      tableTitle: "Meses",
+      tableCaption: "Meses contables, del más reciente al más antiguo",
+      emptyTitle: "Todavía no se ha abierto ningún mes",
+      emptyDescription: "Hasta que se abra uno no se pueden registrar movimientos.",
+      open: "Abrir mes",
+      openHeading: "Abrir un mes",
+      openHelp: "Un mes que no aparece en la lista nunca se abrió y no admite movimientos.",
+      monthHint: "Año y mes, por ejemplo 2026-12.",
+      monthInvalid: "Indica un mes válido, por ejemplo 2026-12.",
+      monthTaken: "Ese mes ya se abrió antes. Si está cerrado, pide su reapertura desde la lista.",
+      openedNotice: (month: string) => `Se abrió ${month}. Ya admite movimientos.`,
+      close: "Cerrar mes",
+      closeTitle: (month: string) => `Cerrar ${month}`,
+      closeDescription: (month: string) =>
+        `Nadie podrá registrar movimientos con fecha de ${month}. Para volver a abrirlo habrá que pedirlo con un motivo y otra persona tendrá que aprobarlo.`,
+      closedNotice: (month: string) => `Se cerró ${month}.`,
+      closeConflict:
+        "No se cerró: otra persona cambió este mes antes. La lista ya muestra lo último.",
+      requestReopening: "Pedir reapertura",
+      reopenTitle: (month: string) => `Pedir la reapertura de ${month}`,
+      reopenDescription:
+        "El mes sigue cerrado hasta que otra persona apruebe la solicitud. Quien la pide no puede aprobarla.",
+      reason: "Motivo",
+      reasonHint: "Lo leerá quien decida. Hasta 500 caracteres.",
+      reasonMissing: "Explica por qué hay que reabrir el mes.",
+      reopenConflict:
+        "No se registró la solicitud: el mes cambió o ya hay otra esperando decisión. La lista ya muestra lo último.",
+      reopenedNotice: (month: string) =>
+        `Se pidió la reapertura de ${month}. Otra persona debe aprobarla.`,
+      awaitingReopening: "Reapertura pedida: otra persona debe decidir",
+      history: {
+        opened: "Mes abierto",
+        closed: "Mes cerrado",
+        reopened: "Mes reabierto con la aprobación de otra persona",
       },
     },
   },
