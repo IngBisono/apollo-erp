@@ -284,6 +284,21 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   await guest.request(credits, 'POST', {}, 419);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) await requests[role](credits, 'POST', voiding, 403);
 
+  // More than a hundred chosen services fit in a request, to preview, invoice and credit them.
+  fixture('clear-limits');
+  const chosen = [];
+  for (let index = 0; index < 6; index++) {
+    const routes = Array.from({ length: 20 }, (_, day) => ({ origin_id: airport, destination_id: lodging, scheduled_at: `2031-06-${String(day + 1).padStart(2, '0')}T14:30:00-04:00`, mode: 'private', rate: { choice: 'authorized', id: rate.id, revision: rate.revision } }));
+    chosen.push(...(await reserve('2031-06-01', { routes })).routes.map(row => row.id));
+  }
+  const many = { invoice_date: '2031-05-01', service_ids: chosen };
+  assert.ok(chosen.length === 120 && JSON.stringify(many).length > 4096);
+  const large = (await finance(preview, 'POST', many)).data;
+  assert.deepEqual([large.lines.length, large.total_amount, large.obstacles], [120, '7800.00', []]);
+  const largeIssued = (await finance(invoices, 'POST', cmd({ ...many, fingerprint: large.fingerprint }))).data;
+  const largeAsked = (await finance(credits, 'POST', cmd({ invoice_id: largeIssued.id, service_ids: chosen, reason: 'Motivo' }))).data;
+  assert.deepEqual([largeIssued.total_amount, largeAsked.total_amount, largeAsked.voids_invoice], ['7800.00', '7800.00', true]);
+
   const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
   for (const url of [preview, invoices]) await guest.request(url, 'POST', {}, 419);

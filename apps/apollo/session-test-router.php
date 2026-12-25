@@ -27,7 +27,9 @@ if (! $catalog && ! $excursions && ! $parties && ! $rates && ! $reservations && 
 }
 // The authorization contract bounds decoded fields. JSON escaping can use six
 // bytes per reason byte and two per reference byte, plus the command envelope.
-$bodyLimit = rtrim((string) $path, '/') === '/api/apollo/v1/reservations/voucher-settings' ? 6800000 : ($reservations || $excursions ? 131072 : ($operations ? 65536 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096)));
+// Invoices and credit notes take lists of chosen services, up to the limit of their controllers.
+$serviceLists = $finance && preg_match('~/finance/(?:invoices(?:/preview)?|credit-notes)/?$~D', $path);
+$bodyLimit = rtrim((string) $path, '/') === '/api/apollo/v1/reservations/voucher-settings' ? 6800000 : ($reservations || $excursions ? 131072 : ($serviceLists ? 100000 : ($operations ? 65536 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096))));
 if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bodyLimit) {
     http_response_code(413);
     exit;
