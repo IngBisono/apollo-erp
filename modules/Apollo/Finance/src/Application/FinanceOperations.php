@@ -16,9 +16,10 @@ final readonly class FinanceOperations
 
     public function __construct(private OperatorAccess $access, private ActorNames $actors, private OperationLog $log) {}
 
-    public function reader(): AuthorizedActor
+    /** @param non-empty-list<string> $capabilities */
+    public function reader(array $capabilities = self::VIEW): AuthorizedActor
     {
-        return $this->access->authorizeAny(self::VIEW);
+        return $this->access->authorizeAny($capabilities);
     }
 
     /**

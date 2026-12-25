@@ -7,6 +7,7 @@ use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Domain\AccountingMonth;
@@ -14,6 +15,7 @@ use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\InvoiceRequest;
 use Apollo\Finance\Infrastructure\Aureus\BoundCompanyContext;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
@@ -82,6 +84,9 @@ if (isset($argv[1])) {
         $result = match ($argv[1]) {
             'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
             'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
+            'issue'   => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
+            // What the reservation module does to its row while cancelling.
+            'cancel'  => ['updated' => DB::table('apollo_reservations')->where('id', $input['id'])->update(['status' => 'cancelled', 'status_reason' => 'Motivo', 'revision' => DB::raw('revision + 1')])],
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
             'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
                 fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
@@ -430,21 +435,28 @@ check($tardy === ['conflict' => true] && DB::table('apollo_finance_entries')->co
 $frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['status' => 'open', 'revision' => 5]));
 $decide($second, $reopen($january, 4)['id'], true);
 
+require __DIR__.'/invoices.php';
+
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
 DB::statement('GRANT SELECT ON TABLE public.users, public.companies, public.currencies, public.user_allowed_companies TO apollo_finance_runtime');
 DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.partners_partners, public.chatter_followers TO apollo_finance_runtime');
 DB::statement('GRANT USAGE, SELECT ON SEQUENCE public.chatter_followers_id_seq TO apollo_finance_runtime');
+DB::statement('GRANT SELECT ON TABLE public.apollo_reservation_routes, public.apollo_reservation_excursions, public.apollo_catalog_places, public.apollo_parties_profiles,
+    public.apollo_operations_services, public.apollo_operations_missions, public.apollo_operations_mission_services, public.apollo_operations_regularizations TO apollo_finance_runtime');
+DB::statement('GRANT SELECT, UPDATE (status, revision) ON TABLE public.apollo_reservations TO apollo_finance_runtime');
 foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as $grant) {
     DB::statement('GRANT '.$grant.' TO apollo_finance_runtime');
 }
+$runtimeSale = $reserve(['agency_id' => $lagoon], ['date' => '2031-01-08', 'currency' => 'USD', 'amount' => '12.00']);
 DB::statement('SET ROLE apollo_finance_runtime');
+check($issue($byHand([$runtimeSale['service']]))['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

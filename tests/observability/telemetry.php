@@ -71,7 +71,8 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/availability'
 foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/private', 'PATCH exchange-rates/private',
     'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'GET entries/private',
     'GET periods', 'POST periods', 'GET periods/private/history', 'POST periods/private/closure', 'POST periods/private/reopening',
-    'GET approvals', 'POST approvals/private/decision'] as $endpoint) {
+    'GET approvals', 'POST approvals/private/decision', 'GET billable-services', 'GET invoices', 'POST invoices', 'POST invoices/preview',
+    'GET invoices/exceptions', 'GET invoices/private'] as $endpoint) {
     [$method, $path] = explode(' ', $endpoint);
     telemetryCheck(RedMetrics::route('api/apollo/v1/finance/'.$path, $method) === 'catalog');
 }

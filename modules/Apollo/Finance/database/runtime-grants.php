@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 return [
     'SELECT ON TABLE public.apollo_finance_books, public.apollo_finance_accounts, public.apollo_finance_journals',
-    'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries',
+    'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries, public.apollo_finance_invoices, public.apollo_finance_invoice_lines',
     'SELECT, INSERT, UPDATE (rate, status, revision) ON TABLE public.apollo_finance_exchange_rates',
     'SELECT, INSERT, UPDATE (status, revision) ON TABLE public.apollo_finance_periods',
     'SELECT, INSERT, UPDATE (status, decided_by_user_id, decided_by_membership_id, decided_at, revision) ON TABLE public.apollo_finance_approvals',
