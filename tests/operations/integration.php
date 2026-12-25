@@ -2006,6 +2006,8 @@ foreach ([[null, []], ['AA901', ['flight']]] as [$declaredFlight, $differs]) {
     check($dispatched['planning_status'] === 'assigned' && $dispatched['route_changed'] === ($differs !== [])
         && $lastEvent['event_type'] === ($differs === [] ? 'assigned' : 'route_changed') && $lastEvent['changed_fields'] === $differs,
         'Linking an assigned service asks for a review only of what differs');
+    // Leaves no extra linked service: the query count of the tray is measured below.
+    $regularize($dispatched, 'investigating');
 }
 
 $twoRoutesId = (string) Str::uuid();
