@@ -31,7 +31,7 @@ final readonly class ReceiptController
 
             return ['data' => $this->receipts->register($input['operation_id'], new ReceiptDraft($input['agency_id'] ?? null, $input['reservation_id'] ?? null, $input['branch_id'],
                 $input['method'], $input['currency'], $input['amount'], BusinessDate::on($input['receipt_date']), $input['reference'] ?? null))];
-        }, [FinanceConflict::RATE_MISSING, FinanceConflict::PERIOD_NOT_OPEN, FinanceConflict::CASH_DAY_CLOSED]);
+        }, [FinanceConflict::RATE_MISSING, FinanceConflict::PERIOD_NOT_OPEN]);
     }
 
     public function branches(Request $request): JsonResponse
