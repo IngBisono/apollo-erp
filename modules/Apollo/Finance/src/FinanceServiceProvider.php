@@ -17,6 +17,8 @@ use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PeriodStore;
+use Apollo\Finance\Application\ReceiptReversal;
+use Apollo\Finance\Application\ReceiptStore;
 use Apollo\Finance\Console\ProvisionLedgerCommand;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\FinanceText;
@@ -32,6 +34,7 @@ use Apollo\Finance\Infrastructure\PostgresInvoiceDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
+use Apollo\Finance\Infrastructure\PostgresReceiptStore;
 use Apollo\Finance\Infrastructure\SystemFinanceClock;
 use Apollo\Finance\Interfaces\ApprovalController;
 use Apollo\Finance\Interfaces\CreditNoteController;
@@ -40,6 +43,7 @@ use Apollo\Finance\Interfaces\ExchangeRateController;
 use Apollo\Finance\Interfaces\InvoiceController;
 use Apollo\Finance\Interfaces\InvoiceDocumentController;
 use Apollo\Finance\Interfaces\PeriodController;
+use Apollo\Finance\Interfaces\ReceiptController;
 use Apollo\Platform\Documents\PdfPrinter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -59,9 +63,10 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(FinanceClock::class, SystemFinanceClock::class);
         $this->app->bind(InvoiceDocumentStore::class, fn () => new PostgresInvoiceDocumentStore(DB::connection()));
         $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
+        $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
         $this->app->bind(ApprovalStore::class, fn () => new PostgresApprovalStore(DB::connection()));
         // Every action that needs a second person registers here.
-        $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class)]);
+        $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class), $this->app->make(ReceiptReversal::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -101,6 +106,11 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/credit-notes', [CreditNoteController::class, 'request'])->middleware('throttle:apollo-business-write');
             Route::get('/credit-notes/{id}', [CreditNoteController::class, 'show'])->where('id', FinanceText::UUID);
             Route::post('/invoices/{id}/pdf', [InvoiceDocumentController::class, 'download'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/receipts', [ReceiptController::class, 'index']);
+            Route::post('/receipts', [ReceiptController::class, 'register'])->middleware('throttle:apollo-business-write');
+            Route::get('/receipts/{id}', [ReceiptController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/receipts/{id}/reversal', [ReceiptController::class, 'requestReversal'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);

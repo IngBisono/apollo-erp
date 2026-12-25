@@ -48,6 +48,13 @@ interface BillableServices
     public function byIds(string $operator, ?string $branchId, array $serviceIds): array;
 
     /**
+     * Who a reservation belongs to: its agency or, in a direct sale, its holder.
+     *
+     * @return ?array{agency_id: ?string, holder_name: string}
+     */
+    public function customer(string $operator, ?string $branchId, string $reservationId): ?array;
+
+    /**
      * Keeps the reservations unchanged until the transaction of the caller ends.
      *
      * @param  list<string>  $reservationIds

@@ -1058,6 +1058,20 @@ route('get', creditPath, async local => assert.deepEqual(expect(await admin(loca
 route('get', creditPath + '/{id}', async local => {
   expect(await admin(local, 'get', `${creditPath}/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${creditPath}/${absent.membership}`));
+const receiptPath = financePath + '/receipts';
+const receiptBody = id => exchangeRateBody({ agency_id: id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '10.00', receipt_date: '2026-01-02' });
+// Nothing can enter a ledger that is not provisioned.
+route('post', receiptPath, async local => {
+  expect(await admin(local, 'post', receiptPath, receiptBody(local.parties.agencies)), 409, 'conflict');
+}, (local, other) => equivalent(id => admin(local, 'post', receiptPath, receiptBody(id)), other.parties.agencies, absent.membership, 404, 'not_found'), { changesState: false });
+route('get', receiptPath, async local => assert.deepEqual(expect(await admin(local, 'get', receiptPath), 200), []), foreignActor('get', receiptPath));
+route('get', receiptPath + '/{id}', async local => {
+  expect(await admin(local, 'get', `${receiptPath}/${absent.membership}`), 404, 'not_found');
+}, foreignActor('get', `${receiptPath}/${absent.membership}`));
+const receiptReversal = `${receiptPath}/${absent.membership}/reversal`;
+route('post', receiptPath + '/{id}/reversal', async local => {
+  expect(await admin(local, 'post', receiptReversal, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+}, foreignActor('post', receiptReversal, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 route('get', invoicePath + '/{id}', async local => {
   expect(await admin(local, 'get', `${invoicePath}/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${invoicePath}/${absent.membership}`));

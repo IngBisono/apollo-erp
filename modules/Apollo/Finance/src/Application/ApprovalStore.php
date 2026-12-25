@@ -11,7 +11,7 @@ interface ApprovalStore
     public function find(string $operator, string $id): ?array;
 
     /**
-     * A member limited to one branch does not see the credit notes of the others.
+     * A member limited to one branch does not see the credit notes and receipts of the others.
      *
      * @param  array{status?: string}  $filters
      */

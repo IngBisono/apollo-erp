@@ -13,6 +13,7 @@ return [
     'accounts' => [
         'receivable'          => ['code' => '1201', 'name' => 'Cuentas por cobrar', 'type' => 'asset_receivable'],
         'payable'             => ['code' => '2101', 'name' => 'Cuentas por pagar', 'type' => 'liability_payable'],
+        'customer_advances'   => ['code' => '2102', 'name' => 'Anticipos de clientes', 'type' => 'liability_current'],
         'income'              => ['code' => '4101', 'name' => 'Ingresos por servicios', 'type' => 'income'],
         'cost'                => ['code' => '5101', 'name' => 'Costo de servicios', 'type' => 'expense_direct_cost'],
         'exchange_difference' => ['code' => '7101', 'name' => 'Diferencia de cambio', 'type' => 'income_other'],
