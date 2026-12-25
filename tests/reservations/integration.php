@@ -32,6 +32,7 @@ use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Application\VoucherIssueCommand;
+use Apollo\Reservations\Application\VoucherIssueStore;
 use Apollo\Reservations\Application\Vouchers;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\CalendarRange;
@@ -46,6 +47,7 @@ use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -1578,6 +1580,7 @@ foreach (['branch' => 'branch-other', 'operator' => 'operator-res-other'] as $sc
     $reservationAccess->{$scope} = $own;
 }
 fails(fn () => $vouchers->download($voucherReservation, (string) Str::uuid()), ReservationNotFound::class);
+fails(fn () => $app->make(VoucherIssueStore::class)->pdf(RES_OPERATOR, (string) Str::uuid()), RecordNotFoundException::class);
 
 $changeStatus($voucherReservation, 2, ReservationStatus::Suspended);
 $conflicts(fn () => $issueVoucher(3), 'voucher_unavailable', 'A suspended reservation has no voucher to issue');

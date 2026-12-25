@@ -58,9 +58,9 @@ final readonly class PostgresVoucherIssueStore implements VoucherIssueStore
 
     public function pdf(string $operator, string $id): string
     {
-        $row = $this->issues($operator)->where('operation_id', $id)->selectRaw("encode(pdf, 'base64') AS pdf")->first();
+        $row = $this->issues($operator)->where('operation_id', $id)->selectRaw("encode(pdf, 'base64') AS pdf")->firstOrFail();
 
-        return (string) base64_decode((string) $row?->pdf);
+        return (string) base64_decode((string) $row->pdf);
     }
 
     /** @return ($row is null ? null : array{id: string, reservation_id: string, revision: int, actor_user_id: int, actor_membership_id: string, issued_at: string}) */

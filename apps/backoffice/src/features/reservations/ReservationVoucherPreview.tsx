@@ -96,8 +96,10 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
       )}
 
       <Section title={copy.guidance}>
-        {voucher.instructions.map((line) => (
-          <p key={line}>{line}</p>
+        {voucher.instructions.map((line, index) => (
+          // Two instructions may share the same text, and their order never changes while shown.
+          // biome-ignore lint/suspicious/noArrayIndexKey: static external projection
+          <p key={index}>{line}</p>
         ))}
       </Section>
       {voucher.public_notes?.trim() && (
