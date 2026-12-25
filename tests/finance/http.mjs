@@ -76,6 +76,54 @@ export async function checkFinanceHttp(client, users, fixture) {
   assert.deepEqual(await ids(branch), [seeded.branch_a]);
   for (const id of [seeded.shared, seeded.branch_b, missing]) await branch(`${entries}/${id}`, 'GET', undefined, 404);
 
+  // Months: open, closed, and open again only with another person.
+  const periods = '/finance/periods';
+  const approvals = '/finance/approvals';
+  const { administrator } = requests;
+  const opening = cmd({ month: '2031-07' });
+  const period = (await finance(periods, 'POST', opening)).data;
+  assert.deepEqual(period, { id: opening.operation_id, month: '2031-07', status: 'open', revision: 1 });
+  assert.deepEqual((await finance(periods, 'POST', opening)).data, period);
+  await finance(periods, 'POST', cmd({ month: '2031-07' }), 409);
+  for (const month of ['2031-13', '2031-7', '1999-01', 203107]) await finance(periods, 'POST', cmd({ month }), 422);
+  const closure = `${periods}/${period.id}/closure`;
+  const reopening = `${periods}/${period.id}/reopening`;
+  await finance(reopening, 'POST', cmd({ reason: 'Falta un asiento' }, 1), 409);
+  assert.equal((await finance(closure, 'POST', cmd({}, 1))).data.status, 'closed');
+  await finance(closure, 'POST', cmd({}, 2), 409);
+  for (const reason of ['', '   ', 'x'.repeat(501), null]) await finance(reopening, 'POST', cmd({ reason }, 2), 422);
+  const asked = (await finance(reopening, 'POST', cmd({ reason: 'Falta un asiento' }, 2))).data;
+  assert.deepEqual([asked.status, asked.subject, asked.decided_by_user_id], ['pending', '2031-07', null]);
+  const decision = `${approvals}/${asked.id}/decision`;
+  await finance(decision, 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await finance(decision, 'POST', cmd({ decision: 'maybe' }, 1), 422);
+  await branch(decision, 'POST', cmd({ decision: 'approved' }, 1), 403);
+  const decided = cmd({ decision: 'approved' }, 1);
+  const outcome = (await administrator(decision, 'POST', decided)).data;
+  assert.deepEqual([outcome.status, outcome.decided_by_user_id], ['approved', users.administrator.id]);
+  assert.deepEqual((await administrator(decision, 'POST', decided)).data, outcome);
+  await administrator(decision, 'POST', cmd({ decision: 'rejected' }, 2), 409);
+  const months = (await finance(`${periods}?status=open`)).data;
+  assert.deepEqual(months.find(row => row.id === period.id), { ...period, revision: 3 });
+  assert.deepEqual((await finance(`${periods}/${period.id}/history`)).data.map(event => event.action), ['reopened', 'closed', 'opened']);
+  const listed = (await finance(`${approvals}?status=approved`)).data.find(row => row.id === asked.id);
+  assert.deepEqual([listed.reason, listed.requested_by_name, listed.decided_by_name], ['Falta un asiento', 'Synthetic session user', 'Synthetic session user']);
+  for (const [url, method, body] of [[`${periods}/${missing}/history`, 'GET'], [`${periods}/${missing}/closure`, 'POST', cmd({}, 1)],
+    [`${periods}/${missing}/reopening`, 'POST', cmd({ reason: 'Motivo' }, 1)]]) await finance(url, method, body, 404);
+  await administrator(`${approvals}/${missing}/decision`, 'POST', cmd({ decision: 'approved' }, 1), 404);
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+    for (const url of [periods, `${periods}/${period.id}/history`, approvals]) await requests[role](url, 'GET', undefined, 403);
+    await requests[role](periods, 'POST', cmd({ month: '2031-08' }), 403);
+    await requests[role](closure, 'POST', cmd({}, 3), 403);
+    await requests[role](reopening, 'POST', cmd({ reason: 'Motivo' }, 3), 403);
+    await requests[role](decision, 'POST', cmd({ decision: 'approved' }, 1), 403);
+  }
+  await branch(closure, 'POST', cmd({}, 3), 403);
+  for (const path of [periods, approvals, `${periods}/${missing}/history`]) await guest.request(path, 'GET', undefined, 401);
+  for (const path of [periods, `${periods}/${missing}/closure`, `${periods}/${missing}/reopening`, `${approvals}/${missing}/decision`]) {
+    await guest.request(path, 'POST', {}, 419);
+  }
+
   // A member of one branch reads the rate of the operator and cannot decide it.
   assert.equal((await branch(path)).data.id, proposed.id);
   await branch(base, 'POST', cmd({ rate_date: '2031-06-03', rate: '60' }), 403);

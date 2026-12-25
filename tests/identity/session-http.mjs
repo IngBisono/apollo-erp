@@ -58,7 +58,7 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/exchange-rates\/[^/]+\/history|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/(?:(?:exchange-rates|periods)\/[^/]+\/history|approvals)|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
         if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');

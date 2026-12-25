@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Apollo\Finance\Application\Approvals;
 use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
+use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
@@ -57,6 +60,8 @@ $app->instance(OperatorAccess::class, $session);
 $rates = $app->make(ExchangeRates::class);
 $post = $app->make(PostEntry::class);
 $entries = $app->make(Entries::class);
+$periods = $app->make(Periods::class);
+$approvals = $app->make(Approvals::class);
 $as = function (AuthorizedActor $actor, callable $work) use ($session): mixed {
     $previous = $session->actor;
     $session->actor = $actor;
@@ -77,6 +82,9 @@ if (isset($argv[1])) {
         $result = match ($argv[1]) {
             'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
             'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
+            'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
+            'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
+                fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
             'revise'  => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
         };
     } catch (FinanceConflict) {
@@ -181,6 +189,23 @@ fails(fn () => $as($member(OTHER_OPERATOR), fn () => $rates->find($rateId)), Fin
 fails(fn () => $as($member(OTHER_OPERATOR), fn () => $rates->revise($uuid(), $rateId, 5, new ExchangeRate('1'))), FinanceNotFound::class);
 fails(fn () => $as($member(OPERATOR, 'branch-a'), fn () => $rates->approve($uuid(), $rateId, 5)), AccessDenied::class);
 fails(fn () => $as($member(OPERATOR, null, ['finance.view']), fn () => $rates->approve($uuid(), $rateId, 5)), AccessDenied::class);
+
+// Months: nothing is posted before opening one.
+$state = $ledgerState();
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00')), FinanceConflict::class);
+check($ledgerState() === $state, 'A date without a month leaves nothing behind');
+$january = $uuid();
+$opened = $periods->open($january, new AccountingMonth('2031-01'));
+check($opened == ['id' => $january, 'month' => '2031-01', 'status' => 'open', 'revision' => 1]
+    && $periods->open($january, new AccountingMonth('2031-01')) == $opened, 'Opened once');
+fails(fn () => $periods->open($uuid(), new AccountingMonth('2031-01')), FinanceConflict::class);
+fails(fn () => $as($member(OPERATOR, 'branch-a'), fn () => $periods->open($uuid(), new AccountingMonth('2031-02'))), AccessDenied::class);
+fails(fn () => $as($member(OPERATOR, null, ['finance.view', 'finance.invoice']), fn () => $periods->close($uuid(), $january, 1)), AccessDenied::class);
+fails(fn () => $as($member(OTHER_OPERATOR), fn () => $periods->close($uuid(), $january, 1)), FinanceNotFound::class);
+foreach (['2031-03', '2031-12', '2032-01'] as $month) {
+    $periods->open($uuid(), new AccountingMonth($month));
+}
+$as($member(OTHER_OPERATOR), fn () => $periods->open($uuid(), new AccountingMonth('2031-01')));
 
 // Entries: pesos to the cent at the approved rate, and the number taken while posting.
 $state = $ledgerState();
@@ -325,6 +350,71 @@ $rates->approve($uuid(), $winner, 1);
 $late = $contend('revise', ['id' => $winner], fn () => $post->post($uuid(), $sale('2031-03-01', 'USD', '100.00')), 'transactionid');
 check($late === ['conflict' => true] && $rates->find($winner)['rate'] === '60.00000000', 'The rate cannot change under an entry that is using it');
 
+// A closed month refuses entries, also through the ledger, and only a second person opens it again.
+$closing = $uuid();
+$closed = $periods->close($closing, $january, 1);
+check($closed['status'] === 'closed' && $periods->close($closing, $january, 1) == $closed, 'Closed once');
+fails(fn () => $periods->close($uuid(), $january, 2), FinanceConflict::class);
+$state = $ledgerState();
+fails(fn () => $post->post($uuid(), $sale('2031-01-31', 'DOP', '1.00')), FinanceConflict::class);
+check($ledgerState() === $state, 'A closed month leaves nothing behind');
+$direct = $own('100.00');
+$frozen(fn () => $seal($direct));
+$frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['status' => 'open', 'revision' => 3]));
+$frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['month' => '2031-08', 'revision' => 3]));
+$frozen(fn () => DB::table('apollo_finance_periods')->delete());
+$colleague = (int) User::withoutEvents(fn () => User::query()->forceCreate([
+    'name'     => 'Synthetic second person', 'email' => Str::uuid().'@example.invalid', 'password' => Hash::make(Str::random(32)), 'is_active' => true,
+])->getKey());
+$reopen = static fn (string $id, int $revision): array => $approvals->request((string) Str::uuid(), Periods::REOPENING, $id, $revision, 'Falta un asiento');
+$decide = static fn (AuthorizedActor $actor, string $id, bool $approve): array => $as($actor, fn () => $approvals->decide((string) Str::uuid(), $id, 1, $approve));
+$second = new AuthorizedActor($colleague, $uuid(), OPERATOR, null, ['finance.view', 'finance.refund']);
+fails(fn () => $reopen($january, 1), FinanceConflict::class);
+fails(fn () => $reopen($uuid(), 1), FinanceNotFound::class);
+fails(fn () => $approvals->request($uuid(), 'unknown', $january, 2, 'Motivo'), InvalidArgumentException::class);
+fails(fn () => $approvals->request($uuid(), Periods::REOPENING, $january, 2, '  '), InvalidArgumentException::class);
+$request = $reopen($january, 2);
+check($request['status'] === 'pending' && $request['subject'] === '2031-01' && $request['decided_by_user_id'] === null, 'Pending request');
+fails(fn () => $reopen($january, 2), FinanceConflict::class);
+// The same person with every capability, from the same membership or from another one.
+$all = ['finance.view', 'finance.treasury', 'finance.refund', 'approvals.manager'];
+fails(fn () => $decide($member(OPERATOR, null, $all), $request['id'], true), AccessDenied::class);
+fails(fn () => $decide($member(OPERATOR, null, $all, $uuid()), $request['id'], true), AccessDenied::class);
+fails(fn () => $decide($member(OPERATOR, null, $all, $uuid()), $request['id'], false), AccessDenied::class);
+$frozen(fn () => DB::table('apollo_finance_approvals')->where('id', $request['id'])->update(['status' => 'approved', 'revision' => 2,
+    'decided_by_user_id'                                                                              => $user, 'decided_by_membership_id' => $uuid(), 'decided_at' => gmdate('c')]));
+fails(fn () => $decide(new AuthorizedActor($colleague, $uuid(), OPERATOR, null, ['finance.view', 'finance.treasury']), $request['id'], true), AccessDenied::class);
+fails(fn () => $decide(new AuthorizedActor($colleague, $uuid(), OPERATOR, 'branch-a', $all), $request['id'], true), AccessDenied::class);
+fails(fn () => $decide(new AuthorizedActor($colleague, $uuid(), OTHER_OPERATOR, null, $all), $request['id'], true), FinanceNotFound::class);
+check($decide($second, $request['id'], false)['status'] === 'rejected' && $periods->list(['status' => 'closed'], 1)['data'][0]['id'] === $january, 'A rejection opens nothing');
+fails(fn () => $decide($second, $request['id'], true), FinanceConflict::class);
+$frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['status' => 'open', 'revision' => 3]));
+
+// Two people approve at the same time: one decision and one reopening.
+$request = $reopen($january, 2);
+$decision = $uuid();
+$other = $contend('decide', ['id' => $request['id'], 'decider' => $colleague],
+    fn () => $as($second, fn () => $approvals->decide($decision, $request['id'], 1, true)), 'transactionid');
+check($other === ['conflict' => true], 'The second decision loses');
+check($as($second, fn () => $approvals->decide($decision, $request['id'], 1, true))['status'] === 'approved', 'The decision can be retried');
+$events = $periods->history($january, 1)['data'];
+check(array_column($events, 'action') === ['reopened', 'closed', 'opened'] && $events[0]['actor_name'] === 'Synthetic second person', 'The reopening belongs to who approved it');
+$listed = $approvals->list(['status' => 'approved'], 1)['data'];
+check(count($listed) === 1 && $listed[0]['requested_by_name'] === 'Synthetic finance actor' && $listed[0]['decided_by_name'] === 'Synthetic second person', 'Both people are recorded');
+$post->post($uuid(), $sale('2031-01-31', 'DOP', '1.00'));
+
+// Closing against posting: whoever arrives first wins and the other sees the result.
+$waited = $contend('close', ['id' => $january, 'revision' => 3], fn () => $post->post($uuid(), $sale('2031-01-31', 'DOP', '2.00')), 'transactionid');
+check($waited['status'] === 'closed', 'The closure waits for the entry in progress');
+$march = $periods->list(['status' => 'open'], 1)['data'];
+$march = $march[array_search('2031-03', array_column($march, 'month'), true)];
+$count = DB::table('apollo_finance_entries')->count();
+$tardy = $contend('post', ['id' => $uuid(), 'date' => '2031-03-31', 'currency' => 'DOP'], fn () => $periods->close($uuid(), $march['id'], $march['revision']), 'transactionid');
+check($tardy === ['conflict' => true] && DB::table('apollo_finance_entries')->count() === $count, 'An entry cannot slip into a month being closed');
+// An approval is spent with its revision: the month closed again needs a new one.
+$frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['status' => 'open', 'revision' => 5]));
+$decide($second, $reopen($january, 4)['id'], true);
+
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
 DB::statement('GRANT SELECT ON TABLE public.users, public.companies, public.currencies, public.user_allowed_companies TO apollo_finance_runtime');
@@ -337,7 +427,9 @@ DB::statement('SET ROLE apollo_finance_runtime');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+$periods->close($uuid(), $january, 5);
+$decide($second, $reopen($january, 6)['id'], true);
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

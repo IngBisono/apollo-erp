@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Apollo\Finance\Application\ExchangeRates;
+use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
+use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
@@ -24,6 +26,7 @@ $app->instance(OperatorAccess::class, new FinanceActor(new AuthorizedActor($inpu
 $rate = (string) Str::uuid();
 $app->make(ExchangeRates::class)->propose($rate, BusinessDate::on('2031-05-01'), new ExchangeRate('60.5'));
 $app->make(ExchangeRates::class)->approve((string) Str::uuid(), $rate, 1);
+$app->make(Periods::class)->open((string) Str::uuid(), new AccountingMonth('2031-05'));
 $entry = static fn (?string $branch, string $journal, string $debit, string $currency): string => app(PostEntry::class)->post((string) Str::uuid(),
     new EntryDraft($journal, BusinessDate::on('2031-05-01'), $currency, 'Asiento sintético',
         [EntryLine::debit($debit, '100.00', 'Total'), EntryLine::credit('income', '100.00', 'Servicio')], $branch))['id'];

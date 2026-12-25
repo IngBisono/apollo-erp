@@ -33,6 +33,19 @@ final readonly class FinanceOperation
         return new self($operationId, $entity, $action, $operationId, 0, $intent);
     }
 
+    /**
+     * Second effect of one command over another record, with its own place in the log.
+     *
+     * @param  array<string, mixed>  $intent
+     */
+    public static function derived(string $operationId, string $entity, string $action, string $entityId, int $expectedRevision, array $intent): self
+    {
+        $hash = hash('sha256', $operationId.'.'.$entity.'.'.$action);
+
+        return new self(implode('-', [substr($hash, 0, 8), substr($hash, 8, 4), substr($hash, 12, 4), substr($hash, 16, 4), substr($hash, 20, 12)]),
+            $entity, $action, $entityId, $expectedRevision, $intent);
+    }
+
     public function fingerprint(): string
     {
         return hash('sha256', json_encode([$this->entity, $this->action, $this->entityId, $this->expectedRevision, $this->intent],

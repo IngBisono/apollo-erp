@@ -54,6 +54,12 @@ final readonly class FinanceOperations
         });
     }
 
+    /** @param array{?array<string, mixed>, array<string, mixed>} $change Before and after, inside the transaction of another command. */
+    public function record(AuthorizedActor $actor, FinanceOperation $operation, array $change): void
+    {
+        $this->log->record($actor, $operation, $change[0], $change[1]);
+    }
+
     public function history(string $operator, string $entity, string $entityId, int $page): array
     {
         $result = $this->log->history($operator, $entity, $entityId, $page);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Apollo\Finance\Application\FinanceOperation;
 use Apollo\Finance\Application\LedgerCatalog;
 use Apollo\Finance\Application\LedgerPosting;
+use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\EntryDraft;
@@ -26,6 +27,11 @@ check(BusinessDate::at(new DateTimeImmutable('2027-01-01T03:59:59Z'))->value ===
 check(BusinessDate::at(new DateTimeImmutable('2027-01-01T04:00:00Z'))->value === '2027-01-01', 'Already the next year');
 foreach (['2026-02-29', '2026-13-01', '1999-01-01', '2026-1-1', "2026-01-01\n"] as $date) {
     fails(fn () => BusinessDate::on($date), $invalid);
+}
+
+check(AccountingMonth::of(BusinessDate::at(new DateTimeImmutable('2027-01-01T03:59:59Z')))->value === '2026-12', 'The month closes at midnight in Santo Domingo');
+foreach (['2026-13', '2026-00', '2026-1', '1999-01', "2026-01\n"] as $month) {
+    fails(fn () => new AccountingMonth($month), $invalid);
 }
 
 // Rates keep eight decimals and convert without floating point.
@@ -81,6 +87,9 @@ $operation = static fn (array $intent): FinanceOperation => FinanceOperation::cr
 check($operation($usd->fields())->fingerprint() === $operation($usd->fields())->fingerprint(), 'Stable fingerprint');
 check($operation(['a' => 1])->fingerprint() !== $operation(['a' => 2])->fingerprint(), 'Intent is part of the fingerprint');
 fails(fn () => new FinanceOperation($id, 'entry', 'posted', '00000000-0000-4000-8000-000000000072', 0), $invalid);
+
+$derived = FinanceOperation::derived($id, 'period', 'reopened', '00000000-0000-4000-8000-000000000072', 2, []);
+check($derived->operationId !== $id && $derived == FinanceOperation::derived($id, 'period', 'reopened', '00000000-0000-4000-8000-000000000072', 2, []), 'The second effect has its own stable id');
 
 // The provisional catalog creates cash and banks per branch.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
