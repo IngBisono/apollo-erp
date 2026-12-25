@@ -71,8 +71,6 @@ final readonly class CreditNoteApproval implements ApprovedAction
      */
     public function date(array $note): BusinessDate
     {
-        $today = $this->clock->today();
-
-        return $today->value < $note['invoice_date'] ? BusinessDate::on($note['invoice_date']) : $today;
+        return $this->clock->today()->orLater($note['invoice_date']);
     }
 }

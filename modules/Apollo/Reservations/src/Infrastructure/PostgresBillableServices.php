@@ -43,6 +43,26 @@ final readonly class PostgresBillableServices implements BillableServices
             $this->excursions($operator, $branchId)->whereRaw('exc.reservation_id = ANY(?::uuid[])', [$ids])->get()->all());
     }
 
+    public function customer(string $operator, ?string $branchId, string $reservationId): ?array
+    {
+        $row = $this->owned($operator, $branchId)->where('id', $reservationId)->first(['agency_id', 'holder_name']);
+
+        return $row === null ? null : ['agency_id' => $row->agency_id, 'holder_name' => $row->holder_name];
+    }
+
+    public function directSale(string $operator, ?string $branchId, string $code): ?array
+    {
+        $row = $this->owned($operator, $branchId)->where('code', $code)->whereNull('agency_id')->first(['id', 'code', 'holder_name', 'branch_id']);
+
+        return $row === null ? null : ['reservation_id' => $row->id, 'reservation_code' => $row->code, 'holder_name' => $row->holder_name, 'branch_id' => $row->branch_id];
+    }
+
+    private function owned(string $operator, ?string $branchId): Builder
+    {
+        return $this->database->table('apollo_reservations')->where('operator_id', $operator)
+            ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('branch_id', $branchId));
+    }
+
     public function hold(string $operator, array $reservationIds): void
     {
         if ($this->database->transactionLevel() === 0) {

@@ -329,6 +329,131 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/receipt-branches": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the branches that can receive money
+         * @description Requires finance.view. The ones with a cash box and a bank in every currency, by identifier. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceReceiptBranches"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/direct-sales": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Find the direct sale that a customer pays
+         * @description Requires finance.treasury. Exact reservation code, in any status: whatever it finds is accepted when registering a receipt. A missing code, one of an agency, of another branch or of another operator return the same 404. It never returns contact details.
+         */
+        readonly get: operations["findFinanceDirectSale"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receipts": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the money received
+         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees the ones of its boxes and banks.
+         */
+        readonly get: operations["listFinanceReceipts"];
+        readonly put?: never;
+        /**
+         * Register money received from a customer
+         * @description Requires finance.treasury. The money enters the cash box or the bank of the branch and is owed to the customer as an advance until it is applied. Nothing is applied on its own. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["registerFinanceReceipt"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receipts/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a receipt
+         * @description Requires finance.view. Includes its reversal, pending or issued. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceReceipt"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receipts/{id}/reversal": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to reverse a receipt
+         * @description Requires finance.treasury. Nothing changes until a different person approves it through the decision of the returned request. Then another entry compensates the receipt at its own rate; the receipt is never deleted. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceReceiptReversal"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/credit-notes/{id}/pdf": {
         readonly parameters: {
             readonly query?: never;
@@ -3290,6 +3415,171 @@ export interface components {
         readonly FinancePeriodClosure: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
+        };
+        readonly FinanceAgencyReceipt: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /**
+             * @description Cash enters the cash box of the branch; the others enter its bank.
+             * @enum {string}
+             */
+            readonly method: "cash" | "transfer" | "terminal";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Greater than zero. */
+            readonly amount: string;
+            /**
+             * Format: date
+             * @description Day the money was received, not in the future. Its month must be open and, for dollars, the day needs an approved rate.
+             */
+            readonly receipt_date: string;
+            /** @description Required unless it is cash. Card numbers are rejected. */
+            readonly reference?: string;
+        };
+        readonly FinanceHolderReceipt: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @description Reservation of a direct sale. */
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /**
+             * @description Cash enters the cash box of the branch; the others enter its bank.
+             * @enum {string}
+             */
+            readonly method: "cash" | "transfer" | "terminal";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Greater than zero. */
+            readonly amount: string;
+            /**
+             * Format: date
+             * @description Day the money was received, not in the future. Its month must be open and, for dollars, the day needs an approved rate.
+             */
+            readonly receipt_date: string;
+            /** @description Required unless it is cash. Card numbers are rejected. */
+            readonly reference?: string;
+        };
+        readonly FinanceReceiptRequest: components["schemas"]["FinanceAgencyReceipt"] | components["schemas"]["FinanceHolderReceipt"];
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else. */
+        readonly FinanceReceiptConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_missing" | "period_not_open";
+                readonly message: string;
+            };
+        };
+        readonly FinanceReceiptBranchesResponse: {
+            readonly data: readonly {
+                readonly branch_id: string;
+            }[];
+        };
+        readonly FinanceDirectSaleResponse: {
+            readonly data: {
+                readonly reservation_id: components["schemas"]["Uuid"];
+                readonly reservation_code: string;
+                readonly holder_name: string;
+                /** @description Branch of the reservation. Null when it has none. */
+                readonly branch_id: string | null;
+            };
+        };
+        readonly FinanceReceipt: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "reversed";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            /** @description Branch whose cash box or bank received the money. */
+            readonly branch_id: string;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly method: "cash" | "transfer" | "terminal";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day it was received. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** @description Not applied to any invoice, so it is owed to the customer. Zero once it is reversed. */
+            readonly unapplied_amount: string;
+            /** Format: date */
+            readonly receipt_date: string;
+            readonly reference: string | null;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceReceiptResponse: {
+            readonly data: components["schemas"]["FinanceReceipt"];
+        };
+        readonly FinanceReceiptReversal: {
+            /** @enum {string} */
+            readonly status: "pending" | "issued";
+            readonly number: string | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Day of the approval in America/Santo_Domingo, never earlier than the receipt. */
+            readonly reversal_date: string | null;
+            readonly reason: string;
+            readonly approval_id: components["schemas"]["Uuid"];
+            readonly approval_revision: number;
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            readonly requested_by_name: string | null;
+            readonly decided_by_name: string | null;
+        };
+        readonly FinanceReceiptDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "reversed";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            /** @description Branch whose cash box or bank received the money. */
+            readonly branch_id: string;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly method: "cash" | "transfer" | "terminal";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day it was received. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** @description Not applied to any invoice, so it is owed to the customer. Zero once it is reversed. */
+            readonly unapplied_amount: string;
+            /** Format: date */
+            readonly receipt_date: string;
+            readonly reference: string | null;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+            /** @description Request that nobody rejected. */
+            readonly reversal: components["schemas"]["FinanceReceiptReversal"] | null;
+            readonly registered_by_name: string | null;
+        };
+        readonly FinanceReceiptDetailResponse: {
+            readonly data: components["schemas"]["FinanceReceiptDetail"];
+        };
+        readonly FinanceReceiptPage: {
+            readonly data: readonly components["schemas"]["FinanceReceiptDetail"][];
+            readonly page: number;
+            readonly has_more: boolean;
         };
         readonly FinanceReopeningRequest: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -6994,6 +7284,201 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceCreditNoteDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceReceiptBranches: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Branches */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptBranchesResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly findFinanceDirectSale: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Reservation code. */
+                readonly code: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Direct sale */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDirectSaleResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceReceipts: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Only this agency. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Only this direct sale. */
+                readonly reservation_id?: components["schemas"]["Uuid"];
+                /** @description Only the boxes and banks of this branch. */
+                readonly branch_id?: string;
+                /** @description Filter by method. */
+                readonly method?: "cash" | "transfer" | "terminal";
+                /** @description True for the ones with money left to apply. */
+                readonly unapplied?: "true" | "false";
+                /** @description Filter by currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Filter by status. */
+                readonly status?: "registered" | "reversed";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Receipts */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly registerFinanceReceipt: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReceiptRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Registered receipt */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptResponse"];
+                };
+            };
+            /** @description Operation conflict, or a day that cannot be posted */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceReceipt: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Receipt */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceReceiptReversal: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];
