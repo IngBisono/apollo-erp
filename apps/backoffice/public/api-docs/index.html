@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-euSjE1Jfz7DQyQpERcz544ZIgGZgAj0Rs3tgqg9hV8Q='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-2bmBlO3N2BxAq8CvChpL3DPoqA4OOpup2vsKWbIcBaY='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1523,6 +1523,36 @@ textarea.input {
 }
 .operation-indicator[aria-pressed="true"] .operation-indicator-label {
   font-weight: 600;
+}
+.finance-today {
+  display: grid;
+  gap: 12px;
+}
+.finance-today > * {
+  margin: 0;
+}
+.finance-today-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.finance-today-rate strong {
+  font-size: 26px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.finance-today-missing {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.finance-today-missing svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--error);
 }
 .operation-assignee-notes {
   flex: 1 1 100%;
