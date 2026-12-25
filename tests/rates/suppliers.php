@@ -70,7 +70,7 @@ check($answer['status'] === 'agreed' && count($answer['rates']) === 1 && $answer
 $pending = $ask($carrier, ['infants' => 1]);
 check($pending['status'] === 'agreed' && $pending['rates'][0]['quote']['total'] === null && $pending['rates'][0]['quote']['total_status'] === 'rule_pending', 'An undeclared age amount is never estimated');
 foreach (['no rate of another supplier' => [$rival, []], 'nothing before it starts' => [$carrier, ['date' => '2030-12-31']], 'nothing once it ends' => [$carrier, ['date' => '2031-06-01']],
-    'nothing above its capacity'        => [$carrier, ['adults' => 11]], 'nothing the other way' => [$carrier, ['direction' => 'departure']], 'nothing for another operator' => [$carrier, ['operator' => 'operator-other']]] as $case => [$supplier, $changes]) {
+    'nothing above its capacity'        => [$carrier, ['adults' => 11]], 'nothing the other way' => [$carrier, ['direction' => 'departure']], 'nothing for another operator' => [$carrier, ['operator' => 'operator-rate-other']]] as $case => [$supplier, $changes]) {
     check($ask($supplier, $changes) === $none, 'A cost has '.$case);
 }
 $rivalRate = $agree($rival, ['both' => true, 'amount' => '30.00', 'currency' => 'USD']);
@@ -91,7 +91,7 @@ check([$history[0]['before']['amount'], $history[0]['after']['amount'], $history
 check($revise($minivan, 2, $carrier, ['vehicle' => 'Minivan', 'active' => false])['active'] === false && $ask($carrier)['status'] === 'agreed', 'A withdrawn rate no longer competes');
 
 // Only a current supplier of the service agrees prices.
-foreach (['unknown' => (string) Str::uuid(), 'of another service' => $guide, 'of another operator' => $newSupplier(['transport'], 'operator-other'), 'that is an agency' => $agency] as $case => $supplier) {
+foreach (['unknown' => (string) Str::uuid(), 'of another service' => $guide, 'of another operator' => $newSupplier(['transport'], 'operator-rate-other'), 'that is an agency' => $agency] as $case => $supplier) {
     fails(fn () => $agree($supplier), InvalidArgumentException::class);
 }
 DB::table('apollo_parties_profiles')->where('operator_id', RATE_OPERATOR)->where('id', $carrier)->update(['active' => false]);
