@@ -1859,6 +1859,7 @@ export function ReservationFormView({
             <div className="business-page">
               <StatePanel
                 kind="empty"
+                pageTitle
                 title={es.reservations.notFoundTitle}
                 description={es.reservations.notFoundDescription}
               />

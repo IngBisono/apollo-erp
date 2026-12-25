@@ -494,11 +494,11 @@ describe("ZonesSection", () => {
     ).toBeTruthy();
   });
 
-  function setupRealCatalogApp() {
+  function setupRealCatalogApp(other = readerMembership) {
     const identity: Identity = {
       user_id: 7,
       operator_id: "alcega-rd",
-      memberships: [adminMembership, readerMembership],
+      memberships: [adminMembership, other],
     };
     const sessionApi: SessionClient = {
       read: vi.fn().mockResolvedValue({ authenticated: true, csrf_token: "csrf-1" }),
@@ -512,9 +512,7 @@ describe("ZonesSection", () => {
         identity: vi.fn().mockResolvedValue(identity),
         context: vi
           .fn()
-          .mockImplementation(async (_id, id) =>
-            id === readerMembership.id ? readerMembership : adminMembership,
-          ),
+          .mockImplementation(async (_id, id) => (id === other.id ? other : adminMembership)),
         area: vi.fn(),
       },
       navigate,
@@ -548,6 +546,21 @@ describe("ZonesSection", () => {
 
     return { authGateway, history, sessionApi, navigate };
   }
+
+  it("mentions suppliers only to a profile that can open them", async () => {
+    const { history } = setupRealCatalogApp({
+      ...readerMembership,
+      profile: "sales",
+      capabilities: ["sales.view"],
+    });
+    expect(await screen.findByText(/agencias y proveedores operativos/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Perfil"), readerMembership.id);
+    expect(
+      await screen.findByText("Zonas, lugares y agencias para traslados y excursiones."),
+    ).toBeTruthy();
+    expect(document.querySelector("main")?.textContent).not.toMatch(/proveedor/i);
+    history.destroy();
+  });
 
   it("Point 1: prompts ONCE and only once across section switch, sidebar link, history back, profile switch, and logout", async () => {
     const { history, sessionApi } = setupRealCatalogApp();

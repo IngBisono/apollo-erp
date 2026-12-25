@@ -6,11 +6,21 @@ type Props = {
   kind: "loading" | "empty" | "error";
   title: string;
   description?: string;
+  /** The panel is the whole page, so its title is the heading of the page. */
+  pageTitle?: boolean;
   onRetry?: () => void;
   secondaryAction?: { label: string; onClick: () => void };
 };
 
-export function StatePanel({ kind, title, description, onRetry, secondaryAction }: Props) {
+export function StatePanel({
+  kind,
+  title,
+  description,
+  pageTitle,
+  onRetry,
+  secondaryAction,
+}: Props) {
+  const Title = pageTitle ? "h1" : "p";
   const Icon = kind === "error" ? CircleAlert : Inbox;
   return (
     <div className="state-panel">
@@ -20,7 +30,7 @@ export function StatePanel({ kind, title, description, onRetry, secondaryAction 
       >
         {kind === "loading" ? <Spinner decorative /> : <Icon aria-hidden="true" />}
         <div>
-          <p className="state-title">{title}</p>
+          <Title className="state-title">{title}</Title>
           {description && <p className="muted">{description}</p>}
         </div>
       </div>
