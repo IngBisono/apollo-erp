@@ -4,6 +4,8 @@ import { ApprovalsView } from "../../features/finance/ApprovalsView";
 import { BillingView } from "../../features/finance/BillingView";
 import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
+import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
+import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
@@ -19,7 +21,8 @@ type ListView<TView extends FinanceListView> = {
 };
 export type FinancePageView =
   | { [TView in FinanceListView]: ListView<TView> }[FinanceListView]
-  | { kind: "entry"; entryId: string };
+  | { kind: "entry"; entryId: string }
+  | { kind: "invoice"; invoiceId: string };
 
 export function FinancePage({
   authGateway,
@@ -56,7 +59,11 @@ function FinanceContent({
   view: FinancePageView;
 } & Pick<Parameters<typeof ApprovalsView>[0], "membership" | "csrfToken" | "userId">) {
   const headingRef = useRouteMetadata(
-    view.kind === "entry" ? es.finance.entries.detailFallback : es.finance[view.kind].title,
+    view.kind === "entry"
+      ? es.finance.entries.detailFallback
+      : view.kind === "invoice"
+        ? es.finance.invoices.detailFallback
+        : es.finance[view.kind].title,
   );
   const financeApi = useMemo(() => createFinanceApi(), []);
   const shared = { ...actor, financeApi, headingRef };
@@ -82,6 +89,17 @@ function FinanceContent({
       )}
       {view.kind === "billing" && (
         <BillingView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "invoices" && (
+        <InvoicesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "invoice" && <InvoiceDetailView {...shared} invoiceId={view.invoiceId} />}
+      {view.kind === "exceptions" && (
+        <InvoiceExceptionsView
+          {...shared}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+        />
       )}
       {view.kind === "entries" && (
         <EntriesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />

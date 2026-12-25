@@ -557,6 +557,57 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeInvoicesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/facturas",
+    ...financeSearchOptions("invoices"),
+    component: function FinanceInvoicesRouteComp() {
+      const search = financeInvoicesRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "invoices",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/facturas", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeExceptionsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/facturas/cambios",
+    ...financeSearchOptions("exceptions"),
+    component: function FinanceExceptionsRouteComp() {
+      const search = financeExceptionsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "exceptions",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/facturas/cambios", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeInvoiceRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/facturas/$invoiceId",
+    component: function FinanceInvoiceRouteComp() {
+      const { invoiceId } = financeInvoiceRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "invoice", invoiceId }} />;
+    },
+  });
+
   const financeEntriesRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/asientos",
@@ -612,6 +663,9 @@ export function createBusinessRouter(options: {
       financePeriodsRoute,
       financeApprovalsRoute,
       financeBillingRoute,
+      financeInvoicesRoute,
+      financeExceptionsRoute,
+      financeInvoiceRoute,
       financeEntriesRoute,
       financeEntryRoute,
       catchAllRoute,

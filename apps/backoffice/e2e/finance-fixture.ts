@@ -5,8 +5,8 @@ import type {
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinanceExcludedService,
-  FinanceInvoice,
-  FinanceInvoiceLine,
+  FinanceInvoiceDetail,
+  FinanceInvoiceException,
   FinanceInvoicePreview,
   FinancePeriod,
   FinancePeriodChange,
@@ -209,6 +209,98 @@ export const fortnightServices: FinanceBillableService[] = [
   }),
 ];
 
+const invoiceBase = {
+  status: "issued" as const,
+  entry_id: dollarEntry.id,
+  branch_id: "puj-01",
+  tax_amount: "0.00",
+  notice: "Documento interno sin valor fiscal.",
+  issued_by_user_id: TREASURER_ID,
+  issued_by_name: "Teresa Sintética",
+  issued_at: "2026-12-24T19:30:00+00:00",
+};
+const invoicedLine = (index: number, amount: string): FinanceInvoiceDetail["lines"][number] => ({
+  service_id: uuid("99999999", index),
+  type: "transfer",
+  reservation_id: uuid("77777777", 100 + index),
+  reservation_code: `R-${100 + index}`,
+  branch_id: "puj-01",
+  agency_reference: `SOL-${100 + index}`,
+  holder_name: "Titular Sintético",
+  service_date: "2026-11-20",
+  description: "Traslado: Aeropuerto → Hotel Sintético",
+  charge_unit: "person",
+  quantity: 2,
+  base_amount: amount,
+  tax_treatment: "exempt",
+  tax_amount: "0.00",
+  total_amount: amount,
+});
+
+export const agencyInvoice: FinanceInvoiceDetail = {
+  ...invoiceBase,
+  id: uuid("88888888", 1),
+  number: "VEN/2026/0001",
+  customer: {
+    type: "agency",
+    agency_id: SOL.agency_id,
+    reservation_id: null,
+    name: SOL.agency_name,
+  },
+  currency: "USD",
+  rate: usedRate.rate,
+  invoice_date: "2026-12-24",
+  fortnight_start: "2026-11-16",
+  base_amount: "20000.00",
+  total_amount: "20000.00",
+  lines: [invoicedLine(1, "12000.00"), invoicedLine(2, "8000.00")],
+};
+export const directInvoice: FinanceInvoiceDetail = {
+  ...invoiceBase,
+  id: uuid("88888888", 2),
+  number: "VEN/2026/0000",
+  customer: {
+    type: "holder",
+    agency_id: null,
+    reservation_id: uuid("77777777", 103),
+    name: "Clara Directa Sintética",
+  },
+  currency: "DOP",
+  rate: null,
+  invoice_date: "2026-12-20",
+  fortnight_start: null,
+  base_amount: "9000.00",
+  total_amount: "9000.00",
+  lines: [{ ...invoicedLine(3, "9000.00"), agency_reference: null }],
+};
+
+const invoicedFacts = {
+  customer_name: SOL.agency_name,
+  holder_name: "Titular Sintético",
+  service_date: "2026-11-20",
+  description: "Traslado: Aeropuerto → Hotel Sintético",
+  quantity: 2,
+  currency: "USD",
+  amount: "12000.00",
+};
+const exceptionOf = (index: number) => ({
+  invoice_id: agencyInvoice.id,
+  invoice_number: agencyInvoice.number,
+  service_id: uuid("99999999", index),
+  type: "transfer" as const,
+  reservation_id: uuid("77777777", 100 + index),
+  reservation_code: `R-${100 + index}`,
+  invoiced: invoicedFacts,
+});
+export const invoiceExceptions: FinanceInvoiceException[] = [
+  {
+    ...exceptionOf(1),
+    differences: ["service_date", "amount"],
+    current: { ...invoicedFacts, service_date: "2026-11-22", amount: "12500.00" },
+  },
+  { ...exceptionOf(2), differences: ["removed"], current: null },
+];
+
 type Reply = { status: number; body: unknown };
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -225,6 +317,8 @@ export function createFinanceBackend({
   approvals = [octoberRequest],
   entries = [dollarEntry, pesoEntry],
   services = fortnightServices,
+  invoices = [agencyInvoice, directInvoice],
+  exceptions = invoiceExceptions,
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -234,6 +328,8 @@ export function createFinanceBackend({
   approvals?: FinanceApprovalListItem[];
   entries?: FinanceEntry[];
   services?: FinanceBillableService[];
+  invoices?: FinanceInvoiceDetail[];
+  exceptions?: FinanceInvoiceException[];
   pageSize?: number;
 } = {}) {
   const state = {
@@ -242,7 +338,8 @@ export function createFinanceBackend({
     approvals: [...approvals],
     entries: [...entries],
     services: [...services],
-    invoices: [] as (FinanceInvoice & { lines: readonly FinanceInvoiceLine[] })[],
+    invoices: [...invoices],
+    exceptions: [...exceptions],
   };
   const history = {
     rates: [] as FinanceExchangeRateChange[],
@@ -381,21 +478,42 @@ export function createFinanceBackend({
     const invoice = {
       ...rest,
       id: String(body.operation_id),
-      number: `VEN/2026/${String(state.invoices.length + 2).padStart(4, "0")}`,
+      number: `VEN/2026/${String(state.invoices.length).padStart(4, "0")}`,
       status: "issued" as const,
       entry_id: dollarEntry.id,
       customer: { ...customer, name: customer.name },
       currency,
       issued_by_user_id: userId,
+      issued_by_name: "Teresa Sintética",
       issued_at: occurred_at,
     };
     state.invoices.unshift(invoice);
-    const { lines, ...answer } = invoice;
+    const { lines, issued_by_name, ...answer } = invoice;
     return reply({ data: answer });
   }
 
   function read(path: string, url: URL): Reply {
     const [resource, id, action] = path.split("/");
+    if (resource === "invoices") {
+      if (id === "exceptions") return page(url, state.exceptions);
+      if (id) {
+        const invoice = state.invoices.find((item) => item.id === id);
+        return invoice ? reply({ data: invoice }) : failure(404, "not_found");
+      }
+      const asked = (field: string, value: string | null) =>
+        [null, value].includes(url.searchParams.get(field));
+      return page(
+        url,
+        state.invoices
+          .filter(
+            (invoice) =>
+              between(url, invoice.invoice_date) &&
+              asked("agency_id", invoice.customer.agency_id) &&
+              asked("currency", invoice.currency),
+          )
+          .map(({ lines, ...invoice }) => invoice),
+      );
+    }
     if (resource === "billable-services") {
       const agency = url.searchParams.get("agency_id");
       const direct = url.searchParams.has("customer");

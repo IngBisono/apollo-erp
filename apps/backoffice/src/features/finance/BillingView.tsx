@@ -1,10 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ListChecks, ReceiptText, Users } from "lucide-react";
-import { type RefObject, useEffect, useId, useMemo, useState } from "react";
+import { type RefObject, useEffect, useId, useState } from "react";
 import type { FinanceApi, FinanceBillableService, FinanceInvoice } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
-import { createPartiesApi, loadAgenciesDirectory } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -32,7 +31,7 @@ import {
   readPages,
   sumAmounts,
 } from "./finance-helpers";
-import { FinancePageFrame, PagedTable, ReservationCode } from "./finance-shared";
+import { FinancePageFrame, PagedTable, ReservationCode, useAgencyOptions } from "./finance-shared";
 import { InvoicePreview } from "./InvoicePreview";
 
 const copy = es.finance.billing;
@@ -107,6 +106,13 @@ function IssuedInvoice({
       </p>
       <div className="actions">
         <Link
+          to="/app/finanzas/facturas/$invoiceId"
+          params={{ invoiceId: invoice.id }}
+          className="button-link"
+        >
+          {copy.issued.see}
+        </Link>
+        <Link
           to="/app/finanzas/asientos/$entryId"
           params={{ entryId: invoice.entry_id }}
           className="button-link"
@@ -144,7 +150,6 @@ export function BillingView({
   const [issued, setIssued] = useState<FinanceInvoice | null>(null);
   const [readCount, setReadCount] = useState(0);
   const hintId = useId();
-  const partiesApi = useMemo(() => createPartiesApi(), []);
 
   const lastEnded = nextFortnight(fortnightOf(today), -1);
   const fortnight = search.from || lastEnded;
@@ -181,11 +186,11 @@ export function BillingView({
       return [...new Map(rows.map((service) => [service.service_id, service])).values()];
     },
   });
-  const agenciesQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "finance-agencies"),
-    enabled: listing,
-    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
-  });
+  const agencies = useAgencyOptions(
+    membership,
+    search.agency === "direct" ? undefined : search.agency,
+    { selectedName: servicesQuery.data?.[0]?.agency_name, enabled: listing },
+  );
 
   const frame = { current: "billing", membership, headingRef } as const;
   if (issued) {
@@ -471,12 +476,6 @@ export function BillingView({
     errorDescription,
     onRetry: () => void servicesQuery.refetch(),
   } as const;
-  const agencies = agenciesQuery.data?.agencies ?? [];
-  const agencyKnown =
-    !search.agency ||
-    search.agency === "direct" ||
-    agencies.some((agency) => agency.id === search.agency);
-
   return (
     <FinancePageFrame {...frame}>
       {!canInvoice && <p className="status lab-notice">{copy.readOnlyNotice}</p>}
@@ -505,18 +504,7 @@ export function BillingView({
             options: [
               { value: "all", label: copy.filters.allCustomers },
               { value: "direct", label: copy.filters.direct },
-              ...(agencyKnown
-                ? []
-                : [
-                    {
-                      value: search.agency ?? "",
-                      label: read[0]?.agency_name ?? copy.filters.selectedAgency,
-                    },
-                  ]),
-              ...agencies.map((agency) => ({
-                value: agency.id,
-                label: agency.name ?? es.catalog.rates.directoryUnavailableName,
-              })),
+              ...agencies.options,
             ],
             onChange: (agency) =>
               onSearchChange({
@@ -567,7 +555,7 @@ export function BillingView({
         }
         onClearAll={() => onSearchChange({ status: "all", from: "", to: "", journal: "", page: 1 })}
       />
-      {agenciesQuery.isError && <p className="help">{copy.filters.agenciesError}</p>}
+      {agencies.notice}
 
       {status === "ready" && services.length > 0 && (
         <section aria-label={copy.summaryLabel}>
