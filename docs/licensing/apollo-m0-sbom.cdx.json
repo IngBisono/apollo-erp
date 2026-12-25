@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "aea5c2f290d5a11ee5d5d15f0838454b7e15b267f8de9ef09bebcec4219dd513"
+        "value": "2da1de62516abe40c52aed3f645e4252fbb5294c16adac0dfb671b9e3456e5ef"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -35,15 +35,15 @@
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "a027c1b8a3ead48979ba2d5a921955ecefbe159b9fc9f006feef21306ac71585"
+        "value": "2270e26b73e429fe36ef5f884a0a627eb52cec52bd0f1a8710d694dcb542e7e3"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
-        "value": "cea40a3e7dd539631230f040c74cb01a9bff90d36aa7b807793c510c9c7e252a"
+        "value": "9b8cbff268fba1314dc17811df9ca23a88a748a214d588156e4bbbf86a1bbc25"
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "8cab38c8cb7badbfd4bd6c9f91b5b12c1ee423e77acf9ed360030b9c5999eb76"
+        "value": "835340f25a1622c9a66024ba62c0125112459a1fd6cdaf86b53b36c7a7e3f19f"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -51,7 +51,7 @@
       },
       {
         "name": "apollo:input:scripts/legal/embedded.mjs",
-        "value": "1d096305c8c13919d33a20b2c9ba01d23e9593f8a920c66030ed5fe695f72706"
+        "value": "92b8b168721a04392c879f5616a615ff174ceeb18783a27b47670ab410067098"
       }
     ]
   },
@@ -10582,8 +10582,8 @@
     {
       "type": "library",
       "name": "@babel/code-frame",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/code-frame@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/code-frame@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -10592,7 +10592,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -10618,7 +10618,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="
+          "value": "sha512-ftjFDL2cqMzvvK/x59SijatQjZM4E3T3bPdE7SyLerjEKvoVwQ6KZHGNqadPM75GWCIWNf6oH5HhF+0zP1bVIA=="
         }
       ]
     },
@@ -10711,8 +10711,8 @@
     {
       "type": "library",
       "name": "@babel/core",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/core@7.29.17",
+      "version": "7.29.21",
+      "bom-ref": "npm:@babel/core@7.29.21",
       "licenses": [
         {
           "expression": "MIT"
@@ -10721,7 +10721,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/core/-/core-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/core/-/core-7.29.21.tgz"
         }
       ],
       "properties": [
@@ -10747,15 +10747,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-dP4g0UpATLviwEEb46bBaeL5MyW3q7LwqGoaQJvjXGS8tdpxckLtDTI9FBwA5ioVHnYoR2nRqCf1BmlMwbZV5A=="
+          "value": "sha512-WD4kaNmOSQGaxkOK22xRSuTBuiMmzUkyikrdDB7chb6WGJjhK+WGoKDWzZYMP7cq7/NLKLhRILEjkS04CgDSxg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@babel/generator",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/generator@7.29.17",
+      "version": "7.29.21",
+      "bom-ref": "npm:@babel/generator@7.29.21",
       "licenses": [
         {
           "expression": "MIT"
@@ -10764,7 +10764,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.21.tgz"
         }
       ],
       "properties": [
@@ -10790,7 +10790,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-xjNUVINWex7s4U0vESYwa8ChCBnmvhCQ6nkAdnhM8WYPlhXvU9D9fPurOSYQLV4FwcNXacDkN/MWIPNHsTI2OA=="
+          "value": "sha512-XTvECOgxeSxxAn7QIbxC9yVz/FfQ1V3OTu/KXvPMT3oueG3BOHToGVlvRRt2FYV+dXiecxQ5Cc+MbcbQ8QKaBw=="
         }
       ]
     },
@@ -10926,8 +10926,8 @@
     {
       "type": "library",
       "name": "@babel/helper-module-transforms",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/helper-module-transforms@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/helper-module-transforms@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -10936,7 +10936,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-module-transforms/-/helper-module-transforms-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-module-transforms/-/helper-module-transforms-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -10962,15 +10962,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-eY/pAYlV7pC5biPmW0M7fDqv1D+opqI0Ioa6OQeg0AV3465b8K8g9I9fvZIV11u35f7jU6q5RXYlUD6k4QLC3w=="
+          "value": "sha512-rKaxCI9DAri2gcz+ha+Ck14stgOhrMtJ6GDbh5I2J21YjaR6pjlRG3hCrTmXk0NVmcDJXH0OYQgPanW3k9SI9A=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@babel/helper-string-parser",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/helper-string-parser@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/helper-string-parser@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -10979,7 +10979,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -11005,15 +11005,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ=="
+          "value": "sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@babel/helper-validator-identifier",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/helper-validator-identifier@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/helper-validator-identifier@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -11022,7 +11022,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -11048,7 +11048,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q=="
+          "value": "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA=="
         }
       ]
     },
@@ -11141,8 +11141,8 @@
     {
       "type": "library",
       "name": "@babel/helpers",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/helpers@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/helpers@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -11151,7 +11151,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helpers/-/helpers-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/helpers/-/helpers-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -11177,15 +11177,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Q7LRJjIiFAiOtfkVBzXe4op1tQ8dXYsRsdojKzLfERndnXcmyyn9RZIBlSJzFo0O3CouXV3Tvb8AGolaDr1M7A=="
+          "value": "sha512-4XQ2h72x+yjcaUL1YSrHhd/OOzR5AKC6eIVS1goz1/4oGAMzRAyAiHPUKzHPmia/HWVna43J4IC148e6jEMIUg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@babel/parser",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/parser@7.29.17",
+      "version": "7.29.21",
+      "bom-ref": "npm:@babel/parser@7.29.21",
       "licenses": [
         {
           "expression": "MIT"
@@ -11194,7 +11194,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.21.tgz"
         }
       ],
       "properties": [
@@ -11220,7 +11220,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-I+0olVqWMm9bimQJc/5B3jn1nivNDXtnMtDVs07XdHzZLcWa2N/mlCTPmAsQg95QcKoXSuFD2Yz4fwdtoyk7DQ=="
+          "value": "sha512-PBD4t1z/yythmTKxpfqMBzoILri96GfWiGk/oB9N6D9dRdX+8MRgv7SWuS2JKGMgqzPv8OmCRjQndxa0y9km7Q=="
         }
       ]
     },
@@ -11313,8 +11313,8 @@
     {
       "type": "library",
       "name": "@babel/traverse",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/traverse@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/traverse@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -11323,7 +11323,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/traverse/-/traverse-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/traverse/-/traverse-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -11349,15 +11349,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-q+CnfQcmNfDdOUARkt9FWtdR0HPOCcyQBj1Z7l2SOpFIfUB/XI3dXS0B5UOlZWwQCun80xVhgcv4ip6w128u9g=="
+          "value": "sha512-yJWBUn9KwtMmRXwyAd0fSntKcxke1Mre5zP58Img03DpZnp1Rz/w4OFAn0y/7Jz3EaaonB8ENwe68URV8d8Rhg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@babel/types",
-      "version": "7.29.17",
-      "bom-ref": "npm:@babel/types@7.29.17",
+      "version": "7.29.20",
+      "bom-ref": "npm:@babel/types@7.29.20",
       "licenses": [
         {
           "expression": "MIT"
@@ -11366,7 +11366,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/types/-/types-7.29.17.tgz"
+          "url": "https://registry.npmjs.org/@babel/types/-/types-7.29.20.tgz"
         }
       ],
       "properties": [
@@ -11392,15 +11392,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q=="
+          "value": "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/biome",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/biome@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/biome@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11409,7 +11409,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/biome/-/biome-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/biome/-/biome-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11435,15 +11435,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-cpdkEmVimYKUOu9GtaDQs7HEPLknqyfBzlBONfkI05VGR7WkL0kTdQ9Fy/dl7S7Do8KDE3dxO7BJx4teWQRwoQ=="
+          "value": "sha512-wq+B0OXvf8+cCQZmkkxA86PGQnzoDnfi5H3fKGMxVSR01eM9ujMHddkTbxGjt1uiUey/H7R6+7NJo7Z6HMY3uA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-android-arm64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-android-arm64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-android-arm64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11452,7 +11452,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-android-arm64/-/cli-android-arm64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-android-arm64/-/cli-android-arm64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11478,15 +11478,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-VSeOiWI6nIKfqUnwTE9PIA5pzzVt/HGeYR+XR/sKZS2IK6Ow8XrHnYr21/G8gv49qKyJMIVGBg7LSQ+haYTLEQ=="
+          "value": "sha512-Mp37LwQa5Hsx3IllHPxMyLniQVJPeFHkQwdBcALlVdZwvuyCNEnHp/fo+Lr1rngQX61FAvnOPUilGdVvYiOWRg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-android-x64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-android-x64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-android-x64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11495,7 +11495,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-android-x64/-/cli-android-x64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-android-x64/-/cli-android-x64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11521,15 +11521,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-2fDzSCkXkD3QdLP3KXVrZd9ZYzCf3RF4c1fJ8enTdBqo8osd4pxEgBOVdema45OXUqd2ETI9xMCAj4/jdv05Pw=="
+          "value": "sha512-pNHE2s9meCYIwWKnr0fHFk8ulX9VnViLSaU9xNORk/X9v1ix5EUm70OVok835gUpHQzsWpitRaq5+mul4J1Yew=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-darwin-arm64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-darwin-arm64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-darwin-arm64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11538,7 +11538,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11564,15 +11564,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-BHQz2DiXPM8V5B+Mj2cp9+Jva1iMXARf3now7eCy78gtKweKWThvoBxGwWnRRaGtChVasZiKbOwKKfsie8tlBA=="
+          "value": "sha512-KV5LzZDTg3ti8L8nWimjpZpPqBLAnJAH5bRJoBJV7NxIsXWqO1c9/eyI69xNwykuyquo1s/7I/6AY1FjY/BiuQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-darwin-x64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-darwin-x64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-darwin-x64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11581,7 +11581,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11607,15 +11607,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-CbTvsWg1vO4d1Kqtik17RuRdkOkgcqfKvPfdfZa0LzSjexNNr4Jxlqu0T82htFhWwfApNKCmM3BzhJBThY+j5Q=="
+          "value": "sha512-Q0WT/oGzn8DOHqdR+mVwkoiFUSHJRYdArczwmJI8Jlegb3wKXGUBUyhggCsIrAaTEGwCd58K5lKiuWJPicyHEw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-linux-arm64-musl",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-linux-arm64-musl@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-linux-arm64-musl@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11624,7 +11624,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11650,15 +11650,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-7FQYizRztwR3EKHB5KvT5EsFaql3QRjebOzI7yM896Kt5dVa+bYNqK8wEXWD/sSaQr0p9Acj60w10Dw47OSb/g=="
+          "value": "sha512-baKZkRaI7Rpg/5MD4lUtN9hHWA7Zyt76c87Tz8MdYzf4xCmfKMXMD6N0yeMUIbbP90CuRArveB9FhfUFJMV5Ag=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-linux-arm64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-linux-arm64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-linux-arm64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11667,7 +11667,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11693,15 +11693,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-mgdDObU9esnB4LHDTeHW5rNY97L0cnSBhgz3aVn3xN452kOUJ8aDfEDVdYxzrEL43ifkPFG8IYXvrJS93z9VlQ=="
+          "value": "sha512-0h0khHq1AE5tKHYcDxAE215LAv81pb6ZIvvep6/lzt8oQQIW7VBJ0zdE+JtWUCvEQat+KlOewpdZ+zOgtGMojg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-linux-x64-musl",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-linux-x64-musl@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-linux-x64-musl@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11710,7 +11710,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64-musl/-/cli-linux-x64-musl-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64-musl/-/cli-linux-x64-musl-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11736,15 +11736,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-stw0eamOkE2DJc3WwuC1KEBo9PGPmE6TJf/1ZHNXfR7JWYgspfRA9WimmFG1Nua2QWQP9+t2znkJfRFKamDLGw=="
+          "value": "sha512-bSmJtJWHhdKKpw8sxhPZgHLOeLlcAtC6uXsfUQ+8qLxHwE3zTHYBG766JAvMMkc+MxEa6I5wt9tT2oCWmHUbtA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-linux-x64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-linux-x64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-linux-x64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11753,7 +11753,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11779,15 +11779,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-GcVJ9SJjWBMQUgwn+VQwEzN5mlKk/XQRlK+Bunu25FohZOtr9wtygIKQSS+9ChWoauUbN/4Y/nFTltng5XghRA=="
+          "value": "sha512-iibg22h3K7L8/QyoKbw+aVR3t4Is/k/n0Ak2Bu+kxqlVhKvhrk10DZkvyAP6xxN7XJXtJi0fG2KPgG8bmsVwmw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-win32-arm64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-win32-arm64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-win32-arm64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11796,7 +11796,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11822,15 +11822,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Fmv2JxQbQRmx7qSMFZslzzcQVbQq4wo6wfXmql0w8AP6oa5EFPDDuh131kiGMjdmeXyxpc5l1JGhWT+tEOqgsQ=="
+          "value": "sha512-Ihg71B52msrK8ioEQFGtnlRl5h0UFqaJCyJ/sbfzm2WgKVyg9oLQjHvDkKIhy+2okRWhwpWxwi485PbhO5wh0g=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@biomejs/cli-win32-x64",
-      "version": "2.6.10",
-      "bom-ref": "npm:@biomejs/cli-win32-x64@2.6.10",
+      "version": "2.6.11",
+      "bom-ref": "npm:@biomejs/cli-win32-x64@2.6.11",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
@@ -11839,7 +11839,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-2.6.10.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-2.6.11.tgz"
         }
       ],
       "properties": [
@@ -11865,7 +11865,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-JxmB7xWbMJxYhuEh/3E3GuVyp0aU1Yzw2RZDF6IstobKAlpXvh3FjBx1F6g66sETvqPuBzE6l2CNGWdptIILPA=="
+          "value": "sha512-437Nx3EftvyX0c6HwOPmtehmgjLR5sROsNEilp7sb+6rUmYPTjItsC6AG+Cuhp/xbgi0deMQ9+lyo1CKvxwHJQ=="
         }
       ]
     },
@@ -14624,8 +14624,8 @@
     {
       "type": "library",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.1.0",
-      "bom-ref": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "version": "1.1.10",
+      "bom-ref": "npm:@isaacs/nonrecursive-glob-match@1.1.10",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -14634,7 +14634,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz"
+          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.10.tgz"
         }
       ],
       "properties": [
@@ -14660,7 +14660,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
+          "value": "sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w=="
         }
       ]
     },
@@ -15011,8 +15011,8 @@
     {
       "type": "library",
       "name": "@napi-rs/wasm-runtime",
-      "version": "1.2.5",
-      "bom-ref": "npm:@napi-rs/wasm-runtime@1.2.5",
+      "version": "1.3.1",
+      "bom-ref": "npm:@napi-rs/wasm-runtime@1.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -15021,7 +15021,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.5.tgz"
+          "url": "https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.3.1.tgz"
         }
       ],
       "properties": [
@@ -15047,7 +15047,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-HshSvXzmBxNzqejd3k/KemgQ3hdREUYFRRrgxOZ+gPljDIsO2SDZrVZMd4Z/HsxudQbE62OVyVFE8z9BCurfjA=="
+          "value": "sha512-HwDMQm8QfcE7bkg1ufyYB6N+cQ6weleHcU7WDwqviUmO5NLdxQCVd+TSXuLuor5moiGiH74mYsJUNhyI21wjzQ=="
         }
       ]
     },
@@ -15957,8 +15957,8 @@
     {
       "type": "library",
       "name": "@oxc-project/types",
-      "version": "0.160.0",
-      "bom-ref": "npm:@oxc-project/types@0.160.0",
+      "version": "0.163.0",
+      "bom-ref": "npm:@oxc-project/types@0.163.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -15967,7 +15967,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.160.0.tgz"
+          "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.163.0.tgz"
         }
       ],
       "properties": [
@@ -15993,7 +15993,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="
+          "value": "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="
         }
       ]
     },
@@ -16860,8 +16860,8 @@
     {
       "type": "library",
       "name": "@radix-ui/react-alert-dialog",
-      "version": "1.2.5",
-      "bom-ref": "npm:@radix-ui/react-alert-dialog@1.2.5",
+      "version": "1.2.6",
+      "bom-ref": "npm:@radix-ui/react-alert-dialog@1.2.6",
       "licenses": [
         {
           "expression": "MIT"
@@ -16870,7 +16870,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-alert-dialog/-/react-alert-dialog-1.2.5.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-alert-dialog/-/react-alert-dialog-1.2.6.tgz"
         }
       ],
       "properties": [
@@ -16896,7 +16896,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-sueyJnU94xbYOaom1UShjHX+jlB4/2csiVnbSNndhoHm+4XxroBH82H2BVHNwE08yNrVndUMjErIl8Uubo9YRQ=="
+          "value": "sha512-u43nxNisAs5dbtetVpgw5U9FCq3Qq7Bi1nBKkn6MvZanqqpevdTaqXbuthwqhMV4WVtsTuSEm3mlS0W8kRXptA=="
         }
       ]
     },
@@ -16989,8 +16989,8 @@
     {
       "type": "library",
       "name": "@radix-ui/react-dialog",
-      "version": "1.3.5",
-      "bom-ref": "npm:@radix-ui/react-dialog@1.3.5",
+      "version": "1.3.6",
+      "bom-ref": "npm:@radix-ui/react-dialog@1.3.6",
       "licenses": [
         {
           "expression": "MIT"
@@ -16999,7 +16999,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.5.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.6.tgz"
         }
       ],
       "properties": [
@@ -17025,15 +17025,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-gP6XgcrL+Q3DXuZvg2Dt6OG3u1JKUTgL9Pg6V3R+3nLO6YxexzfZle0mgxrn+wlDLQUJUabYhXbIUdCVYrEGuQ=="
+          "value": "sha512-TzzD9er3xGCCce4vVpupgaNryoYiO3NleGyfcnzhmdxIyXas3Yk5Cvl4FNYv8eaiX+aNJAl0eWCFICI3R8XwZQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@radix-ui/react-dismissable-layer",
-      "version": "1.2.4",
-      "bom-ref": "npm:@radix-ui/react-dismissable-layer@1.2.4",
+      "version": "1.2.5",
+      "bom-ref": "npm:@radix-ui/react-dismissable-layer@1.2.5",
       "licenses": [
         {
           "expression": "MIT"
@@ -17042,7 +17042,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.4.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.5.tgz"
         }
       ],
       "properties": [
@@ -17068,7 +17068,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-DphCV/FMD1DPI9+iG/dH3o7XPgTXB6hEl1UETcDrGP2Jt5DXEPArKMC9hsST2TQp2QD4U+cNdQBWU0uZ5vx5RA=="
+          "value": "sha512-Q4LG673Wt4BcilAPGr4HHNEwCqNkcnDkXc+IVgjdpTsM/bCrG83fsuk4yzglK9PaPcVPxsrFr163tyDfMGu+LQ=="
         }
       ]
     },
@@ -17118,8 +17118,8 @@
     {
       "type": "library",
       "name": "@radix-ui/react-focus-scope",
-      "version": "1.3.4",
-      "bom-ref": "npm:@radix-ui/react-focus-scope@1.3.4",
+      "version": "1.3.5",
+      "bom-ref": "npm:@radix-ui/react-focus-scope@1.3.5",
       "licenses": [
         {
           "expression": "MIT"
@@ -17128,7 +17128,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.5.tgz"
         }
       ],
       "properties": [
@@ -17154,7 +17154,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-dIPLYWS/3xXyI4ps4gDjKDVvJyrohS0jLNqV+QCZTl7ZwSWvKYI+fq11WTCJvwFCvu7zgI3Zi5k5s36Ay2l1+A=="
+          "value": "sha512-8YKssllBSV60M1HafU2hVePPsoJs1P3Mi4mgGHVYGNYNRH0TG3ff+0/xTC1DysvOJLxAdPqX9QadoS80LYHkGg=="
         }
       ]
     },
@@ -17204,8 +17204,8 @@
     {
       "type": "library",
       "name": "@radix-ui/react-portal",
-      "version": "1.3.0",
-      "bom-ref": "npm:@radix-ui/react-portal@1.3.0",
+      "version": "1.3.1",
+      "bom-ref": "npm:@radix-ui/react-portal@1.3.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17214,7 +17214,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.3.0.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.3.1.tgz"
         }
       ],
       "properties": [
@@ -17240,15 +17240,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-kxZK4ys/bExBSCoNJSLxlolgu6YS0HaOEBIy+maEeC2QsvBXqJvXgtUAnLrrmnt0nVaMFKsFcubhJ2bKQde9ww=="
+          "value": "sha512-cIq0JTezhLbz8pOPZILOOHYEghGZeT0EntBIjI98Hn5UAWdut/ODQz2oV39qhmViYH8XYU6gJwy0jVdlQctTsQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@radix-ui/react-presence",
-      "version": "1.1.14",
-      "bom-ref": "npm:@radix-ui/react-presence@1.1.14",
+      "version": "1.1.15",
+      "bom-ref": "npm:@radix-ui/react-presence@1.1.15",
       "licenses": [
         {
           "expression": "MIT"
@@ -17257,7 +17257,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.14.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.15.tgz"
         }
       ],
       "properties": [
@@ -17283,15 +17283,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-RSfGIBZn67cpflBkXA+C9c2v33oXKtCx7++/IVlg5Z9TfaPF0bXQmll48cozWer9609ZtGSi/sRyoLR+fOfISQ=="
+          "value": "sha512-Dafy9Bwk5FunY//hhwzesMDEcxHJhih0I3JNNutxEmSUj60sm+J6nsxLB071LY34n0n9J+F5khxuLUU2VJ40MQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@radix-ui/react-primitive",
-      "version": "2.2.3",
-      "bom-ref": "npm:@radix-ui/react-primitive@2.2.3",
+      "version": "2.2.4",
+      "bom-ref": "npm:@radix-ui/react-primitive@2.2.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -17300,7 +17300,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.3.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.4.tgz"
         }
       ],
       "properties": [
@@ -17326,15 +17326,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-ZjzQ6DzzYzcdRDYq9IuA5sjee7PN+a0/WvFzfTuhrWk8KVSZzheX+9FKi5gytinF0WDf72LLP5xlyDg6dlduIg=="
+          "value": "sha512-Q5UwgP/iJhukWCtm4w2X7TdpecryJe8cEybAFf3bceXZX06sLECO21ekOeZJlFsVEE5lKC3p8av8t/06nH+a8Q=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@radix-ui/react-slot",
-      "version": "1.5.3",
-      "bom-ref": "npm:@radix-ui/react-slot@1.5.3",
+      "version": "1.5.4",
+      "bom-ref": "npm:@radix-ui/react-slot@1.5.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -17343,7 +17343,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.3.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.4.tgz"
         }
       ],
       "properties": [
@@ -17369,7 +17369,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-PUCzX7PM79VFt+jMLiZGZc6zUYrslrWvUt6aqDZJmH8/5Jlt4rio6ctY7IReD3Uyjn8wW11xorBuwX8bvbxL1Q=="
+          "value": "sha512-S6syyy1ZBPCbkySPhdIPZ+3KrtQbghub6CE8tqioQr91yp7plc14vmv3tz28JPQrVk1mMxu24ypfFQCT5u1tIg=="
         }
       ]
     },
@@ -17419,8 +17419,8 @@
     {
       "type": "library",
       "name": "@radix-ui/react-use-controllable-state",
-      "version": "1.3.3",
-      "bom-ref": "npm:@radix-ui/react-use-controllable-state@1.3.3",
+      "version": "1.3.4",
+      "bom-ref": "npm:@radix-ui/react-use-controllable-state@1.3.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -17429,7 +17429,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.3.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.4.tgz"
         }
       ],
       "properties": [
@@ -17455,7 +17455,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-7fhMFU/cH0C/37Uxa5uXQ7OBy/Je7qDEcDI/gjldG9fasI/hDZp/tpXdY9LVLrUh41WFpT6UvbcjnAdoClDTAA=="
+          "value": "sha512-XdX6TtG8LuSpRZ75rYPGA4TYsbzLumT6pmyc7TF3Bv8CroWeYpeYRoVWCx+MzzGn1RHp4h0kV6xkfCVle1zHmw=="
         }
       ]
     },
@@ -17548,8 +17548,8 @@
     {
       "type": "library",
       "name": "@radix-ui/utils",
-      "version": "0.0.5",
-      "bom-ref": "npm:@radix-ui/utils@0.0.5",
+      "version": "0.0.6",
+      "bom-ref": "npm:@radix-ui/utils@0.0.6",
       "licenses": [
         {
           "expression": "MIT"
@@ -17558,7 +17558,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.5.tgz"
+          "url": "https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.6.tgz"
         }
       ],
       "properties": [
@@ -17584,7 +17584,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-oWD8ir4kwvjnW3Qk6NJLRSYxnzZeQWuLX1uGu5X3RR3IXMoGIGRipKLoVAXpYE0AGjZIs3rIQI/LTjN+7/ZmeA=="
+          "value": "sha512-gfiIWTTtCgsc9NdT89uJy7FVFpWQrmDUkhM1sPrT4t3EXuNTUzUH7g2HoLm3VH8IMOFoBCQ6E5bM8UMtIl+vzQ=="
         }
       ]
     },
@@ -17720,8 +17720,8 @@
     {
       "type": "library",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-android-arm-eabi@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-android-arm-eabi@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17730,7 +17730,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17756,15 +17756,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg=="
+          "value": "sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-android-arm64@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-android-arm64@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17773,7 +17773,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17799,15 +17799,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-5lifIO+b/prcM9sx/bkPN4w6UEToEfQ3gjhx0+0neuL+dkYskI792CfAq03T51jc8JFcaYXs2hi3l8RjiH/VWQ=="
+          "value": "sha512-ZGDeOW5VTJjqNGBccaRLQ2xCU8FmeZ/7uKLGt8ud2CrhCtOf77ejZvVqifZPfKDtVd3DLC+zRYuRj3VDpFcGbw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-darwin-arm64@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-darwin-arm64@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17816,7 +17816,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17842,15 +17842,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-RCgxTI4AJQxhVF//BI3ImQOsXTHrF4Eg+f99jBy8WoETA2kSEGFxpnrVmW0leQq/2aBR4R5AC6csmy3rc66e3Q=="
+          "value": "sha512-rLXMSLD/YiQp+rvjB8lQZXILCLvt1fXTUkHF72tkCo0YaKA4zHD/L3KltDIWybiiFCixlfFeZxcC/wNnTNRzuA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-darwin-x64@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-darwin-x64@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17859,7 +17859,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17885,15 +17885,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-zNPJVVPUaDEj+L0lImoK3rFv2b+Z5gNijI6DWu/fcD3/1TfmRXKb9ZyxbSN+2AhlctqjbNzUvCsMa+EBhnEM4Q=="
+          "value": "sha512-0jj1HVC0M+ofl/6/URm/LtD3YvOhyUsVjBtVvJyaNE4OAY8xLTz7M0+25YxHTPV/ryiAyEvGOSv1HTnUNd2DXQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-freebsd-x64@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-freebsd-x64@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17902,7 +17902,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17928,15 +17928,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-upP6g7ZIRy5by1RDQ/EphHIdJ5xK0eUD7sUgfZFWJ49s4XdbYsIvIlAPtrFpayR70Hhf9J22lb4Pm8/9FhrZmg=="
+          "value": "sha512-pkyga8EVQe6g6JlPm8Qsx1UQSPKKV56b3FsZi7Gwm6ojrZYgsuxiqLsFlFmTT3yy3IqIJKgG+NHfUwocCtODxg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-arm-gnueabihf@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-arm-gnueabihf@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17945,7 +17945,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -17971,15 +17971,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-SAX5C5+poMLCxu8dkPF6h5yst40rkzs+9Y3cbPn2OFSydmHjAEprrGi64zGgnYyPIVZfdGUFqJ2fJbfbnHI+mA=="
+          "value": "sha512-rZmS50ekyXBRBIiVCIV1PJT/JBnaON/5wTHJprgz1vXGo8c+MsFviaR0BV9oveelE+uc1pg3cW/nPBrTAk7lgQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-arm64-gnu@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-arm64-gnu@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -17988,7 +17988,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18014,15 +18014,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-nwHqdlRZS6GWBef3dG5/pMY6RNTBBUjj7s0Da+m6xsFpe7jx6IC46SLZcCu8f46JOfCovZmwnrz51EzGE+7Fyw=="
+          "value": "sha512-vvm+sVfYdnlvOS4dnwQcbb073UofKXT/zKkexXfOpo1JvYfLjQZypfQoKNLCmuft1+T4uvcNvmJKVAPox2gXbQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-arm64-musl@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-arm64-musl@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18031,7 +18031,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18057,15 +18057,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Gr78X2ur/AgLCkmZgHffk/FerIX8S5zb/eII4bCcvJo0ANzeXhTShahdNbpnY6bpiszIAgIfiuKS9ziziWsamw=="
+          "value": "sha512-JSgb8j4QgWrgy7jAahyXi9rzDO7NBWVcUsuQXm+D7EDMii26mmUzPgHdEHkHuSioRPMr294zYw6lE7biBM70wQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-ppc64-gnu@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-ppc64-gnu@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18074,7 +18074,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18100,15 +18100,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-o9Wcn8nWrsQasaBRYM4d//FwhlBsTJYWkPVlhlt6FwzpwEoovY4IopRZjk5Fq3+ntRuSDORJjF/nA8sFeF2q6w=="
+          "value": "sha512-czYIoOm19bvWk25s7SANOyC7qVQsOXY53jB9qS2T78cR01JtuK4L0XITSatoc+/35HnigrKFIA/aIhzhm/TvTA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-s390x-gnu@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-s390x-gnu@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18117,7 +18117,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18143,15 +18143,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-UDWu4jkVcx2kiBKm3Ec//4lVCbeTWj8gmJ9SyLWCdLWtTlyq7fQVeVV/14nXvRtSLErvJ2+yA/Ux5taS31Y17Q=="
+          "value": "sha512-RIlcvgIY44YYm+BpfnMjA8q99+5mXB+ZCmD51hQgva4Hvly1sGxsMEvfYdW+dVlxlvw2xkW7u2LrxSK1MP/ofA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-x64-gnu@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-x64-gnu@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18160,7 +18160,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18186,15 +18186,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-W9mGtTa0w4fWh8RLMNPyaEhhcuqUfO07Q4I1bBc4PDMNg7gQSw0yPQNQ3D0qwbkXwxbyL4YrIzc8n6k1vuFExQ=="
+          "value": "sha512-yzBS3zezW2JNz2r7yaMNafe5A6bJ+Tno/ZaKPsNDF6Kocor7Km+Hom+OBOw00FwtwfFT7d0uIlT+7S8yT+D45Q=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-linux-x64-musl@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-linux-x64-musl@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18203,7 +18203,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18229,15 +18229,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-8B+ofyQZ7/aCmkqnyMonPr5zKLqMVNczhRGFNtdIuItiwNn8iQWJawMq2E58r7bxD1XEbtRRsULY/eCWwZQ01Q=="
+          "value": "sha512-kdjVQjMca17YQINBABfgA8VTjD+T99DEtIqvRfb7RSOuzNu1L0X7SqPJ05uAVkMX9U3TddfWB4dGiBhNwZo1jg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-openharmony-arm64@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-openharmony-arm64@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18246,7 +18246,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18272,15 +18272,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-TlD0FSZaC7o2B4NCe9V5N11ugTnhzTM9ksj4sgRLvrKosDzjEkvlsTX3ehkw4ZlPv8AADimZZTvJGEa16pfXug=="
+          "value": "sha512-MuRe65OibGqW1SaXKIZHnnVqMYlbXeSWZyHs5eKjCDVtY/iQGNsK8Tuz2DphcZI9XXBKccpEPQXw2tFwoPmgHQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-wasm32-wasi",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-wasm32-wasi@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-wasm32-wasi@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18289,7 +18289,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18315,15 +18315,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-jwO8P3o53ygo7b5061B7BeaJ1BGv3BKZ6jroFdw/01qWry7Z+qNBlDvulzbTle5s/A0Fc1FRgsTxrke9DvsSbA=="
+          "value": "sha512-Uo9BtMJVVStHrMSkvo2Q2vzPt5lfpUyQe1QYP9qBQhJP2uYmJNrCY+uZjoc79qSJS3b7zDZKgXAWjS0nbqrQqg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-win32-arm64-msvc@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-win32-arm64-msvc@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18332,7 +18332,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18358,15 +18358,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-8adGMrNtrdzi2WD1ozhYapER59gD8Q/DV6SCKJlyG2HqULPdeQUBvMa33lTsiEYwIqTZUaIU2MmvPp5f1wbtXA=="
+          "value": "sha512-69FF2FOqQQRH/HOyqBmhYrjc9bm4nJC78xT4dd+CBtulJR7Srzo1wDAzonfR3aPR9F1BMINQPI4ktAZ9genu7A=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.3.4",
-      "bom-ref": "npm:@rolldown/binding-win32-x64-msvc@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:@rolldown/binding-win32-x64-msvc@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18375,7 +18375,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -18401,7 +18401,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-rIMjtESdXJCIoOiUTroQ1Y1rjVDZkuUVRUxs3APX2vNv175D7TDWvzdELiIhzGq9cUNUFat+co+PTmPHPqSREg=="
+          "value": "sha512-I2xXFSIQL7tWyHfSSlDvzPH/wi9dF4vUNtMjKwQHQxCenDcRKeOjPNquunqPk6hbHDMkMp5nsz3laQ6WXU0Kig=="
         }
       ]
     },
@@ -18451,8 +18451,8 @@
     {
       "type": "library",
       "name": "@rollup/pluginutils",
-      "version": "5.5.1",
-      "bom-ref": "npm:@rollup/pluginutils@5.5.1",
+      "version": "5.6.1",
+      "bom-ref": "npm:@rollup/pluginutils@5.6.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -18461,7 +18461,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rollup/pluginutils/-/pluginutils-5.5.1.tgz"
+          "url": "https://registry.npmjs.org/@rollup/pluginutils/-/pluginutils-5.6.1.tgz"
         }
       ],
       "properties": [
@@ -18487,7 +18487,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-P9ZvnfouRu4MSC+ilERaw6FmZs8zqKhpHxEs4aGDGWQAMzQGXnhvCSvoNwokfNvdt7t3Y5Y4p6gStQgezeIqug=="
+          "value": "sha512-UlITTvTz384lAedpWucinI8jncqZ8tTf4CqupMVwu5NAoLYkugx4qQuw6WhST2gYKjg5UKiklmg32imWF2bX8Q=="
         }
       ]
     },
@@ -19354,8 +19354,8 @@
     {
       "type": "library",
       "name": "@storybook/builder-vite",
-      "version": "10.6.10",
-      "bom-ref": "npm:@storybook/builder-vite@10.6.10",
+      "version": "10.6.11",
+      "bom-ref": "npm:@storybook/builder-vite@10.6.11",
       "licenses": [
         {
           "expression": "MIT"
@@ -19364,7 +19364,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/builder-vite/-/builder-vite-10.6.10.tgz"
+          "url": "https://registry.npmjs.org/@storybook/builder-vite/-/builder-vite-10.6.11.tgz"
         }
       ],
       "properties": [
@@ -19386,11 +19386,11 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/react-vite/node_modules/@storybook/builder-vite\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/builder-vite\"]"
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-5FfqL6PR1pqn6rW/4o9OGjKppfIR56QfDfChvoQcm3Ib2TjSCFM3ZhNZRpFHygFi1gCUb8tXBDdM/PNioRpXQQ=="
+          "value": "sha512-gwhR+iz3QZ8l/Bu6Ehyv6DrIbFMfJqMhyzjKulX0nY/xaM+sVEVmMCMtuODLtKmbLQ7A/Wd/qzeaIphdiOG8SQ=="
         }
       ]
     },
@@ -19483,8 +19483,8 @@
     {
       "type": "library",
       "name": "@storybook/react-dom-shim",
-      "version": "10.6.10",
-      "bom-ref": "npm:@storybook/react-dom-shim@10.6.10",
+      "version": "10.6.11",
+      "bom-ref": "npm:@storybook/react-dom-shim@10.6.11",
       "licenses": [
         {
           "expression": "MIT"
@@ -19493,7 +19493,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react-dom-shim/-/react-dom-shim-10.6.10.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react-dom-shim/-/react-dom-shim-10.6.11.tgz"
         }
       ],
       "properties": [
@@ -19515,19 +19515,19 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/react-vite/node_modules/@storybook/react/node_modules/@storybook/react-dom-shim\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/react-dom-shim\"]"
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Rit2fFgyH2Tb+Btfd+bQ6CxeE5CXAzZMLs38o3itAP33FyaoFCL27n9fCExoB4hx4c5udYk+OS34IdKY2WNI7Q=="
+          "value": "sha512-ZswkYXm7srVp0NlAHnCQjPDZXlnoXrsMjL0qyXsORLHMd7xdHfH6bWuLRAEtzGop73yuRMUd0vrZRQjjJ0cn4g=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@storybook/react-vite",
-      "version": "10.6.10",
-      "bom-ref": "npm:@storybook/react-vite@10.6.10",
+      "version": "10.6.11",
+      "bom-ref": "npm:@storybook/react-vite@10.6.11",
       "licenses": [
         {
           "expression": "MIT"
@@ -19536,7 +19536,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react-vite/-/react-vite-10.6.10.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react-vite/-/react-vite-10.6.11.tgz"
         }
       ],
       "properties": [
@@ -19562,15 +19562,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-9XAOINsYCVta72lHJ2y5+koqe8voaJ6jzfVs4A/8nuy5DLuCxzC7rY8XqcX8gHw3dQzASfvScmm1PXxnApoMPg=="
+          "value": "sha512-xfVgnslsUfxbEybtULCa0RkAME97oc91uXsOxj5OmveBAQ+pEHpI/nOX9oJL6aTreR1fcOtaY0LKG0fQ6y/A0Q=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@storybook/react",
-      "version": "10.6.10",
-      "bom-ref": "npm:@storybook/react@10.6.10",
+      "version": "10.6.11",
+      "bom-ref": "npm:@storybook/react@10.6.11",
       "licenses": [
         {
           "expression": "MIT"
@@ -19579,7 +19579,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react/-/react-10.6.10.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react/-/react-10.6.11.tgz"
         }
       ],
       "properties": [
@@ -19601,11 +19601,11 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/react-vite/node_modules/@storybook/react\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@storybook/react\"]"
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-CfWIYY2Nhmmv6BtNjVl8Qg2G2CA3U/Yp14cSCZIjHA2zhH9qWIQzPjPAjvzwXrOE6EBcxpZEmY3XmTIjko2WcQ=="
+          "value": "sha512-OAk1C3TkbsXNKgT4Aegk3Bh9j2s9RNwwji6BfS9DlIl+fNfrWRaEr18jejSx64qRLqw8fS++Vl7cC48b9EsfCw=="
         }
       ]
     },
@@ -20945,8 +20945,8 @@
     {
       "type": "library",
       "name": "@tanstack/query-core",
-      "version": "5.108.7",
-      "bom-ref": "npm:@tanstack/query-core@5.108.7",
+      "version": "5.108.9",
+      "bom-ref": "npm:@tanstack/query-core@5.108.9",
       "licenses": [
         {
           "expression": "MIT"
@@ -20955,7 +20955,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.108.7.tgz"
+          "url": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.108.9.tgz"
         }
       ],
       "properties": [
@@ -20981,15 +20981,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-xtKF9iDnfshAv9PCytGLAjt7CmZASPhDLa+7CacrrvvAo4ZEMyIlYxM0hcXHsWjoMzbLuPlqcgungQibpaDsyA=="
+          "value": "sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@tanstack/react-query",
-      "version": "5.108.7",
-      "bom-ref": "npm:@tanstack/react-query@5.108.7",
+      "version": "5.108.9",
+      "bom-ref": "npm:@tanstack/react-query@5.108.9",
       "licenses": [
         {
           "expression": "MIT"
@@ -20998,7 +20998,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tanstack/react-query/-/react-query-5.108.7.tgz"
+          "url": "https://registry.npmjs.org/@tanstack/react-query/-/react-query-5.108.9.tgz"
         }
       ],
       "properties": [
@@ -21024,7 +21024,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-vM3UWn7Q+0GYWrYl3ijwJMr6M77tbZfxNZjnsgT2yYAbr3D5jL7JqfLS/yWCICeAc3TWLCIvshTxH0i3+vqL5A=="
+          "value": "sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww=="
         }
       ]
     },
@@ -21332,8 +21332,8 @@
     {
       "type": "library",
       "name": "@testing-library/user-event",
-      "version": "14.6.14",
-      "bom-ref": "npm:@testing-library/user-event@14.6.14",
+      "version": "14.6.15",
+      "bom-ref": "npm:@testing-library/user-event@14.6.15",
       "licenses": [
         {
           "expression": "MIT"
@@ -21342,7 +21342,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.14.tgz"
+          "url": "https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.15.tgz"
         }
       ],
       "properties": [
@@ -21368,15 +21368,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-N2IuJHrFLa4uEpVzOqMjwoFJ26PLjbEZnX+8ogaDKRcKyKGb5WviZW4IZ1zOQZJzIZGpB0ESkG4QTjJ4ViiYtA=="
+          "value": "sha512-f4UV7aw+F+5JjUPQ+sGeNmh6DH5N0Op2RpGkNfkJszC/sWLOIwCNaicdzR0xz5cb1GXbQwz/cWPm8XBmALkcHQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@tybys/wasm-util",
-      "version": "0.10.4",
-      "bom-ref": "npm:@tybys/wasm-util@0.10.4",
+      "version": "0.11.3",
+      "bom-ref": "npm:@tybys/wasm-util@0.11.3",
       "licenses": [
         {
           "expression": "MIT"
@@ -21385,7 +21385,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.10.4.tgz"
+          "url": "https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.11.3.tgz"
         }
       ],
       "properties": [
@@ -21411,7 +21411,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A=="
+          "value": "sha512-XH2aTATkLWMdOSvCl33Ntplqo75WQThGtsY1Qo7Fw7tMVh4HimC06fVYlZnErRZbBUNvmK5caxo3CZJxyHTsiQ=="
         }
       ]
     },
@@ -21504,8 +21504,8 @@
     {
       "type": "library",
       "name": "@types/babel__generator",
-      "version": "7.27.0",
-      "bom-ref": "npm:@types/babel__generator@7.27.0",
+      "version": "7.27.1",
+      "bom-ref": "npm:@types/babel__generator@7.27.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -21514,7 +21514,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@types/babel__generator/-/babel__generator-7.27.0.tgz"
+          "url": "https://registry.npmjs.org/@types/babel__generator/-/babel__generator-7.27.1.tgz"
         }
       ],
       "properties": [
@@ -21540,7 +21540,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-ufFd2Xi92OAVPYsy+P4n7/U7e68fex0+Ee8gSG9KX7eo084CWiQ4sdxktvdl0bOPupXtVJPY19zk6EwWqUQ8lg=="
+          "value": "sha512-KQmpJ5FrfariHVkTg8oN3AGmEaJLXXLLHain6TMy2Y6P+Lak/Kjro0TZUsclHnNYxZVr9d96aPVJ4dj6nTQh2g=="
         }
       ]
     },
@@ -21670,6 +21670,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/convert-source-map",
+      "version": "2.0.3",
+      "bom-ref": "npm:@types/convert-source-map@2.0.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@types/convert-source-map/-/convert-source-map-2.0.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@types/convert-source-map\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-ag0BfJLZf6CQz8VIuRIEYQ5Ggwk/82uvTQf27RcpyDNbY0Vw49LIPqAxk5tqYfrCs9xDaIMvl4aj7ZopnYL8bA=="
         }
       ]
     },
@@ -21848,8 +21891,8 @@
     {
       "type": "library",
       "name": "@types/node",
-      "version": "22.20.7",
-      "bom-ref": "npm:@types/node@22.20.7",
+      "version": "22.20.8",
+      "bom-ref": "npm:@types/node@22.20.8",
       "licenses": [
         {
           "expression": "MIT"
@@ -21858,7 +21901,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@types/node/-/node-22.20.7.tgz"
+          "url": "https://registry.npmjs.org/@types/node/-/node-22.20.8.tgz"
         }
       ],
       "properties": [
@@ -21884,7 +21927,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw=="
+          "value": "sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA=="
         }
       ]
     },
@@ -21934,8 +21977,8 @@
     {
       "type": "library",
       "name": "@types/react",
-      "version": "19.3.3",
-      "bom-ref": "npm:@types/react@19.3.3",
+      "version": "19.3.4",
+      "bom-ref": "npm:@types/react@19.3.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -21944,7 +21987,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz"
+          "url": "https://registry.npmjs.org/@types/react/-/react-19.3.4.tgz"
         }
       ],
       "properties": [
@@ -21970,7 +22013,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog=="
+          "value": "sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA=="
         }
       ]
     },
@@ -22020,8 +22063,8 @@
     {
       "type": "library",
       "name": "@typescript/typescript-aix-ppc64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-aix-ppc64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-aix-ppc64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22030,7 +22073,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-aix-ppc64/-/typescript-aix-ppc64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-aix-ppc64/-/typescript-aix-ppc64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22056,15 +22099,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ=="
+          "value": "sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg=="
         }
       ]
     },
     {
       "type": "library",
-      "name": "@typescript/typescript-darwin-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-darwin-arm64@7.0.2",
+      "name": "@typescript/typescript-android-arm64",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-android-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22073,7 +22116,50 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-android-arm64/-/typescript-android-arm64-7.1.2.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "Apache-2.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@typescript/typescript-android-arm64\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-n2PyVOnlJtU4vqVxi2U3DknIcKjuGwGgXBiOjo3UOmF2isK3a14iZGTeNBjUZSGcmaU2t8OBuEXOtq3oPv5Iqw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@typescript/typescript-darwin-arm64",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-darwin-arm64@7.1.2",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22099,15 +22185,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA=="
+          "value": "sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-darwin-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-darwin-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-darwin-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22116,7 +22202,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-x64/-/typescript-darwin-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-darwin-x64/-/typescript-darwin-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22142,15 +22228,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA=="
+          "value": "sha512-M6lYqP/RRk/R7qhC1/1w529Ta9j+xPmPC07VVqJffPRDcSeV6gapFu3z6kpjv8pt5D3ukjjonG7OZ+6laa4A9Q=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-freebsd-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-freebsd-arm64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-freebsd-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22159,7 +22245,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-freebsd-arm64/-/typescript-freebsd-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-freebsd-arm64/-/typescript-freebsd-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22185,15 +22271,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ=="
+          "value": "sha512-HwXqnoIqGZw5Tqkg6rErOfs2LSsvQDJ1+QwoPVVVlS5UI9mUIc0/h+yAO6guvSn4gg9RqfcvxP2kcIIV4CxGGw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-freebsd-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-freebsd-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-freebsd-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22202,7 +22288,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-freebsd-x64/-/typescript-freebsd-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-freebsd-x64/-/typescript-freebsd-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22228,15 +22314,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-UMGDx5sTpzNw3WiPebH7l90IWfJggEd+egHt/q6p7/Cm3zqoV7VxkGXt+3DxPIw8CcmvAB0j3sVVfbhX+M4Tpw=="
+          "value": "sha512-rrb0b6dPAgqvLCu6/dz7+urwmnikpWlbo7f75GjZTL1yZzM0KTiDH3o+2uKorWW0U2+EoUHnzDxMKKWOFXB/0A=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-arm",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-arm@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-arm@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22245,7 +22331,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm/-/typescript-linux-arm-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm/-/typescript-linux-arm-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22271,15 +22357,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-gffT3xPz9sR7j/YJExkyPntrI0P2EP9XbOyWzth2/Gs0RstK+90RBcO0ncXoXy/beYll1SXw846Nf2zdnEz0QQ=="
+          "value": "sha512-FyanH4+/SarhqHEKDgTEObfKxoIWAlyMCwU37gAoZY9S3Fz6IOttqXQzL4QWac2hGZglbLw8RWyNiDcU9gGO0Q=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-arm64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22288,7 +22374,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22314,15 +22400,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ=="
+          "value": "sha512-zq0kYEeJC23DfgGqh8muxOJEAhNxbWpsHpjz1iSex7sO7mX5tGZsLPmIGQO7IkJPQYNLxSQRX4FHpvH094uT1w=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-loong64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-loong64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-loong64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22331,7 +22417,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-loong64/-/typescript-linux-loong64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-loong64/-/typescript-linux-loong64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22357,15 +22443,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ=="
+          "value": "sha512-0KSGwfqibTsLMvWZ7Y7jqZNeGYLpi8ckcbW9Ucm9/nuyIrbo305TcQcpDw0Cr+Mq5+LNnCLyYBjAsqtOb9q13w=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-mips64el",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-mips64el@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-mips64el@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22374,7 +22460,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-mips64el/-/typescript-linux-mips64el-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-mips64el/-/typescript-linux-mips64el-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22400,15 +22486,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-R4KvAMnE43W5Qeqb0Ly56O3mWMWIAgsMyz36DCaycd5nbg/9kzm0liw3JocfRqyJY0KPmzFjbswozXyW0DnIYA=="
+          "value": "sha512-XOOBsphHfdsTli6N7YE7NjkEVimdEABnlM1uebgI7nkmPJfJNjWcx9+y90UnKL/vY6w84XriVtClZySTb4VUTQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-ppc64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-ppc64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-ppc64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22417,7 +22503,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-ppc64/-/typescript-linux-ppc64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-ppc64/-/typescript-linux-ppc64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22443,15 +22529,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA=="
+          "value": "sha512-39qp4v0NxL4XMmTpFks6IMSgsDmJnXKXCF7X/QQav3saRdETDIqd2CVN+z3zr/h9xywlwSt3/d+Wf7lmcn3Yow=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-riscv64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-riscv64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-riscv64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22460,7 +22546,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-riscv64/-/typescript-linux-riscv64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-riscv64/-/typescript-linux-riscv64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22486,15 +22572,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-wf0jqEDOjrPRnKwYRyyJDRo11KMbvMFrU+q4zqKyChODBzvlkbhNQfKvLxQCcwTpdDaXSHZTVuh0JoCrKCUMHQ=="
+          "value": "sha512-DLoZiLLG20x0PijSJ6dNzxrrzyTNRSzxg5tJQitP1kUp7noNuaZgVR2LGBnv0/wZQzvTNJZZ1JY5Accsu5GLXQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-s390x",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-s390x@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-s390x@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22503,7 +22589,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-s390x/-/typescript-linux-s390x-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-s390x/-/typescript-linux-s390x-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22529,15 +22615,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw=="
+          "value": "sha512-QM2qw0r6ipAknjGP+MAudLz8A6AWOy+Omy0MI7sFGRfP4XqcHOStZLS4IQa24wyfB6IilEo0jBnEcBpmIcRwyQ=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-linux-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-linux-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-linux-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22546,7 +22632,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22572,15 +22658,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A=="
+          "value": "sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-netbsd-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-netbsd-arm64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-netbsd-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22589,7 +22675,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-netbsd-arm64/-/typescript-netbsd-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-netbsd-arm64/-/typescript-netbsd-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22615,15 +22701,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA=="
+          "value": "sha512-SIdelBM3Ez7gnKRKX7E+G3amRZxOfFOXNBG1+ctQ2o1WwXu1xv9vFUJZMNtEphmAA+X/kn1qMICra3Ere6xnBw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-netbsd-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-netbsd-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-netbsd-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22632,7 +22718,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-netbsd-x64/-/typescript-netbsd-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-netbsd-x64/-/typescript-netbsd-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22658,15 +22744,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-8YIT0EHM/3dq10ZOVF/A7pc/YSMtbcecct4rWtexrnSCHOPcpC2KTLXfTCR6vDpnSiY12heNb1GiN/wu+T/FyA=="
+          "value": "sha512-2ARc0RcV2C4ZMk5IGY2F7CwxQG109haDqKhW/ipjcqwcpirBA6Hsco80Fd1BEmEsEZZxRCNRsOTYDmry4hmvjg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-openbsd-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-openbsd-arm64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-openbsd-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22675,7 +22761,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-openbsd-arm64/-/typescript-openbsd-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-openbsd-arm64/-/typescript-openbsd-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22701,15 +22787,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ=="
+          "value": "sha512-7jGJg4ONS55EDZ1XM9NjAh8KMzs12d8Z5D9fNmXZCENUV9w9DsbTi6+tuJkZz+duv/2qwG4DN/uAjl/Hjld/mw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-openbsd-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-openbsd-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-openbsd-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22718,7 +22804,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-openbsd-x64/-/typescript-openbsd-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-openbsd-x64/-/typescript-openbsd-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22744,15 +22830,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg=="
+          "value": "sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-sunos-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-sunos-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-sunos-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22761,7 +22847,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-sunos-x64/-/typescript-sunos-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-sunos-x64/-/typescript-sunos-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22787,15 +22873,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g=="
+          "value": "sha512-o38jupUDH8Q+JE1i8CKZU4Qo54LTmpwXec0zajQ9L/hxSR/C/9NRYWa1oTM5KOBIAiPKThx5zCWNs0UNEfIeLg=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-win32-arm64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-win32-arm64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-win32-arm64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22804,7 +22890,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-win32-arm64/-/typescript-win32-arm64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-win32-arm64/-/typescript-win32-arm64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22830,15 +22916,15 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ=="
+          "value": "sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA=="
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript/typescript-win32-x64",
-      "version": "7.0.2",
-      "bom-ref": "npm:@typescript/typescript-win32-x64@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:@typescript/typescript-win32-x64@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -22847,7 +22933,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -22873,7 +22959,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="
+          "value": "sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ=="
         }
       ]
     },
@@ -23960,8 +24046,8 @@
     {
       "type": "library",
       "name": "baseline-browser-mapping",
-      "version": "2.11.42",
-      "bom-ref": "npm:baseline-browser-mapping@2.11.42",
+      "version": "2.11.46",
+      "bom-ref": "npm:baseline-browser-mapping@2.11.46",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -23970,7 +24056,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.42.tgz"
+          "url": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.46.tgz"
         }
       ],
       "properties": [
@@ -23996,7 +24082,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-zZavzWoNo65+3gcv5AQetEgQ86Rbsge3QPe3wjQFjl1D4/mYzqreOR6DkE0SMMBqYr95w0mLi+69+V0SSeOStQ=="
+          "value": "sha512-Jk24mGVzPSBapc3c6BQYCfVl0utM/TSF2m45rv7N751py9N6Xyfu+gDyAXEUxxREstjLmpCgHq4ucYuQaP9BQQ=="
         }
       ]
     },
@@ -24089,8 +24175,8 @@
     {
       "type": "library",
       "name": "brace-expansion",
-      "version": "5.1.0",
-      "bom-ref": "npm:brace-expansion@5.1.0",
+      "version": "5.1.6",
+      "bom-ref": "npm:brace-expansion@5.1.6",
       "licenses": [
         {
           "expression": "MIT"
@@ -24099,7 +24185,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz"
+          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz"
         }
       ],
       "properties": [
@@ -24125,7 +24211,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg=="
+          "value": "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="
         }
       ]
     },
@@ -24175,8 +24261,8 @@
     {
       "type": "library",
       "name": "browserslist",
-      "version": "4.29.6",
-      "bom-ref": "npm:browserslist@4.29.6",
+      "version": "4.30.0",
+      "bom-ref": "npm:browserslist@4.30.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -24185,7 +24271,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/browserslist/-/browserslist-4.29.6.tgz"
+          "url": "https://registry.npmjs.org/browserslist/-/browserslist-4.30.0.tgz"
         }
       ],
       "properties": [
@@ -24211,7 +24297,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w=="
+          "value": "sha512-t4ozzUM4hG9tl8A7aKwCVFmXBSbKDkYeduivsnuYQ50ZremInN4uYkxAq4AnwqLxOp03cC4cMf3Dl2VkCxOUEQ=="
         }
       ]
     },
@@ -24347,8 +24433,8 @@
     {
       "type": "library",
       "name": "caniuse-lite",
-      "version": "1.0.30001829",
-      "bom-ref": "npm:caniuse-lite@1.0.30001829",
+      "version": "1.0.30001835",
+      "bom-ref": "npm:caniuse-lite@1.0.30001835",
       "licenses": [
         {
           "expression": "CC-BY-4.0"
@@ -24357,7 +24443,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/caniuse-lite/-/caniuse-lite-1.0.30001829.tgz"
+          "url": "https://registry.npmjs.org/caniuse-lite/-/caniuse-lite-1.0.30001835.tgz"
         }
       ],
       "properties": [
@@ -24383,7 +24469,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-FeVvlaVr3r+cdHIYXyZhtVkqroSYjYaoNxItxQNjusurUE+IqODawDsbzk02HJgi2RdKiaGGFm+EKbXku+yITg=="
+          "value": "sha512-IG9v1v4TDMba/t3JZ1D1z1N+t2WIkFg3OnHbYwKR0tgbFbDK86BjYKUF1tPV4AzSESzvrSEDCPHvNs6oL5oyww=="
         }
       ]
     },
@@ -25852,8 +25938,8 @@
     {
       "type": "library",
       "name": "electron-to-chromium",
-      "version": "1.5.500",
-      "bom-ref": "npm:electron-to-chromium@1.5.500",
+      "version": "1.5.514",
+      "bom-ref": "npm:electron-to-chromium@1.5.514",
       "licenses": [
         {
           "expression": "ISC"
@@ -25862,7 +25948,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.500.tgz"
+          "url": "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.514.tgz"
         }
       ],
       "properties": [
@@ -25888,7 +25974,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-vdI9K5/1kA1uX+TrzlCLM86I35h1xTJ6i0v6ubsujMUXuC2VqvDHmAY4kaJ2vNC1Lbvejq/5GI9xWMJrruCaZw=="
+          "value": "sha512-RXFaN3odEsS5dAlmZ2k3HJ506RnVpTNBDobgViNgEQ5oz2OFAgOvB1DNgbdz/uff65MD5ngGKF8s3m3anj9uSw=="
         }
       ]
     },
@@ -27701,8 +27787,8 @@
     {
       "type": "library",
       "name": "is-core-module",
-      "version": "2.18.0",
-      "bom-ref": "npm:is-core-module@2.18.0",
+      "version": "2.19.0",
+      "bom-ref": "npm:is-core-module@2.19.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -27711,7 +27797,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/is-core-module/-/is-core-module-2.18.0.tgz"
+          "url": "https://registry.npmjs.org/is-core-module/-/is-core-module-2.19.0.tgz"
         }
       ],
       "properties": [
@@ -27737,7 +27823,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-qyax9fgaKOEC4qK8WZn7Q4IcoZC9RC1O1fFxRcRTq/oMMkWT/uXpqpXa12kzWR409zAt1drYN9N9BO26UmBCmw=="
+          "value": "sha512-9RFA8t3DI4yJRmG7MC+rbUmT7pRwW+YdIUdHqSmXgsjNdFNRqqWmlZm8iVxqL6SvuGXFK+MUhGZVPa68KUbZHw=="
         }
       ]
     },
@@ -30284,8 +30370,8 @@
     {
       "type": "library",
       "name": "lucide-react",
-      "version": "1.87.0",
-      "bom-ref": "npm:lucide-react@1.87.0",
+      "version": "1.94.0",
+      "bom-ref": "npm:lucide-react@1.94.0",
       "licenses": [
         {
           "expression": "ISC"
@@ -30294,7 +30380,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.87.0.tgz"
+          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.94.0.tgz"
         }
       ],
       "properties": [
@@ -30320,7 +30406,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-SknCZh7z3kMrElgPqccejETuS8GQwm69UoISu9XyeyXZIXdVUmrBukvbfAsy81JwrrojoiyZmnYRo/uzABIpFw=="
+          "value": "sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ=="
         }
       ]
     },
@@ -30671,8 +30757,8 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.10",
-      "bom-ref": "npm:minimatch@11.0.10",
+      "version": "11.0.22",
+      "bom-ref": "npm:minimatch@11.0.22",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -30681,7 +30767,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.22.tgz"
         }
       ],
       "properties": [
@@ -30707,7 +30793,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw=="
+          "value": "sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA=="
         }
       ]
     },
@@ -31187,8 +31273,8 @@
     {
       "type": "library",
       "name": "node-releases",
-      "version": "2.0.67",
-      "bom-ref": "npm:node-releases@2.0.67",
+      "version": "2.0.71",
+      "bom-ref": "npm:node-releases@2.0.71",
       "licenses": [
         {
           "expression": "MIT"
@@ -31197,7 +31283,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/node-releases/-/node-releases-2.0.67.tgz"
+          "url": "https://registry.npmjs.org/node-releases/-/node-releases-2.0.71.tgz"
         }
       ],
       "properties": [
@@ -31223,7 +31309,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-qgSZT38oj+YV4qyFmdPQEGRFQRP1l8a0wccOECrcrdGl9KldZlCXrEz7uOviThiOWR1KyqiQYeLrf7M9xRi1bg=="
+          "value": "sha512-cStaBkGexA4a3nKGgUOEwSMTmRkRtj6KQGFAPpa/erYWTA72Hkc63mAP1pAC+TA96cdXdGbX5mKDojzdqRR1Kg=="
         }
       ]
     },
@@ -32090,8 +32176,8 @@
     {
       "type": "library",
       "name": "postcss",
-      "version": "8.5.34",
-      "bom-ref": "npm:postcss@8.5.34",
+      "version": "8.5.35",
+      "bom-ref": "npm:postcss@8.5.35",
       "licenses": [
         {
           "expression": "MIT"
@@ -32100,7 +32186,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz"
+          "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.35.tgz"
         }
       ],
       "properties": [
@@ -32126,7 +32212,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw=="
+          "value": "sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA=="
         }
       ]
     },
@@ -32348,8 +32434,8 @@
     {
       "type": "library",
       "name": "react-docgen",
-      "version": "8.0.4",
-      "bom-ref": "npm:react-docgen@8.0.4",
+      "version": "8.0.5",
+      "bom-ref": "npm:react-docgen@8.0.5",
       "licenses": [
         {
           "expression": "MIT"
@@ -32358,7 +32444,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/react-docgen/-/react-docgen-8.0.4.tgz"
+          "url": "https://registry.npmjs.org/react-docgen/-/react-docgen-8.0.5.tgz"
         }
       ],
       "properties": [
@@ -32384,7 +32470,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-gIYjtVTU4NCWZnb/LXVSWfClZXnjzX3+xxi69Tkfu4YsmYuqiOk8giLkKt/WwxWqh+U66CTh8Kqbha1uPv8/qQ=="
+          "value": "sha512-Msnq+qK+OqSG1dHOYUROyEwiq0oW58cQyIy72AkgEyq4r9RQ2m5cwBvYzc1gk3uIPUqjc2z1GPZcYnUgn9h45w=="
         }
       ]
     },
@@ -32434,8 +32520,8 @@
     {
       "type": "library",
       "name": "react-hook-form",
-      "version": "7.93.0",
-      "bom-ref": "npm:react-hook-form@7.93.0",
+      "version": "7.94.0",
+      "bom-ref": "npm:react-hook-form@7.94.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -32444,7 +32530,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/react-hook-form/-/react-hook-form-7.93.0.tgz"
+          "url": "https://registry.npmjs.org/react-hook-form/-/react-hook-form-7.94.0.tgz"
         }
       ],
       "properties": [
@@ -32470,7 +32556,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-2SOCGeOwo6l9e9ztFj43WaqfxHYmum0hPtESqbfLxMJVdcDtHk6SU0Jp5ErBDNYilCO6hRJeMu79cqZuMQAhsA=="
+          "value": "sha512-ebG11u+E3Lu652Gvm5aoX6UjUnbXttjXfdUWMPYnrw8qzEnYHvicgruSyX0ITOxhKABm6Mzaswbe568ZUzDvEA=="
         }
       ]
     },
@@ -32907,8 +32993,8 @@
     {
       "type": "library",
       "name": "rolldown",
-      "version": "1.3.4",
-      "bom-ref": "npm:rolldown@1.3.4",
+      "version": "1.5.1",
+      "bom-ref": "npm:rolldown@1.5.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -32917,7 +33003,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz"
+          "url": "https://registry.npmjs.org/rolldown/-/rolldown-1.5.1.tgz"
         }
       ],
       "properties": [
@@ -32943,7 +33029,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q=="
+          "value": "sha512-KWyt0TfYKmhdnGQk1+fXT2KWrH6bwdBL3hbUk4or2hA5NO3pVaKSY4905CwzntZi1pXIp9tcKNazviqlm0JAwQ=="
         }
       ]
     },
@@ -33423,8 +33509,8 @@
     {
       "type": "library",
       "name": "source-map-js",
-      "version": "1.2.4",
-      "bom-ref": "npm:source-map-js@1.2.4",
+      "version": "1.3.0",
+      "bom-ref": "npm:source-map-js@1.3.0",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
@@ -33433,7 +33519,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz"
+          "url": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz"
         }
       ],
       "properties": [
@@ -33459,7 +33545,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA=="
+          "value": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="
         }
       ]
     },
@@ -33552,8 +33638,8 @@
     {
       "type": "library",
       "name": "storybook",
-      "version": "10.6.10",
-      "bom-ref": "npm:storybook@10.6.10",
+      "version": "10.6.11",
+      "bom-ref": "npm:storybook@10.6.11",
       "licenses": [
         {
           "expression": "MIT"
@@ -33562,7 +33648,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/storybook/-/storybook-10.6.10.tgz"
+          "url": "https://registry.npmjs.org/storybook/-/storybook-10.6.11.tgz"
         }
       ],
       "properties": [
@@ -33588,7 +33674,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-WYwBuVXbSwCc4sGlF9UBQK5PUjhhMj6Ifp0LtgKpPwvVE5R/G/F0Z0KvnuH5pxKaeds52NeW6TuO2Qu4RYIdpQ=="
+          "value": "sha512-GkZAMa43vaJsKzBp4KIKTzEQhPEPsj5W+R4OJRzcDyUQ6Vcrp/lgAQ6WEXWsfaliqP4/mHe4R0NDClZk4UbLEg=="
         }
       ]
     },
@@ -34842,8 +34928,8 @@
     {
       "type": "library",
       "name": "typescript",
-      "version": "7.0.2",
-      "bom-ref": "npm:typescript@7.0.2",
+      "version": "7.1.2",
+      "bom-ref": "npm:typescript@7.1.2",
       "licenses": [
         {
           "expression": "Apache-2.0"
@@ -34852,7 +34938,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+          "url": "https://registry.npmjs.org/typescript/-/typescript-7.1.2.tgz"
         }
       ],
       "properties": [
@@ -34878,7 +34964,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="
+          "value": "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="
         }
       ]
     },
@@ -35014,8 +35100,8 @@
     {
       "type": "library",
       "name": "update-browserslist-db",
-      "version": "1.4.0",
-      "bom-ref": "npm:update-browserslist-db@1.4.0",
+      "version": "1.4.1",
+      "bom-ref": "npm:update-browserslist-db@1.4.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -35024,7 +35110,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/update-browserslist-db/-/update-browserslist-db-1.4.0.tgz"
+          "url": "https://registry.npmjs.org/update-browserslist-db/-/update-browserslist-db-1.4.1.tgz"
         }
       ],
       "properties": [
@@ -35050,7 +35136,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w=="
+          "value": "sha512-6wmRjs6dnDMdO/Lez70VsBVHFnnKnhH2klppmVds65i3Pf4U93jaxLp789FgG0lJcAdED7bvxPSK5HFDvbMlzQ=="
         }
       ]
     },
@@ -35315,8 +35401,8 @@
     {
       "type": "library",
       "name": "vite",
-      "version": "8.4.1",
-      "bom-ref": "npm:vite@8.4.1",
+      "version": "8.4.4",
+      "bom-ref": "npm:vite@8.4.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -35325,7 +35411,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"
+          "url": "https://registry.npmjs.org/vite/-/vite-8.4.4.tgz"
         }
       ],
       "properties": [
@@ -35351,7 +35437,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="
+          "value": "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ=="
         }
       ]
     },
@@ -35659,8 +35745,8 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.23.1",
-      "bom-ref": "npm:ws@8.23.1",
+      "version": "8.23.4",
+      "bom-ref": "npm:ws@8.23.4",
       "licenses": [
         {
           "expression": "MIT"
@@ -35669,7 +35755,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz"
         }
       ],
       "properties": [
@@ -35695,7 +35781,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="
+          "value": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw=="
         }
       ]
     },
@@ -36185,7 +36271,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"
+          "url": "https://registry.npmjs.org/vite/-/vite-8.4.4.tgz"
         },
         {
           "type": "vcs",
@@ -36220,7 +36306,7 @@
         },
         {
           "name": "apollo:embedded-in",
-          "value": "npm:vite@8.4.1"
+          "value": "npm:vite@8.4.4"
         },
         {
           "name": "apollo:source-reference",
@@ -36228,7 +36314,7 @@
         },
         {
           "name": "apollo:embedded-notices",
-          "value": "[{\"origin\":\"https://registry.npmjs.org/vite/-/vite-8.4.1.tgz#package/LICENSE.md#wasm-feature-detect\",\"file\":\"docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt\",\"sha256\":\"08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa\"}]"
+          "value": "[{\"origin\":\"https://registry.npmjs.org/vite/-/vite-8.4.4.tgz#package/LICENSE.md#wasm-feature-detect\",\"file\":\"docs/licensing/texts/6f406a29f2fb7082b2a912cd0a4da7f90f4e1fa8f2ab02db252b1c651b600435.txt\",\"sha256\":\"6f406a29f2fb7082b2a912cd0a4da7f90f4e1fa8f2ab02db252b1c651b600435\"}]"
         },
         {
           "name": "apollo:embedded-source-url",
@@ -36240,7 +36326,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="
+          "value": "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ=="
         }
       ]
     }
