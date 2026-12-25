@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 
 const base = '/reservations';
 const cmd = (fields, expected_revision = 0) => ({
@@ -7,16 +8,31 @@ const cmd = (fields, expected_revision = 0) => ({
 });
 const member = user => ({ 'X-Apollo-Membership': user.membership });
 
+/** Text of the generated PDF: its fonts write UTF-16 strings inside compressed streams. */
+function pdfText(pdf) {
+  const source = pdf.toString('latin1');
+  assert.match(source, /^%PDF-/);
+  const lines = [];
+  for (const { 1: stream, index } of source.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    let content = stream;
+    if (source.slice(source.lastIndexOf('obj', index), index).includes('/FlateDecode')) content = inflateSync(Buffer.from(stream, 'latin1')).toString('latin1');
+    for (const [, text] of content.matchAll(/\[\(((?:\\[\s\S]|[^\\)])*)\)\] TJ/g)) {
+      lines.push(Buffer.from(text.replace(/\\([\s\S])/g, (_, char) => ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' })[char] ?? char), 'latin1').swap16().toString('utf16le'));
+    }
+  }
+  return lines.join(' ');
+}
+
 export async function checkReservationsHttp(client, users, fixture) {
   fixture('clear-limits');
   const guest = client();
   const missing = randomUUID();
-  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', `${base}/${missing}/voucher/issues/${missing}/pdf`, base + '/' + missing + '/history']) {
     await guest.request(route, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
   await guest.request(base + '/' + missing, 'PATCH', {}, 419);
-  for (const action of ['suspend', 'reactivate', 'cancel', 'restore']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
+  for (const action of ['suspend', 'reactivate', 'cancel', 'restore', 'voucher/issues']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
 
   const actors = {};
   const profiles = ['administrator', 'reservations', 'operations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch'];
@@ -84,7 +100,7 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   // Permission denials (operations, sales, finance, support-enrolled receive 403).
   for (const role of ['operations', 'sales', 'finance', 'support-enrolled']) {
-    for (const path of [base, base + '?search_by=holder&search=ana', base + '/calendar?date_from=2030-01-01&date_to=2030-01-31', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+    for (const path of [base, base + '?search_by=holder&search=ana', base + '/calendar?date_from=2030-01-01&date_to=2030-01-31', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', `${base}/${missing}/voucher/issues/${missing}/pdf`, base + '/' + missing + '/history']) {
       assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
     await actors[role](base, 'POST', cmd(basePayload()), 403);
@@ -93,6 +109,7 @@ export async function checkReservationsHttp(client, users, fixture) {
       routes: [baseRoute({ flight: null, lead_name: null, adults: null, children: null, infants: null, rate: { choice: 'keep' } })],
     }), 1), 403);
     await actors[role](`${base}/${missing}/suspend`, 'POST', cmd({}, 1), 403);
+    await actors[role](`${base}/${missing}/voucher/issues`, 'POST', cmd({}, 1), 403);
     await actors[role](`${base}/${missing}/cancel`, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
     await actors[role](`${base}/${missing}/restore`, 'POST', cmd({ source_revision: 1 }, 2), 403);
     await actors[role](`${base}/${missing}/reactivate`, 'POST', cmd(basePayload({
@@ -273,19 +290,24 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(history[0].after.routes[0].rate.amount, '90.00');
   assert.ok(history.every(ev => !('fingerprint' in ev) && !('actor_membership_id' in ev)));
 
-  // Voucher check: exact key set and sentinel internal_notes/email/phone/rates absent everywhere.
+  // Voucher check: exact key set and sentinel internal_notes/rates absent everywhere. The holder's contact is printed.
   const voucher = (await resActor(`${base}/${b2bRes.id}/voucher`)).data;
   assert.deepEqual(Object.keys(voucher).sort(), [
-    'adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name',
-    'infants', 'members', 'public_notes', 'revision', 'routes', 'status', 'type',
+    'adults', 'agency_name', 'agency_reference', 'children', 'code', 'company', 'created_at', 'created_by_name',
+    'holder_email', 'holder_name', 'holder_phone', 'infants', 'instructions', 'language', 'members', 'public_notes',
+    'revision', 'routes', 'status', 'type',
   ]);
   assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
-    'destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at',
+    'destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'mode', 'origin_name',
+    'origin_zone_name', 'scheduled_at',
   ]);
+  assert.equal(voucher.routes[0].destination_zone_name, 'Bavaro Res Zone');
+  assert.equal(voucher.created_by_name, 'Synthetic session user');
+  assert.equal(voucher.holder_email, 'holder-private@example.invalid');
   assert.equal(voucher.agency_name, 'Agencia Ref Requerida');
   assert.equal(voucher.agency_reference, 'AG-2030-01');
   const voucherText = JSON.stringify(voucher);
-  assert.doesNotMatch(voucherText, /INTERNAL-SENTINEL-DO-NOT-PRINT|holder-private@example\.invalid|809-555-0123|90\.00|65\.00|SUV Res/);
+  assert.doesNotMatch(voucherText, /INTERNAL-SENTINEL-DO-NOT-PRINT|90\.00|65\.00|SUV Res/);
 
   // Branch scope: mfa-admin-branch (branch-a) creates a reservation; branchless admin sees/edits it preserving branch_id;
   // branch-a actor gets 404 on branchless reservation; list excludes foreign branch.
@@ -299,6 +321,26 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.deepEqual((await admin(`${base}/${branchRes.id}`)).data, branchRes);
   await branchActor(`${base}/${b2bRes.id}`, 'GET', undefined, 404);
   await branchActor(`${base}/${b2bRes.id}/voucher`, 'GET', undefined, 404);
+
+  // The PDF: same allowlist, recorded once per content, and out of reach of another branch.
+  const issues = `${base}/${b2bRes.id}/voucher/issues`;
+  const issueCommand = cmd({}, voucher.revision);
+  const issue = (await resActor(issues, 'POST', issueCommand)).data;
+  assert.deepEqual({ ...issue, issued_at: '' }, { id: issueCommand.operation_id, reservation_id: b2bRes.id, revision: voucher.revision, issued_at: '' });
+  assert.deepEqual((await resActor(issues, 'POST', issueCommand)).data, issue);
+  assert.deepEqual((await resActor(issues, 'POST', cmd({}, voucher.revision))).data, issue);
+  assert.equal((await resActor(issues, 'POST', cmd({}, voucher.revision - 1), 409)).error.code, 'conflict');
+  for (const invalid of [{ ...issueCommand, extra: true }, { expected_revision: 1 }, cmd({}, 0)]) await resActor(issues, 'POST', invalid, 422);
+  const document = await resActor(`${issues}/${issue.id}/pdf`);
+  assert.equal(document.disposition, `attachment; filename="voucher-${b2bRes.code}.pdf"`);
+  const printed = pdfText(document.pdf);
+  for (const text of [b2bRes.code, 'Reserva de Traslado', 'Synthetic session user', 'holder-private@example.invalid', '809-555-0123', 'Agencia Ref Requerida', 'AG-2030-01',
+    'Bavaro Res Zone', 'Hotel Res Brisas', 'Agencia de Ejemplo']) assert.ok(printed.includes(text), `The PDF must print ${text}`);
+  assert.doesNotMatch(printed, /INTERNAL-SENTINEL-DO-NOT-PRINT|90\.00|65\.00|USD|SUV Res/);
+  await branchActor(issues, 'POST', cmd({}, voucher.revision), 404);
+  await branchActor(`${issues}/${issue.id}/pdf`, 'GET', undefined, 404);
+  await branchActor(`${base}/${branchRes.id}/voucher/issues/${issue.id}/pdf`, 'GET', undefined, 404);
+  await resActor(`${issues}/${missing}/pdf`, 'GET', undefined, 404);
   await branchActor(`${base}/${b2bRes.id}/history`, 'GET', undefined, 404);
   await branchActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(reselected), 3), 404);
   const branchList = (await branchActor(base)).data;
@@ -635,7 +677,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
       assert.equal(reservation.excursion.pickup.location, location);
     }
     const voucher = (await resActor(base + '/' + created.id + '/voucher')).data;
-    assert.deepEqual(voucher.excursion.pickup, { ...pickup, instructions: null, pending });
+    assert.deepEqual(voucher.excursion.pickup, { ...pickup, zone_name: null, instructions: null, pending });
   }
 
   const operation = cmd(payload);
@@ -659,10 +701,16 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   const voucher = (await resActor(path + '/voucher')).data;
   assert.deepEqual(voucher.excursion, {
     excursion_name: setup.name, service_date: '2031-01-01', shift_name: shift.name, shift_time: shift.departure_time,
-    pickup: { time: '07:10', location: 'Supplier A entrance', instructions: 'Wait outside the entrance.', pending: false },
+    pickup: { time: '07:10', location: 'Supplier A entrance', zone_name: voucher.excursion.pickup.zone_name, instructions: 'Wait outside the entrance.', pending: false },
+    seller: { representative_name: voucher.excursion.seller.representative_name, ticket_number: null },
   });
   assert.equal(voucher.public_notes, header.public_notes);
-  assert.doesNotMatch(JSON.stringify(voucher), /supplier_id|PRIVATE (NOTES|DETAILS) SENTINEL|example\.invalid/);
+  const issue = (await resActor(path + '/voucher/issues', 'POST', cmd({}, voucher.revision))).data;
+  const printed = pdfText((await resActor(`${path}/voucher/issues/${issue.id}/pdf`)).pdf);
+  for (const text of ['Reserva de Excursión', setup.name, 'Supplier A entrance', 'Wait outside the entrance.']) assert.ok(printed.includes(text), `The PDF must print ${text}`);
+  for (const text of [JSON.stringify(voucher), printed]) {
+    assert.doesNotMatch(text, /supplier_id|Excursion reservation supplier|PRIVATE (NOTES|DETAILS) SENTINEL/);
+  }
 
   const change = cmd({ ...payload, excursion: { ...excursion, supplier_id: secondSupplier } }, 1);
   const changed = (await resActor(path, 'PATCH', change)).data;
@@ -711,6 +759,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   const suspendedVoucher = (await resActor(lifePath + '/voucher')).data;
   assert.equal(suspendedVoucher.status, 'suspended');
   assert.doesNotMatch(JSON.stringify(suspendedVoucher), /PRIVATE STATUS SENTINEL|status_reason/);
+  await refusal(lifePath + '/voucher/issues', 'POST', cmd({}, 2), 'voucher_unavailable');
   assert.equal((await resActor(lifePath + '/history')).data[0].after.status_reason, suspension.reason);
   await refusal(lifePath + '/reactivate', 'POST', cmd(payload, 2), 'reschedule_required');
   await refusal(lifePath + '/reactivate', 'POST', cmd({ ...payload, excursion: { ...excursion, service_date: '2020-01-01' } }, 2), 'service_date_past');

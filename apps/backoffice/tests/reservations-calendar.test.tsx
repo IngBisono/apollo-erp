@@ -28,6 +28,7 @@ import {
   RESERVATION_SEARCH_CRITERIA,
   serializeReservationsRouteSearch,
 } from "../src/lib/url-filters";
+import { voucherDetails } from "./voucher-fixture";
 
 const copy = es.reservations.calendar;
 const searchCopy = es.reservations.search;
@@ -62,6 +63,7 @@ const reservation: Reservation = {
 };
 
 const voucher: ReservationVoucher = {
+  ...voucherDetails,
   type: "transfer",
   code: reservation.code,
   status: "active",
@@ -532,7 +534,10 @@ describe("quick detail", () => {
       try {
         const dialog = within(await openFirstService());
         await dialog.findByText(es.reservations.columns.channelAgency);
-        await dialog.findByRole("button", { name: "Imprimir" });
+        await dialog.findByRole("article");
+        expect(dialog.queryAllByRole("button", { name: "Descargar PDF" })).toHaveLength(
+          status === "active" ? 1 : 0,
+        );
         expect(dialog.getByRole("link", { name: "Ver detalle" })).toBeTruthy();
         const offered = ["Editar", "Suspender", "Reactivar", "Cancelar reserva"].filter(
           (name) => dialog.queryByRole("button", { name }) ?? dialog.queryByRole("link", { name }),

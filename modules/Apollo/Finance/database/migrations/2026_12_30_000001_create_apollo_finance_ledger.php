@@ -216,11 +216,14 @@ return new class extends Migration
     public function down(): void
     {
         DB::unprepared(<<<'SQL'
-            LOCK TABLE apollo_finance_operations, apollo_finance_exchange_rates, apollo_finance_entries IN ACCESS EXCLUSIVE MODE;
+            LOCK TABLE apollo_finance_books, apollo_finance_accounts, apollo_finance_journals, apollo_finance_operations,
+                apollo_finance_exchange_rates, apollo_finance_entries IN ACCESS EXCLUSIVE MODE;
             DO $$ BEGIN
-                IF EXISTS (SELECT 1 FROM apollo_finance_operations) OR EXISTS (SELECT 1 FROM apollo_finance_exchange_rates)
+                -- Without these links the accounts and journals of a provisioned catalog would be orphans in AureusERP.
+                IF EXISTS (SELECT 1 FROM apollo_finance_books) OR EXISTS (SELECT 1 FROM apollo_finance_accounts)
+                    OR EXISTS (SELECT 1 FROM apollo_finance_journals) OR EXISTS (SELECT 1 FROM apollo_finance_operations) OR EXISTS (SELECT 1 FROM apollo_finance_exchange_rates)
                     OR EXISTS (SELECT 1 FROM apollo_finance_entries) THEN
-                    RAISE EXCEPTION 'Cannot roll back the finance ledger: operations, exchange rates or entries exist';
+                    RAISE EXCEPTION 'Cannot roll back the finance ledger: a provisioned catalog, operations, exchange rates or entries exist';
                 END IF;
             END $$;
             DROP TRIGGER apollo_finance_moves_no_truncate ON accounts_account_moves;

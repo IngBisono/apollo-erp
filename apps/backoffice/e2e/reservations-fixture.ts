@@ -10,6 +10,7 @@ import type {
   TransferReservationCreate,
   TransferReservationRevision,
 } from "../src/api/reservations-api";
+import { voucherDetails } from "../tests/voucher-fixture";
 
 type MembershipFixture = {
   id: string;
@@ -66,6 +67,8 @@ const RES_ID = "77777777-7777-4777-8777-777777777771";
 export async function installMockReservationsBackend(page: Page) {
   let activeMembership: MembershipFixture = adminMembership;
   let reservationsRequestsBySales = 0;
+  const voucherIssues: { operation_id: string; expected_revision: number }[] = [];
+  const voucherFailures: { status: number; error: { code: string; message: string } }[] = [];
   const directions: string[] = [];
   const revisions: TransferReservationRevision[] = [];
   const statusCommands: { action: string; body: { operation_id: string; reason?: string } }[] = [];
@@ -924,11 +927,15 @@ export async function installMockReservationsBackend(page: Page) {
         headers,
         body: JSON.stringify({
           data: {
+            ...voucherDetails,
             type: found.type,
             code: found.code,
             status: found.status,
             revision: found.revision,
             holder_name: found.holder_name,
+            holder_phone: found.phone,
+            holder_email: found.email,
+            language: found.language,
             members: found.members,
             adults: found.adults,
             children: found.children,
@@ -940,13 +947,47 @@ export async function installMockReservationsBackend(page: Page) {
               kind: routeItem.kind,
               mode: routeItem.mode,
               origin_name: routeItem.origin_name,
+              origin_zone_name: null,
               destination_name: routeItem.destination_name,
+              destination_zone_name: "Zona Costa",
               scheduled_at: routeItem.scheduled_at,
               flight: routeItem.flight,
+              flight_departure_at: routeItem.flight_departure_at,
             })),
           },
         }),
       });
+      return;
+    }
+
+    const issueMatch =
+      /^\/api\/apollo\/v1\/reservations\/([^/]+)\/voucher\/issues(?:\/([^/]+)\/pdf)?$/.exec(
+        url.pathname,
+      );
+    if (issueMatch?.[2]) {
+      await route.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.7\n" });
+      return;
+    }
+    if (issueMatch) {
+      const input = request.postDataJSON();
+      voucherIssues.push(input);
+      const failure = voucherFailures.shift();
+      await route.fulfill(
+        failure
+          ? { status: failure.status, headers, body: JSON.stringify({ error: failure.error }) }
+          : {
+              status: 200,
+              headers,
+              body: JSON.stringify({
+                data: {
+                  id: input.operation_id,
+                  reservation_id: issueMatch[1],
+                  revision: input.expected_revision,
+                  issued_at: "2026-12-17T12:00:00+00:00",
+                },
+              }),
+            },
+      );
       return;
     }
 
@@ -970,6 +1011,10 @@ export async function installMockReservationsBackend(page: Page) {
 
   return {
     getSalesRequestsCount: () => reservationsRequestsBySales,
+    voucherIssues,
+    failNextVoucherIssue: (status: number, error: { code: string; message: string }) => {
+      voucherFailures.push({ status, error });
+    },
     directions,
     revisions,
     statusCommands,
@@ -1351,11 +1396,15 @@ export async function installExcursionReservationBackend(page: Page) {
       const { excursion_name, service_date, shift_name, shift_time, pickup } = saved.excursion;
       return respond({
         data: {
+          ...voucherDetails,
           type: "excursion",
           code,
           status,
           revision,
           holder_name,
+          holder_phone: saved.phone,
+          holder_email: saved.email,
+          language: saved.language,
           adults,
           children,
           infants,
@@ -1371,9 +1420,11 @@ export async function installExcursionReservationBackend(page: Page) {
             pickup: {
               time: pickup.time,
               location: pickup.location,
+              zone_name: "Zona Costa",
               instructions: pickup.instructions,
               pending: pickup.pending,
             },
+            seller: { representative_name: "Usuario Sintético", ticket_number: null },
           },
         },
       });

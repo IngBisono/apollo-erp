@@ -123,6 +123,19 @@ foreach (array_reverse($migrations) as $file) {
     (require $file)->up();
 }
 
+$refuses = static function (string $file) use ($evidence): void {
+    $counts = $evidence();
+    try {
+        (require $file)->down();
+    } catch (QueryException $error) {
+        check(str_contains($error->getMessage(), 'Cannot roll back'), $error->getMessage());
+        check($evidence() === $counts, basename($file).' keeps its data');
+
+        return;
+    }
+    check(false, basename($file).' must refuse to roll back');
+};
+
 // Catalog: explicit, idempotent and tied to one company in pesos.
 $company = financeCompany('Synthetic finance company', 'DOP');
 $otherCompany = financeCompany('Synthetic other finance company', 'DOP');
@@ -140,6 +153,7 @@ $catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('
     DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
 $before = $catalog();
 check($before === [18, 16, 9, 8], 'Minimum catalog: '.json_encode($before));
+$refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
 check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 20, 13, 12], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
@@ -421,14 +435,7 @@ foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance
 DB::statement('RESET ROLE');
 
 foreach ($migrations as $file) {
-    $counts = $evidence();
-    try {
-        (require $file)->down();
-        check(false, basename($file).' must refuse to roll back');
-    } catch (QueryException $error) {
-        check(str_contains($error->getMessage(), 'Cannot roll back'), $error->getMessage());
-    }
-    check($evidence() === $counts, basename($file).' keeps its data');
+    $refuses($file);
 }
 
 echo "Apollo finance ledger, rates, immutability, concurrency and isolation verified\n";

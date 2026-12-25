@@ -313,6 +313,10 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_changes','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_issues','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_issues','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_voucher_issues','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_voucher_issues','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_excursions','name','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_excursions','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_excursions','id','UPDATE') " +
