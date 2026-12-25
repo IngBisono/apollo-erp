@@ -27,6 +27,9 @@ final class ServiceCost
     /** Statuses of a service that still has a supplier. */
     public const OWED = [self::AGREED, self::RULE_PENDING, self::AMBIGUOUS, self::NONE];
 
+    /** Statuses without an amount, which somebody has to settle. */
+    public const UNRESOLVED = [self::RULE_PENDING, self::AMBIGUOUS, self::NONE];
+
     private const TRANSFER = ['kind', 'origin_id', 'destination_id', 'mode'];
 
     private const EXCURSION = ['excursion_id', 'shift_id'];
