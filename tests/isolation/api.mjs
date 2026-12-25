@@ -789,17 +789,33 @@ route('get', operationsPath + '/services/{id}', async local => {
   assert.equal(expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}`), 200).id, local.operations.serviceId);
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
+// A registered pair for each own assignment: typed names are rejected.
+const registeredFleet = async local => {
+  const create = async (kind, fields) => expect(await admin(local, 'post', `${operationsPath}/${kind}`, {
+    operation_id: randomUUID(), expected_revision: 0, active: true, unavailability: [], ...fields,
+  }), 200).id;
+  const pair = {
+    kind: 'own',
+    driver_id: await create('drivers', { name: 'Chofer Sintético', phone: null, languages: [], license_expires_on: null }),
+    vehicle_id: await create('vehicles', { name: 'Van Sintética', plate: null, vehicle_type: 'Van', passenger_capacity: 999, luggage_capacity: null }),
+  };
+  (local.registered ??= []).push(pair);
+  return pair;
+};
+// Listings stay exact: this installation's route-created resource plus the pairs registered above.
+const ownFleet = (local, kind) => [local.fleet[kind],
+  ...(local.registered ?? []).map(pair => pair[kind === 'drivers' ? 'driver_id' : 'vehicle_id'])].sort();
 route('post', operationsPath + '/missions/{id}/assignment', async local => {
   const updated = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/assignment`, {
     operation_id: randomUUID(), expected_revision: local.operations.revision,
-    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+    assignment: await registeredFleet(local), reason: null,
   }), 200);
   assert.equal(updated.planning_status, 'assigned');
   local.operations.revision = updated.revision;
 }, async (local, other) => {
   await equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/assignment`, {
     operation_id: randomUUID(), expected_revision: 1,
-    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+    assignment: { kind: 'own', driver_id: randomUUID(), vehicle_id: randomUUID() }, reason: null,
   }), other.operations.missionId, absent.membership, 404, 'not_found');
 });
 route('post', operationsPath + '/missions/{id}/route-review', async local => {
@@ -835,7 +851,7 @@ route('post', operationsPath + '/missions/{id}/no-show', async local => {
   const [svc] = expect(await admin(local, 'get', `${operationsPath}/services?date=${yesterday}`), 200);
   const assigned = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/assignment`, {
     operation_id: randomUUID(), expected_revision: svc.revision,
-    assignment: { kind: 'own', driver_name: 'Chofer NS', vehicle_label: 'Van NS' }, reason: null,
+    assignment: await registeredFleet(local), reason: null,
   }), 200);
   const marked = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/no-show`, {
     operation_id: randomUUID(), expected_revision: assigned.revision,
@@ -871,7 +887,7 @@ for (const [kind, body] of Object.entries(fleetBody)) {
     local.fleet = { ...local.fleet, [kind]: expect(await admin(local, 'post', path, body(0)), 200).id };
   }, foreignActor('post', path, () => body(0)));
   route('get', path, async local => {
-    assert.deepEqual(expect(await admin(local, 'get', path), 200).map(row => row.id), [local.fleet[kind]]);
+    assert.deepEqual(expect(await admin(local, 'get', path), 200).map(row => row.id).sort(), ownFleet(local, kind));
   }, foreignActor('get', path));
   route('get', `${path}/{id}`, async local => {
     assert.equal(expect(await admin(local, 'get', `${path}/${local.fleet[kind]}`), 200).id, local.fleet[kind]);
@@ -887,8 +903,8 @@ for (const [kind, body] of Object.entries(fleetBody)) {
 }
 route('get', operationsPath + '/missions/{id}/resources', async local => {
   const options = expect(await admin(local, 'get', `${operationsPath}/missions/${local.operations.missionId}/resources`), 200);
-  assert.deepEqual(options.drivers.map(row => row.id), [local.fleet.drivers]);
-  assert.deepEqual(options.vehicles.map(row => row.id), [local.fleet.vehicles]);
+  assert.deepEqual(options.drivers.map(row => row.id).sort(), ownFleet(local, 'drivers'));
+  assert.deepEqual(options.vehicles.map(row => row.id).sort(), ownFleet(local, 'vehicles'));
 }, async (local, other) => {
   await equivalent(id => admin(local, 'get', `${operationsPath}/missions/${id}/resources`),
     other.operations.missionId, absent.membership, 404, 'not_found');

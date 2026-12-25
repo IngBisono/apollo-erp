@@ -4166,7 +4166,7 @@ pre {
 <section class="api-operation" aria-labelledby="assignOperationMission">
 <h2 id="assignOperationMission" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/assignment</h2>
 <p><code>assignOperationMission</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.</p>
+<p lang="en">Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or an active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. A new own assignment typed as free text (driver_name and vehicle_label) is rejected with 422; repeating an operation recorded before that rule, with the same operation_id and body, still returns its saved result. Stored typed assignments remain readable and can be started, completed, corrected, removed or replaced. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4286,7 +4286,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviewOperationMissionRoute">
 <h2 id="reviewOperationMissionRoute" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/route-review</h2>
 <p><code>reviewOperationMissionRoute</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment.</p>
+<p lang="en">Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment. An assignment typed as free text cannot be kept and returns 422; replace or remove it instead.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -10584,33 +10584,6 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationAssignmentOwnInput" tabindex="-1"><details><summary>OperationAssignmentOwnInput</summary>
-<pre tabindex="0" aria-label="OperationAssignmentOwnInput: JSON" lang="en"><code>{
-  &quot;type&quot;: &quot;object&quot;,
-  &quot;additionalProperties&quot;: false,
-  &quot;required&quot;: [
-    &quot;kind&quot;,
-    &quot;driver_name&quot;,
-    &quot;vehicle_label&quot;
-  ],
-  &quot;properties&quot;: {
-    &quot;kind&quot;: {
-      &quot;const&quot;: &quot;own&quot;
-    },
-    &quot;driver_name&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;minLength&quot;: 1,
-      &quot;maxLength&quot;: 80,
-      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
-    },
-    &quot;vehicle_label&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;minLength&quot;: 1,
-      &quot;maxLength&quot;: 80,
-      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
-    }
-  }
-}</code></pre></details></div>
 <div id="schemas-OperationAssignmentFleetInput" tabindex="-1"><details><summary>OperationAssignmentFleetInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignmentFleetInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -10675,7 +10648,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationAssignInput" tabindex="-1"><details><summary>OperationAssignInput</summary><p>Referencias: <a href="#schemas-OperationAssignmentFleetInput">OperationAssignmentFleetInput</a> · <a href="#schemas-OperationAssignmentOwnInput">OperationAssignmentOwnInput</a> · <a href="#schemas-OperationAssignmentSupplierInput">OperationAssignmentSupplierInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationAssignInput" tabindex="-1"><details><summary>OperationAssignInput</summary><p>Referencias: <a href="#schemas-OperationAssignmentFleetInput">OperationAssignmentFleetInput</a> · <a href="#schemas-OperationAssignmentSupplierInput">OperationAssignmentSupplierInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -10697,9 +10670,6 @@ pre {
       &quot;anyOf&quot;: [
         {
           &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentFleetInput&quot;
-        },
-        {
-          &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentOwnInput&quot;
         },
         {
           &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentSupplierInput&quot;

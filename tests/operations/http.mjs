@@ -20,6 +20,16 @@ export async function checkOperationsHttp(client, users, fixture) {
   }
   const admin = actors.administrator;
   const ops = actors.operations;
+  const registered = async (name = 'Comodín', label = 'Comodín') => {
+    const common = { active: true, unavailability: [] };
+    const driver = (await ops(`${base}/drivers`, 'POST', cmd({
+      ...common, name, phone: null, languages: [], license_expires_on: null,
+    }))).data;
+    const vehicle = (await ops(`${base}/vehicles`, 'POST', cmd({
+      ...common, name: label, plate: null, vehicle_type: 'Bus', passenger_capacity: 999, luggage_capacity: null,
+    }))).data;
+    return { kind: 'own', driver_id: driver.id, vehicle_id: vehicle.id };
+  };
   const resActor = actors.reservations;
 
   // Master data setup: places, zone, rate (99.99 sentinel), agency, suppliers.
@@ -121,7 +131,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     route: { scheduled_at: '2033-01-14T22:30:00-04:00' },
   }), lateNightRes.revision))).data;
   assert.equal((await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Visto Viejo', vehicle_label: 'Van V' },
+    assignment: await registered(),
   }, 1), 409)).error.code, 'conflict');
   const jan14Updated = (await ops(`${base}/services/${jan14[0].id}`)).data;
   assert.equal(jan14Updated.revision, 2);
@@ -129,7 +139,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal(jan14Updated.mission_id, jan14[0].mission_id);
   assert.equal(jan14Updated.route_changed, false);
   const jan14Assigned = (await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Visto Nuevo', vehicle_label: 'Van N' },
+    assignment: await registered(),
   }, 2))).data;
   assert.equal(jan14Assigned.revision, 3);
   const jan14Events = (await ops(`${base}/services/${jan14[0].id}/events`)).data;
@@ -172,7 +182,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   for (const badAssign of [
     { assignment: { kind: 'supplier', supplier_id: excursionSupplier.id } },
     { assignment: { kind: 'supplier', supplier_id: inactiveSupplier.id } },
-    { assignment: { kind: 'own', driver_name: 'Ana\u0085', vehicle_label: 'Bus 1' } },
+    { assignment: { kind: 'own', driver_name: 'Ana Díaz', vehicle_label: 'Bus 1' } }, // Typed own assignments are no longer accepted.
   ]) {
     const err = await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd(badAssign, 1), 422);
     assert.doesNotMatch(JSON.stringify(err), /Excursion|Inactivo|Bus 1/);
@@ -184,11 +194,11 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null }, 1), 409)).error.code, 'invalid_transition');
 
   // Assign own fleet, check idempotent replay, altered body 409 and stale revision 409.
-  const ownAssignBody = cmd({ assignment: { kind: 'own', driver_name: 'Carlos   Méndez', vehicle_label: 'Hyundai H1' } }, 1);
+  const ownAssignBody = cmd({ assignment: await registered('Carlos Méndez', 'Hyundai H1') }, 1);
   const assignedOwn = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', ownAssignBody)).data;
   assert.equal(assignedOwn.revision, 2);
   assert.equal(assignedOwn.planning_status, 'assigned');
-  assert.deepEqual(assignedOwn.assignment, { kind: 'own', driver_name: 'Carlos Méndez', vehicle_label: 'Hyundai H1' });
+  assert.deepEqual(assignedOwn.assignment, { ...ownAssignBody.assignment, driver_name: 'Carlos Méndez', vehicle_label: 'Hyundai H1' });
   assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', ownAssignBody)).data.revision, 2);
   await ops(`${base}/missions/${missionId}/assignment`, 'POST', { ...ownAssignBody, assignment: null }, 409);
   await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null }, 1), 409);
@@ -251,13 +261,14 @@ export async function checkOperationsHttp(client, users, fixture) {
     header: { internal_notes: 'NOTA-MODIFICADA-EN-RUTA' },
   }), reservation.revision))).data;
 
+  const pedro = await registered('Pedro Ruiz', 'Coaster 2');
   // Reassignment in_progress: missing reason -> 422; unassign -> 409 invalid_transition; with reason -> 200.
   await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
+    assignment: pedro,
   }, 9), 422);
   assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null, reason: 'No allowed' }, 9), 409)).error.code, 'invalid_transition');
   const reassigned = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
+    assignment: pedro,
     reason: 'Cambio a unidad propia por avería',
   }, 9))).data;
   assert.equal(reassigned.revision, 10);
@@ -271,7 +282,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const completed = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 12))).data;
   assert.equal(completed.execution_status, 'completed');
   assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Otro', vehicle_label: 'Van 3' }, reason: 'Blocked',
+    assignment: await registered(), reason: 'Blocked',
   }, 13), 409)).error.code, 'invalid_transition');
   await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 13), 422);
   await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress', reason: 'Reapertura controlada' }, 13));
@@ -377,7 +388,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const [advanceEvent] = (await ops(base + '/services/' + firstService.id + '/events')).data;
   assert.deepEqual(advanceEvent.changed_fields, ['flight', 'lead_name']);
   assert.equal(advanceEvent.mission_id, firstService.mission_id);
-  const assignment = { kind: 'own', driver_name: 'Conductor sintético', vehicle_label: 'UN-09' };
+  const assignment = await registered();
   await ops(base + '/missions/' + secondService.mission_id + '/assignment', 'POST', cmd({ assignment }, removed.revision), 409);
 
   const expanded = (await resActor(resBase + '/' + multi.id, 'PATCH', cmd({
@@ -416,7 +427,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   await ops(`${base}/services?date=2033-01-27&closed=1`, 'GET', undefined, 422);
   const withdrawn = await onDay(27, '&closed=true');
   assert.deepEqual(withdrawn.map(row => [row.id, row.closed, row.closed_cause, row.assignment]), [
-    [lifeFirst.id, true, 'reservation_suspended', assignment], [lifeSecond.id, true, 'reservation_suspended', null],
+    [lifeFirst.id, true, 'reservation_suspended', { ...assignment, driver_name: 'Comodín', vehicle_label: 'Comodín' }], [lifeSecond.id, true, 'reservation_suspended', null],
   ]);
   assert.doesNotMatch(JSON.stringify(withdrawn), /MOTIVO-INTERNO/);
   assert.deepEqual((await branchActor(`${base}/services?date=2033-01-27&closed=true`)).data, []);
@@ -621,7 +632,7 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Excursion missions forbid own-fleet assignment, transport-only, inactive, or unauthorized suppliers.
   await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'No Permitido', vehicle_label: 'Bus 1' },
+    assignment: await registered(),
   }, excAssignedRow.revision), 422);
   for (const invalidSupId of [transportSupplier.id, secondExcursionSupplier.id, tempSupplier.id]) {
     await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
@@ -816,7 +827,7 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Assign transfer, then check 422 validation cases without leaking input values.
   const nsAssigned = (await ops(`${base}/missions/${nsTransferSvc.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Chofer NS', vehicle_label: 'Van NS' },
+    assignment: await registered('Chofer NS', 'Van NS'),
   }, 1))).data;
   for (const badBody of [
     nsBody({ contact_attempts: [] }),
@@ -840,7 +851,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   })))).data;
   const nsOlderSvc = (await ops(`${base}/services?date=${nsOlderDate}&type=transfer`)).data.find(row => row.reservation_id === nsOlderRes.id);
   const nsOlderAssigned = (await ops(`${base}/missions/${nsOlderSvc.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'Chofer Old', vehicle_label: 'Van Old' },
+    assignment: await registered(),
   }, 1))).data;
   await ops(`${base}/missions/${nsOlderSvc.mission_id}/no-show`, 'POST', cmd({
     arrived_at: `${nsOlderDate}T10:00:00-04:00`,
@@ -1123,7 +1134,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   // Performed with the usual mission operations.
   const goShowMission = `${base}/missions/${goShow.mission_id}`;
   await ops(`${goShowMission}/resources`);
-  await ops(`${goShowMission}/assignment`, 'POST', cmd({ assignment: { kind: 'own', driver_name: 'SENTINEL-CHOFER', vehicle_label: 'SENTINEL-VAN' } }, 1));
+  await ops(`${goShowMission}/assignment`, 'POST', cmd({ assignment: await registered('SENTINEL-CHOFER', 'SENTINEL-VAN') }, 1));
   await ops(`${goShowMission}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 2));
   assert.deepEqual((await ops(`${goShowMission}/transitions`, 'POST', cmd({ target_status: 'completed' }, 3))).data.attention, ['unregularized']);
 

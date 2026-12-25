@@ -1039,7 +1039,13 @@ describe("Operations daily board and detail UI (#17)", () => {
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: true,
-      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_ACTIVE_ID,
+        supplier_name: "Transporte Este",
+        driver_name: null,
+        vehicle_label: null,
+      },
       attention: ["route_changed"],
     };
     const reviewMock = vi.fn().mockResolvedValue({

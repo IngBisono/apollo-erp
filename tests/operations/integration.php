@@ -125,6 +125,43 @@ $operations = $app->make(Operations::class);
 $fleet = $app->make(Fleet::class);
 $unplanned = $app->make(UnplannedServices::class);
 
+/** A registered driver and vehicle of their own for cases that only need an own-fleet mission. */
+function opsSpareFleet(): AssignmentInput
+{
+    [$driver, $vehicle] = [(string) Str::uuid(), (string) Str::uuid()];
+    $common = ['operator_id' => OPS_OPERATOR, 'name' => 'Comodín', 'active' => true, 'unavailability' => '[]', 'revision' => 1];
+    DB::table('apollo_operations_drivers')->insert([...$common, 'id' => $driver, 'languages' => '[]']);
+    DB::table('apollo_operations_vehicles')->insert([...$common, 'id' => $vehicle, 'vehicle_type' => 'Bus', 'passenger_capacity' => 999]);
+
+    return AssignmentInput::ownFleet($driver, $vehicle);
+}
+
+/**
+ * Stores a typed own assignment exactly as it was recorded before the server rejected new ones.
+ *
+ * @return array{operation: string, assignment: AssignmentInput}
+ */
+function opsSeedFreeText(string $missionId, int $revision, int $actorUserId, string $driver, string $vehicle): array
+{
+    $operation = (string) Str::uuid();
+    $assignment = AssignmentInput::own($driver, $vehicle);
+    $before = ['planning_status' => 'unassigned', 'execution_status' => 'pending', 'route_changed' => false, 'assignment' => null, 'revision' => $revision];
+    DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $missionId)->update([
+        'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_name' => $driver, 'vehicle_label' => $vehicle, 'revision' => $revision + 1,
+    ]);
+    DB::table('apollo_operations_mission_events')->insert([
+        'operator_id'         => OPS_OPERATOR, 'operation_id' => $operation, 'mission_id' => $missionId, 'event_type' => 'assigned',
+        'actor_user_id'       => $actorUserId, 'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'         => hash('sha256', json_encode(['action' => 'assign', 'mission_id' => $missionId, 'expected_revision' => $revision,
+            'assignment'                                              => $assignment->toArray(), 'reason' => null], JSON_THROW_ON_ERROR)),
+        'reason'              => null, 'changed_fields' => '[]', 'occurred_at' => gmdate('c'),
+        'before'              => json_encode($before, JSON_THROW_ON_ERROR),
+        'after'               => json_encode([...$before, 'planning_status' => 'assigned', 'assignment' => $assignment->toArray(), 'revision' => $revision + 1], JSON_THROW_ON_ERROR),
+    ]);
+
+    return ['operation' => $operation, 'assignment' => $assignment];
+}
+
 if (($argv[1] ?? '') === 'assign-contender') {
     $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
     DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
@@ -137,7 +174,7 @@ if (($argv[1] ?? '') === 'assign-contender') {
             match (true) {
                 isset($input['supplier_id']) => AssignmentInput::supplier($input['supplier_id'], null, null),
                 isset($input['driver_id'])   => AssignmentInput::ownFleet($input['driver_id'], $input['vehicle_id']),
-                default                      => AssignmentInput::own('Contender Driver', 'Contender Van'),
+                default                      => opsSpareFleet(),
             },
             null,
         );
@@ -362,12 +399,12 @@ check($unassignedEvents[0]['event_type'] === 'route_changed'
     && $unassignedEvents[1]['changed_fields'] === [],
     'Unassigned route_changed event records changed_fields only');
 try {
-    $operations->assign($unassignedMissionId, (string) Str::uuid(), 1, AssignmentInput::own('Old View', 'Van 1'), null);
+    $operations->assign($unassignedMissionId, (string) Str::uuid(), 1, opsSpareFleet(), null);
     check(false, 'Assigning unassigned mission with pre-edit revision must fail');
 } catch (OperationConflict $conflict) {
     check($conflict->errorCode === 'conflict', 'Stale revision on unassigned mission returns conflict');
 }
-$freshAssigned = $operations->assign($unassignedMissionId, (string) Str::uuid(), 2, AssignmentInput::own('Fresh View', 'Van 2'), null);
+$freshAssigned = $operations->assign($unassignedMissionId, (string) Str::uuid(), 2, opsSpareFleet(), null);
 check($freshAssigned['revision'] === 3 && $freshAssigned['planning_status'] === 'assigned', 'Assigning with updated revision succeeds');
 
 // 6a. Flight-only reservation edit marks assigned mission route_changed with changed_fields = ['flight'].
@@ -559,36 +596,7 @@ check(count($legacyView['stops']) === 2 && $operations->events((string) $legacyS
     'Backfilled route creates mission, two stops and mission_created event');
 
 $legacyMissionId = $legacyView['mission_id'];
-$legacyAssignmentOp = (string) Str::uuid();
-$legacyAssignment = AssignmentInput::own('Legacy Driver', 'Legacy Van');
-$legacyMissionBefore = [
-    'planning_status' => 'unassigned', 'execution_status' => 'pending', 'route_changed' => false,
-    'assignment'      => null, 'revision' => 1,
-];
-$legacyMissionAfter = [
-    ...$legacyMissionBefore, 'planning_status' => 'assigned', 'assignment' => $legacyAssignment->toArray(), 'revision' => 2,
-];
-DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $legacyMissionId)->update([
-    'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_name' => 'Legacy Driver',
-    'vehicle_label'   => 'Legacy Van', 'revision' => 2,
-]);
-DB::table('apollo_operations_mission_events')->insert([
-    'operator_id'         => OPS_OPERATOR,
-    'operation_id'        => $legacyAssignmentOp,
-    'mission_id'          => $legacyMissionId,
-    'event_type'          => 'assigned',
-    'actor_user_id'       => $actorUserId,
-    'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
-    'fingerprint'         => hash('sha256', json_encode([
-        'action'     => 'assign', 'mission_id' => $legacyMissionId, 'expected_revision' => 1,
-        'assignment' => $legacyAssignment->toArray(), 'reason' => null,
-    ], JSON_THROW_ON_ERROR)),
-    'reason'         => null,
-    'changed_fields' => '[]',
-    'before'         => json_encode($legacyMissionBefore, JSON_THROW_ON_ERROR),
-    'after'          => json_encode($legacyMissionAfter, JSON_THROW_ON_ERROR),
-    'occurred_at'    => gmdate('c'),
-]);
+['operation' => $legacyAssignmentOp, 'assignment' => $legacyAssignment] = opsSeedFreeText($legacyMissionId, 1, $actorUserId, 'Legacy Driver', 'Legacy Van');
 $legacyEvents = array_column($operations->events((string) $legacySvc->id, 1)['data'], null, 'operation_id');
 $legacyEvent = $legacyEvents[$legacyAssignmentOp];
 check($legacyEvent['before']['closed'] === false && $legacyEvent['after']['closed'] === false,
@@ -716,7 +724,7 @@ $reservations->apply(opsReservationCommand($histResId, $histResId, 0, '2032-01-1
 $histSvcId = (string) DB::table('apollo_operations_services')
     ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $histResId)->value('id');
 $histMissionId = $operations->findService($histSvcId)['mission_id'];
-$operations->assign($histMissionId, (string) Str::uuid(), 1, AssignmentInput::own('Chofer Propio', 'Bus Propio'), null);
+$operations->assign($histMissionId, (string) Str::uuid(), 1, opsSpareFleet(), null);
 $operations->assign($histMissionId, (string) Str::uuid(), 2, AssignmentInput::supplier($unresolvableSupplierId, null, null), null);
 $operations->assign($histMissionId, (string) Str::uuid(), 3, AssignmentInput::supplier($transportSupplierId, null, null), null);
 
@@ -744,14 +752,14 @@ check($histAfterUnlink[0]['after']['assignment']['supplier_name'] === 'Transport
 // 10. Per-capability checks (view cannot dispatch/transition; dispatch cannot transition; transition cannot assign).
 $capabilitiesRef->capabilities = ['operations.view'];
 fails(fn () => $operations->suppliers(), AccessDenied::class);
-fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::ownFleet((string) Str::uuid(), (string) Str::uuid()), 'Motivo'), AccessDenied::class);
 fails(fn () => $operations->reviewRoute($missionId, (string) Str::uuid(), 5, null), AccessDenied::class);
 fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
 $capabilitiesRef->capabilities = ['operations.dispatch', 'operations.view'];
 fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
 $capabilitiesRef->capabilities = ['operations.transition'];
 fails(fn () => $operations->suppliers(), AccessDenied::class);
-fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::ownFleet((string) Str::uuid(), (string) Str::uuid()), 'Motivo'), AccessDenied::class);
 $capabilitiesRef->capabilities = null;
 
 // 10. Pagination 50 per page + (scheduled_at, id) tie-breaker.
@@ -873,7 +881,7 @@ fails(fn () => DB::transaction(fn () => $originalSync->syncRoute($reopenSync)), 
 $busyId = (string) Str::uuid();
 $busy = $reservations->apply($lifecycleCommand($busyId, 0, [[null, '2032-01-25T09:00:00-04:00'], [null, '2032-01-25T11:00:00-04:00']]));
 $busyMission = $serviceOf($busy['routes'][1]['id'])['mission_id'];
-$operations->assign($busyMission, (string) Str::uuid(), 1, AssignmentInput::own('Chofer', 'Van'), null);
+$operations->assign($busyMission, (string) Str::uuid(), 1, opsSpareFleet(), null);
 foreach (['in_progress' => 2, 'completed' => 3] as $execution => $revision) {
     $operations->transition($busyMission, (string) Str::uuid(), $revision, $execution, null);
     foreach ([ReservationStatus::Suspended, ReservationStatus::Cancelled] as $target) {
@@ -1013,7 +1021,7 @@ check($operations->events($noSupSvc['id'], 1)['data'][0]['changed_fields'] === [
     'Taking new supplier records supplier in changed_fields');
 
 // Own fleet, transport-only supplier, inactive supplier, or supplier for another excursion are all rejected.
-fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::own('Chofer', 'Bus'), null), InvalidArgumentException::class);
+fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, opsSpareFleet(), null), InvalidArgumentException::class);
 fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::supplier($transportSupplierId, null, null), null), InvalidArgumentException::class);
 fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::supplier($excSupplierOther, null, null), null), InvalidArgumentException::class);
 DB::table('apollo_parties_profiles')->where('operator_id', OPS_OPERATOR)->where('id', $excSupplierB)->update(['active' => false]);
@@ -1243,7 +1251,7 @@ try {
 }
 
 // Assign, trigger route_changed -> rejected until route reviewed.
-$operations->assign($noShowTransferMission, (string) Str::uuid(), 1, AssignmentInput::own('Chofer NS', 'Van NS'), null);
+$operations->assign($noShowTransferMission, (string) Str::uuid(), 1, opsSpareFleet(), null);
 $noShowTransfer = $reservations->apply(opsReservationCommand($noShowTransferId, (string) Str::uuid(), 1, '2032-01-29T14:00:00-04:00', 3));
 try {
     $operations->recordNoShow($noShowTransferMission, (string) Str::uuid(), 3, $noShowSampleInput);
@@ -1394,7 +1402,7 @@ $withdrawnNoShowSvc = array_values(array_filter(
     $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
     static fn (array $row): bool => $row['reservation_id'] === $withdrawnNoShowResId,
 ))[0];
-$operations->assign($withdrawnNoShowSvc['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer W', 'Van W'), null);
+$operations->assign($withdrawnNoShowSvc['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
 $setStatus($withdrawnNoShowResId, 1, ReservationStatus::Cancelled);
 try {
     $operations->recordNoShow($withdrawnNoShowSvc['mission_id'], (string) Str::uuid(), 3, $noShowSampleInput);
@@ -1410,7 +1418,7 @@ $raceNsSvc1 = array_values(array_filter(
     $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
     static fn (array $row): bool => $row['reservation_id'] === $raceNsResId1,
 ))[0];
-$operations->assign($raceNsSvc1['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer R1', 'Van R1'), null);
+$operations->assign($raceNsSvc1['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
 $cancelConn = 'apollo-ops-ns-cancel-'.Str::uuid();
 $cancelProc = new Process([PHP_BINARY, __FILE__, 'cancel-contender'], input: json_encode([
     'reservation_id'    => $raceNsResId1, 'operation_id' => (string) Str::uuid(),
@@ -1430,7 +1438,7 @@ $raceNsSvc2 = array_values(array_filter(
     $operations->listServices('2032-01-29', ['type' => 'transfer'], 1)['data'],
     static fn (array $row): bool => $row['reservation_id'] === $raceNsResId2,
 ))[0];
-$operations->assign($raceNsSvc2['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer R2', 'Van R2'), null);
+$operations->assign($raceNsSvc2['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
 $nsConn = 'apollo-ops-cancel-ns-'.Str::uuid();
 $nsProc = new Process([PHP_BINARY, __FILE__, 'no-show-contender'], input: json_encode([
     'mission_id'        => $raceNsSvc2['mission_id'], 'operation_id' => (string) Str::uuid(),
@@ -1479,6 +1487,8 @@ try {
 }
 
 // 15. Own fleet: history, eligibility, validated assignment, races and compatibility.
+// The list checks below count active drivers, so the spare ones leave that list first.
+DB::table('apollo_operations_drivers')->where('operator_id', OPS_OPERATOR)->where('name', 'Comodín')->update(['active' => false]);
 $capabilitiesRef->capabilities = null;
 $clockRef->now = new DateTimeImmutable('2032-01-19T08:00:00-04:00');
 $saveDriver = static function (array $overrides = [], ?string $id = null, int $revision = 0, ?string $operation = null) use ($fleet): array {
@@ -1723,12 +1733,41 @@ $started = $operations->transition($first['mission_id'], (string) Str::uuid(), $
 check($started['assignment'] === $fleetAssignment && $started['attention'] === [], 'Execution keeps the frozen assignment');
 $driverA = $saveDriver(['phone' => null], $driverA['id'], $driverA['revision']);
 
-// 15e. Free text, suppliers and excursions behave as before, and no-show keeps the ids.
+// 15e. New typed own assignments are rejected; the ones stored before stay readable and operable.
 $legacyText = $bookMission('2032-01-31T10:00:00-04:00');
-$legacyAssigned = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Ana Chofer', 'Ficha 07'), null);
-check($legacyAssigned['assignment'] === ['kind' => 'own', 'driver_name' => 'Ana Chofer', 'vehicle_label' => 'Ficha 07'] && $legacyAssigned['attention'] === [],
-    'Free-text assignment is still accepted and read without ids');
-$noShowById = $assignFleet($legacyAssigned, $driverA['id'], $vehicleA['id']);
+foreach ([null, 'Con motivo'] as $reason) {
+    fails(fn () => $operations->assign($legacyText['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Ana Chofer', 'Ficha 07'), $reason), InvalidArgumentException::class);
+}
+check($operations->findService($legacyText['id'])['revision'] === 1 && count($operations->events($legacyText['id'], 1)['data']) === 1, 'A rejected typed assignment writes nothing');
+
+$stored = opsSeedFreeText($legacyText['mission_id'], 1, $actorUserId, 'Ana Chofer', 'Ficha 07');
+$typed = ['kind' => 'own', 'driver_name' => 'Ana Chofer', 'vehicle_label' => 'Ficha 07'];
+$legacyView = $operations->findService($legacyText['id']);
+check($legacyView['assignment'] === $typed && $legacyView['attention'] === []
+    && $operations->events($legacyText['id'], 1)['data'][0]['after']['assignment']['driver_name'] === 'Ana Chofer', 'A stored typed assignment shows on the detail and its history');
+check(in_array($legacyText['id'], array_column($operations->listServices('2032-01-31', [], 1)['data'], 'id'), true), 'A stored typed assignment stays on the board');
+check($operations->assign($legacyText['mission_id'], $stored['operation'], 1, $stored['assignment'], null)['revision'] === 2, 'Repeating the stored operation returns its result');
+$conflicts(fn () => $operations->assign($legacyText['mission_id'], $stored['operation'], 1, AssignmentInput::own('Otra', 'Ficha 07'), null), 'conflict', 'The stored operation id keeps its body');
+fails(fn () => $operations->assign($legacyText['mission_id'], (string) Str::uuid(), 2, $stored['assignment'], null), InvalidArgumentException::class);
+
+// Started, completed, corrected both ways and removed, without the typed names ever being lost.
+foreach ([2 => ['in_progress', null], 3 => ['completed', null], 4 => ['in_progress', 'Corrección'], 5 => ['pending', 'Corrección']] as $revision => [$target, $reason]) {
+    $moved = $operations->transition($legacyText['mission_id'], (string) Str::uuid(), $revision, $target, $reason);
+    check($moved['execution_status'] === $target && $moved['assignment'] === $typed, 'A stored typed assignment moves to '.$target);
+}
+$removedTyped = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), 6, AssignmentInput::clear(), null);
+check($removedTyped['assignment'] === null && $operations->events($legacyText['id'], 1)['data'][0]['before']['assignment']['driver_name'] === 'Ana Chofer',
+    'Removing a stored typed assignment keeps it in history');
+
+// A changed route cannot be confirmed with a typed assignment: no fleet rule can be checked on it.
+opsSeedFreeText($legacyText['mission_id'], 7, $actorUserId, 'Ana Chofer', 'Ficha 07');
+$reservations->apply(opsReservationCommand($legacyText['reservation'], (string) Str::uuid(), 1, '2032-01-31T10:00:00-04:00', 3));
+$changedTyped = $operations->findService($legacyText['id']);
+check($changedTyped['route_changed'] === true && $changedTyped['assignment'] === $typed, 'The reservation change keeps the typed assignment');
+fails(fn () => $operations->reviewRoute($legacyText['mission_id'], (string) Str::uuid(), $changedTyped['revision'], 'Confirmo'), InvalidArgumentException::class);
+check($operations->findService($legacyText['id']) == $changedTyped, 'A rejected route review writes nothing');
+$noShowById = $assignFleet($changedTyped, $driverA['id'], $vehicleA['id']);
+check($noShowById['assignment'] === $fleetAssignment && $noShowById['route_changed'] === false, 'Replacing it with registered fleet clears the review');
 $switched = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), $noShowById['revision'], AssignmentInput::supplier($transportSupplierId, null, null), null);
 check($switched['assignment']['kind'] === 'supplier' && DB::table('apollo_operations_missions')->where('id', $legacyText['mission_id'])->value('driver_id') === null,
     'Switching to a supplier releases the own fleet');
@@ -1861,7 +1900,7 @@ fails(fn () => $regularize($investigated, 'rejected'), InvalidArgumentException:
 fails(fn () => $regularize($investigated, 'regularized'), InvalidArgumentException::class);
 fails(fn () => $regularize($investigated, 'pending'), InvalidArgumentException::class);
 fails(fn () => $regularize([...$booked, 'unplanned' => $goShow['unplanned']], 'investigating'), OperationNotFound::class);
-$assignedUrgent = $operations->assign($urgent['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer Urgente', 'Van U'), null);
+$assignedUrgent = $operations->assign($urgent['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
 $rejected = $regularize($assignedUrgent, 'rejected', resolution: 'La agencia no reconoce el pedido');
 check($rejected['closed'] === true && $rejected['closed_cause'] === 'unplanned_rejected' && $rejected['attention'] === []
     && $rejected['unplanned']['regularization']['resolution'] === 'La agencia no reconoce el pedido'
@@ -1896,7 +1935,7 @@ check($reservations->find($sameRoute['reservation']) == $reservationBefore, 'Lin
 $withdrawnAutomatic = $operations->findService($sameRoute['id']);
 check($withdrawnAutomatic['closed'] === true && $withdrawnAutomatic['closed_cause'] === 'unplanned_linked' && $withdrawnAutomatic['attention'] === []
     && ! isset($listed('2032-01-27')[$sameRoute['id']]) && isset($listed('2032-01-27', ['closed' => true])[$sameRoute['id']]), 'The automatic mission is withdrawn');
-$conflicts(fn () => $operations->assign($sameRoute['mission_id'], (string) Str::uuid(), $withdrawnAutomatic['revision'], AssignmentInput::own('Doble', 'Van'), null), 'invalid_transition', 'The same trip cannot be dispatched twice');
+$conflicts(fn () => $operations->assign($sameRoute['mission_id'], (string) Str::uuid(), $withdrawnAutomatic['revision'], opsSpareFleet(), null), 'invalid_transition', 'The same trip cannot be dispatched twice');
 check($operational($linked) === ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'completed'], 'Reservations sees the state of the service that was performed');
 $conflicts(fn () => $regularize($reopened, 'regularized', $sameRoute['route_id']), 'route_not_linkable', 'A route regularizes only one service');
 foreach ([ReservationStatus::Suspended, ReservationStatus::Cancelled] as $target) {
@@ -1928,7 +1967,7 @@ $pendingLink = static function (string $instant, string $declaredAt, bool $assig
     $reserved = $bookMission($instant);
     $service = $declare(['scheduledAt' => $declaredAt]);
     if ($assign) {
-        $service = $operations->assign($service['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Chofer Enlace', 'Van E'), null);
+        $service = $operations->assign($service['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
     }
 
     return [$reserved, $regularize($service, 'regularized', $reserved['route_id'])];
@@ -2071,7 +2110,7 @@ check($contend('regularize-contender', $linkInput($one, $target['route_id'], ['o
 
 [$target, $one] = $race();
 check($contend('regularize-contender', $linkInput($one, $target['route_id']),
-    fn () => $operations->assign($target['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Gana', 'Van G'), null)) === ['error' => 'route_not_linkable']
+    fn () => $operations->assign($target['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null)) === ['error' => 'route_not_linkable']
     && $operational($target)['planning_status'] === 'assigned', 'An assignment that arrives first keeps the automatic mission');
 [$target, $one] = $race();
 check(in_array($contend('assign-contender', ['mission_id' => $target['mission_id'], 'expected_revision' => 1], fn () => $regularize($one, 'regularized', $target['route_id']))['error'],
