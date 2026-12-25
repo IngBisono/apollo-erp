@@ -6,14 +6,17 @@ namespace Apollo\Reservations;
 
 use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Parties\Contracts\AgencyDirectory;
+use Apollo\Platform\Documents\PdfPrinter;
 use Apollo\Reservations\Application\ReservationCalendarStore;
 use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Application\VoucherDefaults;
 use Apollo\Reservations\Application\VoucherIssueStore;
 use Apollo\Reservations\Application\VoucherLogos;
 use Apollo\Reservations\Application\VoucherRenderer;
+use Apollo\Reservations\Application\VoucherSettings;
 use Apollo\Reservations\Application\VoucherSettingsStore;
 use Apollo\Reservations\Contracts\BillableServices;
+use Apollo\Reservations\Contracts\CompanyDetails;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Domain\ReservationClock;
@@ -41,12 +44,13 @@ final class ReservationsServiceProvider extends ServiceProvider
     {
         $this->app->bind(VoucherIssueStore::class, fn (): PostgresVoucherIssueStore => new PostgresVoucherIssueStore(DB::connection()));
         $this->app->bind(VoucherSettingsStore::class, fn (): PostgresVoucherSettingsStore => new PostgresVoucherSettingsStore(DB::connection()));
+        $this->app->bind(CompanyDetails::class, VoucherSettings::class);
         $this->app->bind(VoucherLogos::class, GdVoucherLogos::class);
         $this->app->bind(VoucherDefaults::class, fn (): ConfiguredVoucherDefaults => new ConfiguredVoucherDefaults(
             $this->app->make(Repository::class)->get('apollo_voucher'),
             $this->app->make(VoucherLogos::class),
         ));
-        $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer($this->app->storagePath('framework/cache')));
+        $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
         $this->app->bindIf(ReservationClock::class, SystemReservationClock::class);
         $this->app->bind(ReservationStore::class, fn (): PostgresReservationStore => new PostgresReservationStore(DB::connection()));
         $this->app->bind(ReservationCalendarStore::class, fn (): PostgresReservationCalendar => new PostgresReservationCalendar(DB::connection()));

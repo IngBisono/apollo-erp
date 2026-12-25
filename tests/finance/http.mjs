@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { pdfText } from '../reservations/http.mjs';
 
 const base = '/finance/exchange-rates';
 const entries = '/finance/entries';
@@ -209,6 +210,21 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   await finance(`${invoices}?status=paid`, 'GET', undefined, 422);
   await finance(`${invoices}/${missing}`, 'GET', undefined, 404);
 
+  // Its PDF: the same bytes every time, for whoever can see the invoice.
+  const pdf = `${invoices}/${issued.id}/pdf`;
+  const download = { operation_id: randomUUID() };
+  const printed = await finance(pdf, 'POST', download);
+  assert.equal(printed.disposition, `attachment; filename="factura-${issued.number.replaceAll('/', '-')}.pdf"`);
+  const text = pdfText(printed.pdf);
+  for (const part of [issued.number, 'Agencia Facturas', 'AG-HTTP', 'Titular Facturas', '65.00 USD', '3,932.50', 'Exento', 'Documento interno']) assert.ok(text.includes(part), `The PDF must print ${part}`);
+  assert.doesNotMatch(text, /NOTA-INTERNA|555-0177|SUV Facturas/);
+  assert.ok((await finance(pdf, 'POST', download)).pdf.equals(printed.pdf));
+  assert.ok((await administrator(pdf, 'POST', { operation_id: randomUUID() })).pdf.equals(printed.pdf));
+  await administrator(pdf, 'POST', download, 409);
+  await finance(`${invoices}/${missing}/pdf`, 'POST', { operation_id: randomUUID() }, 404);
+  await branch(pdf, 'POST', { operation_id: randomUUID() }, 404);
+  for (const body of [{}, { operation_id: '1' }, { ...download, company: 'Otra' }]) await finance(pdf, 'POST', body, 422);
+
   // A branch invoices its own services only, and does not see the invoice of the operator.
   assert.deepEqual((await branch('/finance/billable-services?fortnight_start=2031-05-16')).data.map(row => row.service_id), [service(ofBranch)]);
   await branch('/finance/billable-services?fortnight_start=2031-05-16&branch_id=branch-b', 'GET', undefined, 403);
@@ -217,6 +233,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   const own = { invoice_date: '2031-05-01', service_ids: [service(ofBranch)] };
   const ownIssued = (await branch(invoices, 'POST', cmd({ ...own, fingerprint: (await branch(preview, 'POST', own)).data.fingerprint }))).data;
   assert.equal(ownIssued.branch_id, 'branch-a');
+  assert.match((await branch(`${invoices}/${ownIssued.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf.toString('latin1'), /^%PDF-/);
   assert.deepEqual((await branch(invoices)).data.map(row => row.id), [ownIssued.id]);
 
   // Cancelling afterwards leaves the invoice as it was and raises an exception.
@@ -301,10 +318,11 @@ async function checkInvoicesHttp(guest, requests, fixture) {
 
   const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
-  for (const url of [preview, invoices]) await guest.request(url, 'POST', {}, 419);
+  for (const url of [preview, invoices, pdf]) await guest.request(url, 'POST', {}, 419);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of reads) await requests[role](url, 'GET', undefined, 403);
     await requests[role](preview, 'POST', fortnight, 403);
     await requests[role](invoices, 'POST', issue, 403);
+    await requests[role](pdf, 'POST', { operation_id: randomUUID() }, 403);
   }
 }

@@ -25,7 +25,7 @@ export function canChangeFinance(
 
 /** The stored text, never a number: a rate has eight decimals and none may be lost. */
 export function formatExchangeRate(rate: string): string {
-  return `RD$ ${rate}`;
+  return `RD$\u00a0${rate}`;
 }
 
 /** Checks a typed rate without rounding it or converting it to a floating point number. */
@@ -86,8 +86,11 @@ export function formatMoney(amount: string): string {
   return `${units.replace(/\B(?=(?:[0-9]{3})+$)/g, ",")}.${cents}`;
 }
 
+/** The space never breaks, so the figure stays next to its currency. */
 export function formatAmount(amount: string, currency: string): string {
-  return currency === "DOP" ? `RD$ ${formatMoney(amount)}` : `${formatMoney(amount)} ${currency}`;
+  return currency === "DOP"
+    ? `RD$\u00a0${formatMoney(amount)}`
+    : `${formatMoney(amount)}\u00a0${currency}`;
 }
 
 /** Exact sum of non-negative amounts of one currency with two decimals. */

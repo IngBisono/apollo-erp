@@ -6,6 +6,7 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierRead;
+use Apollo\Platform\Documents\PdfPrinter;
 use Apollo\Rates\Contracts\ExcursionRateOptions;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
@@ -40,27 +41,9 @@ use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
 use Apollo\Reservations\Infrastructure\GdVoucherLogos;
 
 require dirname(__DIR__).'/identity/support.php';
+require dirname(__DIR__).'/core/pdf-pages.php';
 
-/** @return list<string> The text of every page, from the UTF-16 strings that dompdf writes. */
-function pdfPages(string $pdf): array
-{
-    check(str_starts_with($pdf, '%PDF-'), 'A PDF is expected');
-    preg_match_all('~<<([^\n]*(?:\n(?!stream)[^\n]*)*)\nstream\r?\n(.*?)\nendstream~s', $pdf, $streams, PREG_SET_ORDER);
-    $pages = [];
-    foreach ($streams as [, $header, $stream]) {
-        $content = str_contains($header, '/FlateDecode') ? (string) @gzuncompress($stream) : $stream;
-        if (preg_match_all('/\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ/s', $content, $texts) > 0) {
-            $pages[] = implode(' ', array_map(static fn (string $text): string => mb_convert_encoding(
-                strtr($text, ['\\\\' => '\\', '\\(' => '(', '\\)' => ')', '\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\\b' => "\x08", '\\f' => "\f"]),
-                'UTF-8',
-                'UTF-16BE',
-            ), $texts[1]));
-        }
-    }
-
-    return $pages;
-}
-
+$loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
 $loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
 $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
@@ -236,7 +219,7 @@ check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
     && ! str_contains($encodedVoucher, $otherId), 'Voucher leaks no private, commercial or internal values');
 
 // The PDF prints exactly the projection, escaped, in the declared language and without splitting cards.
-$renderer = new DompdfVoucherRenderer(sys_get_temp_dir());
+$renderer = new DompdfVoucherRenderer(new PdfPrinter(sys_get_temp_dir()));
 $print = static function (array $changes = [], ?string $logo = null) use ($renderer, $voucher): array {
     $pdf = $renderer->render([...$voucher, ...$changes], $logo);
 

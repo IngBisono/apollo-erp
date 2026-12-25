@@ -271,6 +271,8 @@ export function PeriodsView({
     queryKey: scopedQueryKey(membership, "finance", "periods", status, search.page),
     queryFn: ({ signal }) =>
       financeApi.listPeriods(membership, { status, page: search.page }, signal),
+    // Another person may have decided meanwhile.
+    staleTime: 0,
   });
   // Tells which closed months already wait for someone. Until every pending request is read none is offered.
   const pendingQuery = useQuery({
@@ -279,6 +281,7 @@ export function PeriodsView({
       readPages((page) =>
         financeApi.listApprovals(membership, { status: "pending", page }, signal),
       ),
+    staleTime: 0,
   });
   const awaiting = new Set(pendingQuery.data?.map((request) => request.subject_id));
 

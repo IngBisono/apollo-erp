@@ -358,6 +358,10 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_finance_invoice_lines','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_invoice_lines','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_invoice_lines','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoice_documents','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoice_documents','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_invoice_documents','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_invoice_documents','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_books','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_books','INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_requests','SELECT') " +

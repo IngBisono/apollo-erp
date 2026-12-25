@@ -81,12 +81,15 @@ export function ExchangeRatesView({
     queryKey: scopedQueryKey(membership, "finance", "rates", filters, search.page),
     queryFn: ({ signal }) =>
       financeApi.listExchangeRates(membership, { ...filters, page: search.page }, signal),
+    // Another person may have decided meanwhile.
+    staleTime: 0,
   });
   const todayQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "rate-of-day", today),
     queryFn: async ({ signal }) =>
       (await financeApi.listExchangeRates(membership, { from: today, to: today }, signal))
         .data[0] ?? null,
+    staleTime: 0,
   });
   const todayRate = todayQuery.data;
 

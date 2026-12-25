@@ -10,7 +10,7 @@ const cmd = (fields, expected_revision = 0) => ({
 const member = user => ({ 'X-Apollo-Membership': user.membership });
 
 /** Text of the generated PDF: its fonts write UTF-16 strings inside compressed streams. */
-function pdfText(pdf) {
+export function pdfText(pdf) {
   const source = pdf.toString('latin1');
   assert.match(source, /^%PDF-/);
   const lines = [];

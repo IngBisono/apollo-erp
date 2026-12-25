@@ -29,7 +29,7 @@ import {
 } from "../src/features/finance/finance-helpers";
 import { es } from "../src/i18n/es";
 import { parseFinanceUrlSearch, serializeFinanceUrlSearch } from "../src/lib/url-filters";
-import { button, openFinance as open, press, row } from "./finance-harness";
+import { button, openFinance as open, press, row, textOf } from "./finance-harness";
 
 const rates = es.finance.rates;
 const periods = es.finance.periods;
@@ -554,11 +554,39 @@ describe("approvals", () => {
   });
 });
 
+describe("work shared by two people", () => {
+  it("shows what the other person decided as soon as the screen is opened again", async () => {
+    const backend = createFinanceBackend({ rates: [exchangeRate()] });
+    const router = open("/app/finanzas", backend);
+    expect(await within(await today()).findByText(rates.todayProposed)).toBeTruthy();
+    await router.navigate({ to: "/app/finanzas/aprobaciones" });
+    await row(/Reabrir octubre de 2026/);
+    await router.navigate({ to: "/app/finanzas/meses" });
+    expect(
+      await within(await row(/octubre de 2026/)).findByText(periods.awaitingReopening),
+    ).toBeTruthy();
+
+    backend.state.rates[0] = exchangeRate({ status: "approved", revision: 2 });
+    backend.state.approvals.length = 0;
+    const index = backend.state.periods.findIndex(({ id }) => id === october.id);
+    backend.state.periods[index] = { ...october, status: "open", revision: october.revision + 1 };
+
+    await router.navigate({ to: "/app/finanzas/aprobaciones" });
+    expect(await screen.findByText(approvals.empty.pending)).toBeTruthy();
+    await router.navigate({ to: "/app/finanzas/meses" });
+    const month = await row(/octubre de 2026/);
+    expect(await within(month).findByText(periods.statuses.open)).toBeTruthy();
+    expect(within(month).queryByText(periods.awaitingReopening)).toBeNull();
+    await router.navigate({ to: "/app/finanzas" });
+    expect(await within(await today()).findByText(rates.statuses.approved)).toBeTruthy();
+  });
+});
+
 describe("ledger entries", () => {
   it("filters by journal and day, and opens the detail", async () => {
     const backend = createFinanceBackend();
     const router = open("/app/finanzas/asientos", backend);
-    expect((await row(/VEN\/2026\/0001/)).textContent).toContain("RD$ 1,219,000.00");
+    expect(textOf(await row(/VEN\/2026\/0001/))).toContain("RD$ 1,219,000.00");
     await userEvent.selectOptions(screen.getByLabelText(entries.columns.journal), "cash_dop");
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: dollarEntry.number })).toBeNull(),
