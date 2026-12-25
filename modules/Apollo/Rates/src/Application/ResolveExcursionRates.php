@@ -9,6 +9,7 @@ use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Rates\Contracts\ExcursionRateOptions;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
+use Apollo\Rates\Domain\ExcursionTerms;
 
 final readonly class ResolveExcursionRates implements ExcursionRateOptions
 {
@@ -27,26 +28,21 @@ final readonly class ResolveExcursionRates implements ExcursionRateOptions
 
         return array_map(static fn (array $rate): array => [
             ...$rate,
-            'quote' => self::quote($rate, $search),
+            'quote' => ExcursionRateQuote::forSearch($rate, $search),
         ], $this->store->options($operator, $search, $agency));
     }
 
-    /**
-     * @param  array{charge_unit: string, amount: string, child_amount: ?string, infant_amount: ?string, max_passengers: ?int, unit_capacity: ?int, ...}  $rate
-     * @return array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string}
-     */
-    private static function quote(array $rate, ExcursionRateSearch $search): array
+    /** The stored excursion of a rate only needs to be active while the rate is, so it can still be withdrawn. */
+    public function acceptsService(string $operator, ExcursionTerms $terms, ?array $before): bool
     {
-        $quote = ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants);
-        if ($rate['charge_unit'] !== 'unit' || $search->units === null || $search->units <= $quote['lines'][0]['quantity']) {
-            return $quote;
-        }
+        $keeps = ! $terms->active && $before !== null
+            && $before['excursion_id'] === $terms->excursionId && $before['shift_id'] === $terms->shiftId;
 
-        return ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants, $search->units);
+        return $keeps || $this->activeExcursion($operator, $terms->excursionId, $terms->shiftId);
     }
 
     /** A null shift stands for every shift of the excursion. */
-    public function activeExcursion(string $operator, string $excursionId, ?string $shiftId): bool
+    private function activeExcursion(string $operator, string $excursionId, ?string $shiftId): bool
     {
         $excursion = $this->excursions->excursion($operator, $excursionId);
         if ($excursion === null || ! $excursion['active']) {

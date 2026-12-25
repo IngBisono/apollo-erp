@@ -3,13 +3,17 @@
 declare(strict_types=1);
 
 use Apollo\Rates\Application\ExcursionRateCommand;
+use Apollo\Rates\Application\SupplierRateCommand;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Contracts\ExcursionRateQuote;
 use Apollo\Rates\Contracts\ExcursionRateSearch;
+use Apollo\Rates\Contracts\SupplierExcursionSearch;
+use Apollo\Rates\Contracts\SupplierTransferSearch;
 use Apollo\Rates\Contracts\TransferRateQuote;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\RatePriority;
+use Apollo\Rates\Domain\SupplierTerms;
 use Apollo\Rates\Domain\TransferTerms;
 
 require dirname(__DIR__).'/identity/support.php';
@@ -176,5 +180,30 @@ foreach (['person', 'group', 'unit'] as $general) {
 }
 $named = [$candidate('buggy', null, 'USD', null, 'unit', 'buggy'), $candidate('van', null, 'USD', null, 'unit', 'van'), $candidate('shift-buggy', null, 'USD', 's', 'unit', 'buggy')];
 check(array_column(RatePriority::forShift($named), 'id') === ['van', 'shift-buggy'], 'A shift rate only hides rates of its own unit name');
+
+// Supplier rates reuse the sale terms with the supplier in place of the agency.
+$cost = fn (array $changes = [], string $supplier = '00000000-0000-4000-8000-000000000015'): SupplierTerms => new SupplierTerms($supplier, $excursion($changes));
+check(! array_key_exists('agency_id', $cost()->fields()) && $cost()->fields()['supplier_id'] === '00000000-0000-4000-8000-000000000015', 'A cost names its supplier and never an agency');
+check((new SupplierTerms($id, $terms('10.00')))->fields()['applies_both_directions'] === false, 'Transfer costs keep every sale term');
+foreach ([['agency' => $id], ['currency' => 'EUR']] as $invalid) {
+    fails(fn () => $cost($invalid), InvalidArgumentException::class);
+}
+fails(fn () => $cost([], 'x'), InvalidArgumentException::class);
+check((new SupplierRateCommand($id, $id, 0, $cost()))->fingerprint() !== (new SupplierRateCommand($id, $id, 0, $cost([], $other)))->fingerprint(), 'The supplier is part of the intent');
+foreach ([[-1, 2, 0], [0, 0, 0]] as $passengers) {
+    fails(fn () => new SupplierTransferSearch($id, $id, $id, '2030-03-01', 'private', ...$passengers), InvalidArgumentException::class);
+}
+fails(fn () => new SupplierTransferSearch('x', $id, $id, '2030-03-01', 'private', 1, 0, 0), InvalidArgumentException::class);
+fails(fn () => new SupplierExcursionSearch('x', $id, $id, '2030-03-01', 1, 0, 0), InvalidArgumentException::class);
+check((new SupplierTransferSearch($id, $id, $id, '2030-03-01', 'private', 2, 1, 1))->service->passengers === 4, 'Every passenger takes a seat');
+$requested = fn (?int $units): string => ExcursionRateQuote::forSearch($buggy, (new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, $units, $units === null ? null : 'Buggy'))->service)['total'];
+check([$requested(null), $requested(1), $requested(3)] === ['151.00', '151.00', '226.50'], 'Requested units only raise the minimum');
+$sold = new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, 3, ' Cuatrimotó  doble');
+check($sold->sells('cuatrimoto doble') && ! $sold->sells('Buggy') && ! $sold->sells(null), 'Sold units only price rates of the same unit');
+check(! (new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0))->sells('Buggy'), 'A sale without units matches no unit rate');
+fails(fn () => new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, 3), InvalidArgumentException::class);
+$supplierRate = fn (string $key, ?string $shift, string $currency = 'USD'): array => ['id' => $key, 'charge_unit' => 'person', 'normalized_unit_name' => null, 'currency' => $currency, 'shift_id' => $shift];
+check(array_column(RatePriority::forShift([$supplierRate('all', null), $supplierRate('shift', 's')]), 'id') === ['shift'], 'A supplier shift rate hides its all-shift rate');
+check(count(RatePriority::forShift([$supplierRate('all', null, 'DOP'), $supplierRate('shift', 's')])) === 2, 'The sale rule does not decide between currencies');
 
 echo "Apollo transfer rates domain verified\n";

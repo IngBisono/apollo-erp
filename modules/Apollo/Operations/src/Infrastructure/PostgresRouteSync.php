@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Operations\Infrastructure;
 
+use Apollo\Operations\Application\CommittedCosts;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
@@ -18,7 +19,7 @@ use stdClass;
 
 final readonly class PostgresRouteSync implements RouteSync
 {
-    public function __construct(private ConnectionInterface $database) {}
+    public function __construct(private ConnectionInterface $database, private CommittedCosts $costs) {}
 
     public function syncRoute(RouteSyncRequest $request): bool
     {
@@ -54,6 +55,8 @@ final readonly class PostgresRouteSync implements RouteSync
             throw new RouteSyncConflict;
         }
         if ($request->changedFields === [] && $request->withdrawal === null && ! $request->isReactivation) {
+            $this->followSale($request, (string) $serviceId);
+
             return false;
         }
 
@@ -149,8 +152,23 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($afterState), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
+        $this->costs->follow($request->operatorId, $missionId);
 
         return true;
+    }
+
+    /** The units of an excursion belong to its sale: they change what its supplier performs, but not the mission. */
+    private function followSale(RouteSyncRequest $request, string $serviceId): void
+    {
+        $mission = $request->serviceType === 'excursion' ? $this->lockMission($request->operatorId, $serviceId) : null;
+        if ($mission !== null && ! $mission->closed && $mission->execution_status === 'pending') {
+            $this->costs->follow($request->operatorId, (string) $mission->id, author: [
+                'operation_id'        => $request->operationId,
+                'actor_user_id'       => $request->actorUserId,
+                'actor_membership_id' => $request->actorMembershipId,
+                'committed_at'        => $request->occurredAt,
+            ]);
+        }
     }
 
     private function lockMission(string $operator, string $serviceId): ?stdClass
@@ -241,6 +259,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($initialMission), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
+        $this->costs->follow($request->operatorId, $missionId);
     }
 
     /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null, driver_id: null, vehicle_id: null} */

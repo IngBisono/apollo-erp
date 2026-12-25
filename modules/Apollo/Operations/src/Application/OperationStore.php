@@ -15,7 +15,7 @@ interface OperationStore
     public function atomic(string $operator, string $operationId, callable $work): array;
 
     /**
-     * Event recorded with this operation identifier, either of a mission or of a regularization.
+     * Event recorded with this operation identifier, of a mission, of a regularization or of a cost.
      *
      * @return array<string, mixed>|null
      */
@@ -54,6 +54,19 @@ interface OperationStore
      * @return array{data: list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>, page: int, has_more: bool}
      */
     public function unplanned(string $operator, ?string $branchId, ?string $status, int $page): array;
+
+    /**
+     * Open services of a supplier, or of any, whose last cost is dated in the period or that have no dated cost yet.
+     *
+     * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     */
+    public function suppliedBetween(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array;
+
+    /**
+     * @param  list<string>  $serviceIds
+     * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     */
+    public function byServiceIds(string $operator, ?string $branchId, array $serviceIds): array;
 
     /** @return array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}|null */
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array;

@@ -13,6 +13,7 @@ use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\RegularizationState;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\ServiceCost;
 use Apollo\Operations\Domain\ServiceIndicators;
 use Apollo\Operations\Domain\ServicePriority;
 use Apollo\Operations\Domain\UnplannedOrigin;
@@ -562,5 +563,27 @@ check(($histPhoneOnly['restricted_changes'] ?? []) === ['phone']
     && ! str_contains(json_encode([$histInitial, $histPhoneOnly, $histReasonOnly], JSON_THROW_ON_ERROR), 'Descanso medico')
     && ! str_contains(json_encode([$histInitial, $histPhoneOnly, $histReasonOnly], JSON_THROW_ON_ERROR), '809-555-0199'),
     'History flags hidden phone or reason changes without exposing values');
+
+// Committed cost: what it depends on, when it stands and what each answer of the agreed rates leaves recorded.
+$transferBasis = ServiceCost::basis('transfer', ['business_date' => '2030-01-15', 'kind' => 'arrival', 'origin_id' => $id, 'destination_id' => $missionId, 'mode' => 'private',
+    'adults'                                                     => 2, 'children' => 1, 'infants' => 0, 'phone' => '809-555-0100', 'scheduled_at' => '2030-01-15T10:00:00-04:00', 'flight' => 'AA1']);
+check(array_keys($transferBasis) === ['date', 'kind', 'origin_id', 'destination_id', 'mode', 'adults', 'children', 'infants'], 'A cost depends on neither the hour, the flight nor the customer');
+$agreedRate = ['id' => $id, 'revision' => 3, 'charge_unit' => 'service', 'vehicle' => 'Van', 'currency' => 'DOP', 'quote' => ['total' => '90.00', 'lines' => [['concept' => 'service']]]];
+$agreedCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'agreed', 'rates' => [$agreedRate]]);
+check([$agreedCost['status'], $agreedCost['amount'], $agreedCost['rate_revision'], $agreedCost['candidates']] === ['agreed', '90.00', 3, []], 'An agreed rate commits its total and revision');
+$unpricedCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'agreed', 'rates' => [[...$agreedRate, 'quote' => ['total' => null, 'lines' => []]]]]);
+check([$unpricedCost['status'], $unpricedCost['amount'], $unpricedCost['rate_id']] === ['rule_pending', null, $id], 'A rate without an age amount commits no total');
+$excursionDetail = ['business_date' => '2030-01-15', 'excursion_id' => $id, 'shift_id' => $id, 'adults' => 2, 'children' => 0, 'infants' => 0];
+check(! array_key_exists('units', ServiceCost::basis('excursion', [...$excursionDetail, 'units' => null]))
+    && ServiceCost::basis('excursion', [...$excursionDetail, 'units' => ['name' => 'Buggy', 'count' => 2]])['units']['count'] === 2, 'The units sold are part of what an excursion costs');
+$noCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'none', 'rates' => []]);
+$severalCosts = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'ambiguous', 'rates' => [$agreedRate, [...$agreedRate, 'revision' => 4]]]);
+check([$severalCosts['status'], $severalCosts['amount'], $severalCosts['rate_id'], count($severalCosts['candidates'])] === ['ambiguous', null, null, 2], 'Several rates are listed and none chosen');
+$storedBasis = array_reverse($transferBasis, true);
+check(ServiceCost::stands([...$agreedCost, 'basis' => $storedBasis], $supplierId, $transferBasis, true) && ! ServiceCost::stands($agreedCost, $id, $transferBasis, false)
+    && ! ServiceCost::stands($agreedCost, $supplierId, [...$transferBasis, 'adults' => 3], false), 'An agreed cost stands until the supplier or the service change');
+check(ServiceCost::stands($noCost, $supplierId, $transferBasis, false) && ! ServiceCost::stands($noCost, $supplierId, $transferBasis, true), 'Only assigning again looks for a missing rate');
+check(ServiceCost::stands(null, null, null, true) && ServiceCost::stands(ServiceCost::released(), null, null, false) && ! ServiceCost::stands($agreedCost, null, null, false), 'Only a committed cost is released');
+check(ServiceCost::repeats([...$noCost, 'revision' => 4], $noCost) && ! ServiceCost::repeats($noCost, $agreedCost) && ! ServiceCost::repeats(null, $noCost), 'The same answer is not recorded twice');
 
 echo "Apollo operations domain verified\n";

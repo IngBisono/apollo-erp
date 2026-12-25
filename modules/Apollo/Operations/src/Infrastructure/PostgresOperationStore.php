@@ -50,11 +50,13 @@ final readonly class PostgresOperationStore implements OperationStore
             ];
         }
         $row = $this->database->table('apollo_operations_regularization_events')
-            ->where('operator_id', $operator)->where('operation_id', $operationId)->first();
+            ->where('operator_id', $operator)->where('operation_id', $operationId)->first()
+            ?? $this->database->table('apollo_operations_service_costs')
+                ->where('operator_id', $operator)->where('operation_id', $operationId)->first();
 
         return $row === null ? null : [
             'actor_user_id'       => (int) $row->actor_user_id,
-            'fingerprint'         => $row->fingerprint,
+            'fingerprint'         => (string) $row->fingerprint,
             'actor_membership_id' => $row->actor_membership_id,
         ];
     }
@@ -142,6 +144,23 @@ final readonly class PostgresOperationStore implements OperationStore
             'page'     => $page,
             'has_more' => $page < Operations::MAX_PAGE && count($bundles) > Operations::PAGE_SIZE,
         ];
+    }
+
+    public function suppliedBetween(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array
+    {
+        return $this->bundles($operator, $this->services($operator, $branchId)
+            ->where('m.closed', false)
+            ->whereNotNull('m.supplier_id')
+            ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('m.supplier_id', $supplierId))
+            ->whereRaw('COALESCE((SELECT cost.service_date FROM apollo_operations_service_costs AS cost
+                WHERE cost.operator_id = svc.operator_id AND cost.service_id = svc.id
+                ORDER BY cost.revision DESC LIMIT 1) BETWEEN ? AND ?, true)', [$from, $to]));
+    }
+
+    public function byServiceIds(string $operator, ?string $branchId, array $serviceIds): array
+    {
+        return $serviceIds === [] ? [] : $this->bundles($operator, $this->services($operator, $branchId)
+            ->whereRaw('svc.id = ANY (?::uuid[])', ['{'.implode(',', $serviceIds).'}']));
     }
 
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array

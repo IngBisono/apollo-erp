@@ -12,15 +12,34 @@ use Apollo\Identity\Contracts\OperatorAccess;
 /** Permissions, idempotency and revision control shared by every kind of rate. */
 final readonly class RateLedger
 {
-    private const READ = ['reservations.view', 'sales.view', 'finance.view', 'configuration.manage'];
+    private const SALE_READ = ['reservations.view', 'sales.view', 'finance.view', 'configuration.manage'];
 
-    private const WRITE = ['configuration.manage'];
+    private const SALE_WRITE = ['configuration.manage'];
 
-    public function __construct(private OperatorAccess $access, private ActorNames $actors) {}
+    /** Whoever agrees a cost is not whoever pays it, so paying only allows reading. */
+    private const COST_READ = ['operations.costs', 'finance.payable'];
+
+    private const COST_WRITE = ['operations.costs'];
+
+    /**
+     * @param  non-empty-list<string>  $read
+     * @param  non-empty-list<string>  $write
+     */
+    private function __construct(private OperatorAccess $access, private ActorNames $actors, private array $read, private array $write) {}
+
+    public static function forSales(OperatorAccess $access, ActorNames $actors): self
+    {
+        return new self($access, $actors, self::SALE_READ, self::SALE_WRITE);
+    }
+
+    public static function forCosts(OperatorAccess $access, ActorNames $actors): self
+    {
+        return new self($access, $actors, self::COST_READ, self::COST_WRITE);
+    }
 
     public function readableOperator(): string
     {
-        return $this->access->authorizeAny(self::READ)->operatorId;
+        return $this->access->authorizeAny($this->read)->operatorId;
     }
 
     public function find(RateStore $store, string $id): array
@@ -44,11 +63,11 @@ final readonly class RateLedger
     /** @param callable(AuthorizedActor, ?array): array $save Validates references and records the change. */
     public function apply(RateStore $store, RateCommand $command, callable $save): array
     {
-        $actor = $this->access->authorizeAny(self::WRITE);
+        $actor = $this->access->authorizeAny($this->write);
         $operator = $actor->operatorId;
 
         return $store->atomic($operator, $command->operationId, function () use ($actor, $operator, $store, $command, $save): array {
-            $current = $this->access->authorizeAny(self::WRITE);
+            $current = $this->access->authorizeAny($this->write);
             if ($actor != $current) {
                 throw new AccessDenied;
             }

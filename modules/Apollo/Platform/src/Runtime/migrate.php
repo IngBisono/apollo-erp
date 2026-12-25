@@ -151,6 +151,9 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_transfer_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (excursion_id, shift_id, agency_id, charge_unit, currency, amount, child_amount, infant_amount, max_passengers, unit_name, unit_capacity, starts_on, ends_on, active, revision) ON TABLE public.apollo_rates_excursions TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_excursion_changes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (supplier_id, origin_id, zone_id, mode, vehicle, max_passengers, charge_unit, currency, amount, child_amount, infant_amount, starts_on, ends_on, applies_both_directions, active, revision) ON TABLE public.apollo_rates_supplier_transfers TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (supplier_id, excursion_id, shift_id, charge_unit, currency, amount, child_amount, infant_amount, max_passengers, unit_name, unit_capacity, starts_on, ends_on, active, revision) ON TABLE public.apollo_rates_supplier_excursions TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_supplier_transfer_changes, public.apollo_rates_supplier_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (holder_name, email, phone, adults, children, infants, language, public_notes, internal_notes, source, agency_id, contact_id, agency_reference, representative_user_id, status, status_reason, revision) ON TABLE public.apollo_reservations TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.apollo_reservation_members TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (position, origin_id, destination_id, kind, mode, scheduled_at, business_date, flight, flight_departure_at, lead_name, adults, children, infants, zone_id, rate_status, rate_id, rate_revision, rate_amount, rate_child_amount, rate_infant_amount, rate_charge_unit, rate_currency, rate_vehicle, rate_max_passengers, total_amount, total_status) ON TABLE public.apollo_reservation_routes TO '.$role);
@@ -166,7 +169,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_services, public.apollo_operations_mission_services, public.apollo_operations_mission_stops TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, closed, closed_cause, closed_scheduled_at, assignment_kind, supplier_id, driver_name, vehicle_label, driver_id, vehicle_id, no_show_evidence, revision) ON TABLE public.apollo_operations_missions TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events, public.apollo_operations_service_costs TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, phone, languages, license_expires_on, active, unavailability, revision) ON TABLE public.apollo_operations_drivers TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, plate, vehicle_type, passenger_capacity, luggage_capacity, active, unavailability, revision) ON TABLE public.apollo_operations_vehicles TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_fleet_changes TO '.$role);

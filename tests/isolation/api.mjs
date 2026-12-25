@@ -781,6 +781,50 @@ route('get', excursionRatePath + '/{id}/history', async local => {
 }, (local, other) => equivalent(id => admin(local, 'get', excursionRatePath + '/' + id + '/history'),
   other.excursions.rateId, absent.membership, 404, 'not_found'));
 
+for (const kind of ['transfers', 'excursions']) {
+  const path = '/rates/supplier-' + kind;
+  const key = 'supplier-' + kind;
+  const service = local => kind === 'transfers'
+    ? { ...rateBody(local.rates), child_amount: null, infant_amount: null }
+    : (({ agency_id: _agency, ...body }) => body)(excursionRateBody(local.excursions));
+  const body = (local, supplier, revision = 0) => ({
+    ...service(local), operation_id: randomUUID(), expected_revision: revision, supplier_id: supplier, amount: revision === 0 ? '30.00' : '35.00',
+  });
+  const supplier = installation => installation.supplierRates[kind];
+  const entry = installation => path + '/' + installation.supplierRates[key];
+  const rejectTarget = (local, other, method, tail = '') => equivalent(
+    id => admin(local, method, path + '/' + id + tail, method === 'patch' ? body(local, supplier(local), 1) : undefined),
+    other.supplierRates[key], absent.membership, 404, 'not_found',
+  );
+  route('post', path, async local => {
+    local.supplierRates ??= {};
+    local.supplierRates[kind] = expect(await admin(local, 'post', '/parties/suppliers', {
+      operation_id: randomUUID(), expected_revision: 0, active: true, partner: { name: 'Synthetic isolation rated supplier ' + kind },
+      services: [kind === 'transfers' ? 'transport' : 'excursion'],
+    }), 200).id;
+    const input = body(local, supplier(local));
+    assert.equal(expect(await admin(local, 'post', path, input), 200).id, input.operation_id);
+    local.supplierRates[key] = input.operation_id;
+  }, async (local, other) => {
+    await foreignActor('post', path, () => body(local, supplier(local)))(local, other);
+    await equivalent(id => admin(local, 'post', path, body(local, id)), supplier(other), absent.membership, 422, 'validation_failed');
+  });
+  route('get', path, async local => {
+    assert.deepEqual(expect(await admin(local, 'get', path), 200).map(row => row.id), [local.supplierRates[key]]);
+  }, foreignActor('get', path));
+  route('get', path + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'get', entry(local)), 200).amount, '30.00');
+  }, (local, other) => rejectTarget(local, other, 'get'));
+  route('patch', path + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'patch', entry(local), body(local, supplier(local), 1)), 200).revision, 2);
+  }, (local, other) => rejectTarget(local, other, 'patch'));
+  route('get', path + '/{id}/history', async local => {
+    const history = expect(await admin(local, 'get', entry(local) + '/history'), 200);
+    assert.deepEqual(history.map(change => change.after.amount), ['35.00', '30.00']);
+    assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+  }, (local, other) => rejectTarget(local, other, 'get', '/history'));
+}
+
 const operationsPath = '/operations';
 route('get', operationsPath + '/services', async local => {
   const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);
@@ -888,6 +932,32 @@ route('get', operationsPath + '/services/{id}/events', async local => {
   assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/events`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
+
+route('get', operationsPath + '/services/{id}/costs', async local => {
+  const entries = expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/costs`), 200);
+  assert.ok(entries.every(entry => entry.supplier_name !== undefined && !('actor_user_id' in entry)));
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/costs`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('get', operationsPath + '/services/{id}/cost-options', async local => {
+  const response = await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/cost-options`);
+  assert.ok([200, 409].includes(response.status));
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/cost-options`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('post', operationsPath + '/services/{id}/costs', async local => {
+  const response = await admin(local, 'post', `${operationsPath}/services/${local.operations.serviceId}/costs`, {
+    operation_id: randomUUID(), expected_revision: 0, rate_id: local.supplierRates['supplier-transfers'], reason: 'Synthetic isolation',
+  });
+  assert.ok([409, 422].includes(response.status));
+}, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/services/${id}/costs`, {
+  operation_id: randomUUID(), expected_revision: 0, rate_id: other.supplierRates['supplier-transfers'],
+}), other.operations.serviceId, absent.membership, 404, 'not_found'));
+const costPeriod = operationsPath + '/service-costs?from=2031-01-01&to=2031-01-31';
+route('get', operationsPath + '/service-costs', async local => {
+  assert.ok(Array.isArray(expect(await admin(local, 'get', costPeriod), 200)));
+}, async (local, other) => {
+  await foreignActor('get', costPeriod)(local, other);
+  assert.deepEqual(expect(await admin(local, 'get', costPeriod + '&supplier_id=' + other.excursions.supplierId), 200), []);
+});
 
 const fleetBody = {
   drivers: revision => ({ operation_id: randomUUID(), expected_revision: revision, name: 'Chofer aislado', phone: null,

@@ -154,6 +154,28 @@ Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que d
 
 En las tarifas de traslado, `child_amount` e `infant_amount` se envían juntos. Omitir ambos al editar conserva los importes guardados y `null` los borra. `null` significa «sin declarar» y `0.00`, gratis.
 
+## Tarifas acordadas con proveedores
+
+`/rates/supplier-transfers` y `/rates/supplier-excursions` guardan lo que cobra cada proveedor, en tablas propias y con los mismos términos que las tarifas de venta, con `supplier_id` en lugar de `agency_id`. Las leen `operations.costs` y `finance.payable`; solo `operations.costs` las crea y las revisa. Admiten `USD` y `DOP`, las monedas de Finanzas. Todos los campos son obligatorios y usan `null` para los opcionales.
+
+Dos tarifas activas del mismo proveedor y servicio no comparten fechas, tampoco en monedas distintas: responde `409 rate_overlap` con `existing_id`. Una tarifa nueva o activa exige un proveedor disponible que preste ese servicio. Si el proveedor se desactiva después, sus tarifas se conservan y se pueden retirar.
+
+Otros módulos preguntan el costo por el contrato interno `Apollo\Rates\Contracts\SupplierCosts`, que no tiene ruta HTTP. Responde `agreed` con la tarifa, su revisión y el desglose; `none` si no hay tarifa, o `ambiguous` con todas las que encajan si la preferencia de las tarifas de venta no decide. Nunca estima ni elige.
+
+## Costo comprometido con el proveedor
+
+Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. La asignación nunca se bloquea por falta de tarifa: el costo queda en `none`, `rule_pending` o `ambiguous`, sin importe.
+
+Si cambian el proveedor, la fecha, los pasajeros o la ruta se añade otro costo y el anterior queda en el historial. Revisar la tarifa después no altera lo comprometido. Volver a asignar el mismo proveedor busca tarifa otra vez solo si aún no había un importe. Quitar el proveedor o retirar el servicio añade `released`.
+
+`GET /operations/services/{id}/costs` devuelve el costo vigente y su historial, y `GET /operations/service-costs` los servicios de proveedores de un período. Ambas exigen `operations.costs`. Ninguna otra respuesta de Operaciones, Reservaciones o el voucher incluye el costo.
+
+Si una tarifa se cobra por unidad y la venta también, con la misma unidad, el costo usa las unidades vendidas. En los demás casos, o si las vendidas no alcanzan, usa el mínimo que cubre a los pasajeros. `quantity_source` dice cuál (`sold` o `minimum`). La regla está solo en `SupplierExcursionSearch` y `ResolveSupplierCosts`. Reservaciones publica el número y el nombre de las unidades, nunca el precio de venta.
+
+Con `operations.costs` se puede elegir la tarifa a mano: `GET /operations/services/{id}/cost-options` da las que encajan y `POST /operations/services/{id}/costs` fija una. Sirve para un costo `ambiguous`, para una tarifa acordada después y para un servicio ya completado. Nunca se escribe un importe ni cambia la asignación o el estado operativo. Exige la revisión esperada del costo, es idempotente y pide `reason` si ya había un importe. Finanzas todavía no puede bloquear un costo liquidado; cuando exista esa liquidación, la comprobación va en `CommittedCosts::record`, la única vía de escritura.
+
+Finanzas lee los servicios por proveedor, con su estado operativo y su costo, por el contrato interno `Apollo\Operations\Contracts\SupplierServices`. Es de solo lectura y no tiene ruta HTTP.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`
