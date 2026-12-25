@@ -238,7 +238,13 @@ test("chooses a unit rate with the keyboard and asks again when the edit or the 
   await expect(page.getByText(/360\.00 USD → 475\.00 USD/)).toBeVisible();
   await inspectRates(page, "historial");
   const stored = await page.evaluate(() =>
-    JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
+    // Without the host: its random port may contain the same digits as a price.
+    JSON.stringify([
+      location.pathname + location.search + location.hash,
+      history.state,
+      { ...localStorage },
+      { ...sessionStorage },
+    ]),
   );
   expect(stored).not.toMatch(/475|360\.00|Pasajera/);
 });
@@ -325,6 +331,11 @@ function parseToUnicodeCMap(cmapText: string): Map<string, string> {
     }
   }
   return map;
+}
+
+/** Where a printed line breaks depends on the fonts of each system. */
+function withoutSpaces(text: string) {
+  return text.replace(/\s/g, "");
 }
 
 function inspectGeneratedPdf(pdfBuffer: Buffer): { pageCount: number; text: string } {
@@ -557,11 +568,11 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   });
   const pdfReport = inspectGeneratedPdf(pdfBuffer);
   expect(pdfReport.pageCount).toBeGreaterThan(1);
-  expect(pdfReport.text).toContain(LAST_LONG_VOUCHER_MEMBER);
-  expect(pdfReport.text).toContain("Indicacion operativa 16:");
-  expect(pdfReport.text).not.toContain("NOTA SECRETA R0003");
-  expect(pdfReport.text).not.toContain("Cerrar sesión");
-  expect(pdfReport.text).not.toContain("85.00 USD");
+  expect(withoutSpaces(pdfReport.text)).toContain(withoutSpaces(LAST_LONG_VOUCHER_MEMBER));
+  expect(withoutSpaces(pdfReport.text)).toContain(withoutSpaces("Indicacion operativa 16:"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("NOTA SECRETA R0003"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("Cerrar sesión"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("85.00 USD"));
 
   // Accessibility + 320px dark mode check
   await page.getByRole("link", { name: "Volver al listado" }).click();
@@ -965,10 +976,10 @@ test.describe("calendar and search", () => {
     await expect(page.getByRole("heading", { name: "Reservaciones" })).not.toBeVisible();
     const report = inspectGeneratedPdf(await page.pdf({ format: "A4" }));
     expect(report.pageCount).toBeGreaterThan(1);
-    expect(report.text).toContain(LAST_LONG_VOUCHER_MEMBER);
-    expect(report.text).toContain("Indicacion operativa 16:");
-    expect(report.text).not.toContain("NOTA SECRETA R0003");
-    expect(report.text).not.toContain("Datos para el equipo");
+    expect(withoutSpaces(report.text)).toContain(withoutSpaces(LAST_LONG_VOUCHER_MEMBER));
+    expect(withoutSpaces(report.text)).toContain(withoutSpaces("Indicacion operativa 16:"));
+    expect(withoutSpaces(report.text)).not.toContain(withoutSpaces("NOTA SECRETA R0003"));
+    expect(withoutSpaces(report.text)).not.toContain(withoutSpaces("Datos para el equipo"));
   });
 });
 
