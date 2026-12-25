@@ -18,6 +18,8 @@ final readonly class PostEntry
 {
     private const WRITE = ['finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund', 'approvals.manager'];
 
+    private const DIFFERENCE = 'exchange_difference';
+
     public function __construct(
         private FinanceOperations $operations,
         private EntryStore $entries,
@@ -28,25 +30,74 @@ final readonly class PostEntry
 
     public function post(string $operationId, EntryDraft $draft): array
     {
-        return $this->write($operationId, $draft, null, 0);
+        return $this->write($operationId, $draft, [], function (string $operator) use ($draft): array {
+            $rate = $draft->currency === EntryDraft::LOCAL_CURRENCY ? null
+                : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.');
+
+            return [$rate, $draft->pesos(self::rate($rate))];
+        });
     }
 
     /**
      * Takes back all or part of an entry at its own rate, whatever the rate of the new date.
      *
-     * @param  int  $reversed  Cents taken back before. With them, the pesos of every part add up to the original.
+     * @param  int  $settled  Cents of its document already taken back or paid. With them, the pesos of every part add up to the original.
      */
-    public function reverse(string $operationId, EntryDraft $draft, string $entryId, int $reversed): array
+    public function reverse(string $operationId, EntryDraft $draft, string $entryId, int $settled): array
     {
-        return $this->write($operationId, $draft, $entryId, $reversed);
+        return $this->write($operationId, $draft, ['reverses_entry_id' => $entryId], function (string $operator) use ($draft, $entryId, $settled): array {
+            $rate = $this->rateOf($operator, $entryId, $draft->currency);
+
+            return [$rate, $draft->pesos(self::rate($rate), $settled)];
+        }, ['settled' => $settled]);
     }
 
-    private function write(string $operationId, EntryDraft $draft, ?string $reverses, int $reversed): array
+    /**
+     * Moves an amount between an advance, at the rate of its receipt, and a receivable, at the one of its invoice.
+     * The difference in pesos is not worth any dollar.
+     *
+     * @param  EntryDraft  $draft  The line of the advance and then the one of the receivable.
+     * @param  int  $used  Cents of the receipt that precede the amount.
+     * @param  int  $settled  Cents of the invoice that precede the amount.
+     */
+    public function settle(string $operationId, EntryDraft $draft, string $receiptEntryId, int $used, string $invoiceEntryId, int $settled): array
     {
-        $intent = $reverses === null ? $draft->fields() : [...$draft->fields(), 'reverses' => $reverses, 'reversed' => $reversed];
-        $operation = FinanceOperation::create($operationId, 'entry', 'posted', $intent);
+        return $this->write($operationId, $draft, ['receipt_entry_id' => $receiptEntryId, 'invoice_entry_id' => $invoiceEntryId],
+            function (string $operator) use ($draft, $receiptEntryId, $used, $invoiceEntryId, $settled): array {
+                $rate = $this->rateOf($operator, $receiptEntryId, $draft->currency);
+                $pesos = static fn (?array $rate, int $index, int $preceding): int => self::rate($rate)?->allocate([$draft->lines[$index]->cents], $preceding)[0] ?? $draft->lines[$index]->cents;
 
-        return $this->operations->run($operation, self::WRITE, function (AuthorizedActor $actor) use ($operationId, $draft, $reverses, $reversed): array {
+                return [$rate, [$pesos($rate, 0, $used), $pesos($this->rateOf($operator, $invoiceEntryId, $draft->currency), 1, $settled)]];
+            }, ['used' => $used, 'settled' => $settled]);
+    }
+
+    /** @return ?array{id: string, rate: string} */
+    private function rateOf(string $operator, string $entryId, string $currency): ?array
+    {
+        $entry = $this->entries->find($operator, null, $entryId) ?? throw new FinanceNotFound;
+        if ($entry['currency'] !== $currency) {
+            throw new FinanceConflict('It keeps the currency of its entry.');
+        }
+
+        return $entry['rate_id'] === null ? null : ['id' => $entry['rate_id'], 'rate' => $entry['rate']];
+    }
+
+    /** @param ?array{id: string, rate: string} $rate */
+    private static function rate(?array $rate): ?ExchangeRate
+    {
+        return $rate === null ? null : new ExchangeRate($rate['rate']);
+    }
+
+    /**
+     * @param  array<string, string>  $links  Entries it depends on.
+     * @param  callable(string): array{?array{id: string, rate: string}, list<int>}  $value  Rate it keeps and pesos of every line.
+     * @param  array<string, int>  $preceding
+     */
+    private function write(string $operationId, EntryDraft $draft, array $links, callable $value, array $preceding = []): array
+    {
+        $operation = FinanceOperation::create($operationId, 'entry', 'posted', [...$draft->fields(), ...$links, ...$preceding]);
+
+        return $this->operations->run($operation, self::WRITE, function (AuthorizedActor $actor) use ($operationId, $draft, $links, $value): array {
             if ($actor->branchId !== null && $actor->branchId !== $draft->branchId) {
                 throw new AccessDenied;
             }
@@ -59,17 +110,8 @@ final readonly class PostEntry
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
                 throw new FinanceConflict('The month is not open.');
             }
-            $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, $draft->accounts());
-            $original = $reverses === null ? null : $this->entries->find($operator, null, $reverses) ?? throw new FinanceNotFound;
-            if ($original !== null && $original['currency'] !== $draft->currency) {
-                throw new FinanceConflict('A reversal keeps the currency of its entry.');
-            }
-            $rate = match (true) {
-                $draft->currency === EntryDraft::LOCAL_CURRENCY => null,
-                $original !== null                              => ['id' => $original['rate_id'], 'rate' => $original['rate']],
-                default                                         => $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.'),
-            };
-            $pesos = $draft->pesos($rate === null ? null : new ExchangeRate($rate['rate']), $reversed);
+            $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, [...$draft->accounts(), self::DIFFERENCE]);
+            [$rate, $pesos] = $value($operator);
             $lines = [];
             foreach ($draft->lines as $index => $line) {
                 $account = $target['accounts'][$line->account] ?? throw new FinanceConflict('Unknown account role.');
@@ -82,6 +124,13 @@ final readonly class PostEntry
                     'amount'     => $line->debit ? $line->cents : -$line->cents,
                 ];
             }
+            $difference = array_sum(array_column($lines, 'debit')) - array_sum(array_column($lines, 'credit'));
+            if ($difference !== 0) {
+                $lines[] = [
+                    'account_id' => $target['accounts'][self::DIFFERENCE]['account_id'] ?? throw new FinanceConflict('Unknown account role.'), 'label' => 'Diferencia de cambio',
+                    'debit'      => max(-$difference, 0), 'credit' => max($difference, 0), 'amount' => 0,
+                ];
+            }
             $posted = $this->ledger->post(new LedgerPosting($company, $actor->userId,
                 $target['journal_id'] ?? throw new FinanceConflict('Unknown journal role.'),
                 $draft->date->value, $draft->currency, $draft->description, $lines));
@@ -89,7 +138,7 @@ final readonly class PostEntry
                 'id'        => $operationId, 'move_id' => $posted['move_id'], 'number' => $posted['number'], 'journal' => $draft->journal,
                 'branch_id' => $draft->branchId, 'entry_date' => $draft->date->value, 'currency' => $draft->currency,
                 'rate_id'   => $rate['id'] ?? null, 'rate' => $rate['rate'] ?? null,
-                ...($reverses === null ? [] : ['reverses_entry_id' => $reverses]),
+                ...$links,
             ];
             $this->entries->seal($operator, $entry);
 

@@ -11,6 +11,8 @@ return [
     'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries, public.apollo_finance_invoices, public.apollo_finance_invoice_lines',
     'SELECT, INSERT ON TABLE public.apollo_finance_credit_requests, public.apollo_finance_credit_notes, public.apollo_finance_credit_note_lines',
     'SELECT, INSERT ON TABLE public.apollo_finance_invoice_documents, public.apollo_finance_credit_note_documents',
+    'SELECT, INSERT ON TABLE public.apollo_finance_receipts, public.apollo_finance_receipt_reversals',
+    'SELECT, INSERT ON TABLE public.apollo_finance_receipt_applications, public.apollo_finance_receipt_releases',
     'SELECT, INSERT, UPDATE (rate, status, revision) ON TABLE public.apollo_finance_exchange_rates',
     'SELECT, INSERT, UPDATE (status, revision) ON TABLE public.apollo_finance_periods',
     'SELECT, INSERT, UPDATE (status, decided_by_user_id, decided_by_membership_id, decided_at, revision) ON TABLE public.apollo_finance_approvals',

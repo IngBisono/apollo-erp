@@ -15,6 +15,7 @@ use Apollo\Finance\Domain\Fortnight;
 use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
 use Apollo\Platform\Documents\PdfPrinter;
 
@@ -29,6 +30,20 @@ check(Cents::parse('9999999999.99') === 999_999_999_999 && Cents::format(-105) =
 foreach (['1', '1.5', '1.005', '01.00', '-1.00', '1e2', "1.00\n", '10000000000.00', '1,000.00'] as $amount) {
     fails(fn () => Cents::parse($amount), $invalid);
 }
+
+// Money received: one customer, cash in a cash box and the rest in a bank with its reference, and never a card number.
+$receipt = static fn (array $change = []): ReceiptDraft => new ReceiptDraft(...[...['agencyId' => '11111111-1111-4111-8111-111111111111', 'reservationId' => null, 'branchId' => 'branch-a',
+    'method'                                                                                   => 'transfer', 'currency' => 'USD', 'amount' => '10.00', 'date' => BusinessDate::on('2026-12-05'), 'reference' => ' TRX-1 '], ...$change]);
+check($receipt()->reference === 'TRX-1' && $receipt(['method' => 'cash', 'reference' => null])->reference === null, 'The reference is optional in cash');
+check([ReceiptDraft::box('cash', 'DOP'), ReceiptDraft::box('transfer', 'USD'), ReceiptDraft::box('terminal', 'DOP')] === ['cash_dop', 'bank_usd', 'bank_dop'], 'Where each method enters');
+foreach ([['reference' => null], ['method' => 'terminal', 'reference' => null], ['reference' => ' '], ['agencyId' => null], ['reservationId' => '22222222-2222-4222-8222-222222222222'], ['amount' => '0.00'], ['amount' => '-1.00'],
+    ['currency' => 'EUR'], ['method'       => 'cheque'], ['branchId' => 'Sucursal 1'], ['reference' => '4242424242424242'], ['reference' => 'Visa 4242 4242 4242 4242'], ['reference' => '3782-822463-10005']] as $change) {
+    fails(fn () => $receipt($change), $invalid);
+}
+foreach (['4242424242424241', '20261205000123456', 'Lote 12 · 4242', '001-1234567-8'] as $reference) {
+    check($receipt(['reference' => $reference])->reference === $reference, 'Not a card: '.$reference);
+}
+check(BusinessDate::on('2026-12-05')->orLater('2026-12-06')->value === '2026-12-06' && BusinessDate::on('2026-12-05')->orLater('2026-12-04')->value === '2026-12-05', 'The later day');
 
 // The accounting day is the one of Santo Domingo, also at the end of the year.
 check(BusinessDate::at(new DateTimeImmutable('2027-01-01T03:59:59Z'))->value === '2026-12-31', 'Still the previous year');
@@ -102,7 +117,7 @@ check($derived->operationId !== $id && $derived == FinanceOperation::derived($id
 // The provisional catalog creates cash and banks per branch.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
 $catalog = new LedgerCatalog($chart, ['punta-cana', 'santo-domingo']);
-check(count($catalog->accounts) === 5 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
+check(count($catalog->accounts) === 6 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);

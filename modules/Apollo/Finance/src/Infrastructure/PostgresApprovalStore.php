@@ -29,10 +29,18 @@ final readonly class PostgresApprovalStore implements ApprovalStore
     {
         $rows = $this->approvals($operator)->where(array_intersect_key($filters, ['status' => true]))
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->whereRaw(<<<'SQL'
-                (kind <> 'credit_note' OR EXISTS (SELECT 1 FROM apollo_finance_credit_requests r
-                    JOIN apollo_finance_invoices i ON i.operator_id = r.operator_id AND i.id = r.invoice_id
-                    WHERE r.operator_id = apollo_finance_approvals.operator_id AND r.id = apollo_finance_approvals.subject_id AND i.branch_id = ?))
-                SQL, [$branchId]))
+                CASE kind
+                    WHEN 'credit_note' THEN EXISTS (SELECT 1 FROM apollo_finance_credit_requests r
+                        JOIN apollo_finance_invoices i ON i.operator_id = r.operator_id AND i.id = r.invoice_id
+                        WHERE r.operator_id = apollo_finance_approvals.operator_id AND r.id = apollo_finance_approvals.subject_id AND i.branch_id = ?)
+                    WHEN 'receipt_reversal' THEN EXISTS (SELECT 1 FROM apollo_finance_receipts r
+                        WHERE r.operator_id = apollo_finance_approvals.operator_id AND r.id = apollo_finance_approvals.subject_id AND r.branch_id = ?)
+                    WHEN 'application_release' THEN EXISTS (SELECT 1 FROM apollo_finance_receipt_applications a
+                        JOIN apollo_finance_receipts r ON r.operator_id = a.operator_id AND r.id = a.receipt_id
+                        JOIN apollo_finance_invoices i ON i.operator_id = a.operator_id AND i.id = a.invoice_id
+                        WHERE a.operator_id = apollo_finance_approvals.operator_id AND a.id = apollo_finance_approvals.subject_id AND r.branch_id = ? AND i.branch_id = ?)
+                    ELSE true END
+                SQL, [$branchId, $branchId, $branchId, $branchId]))
             ->orderByDesc('requested_at')->orderBy('id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
