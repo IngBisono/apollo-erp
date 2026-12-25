@@ -348,6 +348,8 @@ const sampleVoucher: ReservationVoucher = {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
       flight_departure_at: null,
+      lead_name: null,
+      passengers: null,
     },
   ],
 };
@@ -410,10 +412,12 @@ function renderWithReservationRouter(
     setSearch: (next: ReservationsUrlSearch) => void;
   }) => ReactNode,
   initialEntry = "/app/reservaciones",
+  prepare?: (queryClient: QueryClient) => void,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
+  prepare?.(queryClient);
   const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
   const renderComponent = () => <ReservationRouterHarness renderUi={ui} />;
   const routes = [
@@ -887,6 +891,38 @@ describe("F22c excursion reservations", () => {
     await user.click(save());
     await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
   });
+
+  it.each(["availability", "rates"])(
+    "holds the save until the %s arrive instead of refusing it",
+    async (missing) => {
+      const { user, excursionsApi, getExcursionRateOptions, createReservation } = open();
+      await fill(user);
+      let answer = () => {};
+      const waiting = new Promise<void>((resolve) => (answer = resolve));
+      const held =
+        <T,>(value: T) =>
+        () =>
+          waiting.then(() => value);
+      if (missing === "rates") getExcursionRateOptions.mockImplementation(held({ data: [] }));
+      else
+        vi.mocked(excursionsApi.checkAvailability).mockImplementation(
+          held({
+            excursion_id: EXCURSION_ID,
+            date: EXCURSION_DATE,
+            available: true,
+            reasons: [],
+            shifts: [EXCURSION_SHIFT],
+          }),
+        );
+      fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
+      await waitFor(() => expect(save().getAttribute("aria-busy")).toBe("true"));
+      answer();
+      await waitFor(() => expect(save().getAttribute("aria-busy")).not.toBe("true"));
+      await user.click(await confirmation());
+      await user.click(save());
+      await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    },
+  );
 
   it("keeps the configured pickup on screen while availability reloads", async () => {
     const { user, excursionsApi } = open();
@@ -2622,7 +2658,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
       [es.reservations.voucher.email, "elena@example.invalid"],
       [es.reservations.voucher.languages, "Español"],
       [es.reservations.voucher.members, "Marco Navarro, Lucas Navarro"],
-      [es.reservations.voucher.passengers, "2 Adulto · 1 Niño · 0 Infante"],
+      [es.reservations.voucher.passengers, "2 adultos · 1 niño"],
     ])
       expect(within(voucherSection).getByText(label).nextElementSibling?.textContent).toBe(value);
     expect(within(voucherSection).getByText(/Por: Usuario Sintético/)).toBeTruthy();
@@ -2877,6 +2913,45 @@ describe("Review points 1 to 10 on #203", () => {
     expect(reviseReservation.mock.calls[0][3].holder_name).toBe("Elena Navarro Gil");
   });
 
+  it("opens the edit form with the current version, not with the copy another screen left", async () => {
+    const current = { ...sampleReservation, revision: 2, holder_name: "Elena Gil" };
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockResolvedValue({ ...current, revision: 3 });
+    const mocks = buildMockApis({
+      reservations: { getReservation: vi.fn().mockResolvedValue(current), reviseReservation },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+      (queryClient) =>
+        queryClient.setQueryData(
+          scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+          sampleReservation,
+        ),
+    );
+    const holder = await screen.findByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.holder_name,
+    );
+    expect(holder.value).toBe("Elena Gil");
+    await userEvent.type(holder, " Ruiz");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: es.catalog.actions.save });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    await userEvent.click(save);
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(reviseReservation.mock.calls[0][3].expected_revision).toBe(2);
+  });
+
   it("Point 2: background detail refetch with revision +1 preserves typed draft and sends pinned base expected_revision", async () => {
     const getReservation = vi
       .fn<ReservationsApi["getReservation"]>()
@@ -2988,7 +3063,9 @@ describe("Review points 1 to 10 on #203", () => {
     const rulePendingCreated: Reservation = {
       ...sampleReservation,
       code: "R-0105",
+      // The first route has its price; the second one is what the notice has to talk about.
       routes: [
+        sampleReservation.routes[0],
         {
           ...sampleReservation.routes[0],
           total: null,
@@ -3577,7 +3654,9 @@ describe("Review points 1 to 10 on #203", () => {
     await queryClient.refetchQueries({
       queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
     });
-    expect(await screen.findByText(es.reservations.notFoundTitle)).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: es.reservations.notFoundTitle }),
+    ).toBeTruthy();
   });
 
   it("shows single-field 409 conflict diffs for phone-only change, contact-only change, and full comparison fields", async () => {
@@ -3859,6 +3938,8 @@ describe("Review points 1 to 10 on #203", () => {
         scheduled_at: routeItem.scheduled_at,
         flight: routeItem.flight,
         flight_departure_at: routeItem.flight_departure_at,
+        lead_name: null,
+        passengers: null,
       })),
     };
 
@@ -4331,6 +4412,66 @@ describe("Review points 1 to 10 on #203", () => {
     }
   });
 
+  it("names the page when the reservation to edit does not exist", async () => {
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi
+          .fn()
+          .mockRejectedValue(new ApiRequestError(404, "not_found", "Recurso no encontrado.")),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: es.reservations.notFoundTitle }),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ["nothing", null, null, []],
+    ["the person in charge", "Luis Ruta", null, ["Encargado: Luis Ruta"]],
+    [
+      "the passengers",
+      null,
+      { adults: 1, children: 2, infants: 1 },
+      ["Pasajeros: 1 adulto · 2 niños · 1 infante"],
+    ],
+    [
+      "both",
+      "Luis Ruta",
+      { adults: 3, children: 0, infants: 0 },
+      ["Encargado: Luis Ruta", "Pasajeros: 3 adultos"],
+    ],
+  ] as const)(
+    "prints on a voucher route what it changes: %s",
+    (_case, lead_name, passengers, expected) => {
+      render(
+        <ReservationVoucherPreview
+          voucher={{
+            ...sampleVoucher,
+            routes: [{ ...sampleVoucher.routes[0], lead_name, passengers }],
+          }}
+        />,
+      );
+      const rows = [...document.querySelectorAll(".voucher-route-card dl > div")].map(
+        (row) => `${row.querySelector("dt")?.textContent}: ${row.querySelector("dd")?.textContent}`,
+      );
+      expect(rows.slice(2)).toEqual(expected);
+    },
+  );
+
   it("renders both route cards cleanly in ReservationVoucherPreview when two routes share identical time, mode and places", () => {
     const identicalRoute = {
       kind: "arrival" as const,
@@ -4342,6 +4483,8 @@ describe("Review points 1 to 10 on #203", () => {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
       flight_departure_at: null,
+      lead_name: null,
+      passengers: null,
     };
     const errorSpy = vi.spyOn(console, "error");
     try {

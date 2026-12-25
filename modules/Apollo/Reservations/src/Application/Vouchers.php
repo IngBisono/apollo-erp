@@ -19,7 +19,7 @@ final readonly class Vouchers
     private const READ = ['reservations.view'];
 
     /** Raise it when the printed design changes, so the next download is issued again. */
-    private const TEMPLATE = 1;
+    private const TEMPLATE = 2;
 
     public function __construct(
         private OperatorAccess $access,
