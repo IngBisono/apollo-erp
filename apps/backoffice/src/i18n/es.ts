@@ -2346,6 +2346,8 @@ export const es = {
       routeReviewBlockedTitle: "La asignación actual ya no sirve para este cambio",
       routeReviewBlockedDriver: (name: string, reasons: string) => `Chofer ${name}: ${reasons}.`,
       routeReviewBlockedVehicle: (name: string, reasons: string) => `Vehículo ${name}: ${reasons}.`,
+      routeReviewTypedAssignment: (driverName: string, vehicleLabel: string) =>
+        `Asignación en texto libre (${driverName} · ${vehicleLabel}): no se pueden comprobar capacidad, licencia ni horario.`,
       routeReviewBlockedHint:
         "No es posible mantener esta asignación con la nueva programación. Pulsa «Cambiar asignación» para elegir otro chofer o vehículo.",
       routeReviewWarningsNotice: (warnings: string) =>

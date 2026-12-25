@@ -1732,6 +1732,49 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
     });
   });
 
+  it("blocks Confirmar cambio de ruta for a typed assignment and offers Cambiar asignación", async () => {
+    const legacyService = makeTransferService({
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: { kind: "own", driver_name: "Pedro Manual", vehicle_label: "Van sin registro" },
+      attention: ["route_changed"],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(String(input), init);
+        return new URL(req.url).pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`
+          ? jsonResponse({ data: legacyService })
+          : jsonResponse({ data: [], page: 1, has_more: false });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+    const reviewButtons = await screen.findAllByRole("button", {
+      name: es.operations.actions.reviewChange,
+    });
+    await user.click(reviewButtons[0]);
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(
+      await within(dialog).findByText(
+        es.operations.assignment.routeReviewTypedAssignment("Pedro Manual", "Van sin registro"),
+      ),
+    ).toBeTruthy();
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: es.operations.actions.keepAssignment,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      within(dialog).getByRole("button", { name: es.operations.actions.changeAssignment }),
+    ).toBeTruthy();
+  });
+
   it("requires overlap checkbox and reason in Confirmar cambio de ruta for reason_required resources and sends accept_overlap: true", async () => {
     const routeChangedService = makeTransferService({
       revision: 4,
