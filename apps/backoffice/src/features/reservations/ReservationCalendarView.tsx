@@ -106,12 +106,14 @@ export function ReservationCalendarView({
     enabled: day !== "",
   });
 
-  // The services appear below the grid: take the user there after choosing a day.
+  // The services appear below the grid: take the user there after choosing a day. Changing page
+  // disables the pager while it loads, which would otherwise drop the focus on the document.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page only decides when to run.
   useEffect(() => {
     if (!day || !focusDay.current) return;
     focusDay.current = false;
     dayHeadingRef.current?.focus();
-  }, [day]);
+  }, [day, page]);
 
   const showMonth = (nextMonth: string) =>
     onSearchChange({ ...search, month: nextMonth, day: "", day_page: 1 });
@@ -307,7 +309,10 @@ export function ReservationCalendarView({
                 ? {
                     page: dayQuery.data.page,
                     hasMore: dayQuery.data.has_more,
-                    onPageChange: (day_page) => onSearchChange({ ...search, day_page }),
+                    onPageChange: (day_page) => {
+                      focusDay.current = true;
+                      onSearchChange({ ...search, day_page });
+                    },
                     disabled: dayQuery.isFetching,
                   }
                 : undefined

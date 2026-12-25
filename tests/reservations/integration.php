@@ -1601,4 +1601,6 @@ try {
     DB::rollBack();
 }
 
+require __DIR__.'/calendar-volume.php';
+
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";
