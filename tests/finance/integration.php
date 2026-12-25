@@ -503,8 +503,9 @@ $runtimeDeposit = $deposit(['branchId' => 'branch-a', 'date' => '2031-12-05', 'a
 $decide($second, $deposits->requestReversal($uuid(), $runtimeDeposit['id'], 1, 'Motivo')['id'], true);
 $runtimeClosing = $count('2031-12-05', '0.00', 'Motivo', 'branch-a');
 $decide($second, $closings->find($runtimeClosing['id'])['adjustment']['approval_id'], true);
+check($treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role reads what moved a box');
 $decide($second, $closings->requestReopening($uuid(), $runtimeClosing['id'], 1, 'Motivo')['id'], true);
-check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
+check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] === [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));

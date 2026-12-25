@@ -110,6 +110,12 @@ fails(fn () => $count('2031-12-19', '40.00'), InvalidArgumentException::class);
 fails(fn () => $count('2031-12-16', '40.00', branch: 'branch-z'), FinanceConflict::class);
 $boxOf = static fn (string $currency = 'DOP', string $type = 'cash'): array => array_values(array_filter($treasury->boxes(), static fn (array $box): bool => [$box['branch_id'], $box['type'], $box['currency']] === ['branch-b', $type, $currency]))[0];
 check([$boxOf()['balance'], $boxOf()['balance_date']] === [null, null] && $boxOf(type: 'bank') === ['branch_id' => 'branch-b', 'type' => 'bank', 'currency' => 'DOP', 'balance_date' => '2031-12-18', 'balance' => $inBox('bank_dop')], 'A box that was never closed does not tell its balance: '.json_encode($treasury->boxes()));
+foreach ([[], ['from' => '2031-12-01'], ['from' => '2031-12-10', 'to' => '2031-12-15']] as $dates) {
+    foreach ([1, 2] as $page) {
+        check($treasury->movements(new TreasuryBox('branch-b', 'cash', 'DOP'), $dates, $page) === ['data' => [], 'page' => $page, 'has_more' => false], 'Nor what moved it');
+    }
+}
+check($treasury->movements(new TreasuryBox('branch-b', 'bank', 'DOP'), [], 1)['data'] !== [], 'A bank does');
 $exact = $uuid();
 $closed = $count('2031-12-15', '0.00', id: $exact);
 check([$closed['status'], $closed['revision'], $closed['counted_amount'], $closed['expected_amount'], $closed['difference_amount'], $closed['reason']] === ['closed', 1, '0.00', '0.00', '0.00', null]
@@ -204,10 +210,28 @@ $movements = $treasury->movements($box, ['from' => '2031-12-17', 'to' => '2031-1
 check(array_column($movements['data'], 'amount') === ['1.50', '2.00', '-5.00'] && $movements['data'][2]['entry_id'] === $adjusted['entry_id'] && $movements['data'][1]['label'] === 'Agencia Costa', 'Movements: '.json_encode($movements));
 $everything = $treasury->movements($box, [], 1);
 check(! $everything['has_more'] && $sum(...array_column($everything['data'], 'amount')) === $inBox(), 'They add up to the balance');
+
+// What enters after the last closed day would tell what the next count expects: it appears once that day is closed, and not if it is reopened.
+$pages = static fn (array $dates = []): array => [$treasury->movements($box, $dates, 1), $treasury->movements($box, $dates, 2)];
+$known = $pages();
+$clock->day = '2031-12-25';
+for ($receipt = 0; $receipt < 25; $receipt++) {
+    $cashIn('1.00', '2031-12-24');
+}
+$hides = static fn (array $expected): bool => $pages() === $expected && $pages(['to' => '2031-12-25']) === $expected && $pages(['from' => '2031-12-24'])[0]['data'] === []
+    && $pages(['from' => '2031-12-24', 'to' => '2031-12-24'])[0] === ['data' => [], 'page' => 1, 'has_more' => false];
+check($hides($known), 'Closed: nothing later than its day');
+$christmas = $count('2031-12-24', '77.50');
+$cashIn('1.00', '2031-12-25');
+$shown = $pages();
+check($christmas['difference_amount'] === '0.00' && array_unique(array_column($shown[0]['data'], 'entry_date')) === ['2031-12-24'] && count($shown[0]['data']) === 25 && $shown[0]['has_more']
+    && $shown[1]['data'] === $known[0]['data'] && $pages(['from' => '2031-12-25'])[0]['data'] === [] && count($pages(['from' => '2031-12-24'])[0]['data']) === 25, 'What was counted appears, page by page');
+$decide($second, $closings->requestReopening($uuid(), $christmas['id'], 1, 'Motivo')['id'], true);
+check($hides($known) && $boxOf()['balance_date'] === '2031-12-23', 'Reopened: as the earlier closing left it');
 $foundDeposits = static fn (array $filters): array => array_column($deposits->list($filters, 1)['data'], 'id');
 check($foundDeposits(['currency' => 'USD']) === [$dollars['id']] && array_diff([$first, $equal], $foundDeposits(['status' => 'reversed'])) === [] && count($foundDeposits(['status' => 'reversed'])) === 2
     && $foundDeposits(['from' => '2031-12-05', 'to' => '2031-12-05']) === [$dollars['id']] && $foundDeposits(['branch_id' => 'branch-a']) === [], 'Deposits by currency, status, day and branch');
-check(array_column($closings->list(['status' => 'reopened'], 1)['data'], 'id') === [$again['id']], 'Closings by status');
+check(array_column($closings->list(['status' => 'reopened'], 1)['data'], 'id') === [$christmas['id'], $again['id']], 'Closings by status');
 
 // Isolation and permissions.
 check($as($branchA, fn () => [$deposits->list([], 1)['data'], $closings->list([], 1)['data']]) === [[], []] && array_unique(array_column($as($branchA, fn () => $treasury->boxes()), 'branch_id')) === ['branch-a'], 'A branch sees its own boxes');

@@ -952,7 +952,7 @@ export interface paths {
         };
         /**
          * What moved a cash box or a bank
-         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch asking for another gets 403.
+         * @description Requires finance.view. Newest first, up to 25 items per page. A cash box only tells its movements until its last closed day that has not been reopened, and none when it has no closed day, so whoever counts it does not know what is expected. The date filters never go beyond that day. A bank tells all of them. A member of one branch asking for another gets 403.
          */
         readonly get: operations["listFinanceTreasuryMovements"];
         readonly put?: never;
