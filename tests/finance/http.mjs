@@ -158,14 +158,15 @@ async function checkInvoicesHttp(guest, requests, fixture) {
     origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Facturas', max_passengers: 6, charge_unit: 'service',
     currency: 'USD', amount: '65.00', starts_on: '2031-01-01', ends_on: '2032-01-01', applies_both_directions: false,
   });
-  const reserve = async (day, { actor = administrator, choice = { choice: 'authorized', id: rate.id, revision: rate.revision }, ...fields } = {}) => (await actor('/reservations', 'POST', cmd({
+  const reserve = async (day, { actor = administrator, mode = 'private', choice = { choice: 'authorized', id: rate.id, revision: rate.revision }, ...fields } = {}) => (await actor('/reservations', 'POST', cmd({
     type: 'transfer', holder_name: 'Titular Facturas', phone: '809-555-0177', internal_notes: 'NOTA-INTERNA', adults: 2, children: 0, infants: 0,
     source: 'agency', agency_id: agency, agency_reference: 'AG-HTTP',
-    routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: `${day}T14:30:00-04:00`, mode: 'private', rate: choice }], ...fields,
+    routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: `${day}T14:30:00-04:00`, mode, rate: choice }], ...fields,
   }))).data;
   // Ten minutes to midnight of the 15th in Santo Domingo is already the 16th in UTC.
   const edge = await reserve('2031-05-15', { routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: '2031-05-15T23:50:00-04:00', mode: 'private', rate: { choice: 'authorized', id: rate.id, revision: rate.revision } }] });
-  const unpriced = await reserve('2031-05-03', { choice: { choice: 'pending' } });
+  // Nobody has a rate for the shared service.
+  const unpriced = await reserve('2031-05-03', { mode: 'shared', choice: { choice: 'pending' } });
   const next = await reserve('2031-05-16');
   const ofBranch = await reserve('2031-05-20', { actor: branch });
   const direct = await reserve('2031-05-04', { source: 'office', agency_id: undefined, agency_reference: undefined });
