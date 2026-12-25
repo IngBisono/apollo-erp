@@ -92,6 +92,43 @@ test("credit note: another person reviews all of it, approves and the invoice sh
   expect(errors).toEqual([]);
 });
 
+test("credit note download: file, loading and error", async ({ page }) => {
+  const issued = creditRequest(agencyInvoice, [first.service_id], {
+    status: "issued",
+    number: "NCR/2026/0001",
+    note_date: "2026-12-25",
+    approval_revision: 2,
+    decided_by_user_id: MANAGER_ID,
+    decided_by_name: "Marta Sintética",
+    decided_at: "2026-12-25T13:45:00+00:00",
+  });
+  const backend = createFinanceBackend({ notes: [issued] });
+  await start(page, backend, `/app/finanzas/notas/${issued.id}`, finance);
+  const button = page.getByRole("button", { name: "Descargar PDF" });
+  await expect(button).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await button.press("Enter");
+  expect((await saved).suggestedFilename()).toBe("nota-de-credito-NCR-2026-0001.pdf");
+  await inspect(page, "nota-pdf", false, WIDTHS);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/finance/credit-notes/*/pdf", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  backend.beforeNextWrite(() => "lose-reply");
+  await button.click();
+  await expect(page.getByRole("button", { name: "Preparando PDF…" })).toBeDisabled();
+  await inspect(page, "nota-pdf-preparando", false, WIDTHS);
+  release();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await inspect(page, "nota-pdf-error", false, WIDTHS);
+  await expect(button).toBeEnabled();
+});
+
 test("credit note: a closed month is explained and the note cannot be approved", async ({
   page,
 }) => {

@@ -1,8 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useRef } from "react";
-import type { FinanceApi, FinanceInvoice } from "../../api/finance-api";
-import type { Membership } from "../../api/identity-response";
 import { Button } from "../../components/Button";
 import { es } from "../../i18n/es";
 import { saveFile } from "../../lib/save-file";
@@ -10,28 +8,24 @@ import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance.invoices;
 
-/** Saves the PDF of an issued invoice. The server records every download. */
-export function InvoiceDownload({
-  financeApi,
-  membership,
-  csrfToken,
-  invoice,
+/** Saves the PDF of an invoice or a credit note. The server records every download. */
+export function DocumentDownload({
+  kind,
+  number,
+  request,
 }: {
-  financeApi: FinanceApi;
-  membership: Membership;
-  csrfToken: string;
-  invoice: FinanceInvoice;
+  kind: "factura" | "nota-de-credito";
+  number: string;
+  request: (body: { operation_id: string }) => Promise<Blob>;
 }) {
   // Kept after a failure so that retrying is not recorded as another download.
   const operationId = useRef<string | null>(null);
   const download = useMutation({
     mutationFn: async () => {
       operationId.current ??= crypto.randomUUID();
-      const file = await financeApi.downloadInvoice(membership, csrfToken, invoice.id, {
-        operation_id: operationId.current,
-      });
+      const file = await request({ operation_id: operationId.current });
       operationId.current = null;
-      saveFile(file, `factura-${invoice.number.replaceAll("/", "-")}.pdf`);
+      saveFile(file, `${kind}-${number.replaceAll("/", "-")}.pdf`);
     },
     onError: (error) => {
       if (error instanceof ApiRequestError && error.status === 409) operationId.current = null;
