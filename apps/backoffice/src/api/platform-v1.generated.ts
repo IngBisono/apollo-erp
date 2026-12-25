@@ -881,7 +881,7 @@ export interface paths {
         };
         /**
          * List supplier services with their current cost
-         * @description Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.
+         * @description Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate; status=unresolved returns rule_pending, ambiguous and none together. Rows never carry the holder, travelers, contact, flight or notes.
          */
         readonly get: operations["listOperationServiceCosts"];
         readonly put?: never;
@@ -4569,6 +4569,16 @@ export interface components {
             readonly branch_id: string | null;
             readonly supplier_id: components["schemas"]["Uuid"];
             readonly supplier_name: string | null;
+            /** @description Null without a reservation. */
+            readonly code: string | null;
+            /** @description Null in an excursion. */
+            readonly origin_name: string | null;
+            /** @description Null in an excursion. */
+            readonly destination_name: string | null;
+            /** @description Null in a transfer. */
+            readonly excursion_name: string | null;
+            /** @description Null in a transfer. */
+            readonly shift_name: string | null;
             /** Format: date */
             readonly service_date: string;
             /** @enum {string} */
@@ -8561,7 +8571,7 @@ export interface operations {
                 readonly from: string;
                 readonly to: string;
                 readonly supplier_id?: components["schemas"]["Uuid"];
-                readonly status?: "agreed" | "rule_pending" | "ambiguous" | "none";
+                readonly status?: "agreed" | "rule_pending" | "ambiguous" | "none" | "unresolved";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
                 readonly page?: components["parameters"]["Page"];
             };

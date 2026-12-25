@@ -82,11 +82,15 @@ final readonly class OperationsController
                 'from'        => $date,
                 'to'          => $date,
                 'supplier_id' => $this->idRules(),
-                'status'      => ['sometimes', 'required', Rule::in(ServiceCost::OWED)],
+                'status'      => ['sometimes', 'required', Rule::in([...ServiceCost::OWED, 'unresolved'])],
                 'page'        => $this->pageRules(),
             ]);
 
-            return $this->costs->list($params['from'], $params['to'], $params['supplier_id'] ?? null, $params['status'] ?? null, (int) ($params['page'] ?? 1));
+            return $this->costs->list($params['from'], $params['to'], $params['supplier_id'] ?? null, match ($params['status'] ?? null) {
+                null         => ServiceCost::OWED,
+                'unresolved' => ServiceCost::UNRESOLVED,
+                default      => [$params['status']],
+            }, (int) ($params['page'] ?? 1));
         });
     }
 
