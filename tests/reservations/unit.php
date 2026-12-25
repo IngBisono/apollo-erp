@@ -299,6 +299,9 @@ try {
     $logo = (string) $branding($logoPath)->logo();
     check(array_slice((array) getimagesizefromstring($logo), 0, 2) === [100, 40], 'The logo loses its empty margins');
     check(str_contains($print([], $logo)[0], '/Subtype /Image') && ! str_contains($pdf, '/Subtype /Image'), 'The logo is embedded only when configured');
+    $oversized = imagecreate(2001, 2000);
+    imagepng($oversized, $logoPath);
+    check($branding($logoPath)->logo() === null, 'A logo over four million pixels is not decoded');
     file_put_contents($logoPath, '<svg onload="alert(1)"/>');
     check($branding($logoPath)->logo() === null && $branding($logoPath.'-missing')->logo() === null && $branding(null)->logo() === null, 'Without a usable image there is no logo');
 } finally {

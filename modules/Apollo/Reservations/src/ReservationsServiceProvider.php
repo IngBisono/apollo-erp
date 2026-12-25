@@ -21,6 +21,7 @@ use Apollo\Reservations\Infrastructure\PostgresReservationStore;
 use Apollo\Reservations\Infrastructure\PostgresVoucherIssueStore;
 use Apollo\Reservations\Infrastructure\SystemReservationClock;
 use Apollo\Reservations\Interfaces\ReservationController;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -30,8 +31,8 @@ final class ReservationsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(VoucherIssueStore::class, fn (): PostgresVoucherIssueStore => new PostgresVoucherIssueStore(DB::connection()));
-        $this->app->bind(VoucherBranding::class, fn (): ConfiguredVoucherBranding => new ConfiguredVoucherBranding(config('apollo_voucher')));
-        $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer(storage_path('framework/cache')));
+        $this->app->bind(VoucherBranding::class, fn (): ConfiguredVoucherBranding => new ConfiguredVoucherBranding($this->app->make(Repository::class)->get('apollo_voucher')));
+        $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer($this->app->storagePath('framework/cache')));
         $this->app->bindIf(ReservationClock::class, SystemReservationClock::class);
         $this->app->bind(ReservationStore::class, fn (): PostgresReservationStore => new PostgresReservationStore(DB::connection()));
         $this->app->bind(ReservationCalendarStore::class, fn (): PostgresReservationCalendar => new PostgresReservationCalendar(DB::connection()));

@@ -11,7 +11,7 @@ final readonly class ConfiguredVoucherBranding implements VoucherBranding
 {
     private const MAX_LOGO_BYTES = 5_000_000;
 
-    private const MAX_LOGO_PIXELS = 16_000_000;
+    private const MAX_LOGO_PIXELS = 4_000_000;
 
     private const LOGO_WIDTH = 320;
 
