@@ -242,6 +242,10 @@ final readonly class Operations
                         throw new InvalidArgumentException('Selected supplier is unavailable or does not provide transport.');
                     }
                 }
+                // Checked here, after the replay lookup, so operations already recorded still answer.
+                if ($assignment->kind === 'own' && $assignment->driverId === null) {
+                    throw new InvalidArgumentException('Own fleet is assigned by registered driver and vehicle.');
+                }
                 if ($assignment->driverId !== null && $assignment->vehicleId !== null) {
                     $resources = $this->fleet->lock($operator, $assignment->driverId, $assignment->vehicleId);
                     $after = MissionState::applyAssignment($mission,
@@ -345,6 +349,9 @@ final readonly class Operations
             $fingerprint,
             function (string $operator, ?string $branchId, array $service, array $mission) use ($reason, $acceptOverlap): array {
                 $after = MissionState::applyRouteReview($mission);
+                if ($mission['assignment_kind'] === 'own' && $mission['driver_id'] === null) {
+                    throw new InvalidArgumentException('A typed assignment cannot be kept: replace or remove it.');
+                }
                 // Keeping the driver and vehicle for the new schedule is subject to the same rules as assigning them.
                 if ($mission['driver_id'] !== null) {
                     $resources = $this->fleet->lock($operator, $mission['driver_id'], $mission['vehicle_id']);

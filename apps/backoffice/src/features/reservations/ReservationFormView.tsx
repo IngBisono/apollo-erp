@@ -47,6 +47,7 @@ import {
   buildExcursionRevisionBody,
   buildReservationConflictComparison,
   buildReviseReservationBody,
+  draftInstant,
   excursionToDraft,
   hasOperationalChange,
   parsePassengerField,
@@ -63,11 +64,7 @@ import {
   routesWithRejectedRate,
   statusComparison,
 } from "./reservation-lifecycle";
-import {
-  composeSantoDomingoInstant,
-  extractSantoDomingoDateTime,
-  todayInSantoDomingo,
-} from "./santo-domingo-time";
+import { todayInSantoDomingo } from "./santo-domingo-time";
 import { type RoutePricing, TransferRouteEditor } from "./TransferRouteEditor";
 import { useExcursionConflict } from "./useExcursionConflict";
 
@@ -84,6 +81,8 @@ const routeFields = [
   "date",
   "time",
   "flight",
+  "flightDepartureDate",
+  "flightDepartureTime",
   "mode",
   "leadName",
   "adults",
@@ -141,6 +140,8 @@ function newRoute(): TransferRouteDraft {
     date: todayInSantoDomingo(),
     time: "12:00",
     flight: "",
+    flightDepartureDate: "",
+    flightDepartureTime: "",
     mode: "private",
     leadOverride: false,
     leadName: "",
@@ -343,11 +344,7 @@ function ReservationFormInner({
         const key = routeArray.fields[index]?.id ?? "";
         const pricing = pricingByKey.current.get(key);
         const base = route.routeId ? baseRoutes.get(route.routeId) : undefined;
-        const original = base && extractSantoDomingoDateTime(base.scheduled_at);
-        const scheduledAt =
-          base && original && route.date === original.date && route.time === original.time
-            ? base.scheduled_at
-            : composeSantoDomingoInstant(route.date, route.time);
+        const scheduledAt = draftInstant(route.date, route.time, base?.scheduled_at);
         const copy = es.reservations.form.validation;
         if (!route.origin_id) fieldErrors[`${path}.origin_id`] = copy.originRequired;
         if (!route.destination_id) fieldErrors[`${path}.destination_id`] = copy.destinationRequired;
@@ -358,6 +355,20 @@ function ReservationFormInner({
             ? copy.timeRequired
             : copy.dateRequired;
         }
+        const departs = pricing?.kind === "departure";
+        const { flightDepartureDate, flightDepartureTime } = route;
+        const flightDepartureAt = departs
+          ? draftInstant(flightDepartureDate, flightDepartureTime, base?.flight_departure_at)
+          : null;
+        if (departs && !flightDepartureAt && (flightDepartureDate || flightDepartureTime))
+          fieldErrors[`${path}.flightDeparture${flightDepartureDate ? "Time" : "Date"}`] =
+            copy.flightDepartureIncomplete;
+        else if (
+          flightDepartureAt &&
+          scheduledAt &&
+          Date.parse(flightDepartureAt) < Date.parse(scheduledAt)
+        )
+          fieldErrors[`${path}.flightDepartureDate`] = copy.flightDepartureBeforePickup;
         const lead = route.leadOverride ? route.leadName.trim() : null;
         if (route.leadOverride && !lead) fieldErrors[`${path}.leadName`] = copy.holderRequired;
         const adults = route.passengerOverride ? parsePassengerField(route.adults) : null;
@@ -380,6 +391,7 @@ function ReservationFormInner({
             scheduled_at: scheduledAt,
             mode: route.mode,
             flight: route.flight.trim() || null,
+            flight_departure_at: flightDepartureAt,
             lead_name: lead,
             adults,
             children,

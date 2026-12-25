@@ -769,7 +769,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Assign, reassign or unassign a mission
-         * @description Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.
+         * @description Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or an active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. A new own assignment typed as free text (driver_name and vehicle_label) is rejected with 422; repeating an operation recorded before that rule, with the same operation_id and body, still returns its saved result. Stored typed assignments remain readable and can be started, completed, corrected, removed or replaced. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.
          */
         readonly post: operations["assignOperationMission"];
         readonly delete?: never;
@@ -821,7 +821,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Acknowledge reservation route change without reassigning
-         * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment.
+         * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment. An assignment typed as free text cannot be kept and returns 422; replace or remove it instead.
          */
         readonly post: operations["reviewOperationMissionRoute"];
         readonly delete?: never;
@@ -2676,12 +2676,6 @@ export interface components {
             readonly driver_name: string | null;
             readonly vehicle_label: string | null;
         };
-        readonly OperationAssignmentOwnInput: {
-            /** @constant */
-            readonly kind: "own";
-            readonly driver_name: string;
-            readonly vehicle_label: string;
-        };
         readonly OperationAssignmentFleetInput: {
             /** @constant */
             readonly kind: "own";
@@ -2698,7 +2692,7 @@ export interface components {
         readonly OperationAssignInput: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
-            readonly assignment: components["schemas"]["OperationAssignmentFleetInput"] | components["schemas"]["OperationAssignmentOwnInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
+            readonly assignment: components["schemas"]["OperationAssignmentFleetInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
             readonly reason?: string | null;
             /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. Allowed only when assigning by driver_id and vehicle_id. */
             readonly accept_overlap?: boolean;
@@ -3365,6 +3359,8 @@ export interface components {
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly flight?: string | null;
+            /** @description Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it. */
+            readonly flight_departure_at?: components["schemas"]["ReservationInstantInput"] | null;
             readonly rate: components["schemas"]["ReservationRateChoiceCreate"];
             readonly lead_name?: string | null;
             readonly adults?: number | null;
@@ -3379,6 +3375,8 @@ export interface components {
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly flight: string | null;
+            /** @description Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it. Required when the saved route already has one, so it is never dropped silently. */
+            readonly flight_departure_at?: components["schemas"]["ReservationInstantInput"] | null;
             readonly rate: components["schemas"]["ReservationRateChoiceRevision"];
             readonly lead_name: string | null;
             readonly adults: number | null;
@@ -3466,6 +3464,8 @@ export interface components {
             /** Format: date */
             readonly business_date: string;
             readonly flight: string | null;
+            /** @description Flight departure of a departure route. scheduled_at is its pickup. */
+            readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
             readonly zone_id: components["schemas"]["Uuid"] | null;
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
@@ -3498,6 +3498,8 @@ export interface components {
             /** Format: date */
             readonly business_date: string;
             readonly flight: string | null;
+            /** @description Flight departure of a departure route. scheduled_at is its pickup. */
+            readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
             readonly zone_id: components["schemas"]["Uuid"] | null;
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";

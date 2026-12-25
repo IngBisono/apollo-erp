@@ -221,8 +221,8 @@ export async function checkReservationsHttp(client, users, fixture) {
     members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
     source: res.source,
     ...(res.source === 'agency' ? { agency_id: res.agency_id, contact_id: res.contact_id, ...(res.agency_reference !== null ? { agency_reference: res.agency_reference } : {}) } : {}),
-    routes: res.routes.map(({ id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants }) => ({
-      id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants,
+    routes: res.routes.map(({ id, origin_id, destination_id, scheduled_at, mode, flight, flight_departure_at, lead_name, adults, children, infants }) => ({
+      id, origin_id, destination_id, scheduled_at, mode, flight, ...(flight_departure_at && { flight_departure_at }), lead_name, adults, children, infants,
       rate: { choice: 'keep' },
     })),
     ...overrides,
@@ -403,6 +403,26 @@ export async function checkReservationsHttp(client, users, fixture) {
   ))).data;
   assert.deepEqual(reorderedTransfer.routes.map(route => route.id), [insideRange.id, outsideRange.id]);
   assert.deepEqual((await resActor(dateRange)).data.map(res => res.id), [earlierTransfer.id, datedTransfer.id]);
+
+  // A flight departure belongs to departures, never precedes the pickup and leaves the price alone.
+  const flightDeparture = '2030-01-15T18:00:00-04:00';
+  for (const route of [
+    { ...arrival, flight_departure_at: flightDeparture }, { ...local, flight_departure_at: flightDeparture },
+    { ...interport, flight_departure_at: flightDeparture }, { ...departure, flight_departure_at: '2030-01-15T14:29:59-04:00' },
+    { ...departure, flight_departure_at: '2030-01-15T18:00:00' }, { ...departure, flight_departure_at: 18 },
+  ]) {
+    await resActor(base, 'POST', cmd(basePayload({ routes: [route] })), 422);
+  }
+  const plainDeparture = (await resActor(base, 'POST', cmd(basePayload({ routes: [departure] })))).data;
+  assert.equal(plainDeparture.routes[0].flight_departure_at, null);
+  const flightBody = patchPayload(plainDeparture);
+  flightBody.routes[0].flight_departure_at = flightDeparture;
+  const flying = (await resActor(`${base}/${plainDeparture.id}`, 'PATCH', cmd(flightBody, 1))).data;
+  assert.equal(flying.routes[0].flight_departure_at, flightDeparture);
+  assert.deepEqual([flying.routes[0].rate, flying.routes[0].total], [plainDeparture.routes[0].rate, plainDeparture.routes[0].total]);
+  const staleClient = patchPayload(flying);
+  delete staleClient.routes[0].flight_departure_at;
+  await resActor(`${base}/${flying.id}`, 'PATCH', cmd(staleClient, 2), 422);
 
   const multiBody = cmd(basePayload({ routes: [arrival, local, departure, interport] }));
   const multi = (await resActor(base, 'POST', multiBody)).data;
@@ -954,14 +974,24 @@ async function checkOperationalStatusEndpoint(admin, resActor, branchActor, bran
   const [r1, r2, r3] = multi.routes.map(route => route.id);
   const svc1 = byRoute.get(r1);
   const svc2 = byRoute.get(r2);
+  const registered = async (name = 'Comodín', label = 'Comodín') => {
+    const common = { active: true, unavailability: [] };
+    const driver = (await admin('/operations/drivers', 'POST', cmd({
+      ...common, name, phone: null, languages: [], license_expires_on: null,
+    }))).data;
+    const vehicle = (await admin('/operations/vehicles', 'POST', cmd({
+      ...common, name: label, plate: null, vehicle_type: 'Bus', passenger_capacity: 999, luggage_capacity: null,
+    }))).data;
+    return { kind: 'own', driver_id: driver.id, vehicle_id: vehicle.id };
+  };
   await admin(`/operations/missions/${svc1.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-SECRET', vehicle_label: 'HTTP-VEHICLE-SECRET' },
+    assignment: await registered('HTTP-DRIVER-SECRET', 'HTTP-VEHICLE-SECRET'),
   }, svc1.revision));
   await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, svc1.revision + 1));
   await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, svc1.revision + 2));
 
   await admin(`/operations/missions/${svc2.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-NS', vehicle_label: 'HTTP-VEHICLE-NS' },
+    assignment: await registered('HTTP-DRIVER-NS', 'HTTP-VEHICLE-NS'),
   }, svc2.revision));
   await admin(`/operations/missions/${svc2.mission_id}/no-show`, 'POST', cmd({
     arrived_at: `${nsDate}T15:05:00-04:00`,

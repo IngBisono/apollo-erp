@@ -358,7 +358,14 @@ async function installMockOperationsBackend(
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: true,
-      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      // Registered fleet: a typed assignment cannot be kept after a route change.
+      assignment: {
+        kind: "own",
+        driver_id: DRIVER_CARLOS_ID,
+        vehicle_id: VEHICLE_BUS12_ID,
+        driver_name: "Luis Soto",
+        vehicle_label: "Van 04",
+      },
       stops: [
         {
           id: "ffff3333-3333-4333-8333-333333333331",

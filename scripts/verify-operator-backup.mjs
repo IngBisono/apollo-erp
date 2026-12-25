@@ -291,6 +291,7 @@ try {
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','type','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservations','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservation_routes','scheduled_at','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_routes','flight_departure_at','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','reservation_id','UPDATE') " +

@@ -24,7 +24,7 @@ final readonly class AssignmentInput
         return new self(null, null, null, null);
     }
 
-    /** Free text, kept while the current screen still sends it. No fleet rule can be checked on it. */
+    /** Free text. Parsed only to replay operations already recorded: assigning it anew is rejected. */
     public static function own(string $driverName, string $vehicleLabel): self
     {
         $driver = OperationText::normalizeVisibleLine($driverName, 80);

@@ -31,6 +31,7 @@ import {
   excursionServiceFields,
   formatExcursionRateLabel,
   formatExcursionUnits,
+  formatFlightDeparture,
   formatPassengersCompact,
   formatReservationChangeSummary,
   formatReservationChannelAgency,
@@ -372,6 +373,12 @@ export function ReservationDetailView({
       <dd>{formatTransferModeLabel(routeItem.mode)}</dd>
       <dt>{es.reservations.voucher.flightLabel}</dt>
       <dd>{routeItem.flight ?? es.catalog.history.valueEmpty}</dd>
+      {routeItem.kind === "departure" && (
+        <>
+          <dt>{es.reservations.routes.flightDeparture}</dt>
+          <dd>{formatFlightDeparture(routeItem.flight_departure_at)}</dd>
+        </>
+      )}
       <dt>{es.reservations.calendar.columns.operational}</dt>
       <dd>{renderOperationalValue(operationalByRouteId?.get(routeItem.id))}</dd>
     </>

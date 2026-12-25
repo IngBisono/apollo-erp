@@ -1770,6 +1770,15 @@ function RouteReviewActionForm({
     : null;
 
   const fleetBlockReasons: string[] = [];
+  // Assignments typed before the fleet register can only be replaced; the server rejects keeping one.
+  if (baseService.assignment?.kind === "own" && !ownFleetIds) {
+    fleetBlockReasons.push(
+      es.operations.assignment.routeReviewTypedAssignment(
+        baseService.assignment.driver_name,
+        baseService.assignment.vehicle_label,
+      ),
+    );
+  }
   if (ownFleetIds && resourcesQuery.data) {
     if (!assignedDriverOption) {
       fleetBlockReasons.push(es.operations.assignment.eligibility409DriverRemoved);
