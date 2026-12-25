@@ -21,10 +21,13 @@ const copy = es.finance.treasury;
 const names = es.finance.receipts;
 export const NO_FILTERS = { status: "all", from: "", to: "", journal: "", page: 1 } as const;
 
+type ListView = "deposits" | "closings" | "reconciliations";
+
 const sections = [
   { id: "boxes", to: "/app/finanzas/caja" },
   { id: "deposits", to: "/app/finanzas/caja/depositos" },
   { id: "closings", to: "/app/finanzas/caja/cierres" },
+  { id: "reconciliations", to: "/app/finanzas/caja/conciliaciones" },
 ] as const;
 
 export function boxName({ type, currency, branch_id }: FinanceBoxId): string {
@@ -42,13 +45,13 @@ export function useTreasuryBoxes(financeApi: FinanceApi, membership: Membership)
   });
 }
 
-/** The cash boxes as options of a form. The branch goes first, so that a narrow field never cuts it. */
-export function cashBoxOptions(boxes: readonly FinanceTreasuryBox[]) {
+/** The cash boxes or the banks as options of a form. The branch goes first, so that a narrow field never cuts it. */
+export function boxOptions(boxes: readonly FinanceTreasuryBox[], type: FinanceBoxId["type"]) {
   return boxes
-    .filter((box) => box.type === "cash")
+    .filter((box) => box.type === type)
     .map((box) => ({
       value: boxKey(box),
-      label: copy.cashOption(box.branch_id, names.currencyNames[box.currency]),
+      label: copy.boxOption(box.branch_id, names.currencyNames[box.currency]),
       box,
     }));
 }
@@ -89,8 +92,8 @@ export function TreasuryFrame({
   );
 }
 
-/** Status, branch, currency and dates of a list of deposits or of closings. */
-export function TreasuryFilters<TView extends "deposits" | "closings">({
+/** Status, branch, currency and dates of the lists of this part. */
+export function TreasuryFilters<TView extends ListView>({
   membership,
   boxes = [],
   statuses,
@@ -211,9 +214,7 @@ export function useDetailAction<TAction extends string>(
 }
 
 /** The filters of the address as the server names them, without the status, which each list has its own. */
-export function treasuryQuery<TView extends "deposits" | "closings">(
-  search: FinanceUrlSearch<TView>,
-) {
+export function treasuryQuery<TView extends ListView>(search: FinanceUrlSearch<TView>) {
   return {
     from: search.from,
     to: search.to,

@@ -90,7 +90,7 @@ export function TreasuryView({ financeApi, membership, headingRef }: ViewProps) 
   );
 }
 
-const movementColumns = (
+export const movementColumns = (
   currency: FinanceTreasuryBox["currency"],
 ): readonly DataTableColumn<FinanceTreasuryMovement>[] => {
   const amountOf = (entering: boolean) => (movement: FinanceTreasuryMovement) =>

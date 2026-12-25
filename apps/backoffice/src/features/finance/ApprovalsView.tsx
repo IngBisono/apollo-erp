@@ -27,6 +27,11 @@ const sources = {
     linkOptions({ to: "/app/finanzas/caja/cierres/$closingId", params: { closingId } }),
   cash_reopening: (closingId: string) =>
     linkOptions({ to: "/app/finanzas/caja/cierres/$closingId", params: { closingId } }),
+  bank_reopening: (reconciliationId: string) =>
+    linkOptions({
+      to: "/app/finanzas/caja/conciliaciones/$reconciliationId",
+      params: { reconciliationId },
+    }),
 };
 const hasSource = (kind: string): kind is keyof typeof sources => Object.hasOwn(sources, kind);
 

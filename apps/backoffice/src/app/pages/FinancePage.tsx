@@ -12,6 +12,8 @@ import { InvoiceDetailView, InvoicesView } from "../../features/finance/Invoices
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
 import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
+import { ReconciliationsView } from "../../features/finance/ReconciliationsView";
+import { ReconciliationView } from "../../features/finance/ReconciliationView";
 import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
@@ -33,6 +35,7 @@ export type FinancePageView =
   | { kind: "treasury" }
   | { kind: "deposit"; depositId: string }
   | { kind: "closing"; closingId: string }
+  | { kind: "reconciliation"; reconciliationId: string }
   | { kind: "invoice"; invoiceId: string; serviceId?: string };
 
 export function FinancePage({
@@ -73,6 +76,8 @@ const titles = {
   deposit: treasury.deposits.detailFallback,
   closings: treasury.closings.title,
   closing: treasury.closings.detailFallback,
+  reconciliations: treasury.reconciliations.title,
+  reconciliation: treasury.reconciliations.detailFallback,
 } as const;
 const titleOf = (kind: FinancePageView["kind"]) =>
   kind in titles
@@ -151,6 +156,20 @@ function FinanceContent({
       )}
       {view.kind === "closing" && (
         <ClosingDetailView key={view.closingId} {...shared} closingId={view.closingId} />
+      )}
+      {view.kind === "reconciliations" && (
+        <ReconciliationsView
+          {...shared}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+        />
+      )}
+      {view.kind === "reconciliation" && (
+        <ReconciliationView
+          key={view.reconciliationId}
+          {...shared}
+          reconciliationId={view.reconciliationId}
+        />
       )}
       {view.kind === "exceptions" && (
         <InvoiceExceptionsView

@@ -7,6 +7,7 @@ import type {
   FinanceTreasuryMovement,
   FinanceTreasuryRequest,
 } from "../src/api/finance-api";
+import { createReconciliations, type Sheet } from "./reconciliation-fixture";
 
 /** Synthetic cash boxes and banks: the balances always come from their movements, as in the server. */
 type Reply = { status: number; body: unknown };
@@ -49,6 +50,14 @@ export const boxMovements: BoxMovement[] = [
   movement(3, pujCash, TODAY, "4200.00"),
   movement(4, bavCash, "2026-12-22", "3300.00"),
   movement(5, { ...pujBank, currency: "USD" }, "2026-12-24", "15000.00"),
+];
+
+/** With the last one not yet in the statement of 1,135.00, which also has a fee of 15.00 that nobody registered. */
+export const bankMovements: BoxMovement[] = [
+  movement(21, pujBank, "2026-12-10", "1000.00"),
+  movement(22, pujBank, "2026-12-15", "-250.00", { description: "Reverso del cobro" }),
+  movement(23, pujBank, "2026-12-20", "400.00"),
+  movement(24, pujBank, "2026-12-24", "90.00"),
 ];
 
 export const closing: FinanceCashClosing = {
@@ -107,13 +116,27 @@ export const treasuryRequest = (
 });
 
 type Kind = "deposit_reversal" | "cash_difference" | "cash_reopening";
-const KINDS: readonly string[] = ["deposit_reversal", "cash_difference", "cash_reopening"];
+const KINDS: readonly string[] = [
+  "deposit_reversal",
+  "cash_difference",
+  "cash_reopening",
+  "bank_reopening",
+];
+
+export type TreasuryTools = {
+  reply: (body: unknown) => Reply;
+  failure: (status: number, code: string) => Reply;
+  conflict: () => Reply;
+  page: <T>(url: URL, items: readonly T[]) => Reply;
+  between: (url: URL, day: string) => boolean;
+  withStatus: (url: URL, status: string) => boolean;
+};
 
 export function createTreasury({
   boxes,
   ownBranch,
   userId,
-  tools: { reply, failure, conflict, page, between, withStatus },
+  tools,
   ...initial
 }: {
   boxes: readonly string[];
@@ -122,15 +145,10 @@ export function createTreasury({
   movements: readonly BoxMovement[];
   deposits: readonly FinanceDeposit[];
   closings: readonly FinanceCashClosing[];
-  tools: {
-    reply: (body: unknown) => Reply;
-    failure: (status: number, code: string) => Reply;
-    conflict: () => Reply;
-    page: <T>(url: URL, items: readonly T[]) => Reply;
-    between: (url: URL, day: string) => boolean;
-    withStatus: (url: URL, status: string) => boolean;
-  };
+  reconciliations: readonly Sheet[];
+  tools: TreasuryTools;
 }) {
+  const { reply, failure, conflict, page, between, withStatus } = tools;
   const state = {
     movements: [...initial.movements],
     deposits: [...initial.deposits],
@@ -212,12 +230,22 @@ export function createTreasury({
       requested_by_user_id: userId,
       requested_at: NOW,
     });
+  const reconciliations = createReconciliations({
+    sheets: initial.reconciliations,
+    movements: () => state.movements,
+    visible,
+    userId,
+    now: NOW,
+    asked,
+    tools,
+  });
 
   return {
-    state,
+    state: { ...state, reconciliations },
     isClosed,
     post,
     approvals: (): FinanceApprovalListItem[] => [
+      ...reconciliations.approvals(),
       ...state.deposits.flatMap((item) =>
         item.reversal ? [approvalOf("deposit_reversal", item, item.reversal)] : [],
       ),
@@ -226,7 +254,13 @@ export function createTreasury({
         ...(item.reopening ? [approvalOf("cash_reopening", item, item.reopening)] : []),
       ]),
     ],
-    read(resource: string, id: string | undefined, url: URL): Reply | null {
+    read(
+      resource: string,
+      id: string | undefined,
+      action: string | undefined,
+      url: URL,
+    ): Reply | null {
+      if (resource === "bank-reconciliations") return reconciliations.read(id, action, url);
       const wanted = (field: string, value: string) =>
         [null, value].includes(url.searchParams.get(field));
       if (resource === "treasury-boxes") return reply({ data: allBoxes() });
@@ -279,6 +313,7 @@ export function createTreasury({
       body: Body,
       blocked: (day: string, currency: string) => boolean,
     ): Reply | FinanceApprovalListItem | null {
+      if (resource === "bank-reconciliations") return reconciliations.change(id, action, body);
       if (resource === "deposits") {
         if (id) {
           const item = state.deposits.find((row) => row.id === id);
@@ -380,6 +415,9 @@ export function createTreasury({
         number: entry.number,
         entry_date: entry.entry_date,
       });
+      if (approval.kind === "bank_reopening") {
+        return reconciliations.decide(approval, approving, decided);
+      }
       const item = state.deposits.find((row) => row.id === approval.subject_id);
       if (item?.reversal) {
         const box: FinanceBoxId = { ...item, type: "cash" };

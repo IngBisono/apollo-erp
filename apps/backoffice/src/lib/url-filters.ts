@@ -751,6 +751,7 @@ export const FINANCE_STATUSES = {
   movements: ["all"],
   deposits: ["all", "registered", "reversed"],
   closings: ["all", "closed", "reopened"],
+  reconciliations: ["all", "open", "closed", "discarded"],
   entries: ["all"],
 } as const;
 
@@ -787,7 +788,7 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
-  const ofBoxes = ["movements", "deposits", "closings"].includes(view);
+  const ofBoxes = ["movements", "deposits", "closings", "reconciliations"].includes(view);
   const text = (value: unknown, pattern: RegExp) =>
     (ofBoxes || ["billing", "invoices", "receipts", "receivable", "statement"].includes(view)) &&
     typeof value === "string" &&

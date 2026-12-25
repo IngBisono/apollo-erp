@@ -19,7 +19,7 @@ import { useBusinessToday } from "../reservations/useBusinessToday";
 import { useAttemptCheck } from "./attempt-check";
 import { explainedConflict, fieldError, readAmount } from "./finance-helpers";
 import { SelectField } from "./SelectField";
-import { cashBoxOptions, useTreasuryBoxes } from "./treasury-shared";
+import { boxOptions, useTreasuryBoxes } from "./treasury-shared";
 
 const treasury = es.finance.treasury;
 const copy = treasury.closings.form;
@@ -46,7 +46,7 @@ export function ClosingForm({
 }) {
   const [today] = useBusinessToday();
   const boxesQuery = useTreasuryBoxes(financeApi, membership);
-  const boxes = cashBoxOptions(boxesQuery.data ?? []);
+  const boxes = boxOptions(boxesQuery.data ?? [], "cash");
   const mutation = useMutation({
     mutationFn: (vars: FinanceCashClosingRequest) =>
       financeApi.closeCashBox(membership, csrfToken, vars),

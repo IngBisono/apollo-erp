@@ -20,6 +20,7 @@ import type {
   FinanceStatementMovement,
 } from "../src/api/finance-api";
 import type { Membership } from "../src/api/identity-response";
+import type { Sheet } from "./reconciliation-fixture";
 import {
   type BoxMovement,
   boxMovements,
@@ -542,6 +543,7 @@ export function createFinanceBackend({
   movements = boxMovements,
   deposits = [deposit],
   closings = [closing],
+  reconciliations = [],
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -560,6 +562,7 @@ export function createFinanceBackend({
   movements?: BoxMovement[];
   deposits?: FinanceDeposit[];
   closings?: FinanceCashClosing[];
+  reconciliations?: Sheet[];
   pageSize?: number;
 } = {}) {
   const state = {
@@ -610,6 +613,7 @@ export function createFinanceBackend({
     movements,
     deposits,
     closings,
+    reconciliations,
     tools: { reply, failure, conflict, page, between, withStatus },
   });
   state.approvals.unshift(...treasury.approvals());
@@ -1144,7 +1148,7 @@ export function createFinanceBackend({
 
   function read(path: string, url: URL): Reply {
     const [resource, id, action] = path.split("/");
-    const ofTreasury = treasury.read(resource, id, url);
+    const ofTreasury = treasury.read(resource, id, action, url);
     if (ofTreasury) return ofTreasury;
     if (resource === "invoices") {
       if (id === "exceptions") return page(url, state.exceptions);
