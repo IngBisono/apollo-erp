@@ -119,11 +119,11 @@ check($logged === ['opened', 'revised', 'revised', 'closed', 'reopened'], 'Its h
 // Against the closing of the month: neither waits for the other, and a closed month can still be reconciled.
 $december = $periods->list(['status' => 'open'], 1)['data'];
 $december = $december[array_search('2031-12', array_column($december, 'month'), true)];
-$rebuilt = $revise($reopened, ['statement_balance' => '29.00']);
-DB::transaction(function () use ($periods, $uuid, $december, $rebuilt, &$parallelClose, $user): void {
+check($figures($reopened) === ['12.00', '7.00', '-25.00', '-3.00', '0.00'], 'The late reversal is in transit, so it still matches: '.json_encode($figures($reopened)));
+DB::transaction(function () use ($periods, $uuid, $december, $reopened, &$parallelClose, $user): void {
     $periods->close($uuid(), $december['id'], $december['revision']);
     $connection = 'apollo-finance-match-'.$uuid();
-    $process = new Process([PHP_BINARY, __DIR__.'/integration.php', 'match'], input: json_encode(['id' => $uuid(), 'reconciliation' => $rebuilt['id'], 'revision' => $rebuilt['revision'], 'today' => '2031-12-16', 'user' => $user, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
+    $process = new Process([PHP_BINARY, __DIR__.'/integration.php', 'match'], input: json_encode(['id' => $uuid(), 'reconciliation' => $reopened['id'], 'revision' => $reopened['revision'], 'today' => '2031-12-16', 'user' => $user, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
     $parallelClose = json_decode($process->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 });
 check(($parallelClose['status'] ?? null) === 'closed', 'It closes while the month is being closed: '.json_encode($parallelClose));
