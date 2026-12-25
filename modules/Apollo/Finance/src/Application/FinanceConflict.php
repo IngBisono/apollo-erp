@@ -18,6 +18,12 @@ final class FinanceConflict extends RuntimeException
 
     public const NOT_RECONCILED = 'not_reconciled';
 
+    public const INVOICE_NUMBER_REPEATED = 'invoice_number_repeated';
+
+    public const SERVICE_INVOICED = 'service_invoiced';
+
+    public const SERVICE_CHANGED = 'service_changed';
+
     /** @param string $errorCode What the caller can act on. Only the operations that publish it show it. */
     public function __construct(string $message = '', public readonly string $errorCode = 'conflict')
     {

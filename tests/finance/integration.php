@@ -17,6 +17,7 @@ use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Application\Receipts;
+use Apollo\Finance\Application\SupplierInvoices;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\CashCount;
@@ -27,6 +28,7 @@ use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
 use Apollo\Finance\Domain\ReceiptDraft;
+use Apollo\Finance\Domain\SupplierInvoiceRequest;
 use Apollo\Finance\Domain\TreasuryBox;
 use Apollo\Finance\Infrastructure\Aureus\BoundCompanyContext;
 use Apollo\Identity\Contracts\AccessDenied;
@@ -60,7 +62,7 @@ check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-
 
 const OPERATOR = 'operator-finance-fixture';
 const OTHER_OPERATOR = 'operator-finance-other';
-const WRITE = ['finance.view', 'finance.invoice', 'finance.receivable', 'finance.treasury'];
+const WRITE = ['finance.view', 'finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury'];
 
 $input = isset($argv[1]) ? json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR) : [];
 $user = $input['user'] ?? (int) User::withoutEvents(fn () => User::query()->forceCreate([
@@ -113,6 +115,8 @@ if (isset($argv[1])) {
             'mark'       => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
             'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),
             'explain'    => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
+            'bill'       => $app->make(SupplierInvoices::class)->register($input['id'], new SupplierInvoiceRequest($input['supplier'], $input['number'], BusinessDate::on($input['date']), 'DOP',
+                $input['total'], $input['lines'], null)),
             'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
             'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
             'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
@@ -473,6 +477,7 @@ require __DIR__.'/receipts.php';
 require __DIR__.'/applications.php';
 require __DIR__.'/treasury.php';
 require __DIR__.'/bank-reconciliations.php';
+require __DIR__.'/supplier-invoices.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -487,7 +492,14 @@ foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as 
 }
 $runtimeSale = $reserve(['agency_id' => $lagoon], ['date' => '2031-01-08', 'currency' => 'USD', 'amount' => '12.00']);
 $runtimeBill = $bill(['10.00']);
+DB::statement('GRANT SELECT ON TABLE public.apollo_operations_service_costs, public.apollo_operations_unplanned_services TO apollo_finance_runtime');
+$runtimeRide = $serve();
+$runtimeOdd = $serve(['amount' => '40.00']);
 DB::statement('SET ROLE apollo_finance_runtime');
+$decide($second, $annul($charge([$runtimeRide])['id'])['id'], true);
+$runtimeBilled = $charge([$runtimeRide]);
+$decide($second, $charge([$runtimeOdd], ['amounts' => ['41.00'], 'reason' => 'Motivo'])['approval_id'], true);
+check($runtimeBilled['status'] === 'registered' && $payables->pending($november, [], 1)['data'] !== [] && is_array($payables->exceptions($november, null, 1)['data']), 'The runtime role registers, approves and voids supplier invoices');
 $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $approve($ask($runtimeInvoice['id']));
@@ -522,7 +534,7 @@ check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The run
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

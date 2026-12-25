@@ -47,8 +47,12 @@ final readonly class PostgresApprovalStore implements ApprovalStore
                         WHERE c.operator_id = apollo_finance_approvals.operator_id AND c.id = apollo_finance_approvals.subject_id AND c.branch_id = ?)
                     WHEN 'bank_reopening' THEN EXISTS (SELECT 1 FROM apollo_finance_bank_reconciliations r
                         WHERE r.operator_id = apollo_finance_approvals.operator_id AND r.id = apollo_finance_approvals.subject_id AND r.branch_id = ?)
+                    WHEN 'supplier_invoice' THEN EXISTS (SELECT 1 FROM apollo_finance_supplier_invoices i
+                        WHERE i.operator_id = apollo_finance_approvals.operator_id AND i.id = apollo_finance_approvals.subject_id AND i.branch_id = ?)
+                    WHEN 'supplier_invoice_void' THEN EXISTS (SELECT 1 FROM apollo_finance_supplier_invoices i
+                        WHERE i.operator_id = apollo_finance_approvals.operator_id AND i.id = apollo_finance_approvals.subject_id AND i.branch_id = ?)
                     ELSE true END
-                SQL, array_fill(0, 8, $branchId)))
+                SQL, array_fill(0, 10, $branchId)))
             ->orderByDesc('requested_at')->orderBy('id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 

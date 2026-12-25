@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { agreedTransfer } from '../rates/confidential.mjs';
 import { pdfText } from '../reservations/http.mjs';
 
 const base = '/finance/exchange-rates';
@@ -617,6 +618,8 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   const largeAsked = (await finance(credits, 'POST', cmd({ invoice_id: largeIssued.id, service_ids: chosen, reason: 'Motivo' }))).data;
   assert.deepEqual([largeIssued.total_amount, largeAsked.total_amount, largeAsked.voids_invoice], ['7800.00', '7800.00', true]);
 
+  await checkSupplierInvoicesHttp({ guest, requests, fixture, make, reserve, branchReserve: day => reserve(day, { actor: branch }), airport, zone, verdict, today, period: shut });
+
   const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
   for (const url of [preview, invoices, pdf]) await guest.request(url, 'POST', {}, 419);
@@ -626,4 +629,140 @@ async function checkInvoicesHttp(guest, requests, fixture) {
     await requests[role](invoices, 'POST', issue, 403);
     await requests[role](pdf, 'POST', { operation_id: randomUUID() }, 403);
   }
+}
+
+/** From a service that a supplier completed to what is owed for it, and what happens when Operations changes it afterwards. */
+async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reserve, branchReserve, airport, zone, verdict, today, period }) {
+  fixture('clear-limits');
+  const { administrator, finance, operations, 'mfa-admin-branch': branch } = requests;
+  const missing = randomUUID();
+  const payable = '/finance/payable-services';
+  const bills = '/finance/supplier-invoices';
+  const july = 'from=2031-07-01&to=2031-07-31';
+  const supplier = await make('/parties/suppliers', { services: ['transport'], partner: { name: 'Transporte Por Pagar' } });
+  const agree = (amount, vehicle) => make('/rates/supplier-transfers', { ...agreedTransfer(supplier.id, airport, zone, '2031-07-01'), ends_on: '2031-07-31', amount, vehicle });
+  await agree('41.37', 'SUV Acordada');
+  const performed = async (reservation, day) => {
+    const row = (await administrator(`/operations/services?date=${day}`)).data.find(service => service.reservation_id === reservation.id);
+    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id } }, row.revision))).data;
+    for (const target_status of ['in_progress', 'completed']) {
+      ({ revision } = (await administrator(`/operations/missions/${row.mission_id}/transitions`, 'POST', cmd({ target_status }, revision))).data);
+    }
+    return row.id;
+  };
+  const sold = await reserve('2031-07-02');
+  const one = await performed(sold, '2031-07-02');
+  const two = await performed(await reserve('2031-07-03'), '2031-07-03');
+  const ofBranch = await performed(await branchReserve('2031-07-04'), '2031-07-04');
+  const early = await performed(await reserve('2031-06-28'), '2031-06-28');
+
+  // What there is to settle, with the reason of what cannot be yet.
+  const listed = async (query = july, actor = finance) => (await actor(`${payable}?${query}`)).data;
+  const [first] = await listed();
+  assert.deepEqual([first.service_id, first.reservation_code, first.supplier, first.currency, first.committed_amount, first.cost_revision, first.reason, first.execution_status],
+    [one, sold.code, { id: supplier.id, name: 'Transporte Por Pagar' }, 'USD', '41.37', 1, null, 'completed']);
+  assert.deepEqual((await listed(`${july}&supplier_id=${supplier.id}&currency=USD&execution_status=completed&page=1`)).map(row => row.service_id), [one, two, ofBranch]);
+  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason]), [[early, null, 'cost_none']]);
+  assert.deepEqual((await listed(july, branch)).map(row => row.service_id), [ofBranch]);
+  await branch(`${payable}?${july}&branch_id=branch-b`, 'GET', undefined, 403);
+  for (const query of ['', 'from=2031-07-01', 'from=2031-07-02&to=2031-07-01', 'from=2031-01-01&to=2031-12-31', `${july}&currency=EUR`, `${july}&execution_status=pending`, `${july}&page=0`, `${july}&other=1`]) {
+    await finance(`${payable}?${query}`, 'GET', undefined, 422);
+  }
+
+  // What matches is owed at once.
+  const line = (service_id, fields = {}) => ({ service_id, amount: '41.37', cost_revision: 1, no_show: false, ...fields });
+  const bill = { supplier_id: supplier.id, number: 'fp 001', invoice_date: today, currency: 'USD', total_amount: '41.37', lines: [line(one)] };
+  const registering = cmd(bill);
+  const owed = (await finance(bills, 'POST', registering)).data;
+  assert.deepEqual([owed.id, owed.status, owed.revision, owed.number, owed.rate, owed.total_amount, owed.committed_amount, owed.difference_amount, owed.approval_id, 'approval' in owed],
+    [registering.operation_id, 'registered', 1, 'fp 001', '61.50000000', '41.37', '41.37', '0.00', null, false]);
+  assert.deepEqual((await finance(bills, 'POST', registering)).data, owed);
+  assert.equal((await finance(bills, 'POST', { ...registering, number: 'FP-002' }, 409)).error.code, 'conflict');
+  assert.deepEqual((await finance(`/finance/entries/${owed.entry_id}`)).data.lines.map(row => [row.account.role, row.debit, row.credit, row.amount]),
+    [['cost', '2544.26', '0.00', '41.37'], ['payable', '0.00', '2544.26', '-41.37']]);
+  const other = { ...bill, number: 'FP-002', lines: [line(two)] };
+  for (const [fields, code] of [[{ number: 'FP001' }, 'invoice_number_repeated'], [{ lines: [line(one)] }, 'service_invoiced'], [{ lines: [line(two, { cost_revision: 2 })] }, 'service_changed'],
+    [{ lines: [line(early)] }, 'service_changed'], [{ invoice_date: '2025-01-02' }, 'period_not_open']]) {
+    const { error } = await finance(bills, 'POST', cmd({ ...other, ...fields }), 409);
+    assert.deepEqual([error.code, Object.keys(error).sort()], [code, ['code', 'message']]);
+    assert.doesNotMatch(error.message, /[0-9]/);
+  }
+  for (const fields of [{ without_document: true }, { number: undefined }, { number: undefined, without_document: false }, { number: ' ' }, { number: undefined, without_document: true }, { reason: 'Sobra' }, { total_amount: '41.38' },
+    { total_amount: 41.37 }, { currency: 'DOP' }, { invoice_date: '2031-07-31' }, { lines: [] }, { lines: [line(two), line(two)] }, { lines: [{ service_id: two, amount: '41.37' }] }, { lines: [line(two, { committed_amount: '1.00' })] },
+    { lines: [line(two, { amount: '40.00' })], total_amount: '40.00' }, { supplier_id: undefined }]) await finance(bills, 'POST', cmd({ ...other, ...fields }), 422);
+  await finance(bills, 'POST', cmd({ ...other, supplier_id: missing }), 404);
+  await finance(bills, 'POST', cmd({ ...other, lines: [line(missing)] }), 404);
+
+  // What does not match, or has no document, waits for somebody else and owes nothing meanwhile.
+  const waiting = (await finance(bills, 'POST', cmd({ ...other, total_amount: '45.00', lines: [line(two, { amount: '45.00' })], reason: 'Cobró la espera' }))).data;
+  assert.deepEqual([waiting.status, waiting.committed_amount, waiting.difference_amount, waiting.entry_id, waiting.needs_approval], ['pending', '41.37', '3.63', null, true]);
+  assert.ok((await finance('/finance/approvals?status=pending')).data.some(row => row.id === waiting.approval_id && row.kind === 'supplier_invoice'));
+  await finance(verdict(waiting.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  const toDecide = (await administrator(`${bills}/${waiting.id}`)).data;
+  assert.deepEqual([toDecide.obstacles, toDecide.approval.reason, toDecide.lines.map(row => [row.service_id, row.committed_amount, row.total_amount, row.changes])], [[], 'Cobró la espera', [[two, '41.37', '45.00', []]]]);
+  await administrator(verdict(waiting.approval_id), 'POST', cmd({ decision: 'approved' }, 1));
+  const accepted = (await finance(`${bills}/${waiting.id}`)).data;
+  assert.deepEqual([accepted.status, accepted.revision, accepted.approval.status, accepted.committed_amount], ['registered', 2, 'approved', '41.37']);
+  const own = (await branch(bills, 'POST', cmd({ supplier_id: supplier.id, without_document: true, invoice_date: today, currency: 'USD', total_amount: '41.37', lines: [line(ofBranch)], reason: 'No entrega factura' }))).data;
+  assert.deepEqual([own.status, own.number, own.branch_id], ['pending', null, 'branch-a']);
+  assert.deepEqual(await listed(), []);
+  await finance(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1), 403);
+  await administrator(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
+  assert.deepEqual((await listed()).map(row => row.service_id), [ofBranch]);
+
+  // A branch neither sees nor takes what is of others.
+  assert.deepEqual((await branch(bills)).data.map(row => row.id), [own.id]);
+  await branch(`${bills}/${owed.id}`, 'GET', undefined, 404);
+  await branch(`${bills}/${owed.id}/void`, 'POST', cmd({ reason: 'Motivo' }, 1), 404);
+  await branch(bills, 'POST', cmd(other), 404);
+  assert.deepEqual((await finance(`${bills}?status=registered&supplier_id=${supplier.id}&currency=USD&from=${today}&to=${today}&page=1`)).data.map(row => row.id).sort(), [owed.id, waiting.id].sort());
+  for (const query of ['status=paid', 'supplier_id=1', 'page=0', 'number=1']) await finance(`${bills}?${query}`, 'GET', undefined, 422);
+  await finance(`${bills}/${missing}`, 'GET', undefined, 404);
+
+  // Operations stays free to change the cost: the invoice does not move and Finance sees it.
+  const exceptions = `${bills}/exceptions?${july}`;
+  assert.deepEqual((await finance(exceptions)).data, []);
+  const dearer = await agree('50.00', 'SUV Nueva');
+  await administrator(`/operations/services/${one}/costs`, 'POST', cmd({ rate_id: dearer.id, reason: 'Subió la tarifa' }, 1));
+  const [changed] = (await finance(`${exceptions}&supplier_id=${supplier.id}`)).data;
+  assert.deepEqual([changed.invoice_id, changed.service_id, changed.differences, changed.invoiced.committed_amount, changed.current.committed_amount], [owed.id, one, ['cost'], '41.37', '50.00']);
+  assert.deepEqual((await finance(`${bills}/${owed.id}`)).data.lines.map(row => [row.committed_amount, row.changes]), [['41.37', ['cost']]]);
+  assert.deepEqual((await branch(exceptions)).data, []);
+  await finance(`${bills}/exceptions`, 'GET', undefined, 422);
+
+  // Voiding it needs another person, and with the month closed it waits.
+  const voiding = `${bills}/${owed.id}/void`;
+  for (const reason of [undefined, ' ']) await finance(voiding, 'POST', cmd({ reason }, 1), 422);
+  await finance(voiding, 'POST', cmd({ reason: 'Motivo' }, 2), 409);
+  const asking = cmd({ reason: 'El proveedor la rehace' }, 1);
+  const asked = (await finance(voiding, 'POST', asking)).data;
+  assert.deepEqual((await finance(voiding, 'POST', asking)).data, asked);
+  assert.deepEqual([asked.kind, asked.status], ['supplier_invoice_void', 'pending']);
+  await finance(verdict(asked.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  const reopen = await period(today);
+  assert.equal((await finance(bills, 'POST', cmd({ ...bill, number: 'FP-003', lines: [line(ofBranch)] }), 409)).error.code, 'period_not_open');
+  await administrator(verdict(asked.id), 'POST', cmd({ decision: 'approved' }, 1), 409);
+  await reopen();
+  await administrator(verdict(asked.id), 'POST', cmd({ decision: 'approved' }, 1));
+  const gone = (await finance(`${bills}/${owed.id}`)).data;
+  assert.deepEqual([gone.status, gone.revision, gone.void.status, gone.void.reason], ['voided', 2, 'approved', 'El proveedor la rehace']);
+  assert.deepEqual((await finance(`/finance/entries/${gone.void.entry_id}`)).data.lines.map(row => [row.account.role, row.debit, row.credit]), [['payable', '2544.26', '0.00'], ['cost', '0.00', '2544.26']]);
+  assert.deepEqual((await listed()).map(row => [row.service_id, row.committed_amount, row.cost_revision]), [[one, '50.00', 2], [ofBranch, '41.37', 1]]);
+  // Its number and its service are free again.
+  await finance(bills, 'POST', cmd({ ...bill, total_amount: '50.00', lines: [line(one, { amount: '50.00', cost_revision: 2 })] }));
+
+  // Nobody who sells or books reads any of it, and agreeing prices does not register invoices.
+  fixture('clear-limits');
+  const reads = [`${payable}?${july}`, bills, `${bills}/${owed.id}`, exceptions];
+  for (const url of reads) await guest.request(url, 'GET', undefined, 401);
+  for (const url of [bills, voiding]) await guest.request(url, 'POST', {}, 419);
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+    for (const url of reads) await requests[role](url, 'GET', undefined, 403);
+    await requests[role](bills, 'POST', registering, 403);
+    await requests[role](voiding, 'POST', asking, 403);
+  }
+  assert.equal((await operations(`/operations/services/${one}/costs`)).data[0].amount, '50.00');
+  for (const role of ['reservations', 'sales']) await requests[role](`/operations/services/${one}/costs`, 'GET', undefined, 403);
+  assert.doesNotMatch(JSON.stringify(await requests.reservations(`/reservations/${sold.id}`)), /Por Pagar|41\.37|50\.00|supplier_invoice/);
+  assert.doesNotMatch(JSON.stringify(await finance('/finance/billable-services?fortnight_start=2031-07-01')), /Por Pagar|41\.37|50\.00/);
 }

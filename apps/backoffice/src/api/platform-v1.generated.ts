@@ -989,6 +989,131 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/payable-services": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List what the suppliers did and nobody has invoiced
+         * @description Requires finance.view. Services performed or ended as a no-show in the period that are in no standing invoice, by date, up to 25 items per page. The ones without an agreed cost carry the reason. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinancePayableServices"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/supplier-invoices": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the supplier invoices
+         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees the ones whose services are all of it.
+         */
+        readonly get: operations["listFinanceSupplierInvoices"];
+        readonly put?: never;
+        /**
+         * Register what a supplier charges
+         * @description Requires finance.payable. Each service is compared with what was agreed and both amounts are kept. When they match, the debt is posted at once; otherwise, or without a document, nothing is owed until a different person approves it through the decision of its approval_id. A service is never in two standing invoices, nor a number twice in one supplier. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["registerFinanceSupplierInvoice"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/supplier-invoices/exceptions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the invoiced services that Operations changed
+         * @description Requires finance.view. Services of the period in a standing invoice whose cost, supplier, day or execution is not the one that was invoiced, or that were withdrawn. The invoice does not change and Operations is not blocked: a person decides what to do.
+         */
+        readonly get: operations["listFinanceSupplierInvoiceExceptions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/supplier-invoices/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a supplier invoice
+         * @description Requires finance.view. What the second person reads before deciding: every service with both amounts and what changed since. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceSupplierInvoice"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/supplier-invoices/{id}/void": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to void a supplier invoice
+         * @description Requires finance.payable. Nothing changes until a different person approves it through the decision of the returned request. Then a reverse entry takes back the debt at the rate of the invoice, and its services and its number are free again. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceSupplierInvoiceVoid"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/bank-reconciliations": {
         readonly parameters: {
             readonly query?: never;
@@ -4932,6 +5057,301 @@ export interface components {
         };
         readonly FinanceBankReconciliationPage: {
             readonly data: readonly components["schemas"]["FinanceBankReconciliationDetail"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinancePayableService: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            /** @description Null for a service that nobody had reserved. */
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_code: string | null;
+            readonly branch_id: string | null;
+            /**
+             * Format: date
+             * @description Day of the service in America/Santo_Domingo.
+             */
+            readonly service_date: string;
+            readonly description: string | null;
+            /**
+             * @description A no-show is only invoiced when a person chooses it, with a reason.
+             * @enum {string}
+             */
+            readonly execution_status: "completed" | "no_show";
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string | null;
+            };
+            readonly currency: ("DOP" | "USD") | null;
+            /** @description Agreed cost. Null until Operations settles it. */
+            readonly committed_amount: string | null;
+            /** @description The one to send back when the service is invoiced. */
+            readonly cost_revision: number | null;
+            /** @description Why it cannot be invoiced until Operations settles its cost: no agreed rate, a rate that does not price one of the ages, or several rates that fit. Null when it can. */
+            readonly reason: ("cost_none" | "cost_rule_pending" | "cost_ambiguous" | "cost_out_of_range") | null;
+        };
+        readonly FinancePayableServicePage: {
+            readonly data: readonly components["schemas"]["FinancePayableService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceSupplierInvoiceLineInput: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @description What the supplier charges for this service. */
+            readonly amount: string;
+            /** @description The one of the list. Another one means that the cost changed since then. */
+            readonly cost_revision: number;
+            /** @description As the list said. True includes a no-show, which always needs a second person. */
+            readonly no_show: boolean;
+        };
+        /** @description Either number or without_document. The lines add up to total_amount. The reason goes when a service differs from what was agreed or was a no-show, or there is no document, and only then. */
+        readonly FinanceSupplierInvoiceCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly supplier_id: components["schemas"]["Uuid"];
+            /** @description Unique for the supplier, whatever its capitals and spaces. */
+            readonly number?: string;
+            /**
+             * @description The supplier gave no document.
+             * @constant
+             */
+            readonly without_document?: true;
+            /**
+             * Format: date
+             * @description Accounting day of the debt. Not in the future.
+             */
+            readonly invoice_date: string;
+            /**
+             * @description The one that was agreed.
+             * @enum {string}
+             */
+            readonly currency: "DOP" | "USD";
+            readonly total_amount: string;
+            readonly lines: readonly components["schemas"]["FinanceSupplierInvoiceLineInput"][];
+            readonly reason?: string;
+        };
+        /** @description invoice_number_repeated: the supplier already has a standing invoice with that number. service_invoiced: a service is in another standing invoice. service_changed: the status, the supplier or the cost of a service is not the one of the list. rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else. */
+        readonly FinanceSupplierInvoiceConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_missing" | "period_not_open" | "invoice_number_repeated" | "service_invoiced" | "service_changed";
+                readonly message: string;
+            };
+        };
+        readonly FinanceSupplierInvoice: {
+            readonly id: components["schemas"]["Uuid"];
+            /**
+             * @description pending waits for a second person and owes nothing yet; registered is a debt; rejected and voided free the number and the services.
+             * @enum {string}
+             */
+            readonly status: "pending" | "registered" | "rejected" | "voided";
+            readonly revision: number;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @description The one of the supplier. Null when it gave no document. */
+            readonly number: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day of the invoice. Null in pesos and until it is registered. */
+            readonly rate: string | null;
+            readonly service_count: number;
+            /** @description What Operations had committed when the invoice was registered. It never changes. */
+            readonly committed_amount: string;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description Base minus committed. Positive when the supplier charges more. */
+            readonly difference_amount: string;
+            /** @description Some service differs from what was agreed or was a no-show, or there is no document. */
+            readonly needs_approval: boolean;
+            /** @description Request that a second person decides. Null when none was needed. */
+            readonly approval_id: components["schemas"]["Uuid"] | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Number of the entry of the debt. Null until it is registered. */
+            readonly entry_number: string | null;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceSupplierInvoiceResponse: {
+            readonly data: components["schemas"]["FinanceSupplierInvoice"];
+        };
+        readonly FinanceSupplierInvoiceListItem: {
+            readonly id: components["schemas"]["Uuid"];
+            /**
+             * @description pending waits for a second person and owes nothing yet; registered is a debt; rejected and voided free the number and the services.
+             * @enum {string}
+             */
+            readonly status: "pending" | "registered" | "rejected" | "voided";
+            readonly revision: number;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @description The one of the supplier. Null when it gave no document. */
+            readonly number: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day of the invoice. Null in pesos and until it is registered. */
+            readonly rate: string | null;
+            readonly service_count: number;
+            /** @description What Operations had committed when the invoice was registered. It never changes. */
+            readonly committed_amount: string;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description Base minus committed. Positive when the supplier charges more. */
+            readonly difference_amount: string;
+            /** @description Some service differs from what was agreed or was a no-show, or there is no document. */
+            readonly needs_approval: boolean;
+            /** @description Request that a second person decides. Null when none was needed. */
+            readonly approval_id: components["schemas"]["Uuid"] | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Number of the entry of the debt. Null until it is registered. */
+            readonly entry_number: string | null;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+            /** @description Null when it was what was agreed. */
+            readonly approval: components["schemas"]["FinanceTreasuryRequest"] | null;
+            /** @description Last request to void it. Null when nobody asked for it. */
+            readonly void: components["schemas"]["FinanceTreasuryRequest"] | null;
+            readonly registered_by_name: string | null;
+        };
+        readonly FinanceSupplierInvoicePage: {
+            readonly data: readonly components["schemas"]["FinanceSupplierInvoiceListItem"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceSupplierInvoiceLine: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            /** @description Null for a service that nobody had reserved. */
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_code: string | null;
+            readonly branch_id: string | null;
+            /**
+             * Format: date
+             * @description Day of the service in America/Santo_Domingo.
+             */
+            readonly service_date: string;
+            readonly description: string | null;
+            readonly no_show: boolean;
+            readonly cost_revision: number;
+            readonly committed_amount: string;
+            /** @description What the supplier charges for this service. */
+            readonly base_amount: string;
+            /**
+             * @description Provisional until the accountant confirms the tax.
+             * @enum {string}
+             */
+            readonly tax_treatment: "exempt";
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description What Operations says differently today. The invoice does not change. */
+            readonly changes: readonly ("withdrawn" | "supplier" | "service_date" | "execution_status" | "cost")[];
+        };
+        readonly FinanceSupplierInvoiceDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            /**
+             * @description pending waits for a second person and owes nothing yet; registered is a debt; rejected and voided free the number and the services.
+             * @enum {string}
+             */
+            readonly status: "pending" | "registered" | "rejected" | "voided";
+            readonly revision: number;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @description The one of the supplier. Null when it gave no document. */
+            readonly number: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day of the invoice. Null in pesos and until it is registered. */
+            readonly rate: string | null;
+            readonly service_count: number;
+            /** @description What Operations had committed when the invoice was registered. It never changes. */
+            readonly committed_amount: string;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description Base minus committed. Positive when the supplier charges more. */
+            readonly difference_amount: string;
+            /** @description Some service differs from what was agreed or was a no-show, or there is no document. */
+            readonly needs_approval: boolean;
+            /** @description Request that a second person decides. Null when none was needed. */
+            readonly approval_id: components["schemas"]["Uuid"] | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Number of the entry of the debt. Null until it is registered. */
+            readonly entry_number: string | null;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+            /** @description Null when it was what was agreed. */
+            readonly approval: components["schemas"]["FinanceTreasuryRequest"] | null;
+            /** @description Last request to void it. Null when nobody asked for it. */
+            readonly void: components["schemas"]["FinanceTreasuryRequest"] | null;
+            readonly registered_by_name: string | null;
+            /** @description Why approving it now would be a conflict. Only while it is pending. */
+            readonly obstacles: readonly ("rate_missing" | "period_not_open" | "branch_not_provisioned" | "ledger_not_provisioned")[];
+            readonly lines: readonly components["schemas"]["FinanceSupplierInvoiceLine"][];
+        };
+        readonly FinanceSupplierInvoiceDetailResponse: {
+            readonly data: components["schemas"]["FinanceSupplierInvoiceDetail"];
+        };
+        readonly FinanceSupplierInvoiceException: {
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly number: string | null;
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            /** @description Null for a service that nobody had reserved. */
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_code: string | null;
+            readonly description: string | null;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @description What Operations says differently today. The invoice does not change. */
+            readonly differences: readonly ("withdrawn" | "supplier" | "service_date" | "execution_status" | "cost")[];
+            readonly invoiced: {
+                readonly supplier_id: components["schemas"]["Uuid"];
+                /** Format: date */
+                readonly service_date: string;
+                /** @enum {string} */
+                readonly execution_status: "completed" | "no_show";
+                /** @enum {string} */
+                readonly currency: "DOP" | "USD";
+                readonly committed_amount: string;
+            };
+            /** @description Null when the service no longer exists. */
+            readonly current: {
+                readonly supplier_id: components["schemas"]["Uuid"] | null;
+                /** Format: date */
+                readonly service_date: string;
+                /** @enum {string} */
+                readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
+                readonly currency: ("DOP" | "USD") | null;
+                readonly committed_amount: string | null;
+            } | null;
+        };
+        readonly FinanceSupplierInvoiceExceptionPage: {
+            readonly data: readonly components["schemas"]["FinanceSupplierInvoiceException"][];
             readonly page: number;
             readonly has_more: boolean;
         };
@@ -10061,6 +10481,214 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceTreasuryMovementPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinancePayableServices: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day of service, included. */
+                readonly from: string;
+                /** @description Last day of service, included. Up to 92 days in all. */
+                readonly to: string;
+                /** @description Only this supplier. */
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Only this branch. */
+                readonly branch_id?: string;
+                /** @description Only this currency, plus the services without an agreed cost. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Only the ones performed, or only the no-shows. */
+                readonly execution_status?: "completed" | "no_show";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Services to settle */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePayableServicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceSupplierInvoices: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day of the invoice, included. */
+                readonly from?: string;
+                /** @description Last day of the invoice, included. */
+                readonly to?: string;
+                /** @description Only this supplier. */
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Only this currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Filter by status. */
+                readonly status?: "pending" | "registered" | "rejected" | "voided";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Supplier invoices */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly registerFinanceSupplierInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceSupplierInvoiceCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Registered invoice, or pending of a second person */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoiceResponse"];
+                };
+            };
+            /** @description Operation conflict, with what can be done about it */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoiceConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceSupplierInvoiceExceptions: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day of service, included. */
+                readonly from: string;
+                /** @description Last day of service, included. Up to 92 days in all. */
+                readonly to: string;
+                /** @description Only this supplier. */
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Services that changed */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoiceExceptionPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceSupplierInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Supplier invoice with its services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoiceDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceSupplierInvoiceVoid: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

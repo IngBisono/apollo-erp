@@ -447,6 +447,22 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','INSERT,UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoices','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoices','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_supplier_invoices','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoices','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_lines','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_lines','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_supplier_invoice_lines','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_lines','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_postings','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_postings','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_supplier_invoice_postings','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_postings','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_voids','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_voids','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_supplier_invoice_voids','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_supplier_invoice_voids','DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +
