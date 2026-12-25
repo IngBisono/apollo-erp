@@ -410,10 +410,12 @@ function renderWithReservationRouter(
     setSearch: (next: ReservationsUrlSearch) => void;
   }) => ReactNode,
   initialEntry = "/app/reservaciones",
+  prepare?: (queryClient: QueryClient) => void,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
+  prepare?.(queryClient);
   const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
   const renderComponent = () => <ReservationRouterHarness renderUi={ui} />;
   const routes = [
@@ -2875,6 +2877,45 @@ describe("Review points 1 to 10 on #203", () => {
     await user.click(save);
     await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
     expect(reviseReservation.mock.calls[0][3].holder_name).toBe("Elena Navarro Gil");
+  });
+
+  it("opens the edit form with the current version, not with the copy another screen left", async () => {
+    const current = { ...sampleReservation, revision: 2, holder_name: "Elena Gil" };
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockResolvedValue({ ...current, revision: 3 });
+    const mocks = buildMockApis({
+      reservations: { getReservation: vi.fn().mockResolvedValue(current), reviseReservation },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+      (queryClient) =>
+        queryClient.setQueryData(
+          scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+          sampleReservation,
+        ),
+    );
+    const holder = await screen.findByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.holder_name,
+    );
+    expect(holder.value).toBe("Elena Gil");
+    await userEvent.type(holder, " Ruiz");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: es.catalog.actions.save });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    await userEvent.click(save);
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(reviseReservation.mock.calls[0][3].expected_revision).toBe(2);
   });
 
   it("Point 2: background detail refetch with revision +1 preserves typed draft and sends pinned base expected_revision", async () => {

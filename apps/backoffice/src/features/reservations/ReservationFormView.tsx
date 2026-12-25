@@ -1826,9 +1826,10 @@ export function ReservationFormView({
   if (mode === "edit") {
     // Keep ReservationEditHost mounted once an initial record has loaded: background refetch
     // failures (including 404) must never wipe the user's draft or in-flight save state.
-    const initialRecord = existingQuery.data;
+    // A copy read by an earlier screen may already be old, and the form keeps the one it opens with.
+    const initialRecord = existingQuery.isFetchedAfterMount ? existingQuery.data : undefined;
     if (!initialRecord) {
-      if (existingQuery.isPending) {
+      if (!existingQuery.isFetchedAfterMount) {
         return (
           <div className="business-page">
             <StatePanel kind="loading" title={es.reservations.loadingTitle} />
