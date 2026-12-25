@@ -16,7 +16,7 @@ final readonly class LedgerCatalog
     public array $journals;
 
     /** @param array{accounts: array<string, array<string, mixed>>, journals: array<string, array<string, mixed>>} $chart @param list<string> $branches */
-    public function __construct(array $chart, array $branches)
+    public function __construct(array $chart, public array $branches)
     {
         $this->accounts = self::expand($chart['accounts'], $branches, static fn (array $item): array => [
             'type' => (string) $item['type'], 'currency' => $item['currency'] ?? null,

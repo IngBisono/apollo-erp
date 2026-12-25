@@ -8,6 +8,9 @@ interface EntryStore
 {
     public function company(string $operator): ?int;
 
+    /** Whether the provisioned catalog of the operator includes the branch. */
+    public function hasBranch(string $operator, string $branchId): bool;
+
     /**
      * Journal and accounts of the operator for the given roles: the shared ones plus those of the branch.
      *

@@ -39,10 +39,21 @@ final readonly class AureusCatalogWriter
 
             $this->settings();
 
-            return BoundCompanyContext::during($companyId, fn (): array => [
-                'accounts' => array_sum(array_map(fn (array $item): int => $this->account($operator, $companyId, $item), $catalog->accounts)),
-                'journals' => array_sum(array_map(fn (array $item): int => $this->journal($operator, $companyId, $item), $catalog->journals)),
+            [$accounts, $journals] = BoundCompanyContext::during($companyId, fn (): array => [
+                array_map(fn (array $item): ?array => $this->account($operator, $companyId, $item), $catalog->accounts),
+                array_map(fn (array $item): ?array => $this->journal($operator, $companyId, $item), $catalog->journals),
             ]);
+            $changed = array_values(array_filter($accounts, static fn (?array $account): bool => isset($account['before'])));
+            $accounts = array_values(array_filter($accounts, static fn (?array $account): bool => $account !== null && ! isset($account['before'])));
+            $journals = array_values(array_filter($journals));
+            if ([...$accounts, ...$journals, ...$changed] !== []) {
+                $this->database->table('apollo_finance_provisionings')->insert(['operator_id' => $operator, 'company_id' => $companyId,
+                    ...array_map(static fn (array $list): string => json_encode($list, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), [
+                        'branches' => $catalog->branches, 'created_accounts' => $accounts, 'created_journals' => $journals, 'changed_accounts' => $changed,
+                    ])]);
+            }
+
+            return ['accounts' => count($accounts), 'journals' => count($journals)];
         });
     }
 
@@ -59,7 +70,8 @@ final readonly class AureusCatalogWriter
         }
     }
 
-    private function account(string $operator, int $companyId, array $item): int
+    /** @return ?array<string, mixed> The account created, or what changed in it, or null when nothing did. */
+    private function account(string $operator, int $companyId, array $item): ?array
     {
         $type = AccountType::from($item['type']);
         $values = ['code' => $item['code'], 'name' => $item['name'], 'note' => self::PROVISIONAL];
@@ -69,9 +81,11 @@ final readonly class AureusCatalogWriter
             if ($account->getAttribute('account_type') !== $type || $linked->currency !== $item['currency']) {
                 throw new FinanceConflict('The type and currency of an account cannot change.');
             }
-            $account->fill($values)->save();
+            $changes = $account->fill($values)->getDirty();
+            $before = array_intersect_key($account->getRawOriginal(), $changes);
+            $account->save();
 
-            return 0;
+            return $changes === [] ? null : [...self::identity($item), 'before' => $before, 'after' => $changes];
         }
         $account = Account::query()->create([...$values, 'account_type' => $type, 'deprecated' => false,
             'currency_id'                                               => $item['currency'] === null ? null : Currency::findByCode($item['currency'])?->getKey(),
@@ -80,11 +94,15 @@ final readonly class AureusCatalogWriter
         $this->database->table('apollo_finance_accounts')->insert(['operator_id' => $operator, 'role' => $item['role'],
             'branch_id'                                                          => $item['branch_id'], 'currency' => $item['currency'], 'account_id' => $account->getKey()]);
 
-        return 1;
+        return [...self::identity($item), 'code' => $item['code'], 'name' => $item['name']];
     }
 
-    /** Always general: AureusERP silently moves a plain entry out of any other type of journal. */
-    private function journal(string $operator, int $companyId, array $item): int
+    /**
+     * Always general: AureusERP silently moves a plain entry out of any other type of journal.
+     *
+     * @return ?array<string, mixed> The journal created, if any.
+     */
+    private function journal(string $operator, int $companyId, array $item): ?array
     {
         $linked = $this->linked('apollo_finance_journals', $operator, $item)->first();
         if ($linked !== null) {
@@ -92,13 +110,19 @@ final readonly class AureusCatalogWriter
                 throw new FinanceConflict('The code of a journal is part of its numbers and cannot change.');
             }
 
-            return 0;
+            return null;
         }
         $journal = Journal::query()->create(['type' => JournalType::GENERAL, 'code' => $item['code'], 'name' => $item['name'], 'company_id' => $companyId]);
         $this->database->table('apollo_finance_journals')->insert(['operator_id' => $operator, 'role' => $item['role'],
             'branch_id'                                                          => $item['branch_id'], 'journal_id' => $journal->getKey()]);
 
-        return 1;
+        return [...self::identity($item), 'code' => $item['code'], 'name' => $item['name']];
+    }
+
+    /** @return array{role: string, branch_id: string} */
+    private static function identity(array $item): array
+    {
+        return ['role' => $item['role'], 'branch_id' => $item['branch_id']];
     }
 
     private function linked(string $table, string $operator, array $item): Builder

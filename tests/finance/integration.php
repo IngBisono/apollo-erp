@@ -157,11 +157,24 @@ $refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
 check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 20, 13, 12], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
+$provisionings = static fn (): array => DB::table('apollo_finance_provisionings')->where('operator_id', OPERATOR)->orderBy('id')->get()
+    ->map(static fn (stdClass $row): array => [...(array) $row, ...array_map(static fn (string $list): array => json_decode($list, true, flags: JSON_THROW_ON_ERROR),
+        array_intersect_key((array) $row, array_flip(['branches', 'created_accounts', 'created_journals', 'changed_accounts'])))])->all();
+$log = $provisionings();
+check(array_map(static fn (array $row): array => [$row['branches'], count($row['created_accounts']), count($row['created_journals']), $row['changed_accounts']], $log)
+    === [[['branch-a'], 9, 8, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
+check((int) $log[0]['company_id'] === $company && $log[0]['database_role'] === DB::selectOne('SELECT session_user AS role')->role
+    && abs(time() - strtotime($log[0]['occurred_at'])) < 300, 'Company, database role and time');
+check(in_array(['role' => 'cash_dop', 'branch_id' => 'branch-b', 'code' => '1101-BRANCH-B', 'name' => 'Caja DOP · branch-b'],
+    array_map(static fn (array $account): array => array_merge(array_flip(['role', 'branch_id', 'code', 'name']), $account), $log[1]['created_accounts']), true), 'What each run created');
 config(['apollo-finance.accounts.income.code' => '4999']);
 check($provision(OPERATOR, $company, []) === 0 && DB::table('accounts_accounts')->where('code', '4999')->count() === 1, 'The accountant can renumber an account');
 config(['apollo-finance.journals.sales.code' => 'XXX']);
 check($provision(OPERATOR, $company, []) === 1, 'The code of a journal is fixed');
 config(['apollo-finance.journals.sales.code' => 'VEN']);
+$log = $provisionings();
+check(count($log) === 3 && $log[2]['changed_accounts'] == [['role' => 'income', 'branch_id' => '', 'before' => ['code' => '4101'], 'after' => ['code' => '4999']]]
+    && $log[2]['created_accounts'] === [] && $log[2]['created_journals'] === [], 'Before and after of what changed: '.json_encode($log[2] ?? null));
 check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 22, 'Every code is marked as provisional');
 
 // Daily rate: one per day, approved apart, with history.
@@ -213,6 +226,8 @@ fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', null, 'un
 fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', null, 'sales', 'cash_dop')), FinanceConflict::class);
 fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', 'branch-a', 'cash_usd', 'cash_usd')), FinanceConflict::class);
 fails(fn () => $post->post($uuid(), $sale('2031-01-16', 'USD', '1.00')), FinanceConflict::class);
+// Sales is a shared journal: the branch must exist all the same.
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', 'branch-z')), FinanceConflict::class);
 check($ledgerState() === $state, 'A refused entry leaves nothing behind, not even a used number');
 $dollarId = $uuid();
 $dollarDraft = new EntryDraft('sales', $day, 'USD', 'Quincena sintética', [EntryLine::debit('receivable', '100.00', 'Total'),
@@ -290,7 +305,7 @@ $frozen($inside(fn () => $sealed->refresh()->delete()));
 $frozen(fn () => DB::table('accounts_account_move_lines')->insert([...(array) DB::table('accounts_account_move_lines')->where('id', $line->getKey())->first(), 'id' => 999_999]));
 $frozen(fn () => DB::table('accounts_account_moves')->where('id', $moveId)->update(['state' => 'draft']));
 $frozen(fn () => DB::statement('TRUNCATE accounts_account_moves CASCADE'));
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_books', 'apollo_finance_accounts', 'apollo_finance_journals'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_books', 'apollo_finance_accounts', 'apollo_finance_journals', 'apollo_finance_provisionings'] as $table) {
     $frozen(fn () => DB::table($table)->update(['operator_id' => OPERATOR]));
     $frozen(fn () => DB::table($table)->delete());
 }
