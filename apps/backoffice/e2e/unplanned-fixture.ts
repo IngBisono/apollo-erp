@@ -2,6 +2,7 @@ import type { CatalogPlace } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
 import type {
   OperationAssignInput,
+  OperationMissionEvent,
   OperationRegularizationEvent,
   OperationRegularizationInput,
   OperationTransferService,
@@ -174,6 +175,62 @@ export function goShowService(
   };
 }
 
+/** An assigned transfer whose reservation no longer says what was dispatched. */
+export const assignedToReview = {
+  planning_status: "assigned" as const,
+  route_changed: true,
+  assignment: {
+    kind: "own" as const,
+    driver_id: DRIVER_ID,
+    vehicle_id: VEHICLE_ID,
+    driver_name: "Luis Soto",
+    vehicle_label: "Van 04",
+  },
+  attention: ["route_changed" as const],
+};
+
+/** Mission history, newest first: the assignment and then what the reservation changed. */
+export function routeChangedHistory(
+  service: { mission_id: string; revision: number },
+  changedFields: OperationMissionEvent["changed_fields"],
+): OperationMissionEvent[] {
+  const state = (revision: number, routeChanged: boolean) => ({
+    closed: false,
+    planning_status: "assigned" as const,
+    execution_status: "pending" as const,
+    route_changed: routeChanged,
+    assignment: null,
+    revision,
+  });
+  const event = {
+    mission_id: service.mission_id,
+    actor_user_id: 7,
+    actor_name: "Reservas RD",
+    reason: null,
+    evidence: null,
+  };
+  return [
+    {
+      ...event,
+      operation_id: "cccc0000-0000-4000-8000-000000000002",
+      event_type: "route_changed",
+      changed_fields: changedFields,
+      before: state(service.revision - 1, false),
+      after: state(service.revision, true),
+      occurred_at: "2026-12-20T17:40:00Z",
+    },
+    {
+      ...event,
+      operation_id: "cccc0000-0000-4000-8000-000000000001",
+      event_type: "assigned",
+      changed_fields: [],
+      before: state(service.revision - 2, false),
+      after: state(service.revision - 1, false),
+      occurred_at: "2026-12-20T17:10:00Z",
+    },
+  ];
+}
+
 export type RecordedRequest = { method: string; path: string; search: string; body: unknown };
 type Reply = { status: number; body: unknown };
 type Failure = { path: RegExp; reply?: Reply; before?: () => void };
@@ -182,6 +239,7 @@ export function createUnplannedBackend(options: {
   membership?: Membership;
   services?: (OperationTransferService | OperationUnplannedService)[];
   pageSize?: number;
+  missionEvents?: Readonly<Record<string, readonly OperationMissionEvent[]>>;
 }) {
   const membership = options.membership ?? opsMembership;
   const pageSize = options.pageSize ?? 50;
@@ -477,7 +535,10 @@ export function createUnplannedBackend(options: {
       return { status: 200, body: dayPage(day, rows, search, NOW, pageSize) };
     }
     if (path === "/operations/suppliers") return ok([]);
-    if (/^\/operations\/services\/[^/]+\/events$/.test(path)) return paged([], search);
+    const missionEvents = /^\/operations\/services\/([^/]+)\/events$/.exec(path);
+    if (missionEvents?.[1]) {
+      return paged(options.missionEvents?.[missionEvents[1]] ?? [], search);
+    }
     const resources = /^\/operations\/missions\/([^/]+)\/resources$/.exec(path);
     if (resources?.[1]) {
       const service = [...services.values()].find((item) => item.mission_id === resources[1]);
