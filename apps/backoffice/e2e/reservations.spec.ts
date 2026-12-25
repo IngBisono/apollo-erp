@@ -6,6 +6,8 @@ import {
   AGENCY_ID,
   AIRPORT_ID,
   adminMembership,
+  calendarExcursion,
+  calendarTransfer,
   EXCURSION_DATE,
   EXCURSION_ID,
   installExcursionReservationBackend,
@@ -1170,5 +1172,79 @@ test("shows operational status in reservation detail (multi-route, no-show, excu
   await expect(page.locator(".voucher-card")).not.toContainText("Estado operativo");
   await checkLayout("excursion");
 
+  expect(failures).toEqual([]);
+});
+
+test("pages through a day with many services by keyboard without overflow", async ({ page }) => {
+  test.setTimeout(90_000);
+  await installMockReservationsBackend(page);
+  const services = Array.from({ length: 60 }, (_, index) => ({
+    ...(index % 3 === 2 ? calendarExcursion : calendarTransfer),
+    reservation_id: `99999999-9999-4999-8999-${String(index + 1).padStart(12, "0")}`,
+    code: `R-${5001 + index}`,
+    holder_name: `Titular Sintético De Nombre Extraordinariamente Largo ${index + 1}`,
+    time: `${String(6 + Math.floor(index / 6)).padStart(2, "0")}:${index % 6}0`,
+  }));
+  // Registered after the mock backend, so it answers first for this day.
+  await page.route("**/api/apollo/v1/reservations/calendar/2026-12-23*", async (route) => {
+    const number = Number(new URL(route.request().url()).searchParams.get("page") ?? "1");
+    await route.fulfill({
+      json: {
+        data: services.slice((number - 1) * 25, number * 25),
+        page: number,
+        has_more: number * 25 < services.length,
+      },
+    });
+  });
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") failures.push(message.text());
+  });
+
+  await page.goto("/app/reservaciones?day=2026-12-23");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  const rows = page.getByRole("row", { name: /R-50\d\d/ });
+  const previous = page.getByRole("button", { name: "Página anterior" });
+  const next = page.getByRole("button", { name: "Página siguiente" });
+  const expectPage = async (number: number, first: number, count: number) => {
+    await expect(page.getByText(`Página ${number}`, { exact: true })).toBeVisible();
+    await expect(rows).toHaveCount(count);
+    await expect(rows.first()).toContainText(`R-${first}`);
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await expectPage(1, 5001, 25);
+  await expect(previous).toBeDisabled();
+  // The pager follows the last service in the tab order.
+  await page.getByRole("button", { name: /^R-5025, / }).focus();
+  await page.keyboard.press("Tab");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/day_page=2/);
+  // A keyboard user lands on the day again instead of losing their place.
+  const heading = page.getByRole("heading", { name: /Servicios del .*23 de dic/ });
+  await expect(heading).toBeFocused();
+  await expectPage(2, 5026, 25);
+
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expectPage(3, 5051, 10);
+  await expect(next).toBeDisabled();
+
+  await previous.focus();
+  await page.keyboard.press("Space");
+  await expect(heading).toBeFocused();
+  await expectPage(2, 5026, 25);
   expect(failures).toEqual([]);
 });
