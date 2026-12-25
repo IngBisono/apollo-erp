@@ -4,23 +4,16 @@ declare(strict_types=1);
 
 namespace Apollo\Reservations\Infrastructure;
 
+use Apollo\Platform\Documents\PdfPrinter;
 use Apollo\Reservations\Application\VoucherRenderer;
 use Apollo\Reservations\Domain\ReservationText;
 use DateTimeImmutable;
 use DateTimeZone;
-use Dompdf\Adapter\CPDF;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use Locale;
-use LogicException;
 
-/** The only class that knows dompdf. It never reads the network and every value is escaped. */
+/** Every value is escaped. */
 final readonly class DompdfVoucherRenderer implements VoucherRenderer
 {
-    private const LANGUAGE = 'es-DO';
-
-    private const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
-
     /** Longer lists leave the column and get their own section, which may continue on another page. */
     private const MEMBERS_IN_COLUMN = 120;
 
@@ -70,34 +63,11 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
         .foot { position: fixed; bottom: -34pt; left: 0; right: 0; border-top: 0.75pt solid #cbd2d9; padding-top: 4pt; color: #52606d; font-size: 7pt; text-align: center; }
         CSS;
 
-    public function __construct(private string $cache) {}
+    public function __construct(private PdfPrinter $printer) {}
 
     public function render(array $voucher, ?string $logo): string
     {
-        $dompdf = new Dompdf(new Options([
-            'defaultPaperSize'     => 'letter',
-            'defaultFont'          => 'DejaVu Sans',
-            'isPhpEnabled'         => false,
-            'isJavascriptEnabled'  => false,
-            'isRemoteEnabled'      => false,
-            'allowedProtocols'     => ['data://'],
-            'chroot'               => [],
-            'tempDir'              => $this->cache,
-            'fontCache'            => $this->cache,
-        ]));
-        $dompdf->loadHtml($this->html($voucher, $logo), 'UTF-8');
-        $dompdf->render();
-        $canvas = $dompdf->getCanvas();
-        if (! $canvas instanceof CPDF) {
-            throw new LogicException('The voucher needs the bundled PDF backend.');
-        }
-        if ($canvas->get_page_count() > 1) {
-            $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
-            $canvas->page_text(40, $canvas->get_height() - 20, $voucher['code'].' · Página {PAGE_NUM} de {PAGE_COUNT}', $font, 7, [0.32, 0.38, 0.43]);
-        }
-        $canvas->get_cpdf()->setPreferences('DisplayDocTitle', 1);
-
-        return self::declareLanguage((string) $dompdf->output());
+        return $this->printer->print($this->html($voucher, $logo), $voucher['code']);
     }
 
     /** @param array<string, mixed> $voucher */
@@ -128,7 +98,7 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
 
         $service = $transfer ? $customer.$this->routes($voucher['routes']) : $this->excursion($voucher['excursion'], $customer);
 
-        return '<!DOCTYPE html><html lang="'.self::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e($title.' '.$voucher['code'])
+        return '<!DOCTYPE html><html lang="'.PdfPrinter::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e($title.' '.$voucher['code'])
             .'</title><style>'.self::CSS.'</style></head><body><div class="foot text">'
             .self::e(implode(' · ', array_filter([$company['address'], $company['phone'], $company['email'], $company['website']])))
             .'</div>'.$header.$service.$this->guidance($voucher).($listed ? $this->members($voucher['members']) : '').'</body></html>';
@@ -163,7 +133,7 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
 
         return '<div class="band text">'.self::e($excursion['excursion_name']).'</div>'
             .self::section('Recogida', self::columns([
-                ['Fecha', self::date($excursion['service_date'])],
+                ['Fecha', PdfPrinter::date($excursion['service_date'])],
                 ['Horario', $pickup['time'] ?? "{$excursion['shift_name']} · {$excursion['shift_time']}"],
                 ['Lugar de recogida', $pickup['location']],
                 ['Zona', $pickup['zone_name']],
@@ -223,14 +193,7 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
     {
         $instant = (new DateTimeImmutable($value))->setTimezone(new DateTimeZone(ReservationText::BUSINESS_TIMEZONE));
 
-        return self::date($instant->format('Y-m-d')).' · '.$instant->format('H:i');
-    }
-
-    private static function date(string $value): string
-    {
-        [$year, $month, $day] = array_map('intval', explode('-', $value));
-
-        return $day.' '.self::MONTHS[$month - 1].' '.$year;
+        return PdfPrinter::date($instant->format('Y-m-d')).' · '.$instant->format('H:i');
     }
 
     private static function language(string $code): string
@@ -238,20 +201,5 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
         $name = (string) Locale::getDisplayLanguage($code, 'es');
 
         return mb_strtoupper(mb_substr($name, 0, 1)).mb_substr($name, 1);
-    }
-
-    /** Dompdf cannot declare the document language, so an incremental update adds it to the catalog. */
-    private static function declareLanguage(string $pdf): string
-    {
-        if (preg_match('~\n(\d+) 0 obj\n(<< /Type /Catalog.*?>>)\nendobj~s', $pdf, $catalog) !== 1
-            || preg_match('~trailer\n<<(.*?)>>\nstartxref\n(\d+)\n%%EOF\s*$~s', $pdf, $trailer) !== 1) {
-            throw new LogicException('Unexpected PDF structure.');
-        }
-        $pdf = rtrim($pdf)."\n";
-        $object = strlen($pdf);
-        $pdf .= "{$catalog[1]} 0 obj\n".substr_replace($catalog[2], '/Lang ('.self::LANGUAGE.') ', 3, 0)."\nendobj\n";
-        $table = strlen($pdf);
-
-        return $pdf."xref\n{$catalog[1]} 1\n".sprintf('%010d 00000 n ', $object)."\ntrailer\n<<{$trailer[1]}\n/Prev {$trailer[2]}\n>>\nstartxref\n{$table}\n%%EOF\n";
     }
 }

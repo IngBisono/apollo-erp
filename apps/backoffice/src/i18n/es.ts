@@ -3162,6 +3162,7 @@ export const es = {
     errors: {
       read: "No se pudo consultar la información de finanzas.",
       write: "No se pudo guardar el cambio.",
+      downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
@@ -3536,6 +3537,8 @@ export const es = {
       detailFallback: "Detalle de la factura",
       detailTitle: (number: string) => `Factura ${number}`,
       back: "Volver a las facturas",
+      download: "Descargar PDF",
+      downloading: "Preparando PDF…",
       missingTitle: "No encontramos esta factura",
       missingDescription: "No existe o pertenece a otra sucursal.",
       reservation: "Reserva",
