@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
@@ -15,9 +16,14 @@ use Apollo\Parties\Application\PartyStore;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Domain\PartyProfile;
+use Apollo\Reservations\Application\VoucherSettings;
+use Apollo\Reservations\Application\VoucherSettingsCommand;
+use Apollo\Reservations\Domain\VoucherBrand;
 use Illuminate\Support\Facades\DB;
 
 // Invoices over real reservations. Required by integration.php, whose ledger, actors and helpers it shares.
+
+require dirname(__DIR__).'/core/pdf-pages.php';
 
 $invoices = $app->make(Invoices::class);
 $places = ['Aeropuerto Factura' => 'airport', 'Hotel Factura' => 'lodging'];
@@ -274,3 +280,67 @@ check(count($invoices->find($large['id'])['lines']) === 500 && count($entries->f
 check($large['total_amount'] === DB::table('apollo_finance_invoice_lines')->where('invoice_id', $large['id'])->selectRaw('sum(total_amount)::text AS total')->value('total'), 'Exact total');
 check($queries < 250 && $elapsed < 15000, "Preview and issue of 500 services: $queries queries, $elapsed ms");
 echo "Invoice of 500 services: $queries queries, $elapsed ms\n";
+
+// The PDF: the first download fixes the company and the logo, and every one is recorded.
+$documents = $app->make(InvoiceDocuments::class);
+$settings = $app->make(VoucherSettings::class);
+$brand = static fn (string $name, int $revision, ?string $logo): VoucherSettingsCommand => new VoucherSettingsCommand($uuid(), $revision, new VoucherBrand(
+    ['trade_name'  => $name, 'legal_name' => $name.' SRL', 'tax_id' => '000-00000-0', 'address' => '', 'phone' => '809-555-0100', 'email' => '', 'website' => ''],
+    ['transfer' => ['INDICACION-VOUCHER'], 'excursion' => ['INDICACION-VOUCHER']]), $logo, false);
+$logo = static function (int $color): string {
+    $image = imagecreatetruecolor(60, 30);
+    imagefill($image, 0, 0, $color);
+    ob_start();
+    imagepng($image);
+
+    return (string) ob_get_clean();
+};
+$rename = static fn (string $name, int $revision, int $color): array => $as($member(OPERATOR, null, ['reservations.voucher_settings']), fn () => $settings->save($brand($name, $revision, $logo($color))));
+$downloads = static fn (string $invoice): int => DB::table('apollo_finance_operations')->where('entity', 'invoice_document')->where('after->invoice_id', $invoice)->count();
+$rename('Marca Primera', 0, 0x112233);
+$request = $uuid();
+$file = $documents->download($request, $invoiceId);
+$text = implode(pdfPages($file['pdf']));
+check($file['filename'] === 'factura-'.str_replace('/', '-', $issued['number']).'.pdf', 'File name: '.$file['filename']);
+foreach (['Marca Primera SRL', $issued['number'], 'Agencia Horizonte', 'AG-77', '99.99 USD', '58.98765432', '5,898.18', 'Exento'] as $expected) {
+    check(str_contains($text, $expected), 'The PDF prints '.$expected);
+}
+// Its reservations changed after the invoice: the PDF says what was invoiced.
+check(str_contains($text, '65.00') && ! str_contains($text, '70.00'), 'Only what the invoice saved');
+check(preg_match('/NOTA-INTERNA|8095550199|privado@|INDICACION|Chofer|'.$horizon.'|'.$invoiceId.'/i', $text) === 0, 'Neither contact, notes, guidance nor ids');
+$rename('Marca Segunda', 1, 0x445566);
+check($documents->download($request, $invoiceId) === $file && $downloads($invoiceId) === 1, 'A retry is not another download');
+check($documents->download($uuid(), $invoiceId) === $file && $downloads($invoiceId) === 2, 'Later settings do not change the PDF');
+fails(fn () => $documents->download($request, $sold['id']), FinanceConflict::class);
+$other = implode(pdfPages($documents->download($uuid(), $sold['id'])['pdf']));
+check(str_contains($other, 'Marca Segunda') && str_contains($other, 'RD$ 800.00') && ! str_contains($other, 'Tasa'), 'A first download uses the current settings');
+$recorded = DB::table('apollo_finance_operations')->where('operation_id', $request)->first();
+check((int) $recorded->actor_user_id === $user && $recorded->action === 'downloaded' && $recorded->occurred_at !== null, 'Who and when');
+$frozen(fn () => DB::table('apollo_finance_invoice_documents')->update(['created_at' => now()]));
+$frozen(fn () => DB::table('apollo_finance_invoice_documents')->delete());
+
+// The same permission and branch as the invoice.
+$state = [DB::table('apollo_finance_invoice_documents')->count(), DB::table('apollo_finance_operations')->count()];
+foreach ([[$member(OTHER_OPERATOR), $invoiceId], [$branchB, $invoiceId], [$branchA, $joint['id']], [$member(OPERATOR), $uuid()]] as [$actor, $hidden]) {
+    fails(fn () => $as($actor, fn () => $documents->download($uuid(), $hidden)), FinanceNotFound::class);
+}
+fails(fn () => $as($member(OPERATOR, null, ['reservations.view', 'reservations.voucher_settings']), fn () => $documents->download($uuid(), $invoiceId)), AccessDenied::class);
+check([DB::table('apollo_finance_invoice_documents')->count(), DB::table('apollo_finance_operations')->count()] === $state, 'A refused download leaves nothing');
+check($as($branchB, fn () => $documents->download($uuid(), $sold['id']))['pdf'] !== '' && $as($member(OPERATOR, null, ['finance.view']), fn () => $documents->download($uuid(), $invoiceId)) === $file, 'Viewing is enough');
+
+// Two people download it for the first time at once: one PDF, two records.
+$ours = null;
+$theirs = $contend('print', ['id' => $uuid(), 'invoice' => $joint['id']], function () use ($documents, $joint, $uuid, &$ours): void {
+    $ours = $documents->download($uuid(), $joint['id'])['pdf'];
+}, 'advisory');
+check($theirs === ['pdf' => hash('sha256', $ours)] && $downloads($joint['id']) === 2 && DB::table('apollo_finance_invoice_documents')->where('invoice_id', $joint['id'])->count() === 1, 'One PDF for both');
+
+// 500 lines within the memory of production.
+ini_set('memory_limit', '512M');
+$started = hrtime(true);
+$pages = pdfPages($documents->download($uuid(), $large['id'])['pdf']);
+$elapsed = (int) ((hrtime(true) - $started) / 1e6);
+$again = hrtime(true);
+$documents->download($uuid(), $large['id']);
+check(preg_match_all('/R-\d{6}/', implode($pages)) === 500 && str_contains((string) end($pages), 'Equivalente en pesos') && $elapsed < 30000, "PDF of 500 lines: $elapsed ms");
+echo 'PDF of 500 lines: '.count($pages)." pages, $elapsed ms the first time, ".(int) ((hrtime(true) - $again) / 1e6).' ms after, peak '.(int) (memory_get_peak_usage(true) / 1048576)." MB\n";

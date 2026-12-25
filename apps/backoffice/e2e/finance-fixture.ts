@@ -301,6 +301,7 @@ export const invoiceExceptions: FinanceInvoiceException[] = [
   { ...exceptionOf(2), differences: ["removed"], current: null },
 ];
 
+/** A string body is a PDF; anything else is JSON. */
 type Reply = { status: number; body: unknown };
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -591,6 +592,11 @@ export function createFinanceBackend({
     const operation_id = String(body.operation_id);
     const log = { operation_id, ...actor, occurred_at };
     const fresh = (revision: number) => revision === body.expected_revision;
+    if (resource === "invoices" && action === "pdf") {
+      return state.invoices.some((invoice) => invoice.id === id)
+        ? reply("%PDF-1.7\n")
+        : failure(404, "not_found");
+    }
     if (resource === "invoices") return issue(body);
     if (resource === "exchange-rates") {
       const [units, decimals = ""] = String(body.rate ?? "").split(".");
