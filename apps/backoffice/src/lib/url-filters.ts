@@ -741,6 +741,7 @@ export const FINANCE_STATUSES = {
   rates: ["all", "proposed", "approved"],
   periods: ["all", "open", "closed"],
   approvals: ["pending", "approved", "rejected", "all"],
+  billing: ["all", "ready", "no_show", "blocked"],
   entries: ["all"],
 } as const;
 
@@ -752,6 +753,10 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   to: string;
   /** Only filters the ledger entries. */
   journal: string;
+  /** An agency, or `direct` for the sales without one. */
+  agency?: string;
+  currency?: "DOP" | "USD";
+  branch?: string;
   page: number;
 };
 
@@ -767,9 +772,18 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
+  const text = (value: unknown, pattern: RegExp) =>
+    view === "billing" && typeof value === "string" && pattern.test(value) ? value : undefined;
+  const agency = search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
+  const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
+  const branch = text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/);
   return {
+    ...(view === "billing" && agency ? { agency } : {}),
+    ...(currency ? { currency } : {}),
+    ...(branch ? { branch } : {}),
     status: statuses.find((status) => status === search.status) ?? statuses[0],
-    from: day(search.from),
+    // The services to invoice are read by fortnight, which starts on the 1st or the 16th.
+    from: view === "billing" && !/-(?:01|16)$/.test(String(search.from)) ? "" : day(search.from),
     to: day(search.to),
     journal:
       view === "entries" &&
@@ -790,6 +804,9 @@ export function serializeFinanceUrlSearch(
     ...(search.from ? { from: search.from } : {}),
     ...(search.to ? { to: search.to } : {}),
     ...(search.journal ? { journal: search.journal } : {}),
+    ...(search.agency ? { agency: search.agency } : {}),
+    ...(search.currency ? { currency: search.currency } : {}),
+    ...(search.branch ? { branch: search.branch } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

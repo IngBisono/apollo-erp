@@ -1,8 +1,13 @@
 import type {
   FinanceApprovalListItem,
+  FinanceBillableService,
   FinanceEntry,
   FinanceExchangeRate,
   FinanceExchangeRateChange,
+  FinanceExcludedService,
+  FinanceInvoice,
+  FinanceInvoiceLine,
+  FinanceInvoicePreview,
   FinancePeriod,
   FinancePeriodChange,
 } from "../src/api/finance-api";
@@ -25,7 +30,7 @@ export function financeMembership(patch: Partial<Membership> = {}): Membership {
     package_version: 1,
     revision: 3,
     additional_package: null,
-    capabilities: ["finance.view", "finance.treasury", "finance.refund"],
+    capabilities: ["finance.view", "finance.invoice", "finance.treasury", "finance.refund"],
     scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
     ...patch,
   };
@@ -148,6 +153,62 @@ export const pesoEntry: FinanceEntry = {
   ],
 };
 
+export const FORTNIGHT = "2026-12-01";
+export const SOL = { agency_id: uuid("55555555", 1), agency_name: "Agencia Sol Sintética" };
+export const MAR = { agency_id: uuid("55555555", 2), agency_name: "Agencia Mar Sintética" };
+
+/** A transfer of the first agency, in dollars and ready to invoice. */
+export const billable = (
+  index: number,
+  patch: Partial<FinanceBillableService> = {},
+): FinanceBillableService => ({
+  service_id: uuid("66666666", index),
+  type: "transfer",
+  reservation_id: uuid("77777777", index),
+  reservation_code: `R-${String(index).padStart(4, "0")}`,
+  branch_id: "puj-01",
+  ...SOL,
+  agency_reference: `SOL-${index}`,
+  holder_name: "Titular Sintético",
+  service_date: `2026-12-${String(1 + (index % 15)).padStart(2, "0")}`,
+  description: "Traslado: Aeropuerto → Hotel Sintético",
+  charge_unit: "service",
+  quantity: 1,
+  currency: "USD",
+  amount: "100.10",
+  no_show: false,
+  reason: null,
+  ...patch,
+});
+
+/** A little of everything that a fortnight can hold. */
+export const fortnightServices: FinanceBillableService[] = [
+  billable(1),
+  billable(2, { charge_unit: "person", quantity: 3, amount: "75.30" }),
+  billable(3, { no_show: true, amount: "50.00" }),
+  billable(4, {
+    charge_unit: null,
+    quantity: null,
+    currency: null,
+    amount: null,
+    reason: "price_pending",
+  }),
+  billable(5, { currency: "DOP", amount: "3500.00" }),
+  billable(6, { ...MAR, agency_reference: null, branch_id: "bav-02", reason: "cancelled" }),
+  billable(7, {
+    agency_id: null,
+    agency_name: null,
+    agency_reference: null,
+    type: "excursion",
+    holder_name: "Clara Directa Sintética",
+    description: "Excursión: Isla Sintética (Mañana)",
+    charge_unit: "person",
+    quantity: 2,
+    currency: "DOP",
+    amount: "9000.00",
+  }),
+];
+
 type Reply = { status: number; body: unknown };
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -163,6 +224,7 @@ export function createFinanceBackend({
   periods = [december, november, october],
   approvals = [octoberRequest],
   entries = [dollarEntry, pesoEntry],
+  services = fortnightServices,
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -171,6 +233,7 @@ export function createFinanceBackend({
   periods?: FinancePeriod[];
   approvals?: FinanceApprovalListItem[];
   entries?: FinanceEntry[];
+  services?: FinanceBillableService[];
   pageSize?: number;
 } = {}) {
   const state = {
@@ -178,6 +241,8 @@ export function createFinanceBackend({
     periods: [...periods],
     approvals: [...approvals],
     entries: [...entries],
+    services: [...services],
+    invoices: [] as (FinanceInvoice & { lines: readonly FinanceInvoiceLine[] })[],
   };
   const history = {
     rates: [] as FinanceExchangeRateChange[],
@@ -209,8 +274,147 @@ export function createFinanceBackend({
     return next;
   };
 
+  const invoiced = (id: string) =>
+    state.invoices.some((invoice) => invoice.lines.some((line) => line.service_id === id));
+
+  /** The same split as the server: what is charged, what stays out and what prevents issuing. */
+  function preview(body: Record<string, unknown>): FinanceInvoicePreview | Reply {
+    const chosen = body.service_ids as string[] | undefined;
+    const noShows = (body.no_show_ids ?? []) as string[];
+    const date = String(body.invoice_date);
+    const candidates = state.services.filter((service) =>
+      chosen
+        ? chosen.includes(service.service_id)
+        : service.agency_id === body.agency_id &&
+          (!body.branch_id || service.branch_id === body.branch_id),
+    );
+    if (chosen && candidates.length !== chosen.length) return failure(404, "not_found");
+    const charged: FinanceBillableService[] = [];
+    const excluded: FinanceExcludedService[] = [];
+    for (const service of candidates) {
+      const reason = invoiced(service.service_id)
+        ? "invoiced"
+        : (service.reason ??
+          (chosen
+            ? null
+            : service.currency !== body.currency
+              ? "other_currency"
+              : service.no_show && !noShows.includes(service.service_id)
+                ? "no_show"
+                : null));
+      if (reason === null) charged.push(service);
+      else if (reason !== "invoiced" || chosen) excluded.push({ ...service, reason });
+    }
+    const [first] = charged;
+    const customerOf = (service: FinanceBillableService) =>
+      service.agency_id ?? service.reservation_id;
+    if (
+      charged.some(
+        (service) =>
+          customerOf(service) !== customerOf(first) || service.currency !== first.currency,
+      )
+    ) {
+      return failure(422, "validation_failed");
+    }
+    const currency = (first?.currency ?? body.currency ?? null) as "DOP" | "USD" | null;
+    const cents = charged.reduce((sum, item) => sum + Number(item.amount?.replace(".", "")), 0);
+    const total = (cents / 100).toFixed(2);
+    const rate =
+      currency === "USD"
+        ? (state.rates.find((item) => item.rate_date === date && item.status === "approved")
+            ?.rate ?? null)
+        : null;
+    const obstacles: FinanceInvoicePreview["obstacles"][number][] = [];
+    if (!first) obstacles.push("nothing_to_invoice");
+    if (chosen && excluded.length > 0) obstacles.push("service_not_billable");
+    if (currency === "USD" && !rate) obstacles.push("rate_missing");
+    if (!state.periods.some((item) => date.startsWith(item.month) && item.status === "open")) {
+      obstacles.push("period_not_open");
+    }
+    const lines = charged.map(
+      ({ agency_id, agency_name, currency: _, amount, no_show, reason, ...service }) => ({
+        ...service,
+        charge_unit: service.charge_unit ?? "service",
+        quantity: service.quantity ?? 1,
+        base_amount: amount ?? "0.00",
+        tax_treatment: "exempt" as const,
+        tax_amount: "0.00",
+        total_amount: amount ?? "0.00",
+      }),
+    );
+    const seen = JSON.stringify([date, rate, lines]);
+    let hash = 0;
+    for (const char of seen) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    const branches = new Set(charged.map((service) => service.branch_id));
+    return {
+      customer: first
+        ? {
+            type: first.agency_id ? "agency" : "holder",
+            agency_id: first.agency_id,
+            reservation_id: first.agency_id ? null : first.reservation_id,
+            name: first.agency_name ?? first.holder_name,
+          }
+        : null,
+      branch_id: branches.size === 1 ? first.branch_id : null,
+      currency,
+      invoice_date: date,
+      fortnight_start: (body.fortnight_start as string | undefined) ?? null,
+      base_amount: total,
+      tax_amount: "0.00",
+      total_amount: total,
+      rate,
+      total_pesos:
+        currency === "DOP" ? total : rate ? ((cents * Number(rate)) / 100).toFixed(2) : null,
+      notice: "Documento interno sin valor fiscal.",
+      lines,
+      excluded,
+      obstacles,
+      fingerprint: obstacles.length > 0 ? null : hash.toString(16).padStart(64, "0"),
+    };
+  }
+
+  function issue(body: Record<string, unknown>): Reply {
+    const proposal = preview(body);
+    if ("status" in proposal) return proposal;
+    const { customer, currency, fingerprint, obstacles, excluded, total_pesos, ...rest } = proposal;
+    if (!customer?.name || !currency || fingerprint !== body.fingerprint) return conflict();
+    const invoice = {
+      ...rest,
+      id: String(body.operation_id),
+      number: `VEN/2026/${String(state.invoices.length + 2).padStart(4, "0")}`,
+      status: "issued" as const,
+      entry_id: dollarEntry.id,
+      customer: { ...customer, name: customer.name },
+      currency,
+      issued_by_user_id: userId,
+      issued_at: occurred_at,
+    };
+    state.invoices.unshift(invoice);
+    const { lines, ...answer } = invoice;
+    return reply({ data: answer });
+  }
+
   function read(path: string, url: URL): Reply {
     const [resource, id, action] = path.split("/");
+    if (resource === "billable-services") {
+      const agency = url.searchParams.get("agency_id");
+      const direct = url.searchParams.has("customer");
+      const half = url.searchParams.get("fortnight_start") ?? "";
+      const last = half.endsWith("01") ? `${half.slice(0, 8)}15` : `${half.slice(0, 8)}31`;
+      return page(
+        url,
+        state.services
+          .filter(
+            (service) =>
+              !invoiced(service.service_id) &&
+              service.service_date >= half &&
+              service.service_date <= last &&
+              (!agency || service.agency_id === agency) &&
+              (!direct || service.agency_id === null),
+          )
+          .sort((one, other) => one.service_date.localeCompare(other.service_date)),
+      );
+    }
     if (resource === "exchange-rates") {
       if (action === "history") {
         return page(
@@ -269,6 +473,7 @@ export function createFinanceBackend({
     const operation_id = String(body.operation_id);
     const log = { operation_id, ...actor, occurred_at };
     const fresh = (revision: number) => revision === body.expected_revision;
+    if (resource === "invoices") return issue(body);
     if (resource === "exchange-rates") {
       const [units, decimals = ""] = String(body.rate ?? "").split(".");
       const stored = `${units}.${decimals.padEnd(8, "0")}`;
@@ -380,9 +585,24 @@ export function createFinanceBackend({
         });
       }
       if (path === "identity/context") return reply({ data: membership });
+      if (path === "parties/agencies") {
+        return page(
+          url,
+          [SOL, MAR].map(({ agency_id, agency_name }) => ({
+            id: agency_id,
+            name: agency_name,
+            active: true,
+            available: true,
+          })),
+        );
+      }
       const resource = path.replace("finance/", "");
       requests.push({ method, path: resource, search: url.search });
       if (method === "GET") return read(resource, url);
+      if (resource === "invoices/preview") {
+        const proposal = preview(body as Record<string, unknown>);
+        return "status" in proposal ? proposal : reply({ data: proposal });
+      }
 
       const write = { method, path: resource, body: body as Record<string, unknown> };
       writes.push(write);

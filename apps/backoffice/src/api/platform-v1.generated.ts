@@ -154,6 +154,128 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/billable-services": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the services of a fortnight still to be invoiced
+         * @description Requires finance.view. Every route of a transfer and every excursion provided in the fortnight and not invoiced, by date, up to 25 items per page. The ones that cannot be invoiced carry the reason. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceBillableServices"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/invoices/preview": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Show an invoice before issuing it
+         * @description Requires finance.invoice. It saves nothing. Send the fortnight of an agency or the chosen services. It lists what stays out and what prevents issuing it.
+         */
+        readonly post: operations["previewFinanceInvoice"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/invoices": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the issued invoices
+         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees the invoices whose services all belong to it.
+         */
+        readonly get: operations["listFinanceInvoices"];
+        readonly put?: never;
+        /**
+         * Issue the invoice of a preview
+         * @description Requires finance.invoice. It takes the same selection as the preview and its fingerprint; if anything changed since then the answer is a conflict and nothing is saved. The invoice and its ledger entry are saved together, and a service is invoiced only once. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["issueFinanceInvoice"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/invoices/exceptions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the invoiced services that changed afterwards
+         * @description Requires finance.view. What was invoiced next to what the reservation says today, up to 25 items per page. The invoice does not change.
+         */
+        readonly get: operations["listFinanceInvoiceExceptions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/invoices/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an issued invoice
+         * @description Requires finance.view. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceInvoice"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/exchange-rates": {
         readonly parameters: {
             readonly query?: never;
@@ -2535,6 +2657,336 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly FinanceBillableService: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly reservation_code: string;
+            readonly branch_id: string | null;
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly agency_name: string | null;
+            readonly agency_reference: string | null;
+            readonly holder_name: string;
+            /**
+             * Format: date
+             * @description Day of the service in America/Santo_Domingo.
+             */
+            readonly service_date: string;
+            readonly description: string;
+            readonly charge_unit: ("service" | "person" | "group" | "unit") | null;
+            readonly quantity: number | null;
+            readonly currency: ("USD" | "DOP" | "EUR") | null;
+            readonly amount: string | null;
+            /** @description The mission ended as a no-show. It is left out of the fortnight unless a person includes it. */
+            readonly no_show: boolean;
+            /** @description Why it cannot be invoiced yet. Null when it can. */
+            readonly reason: ("price_pending" | "currency_unsupported" | "no_charge" | "amount_out_of_range" | "suspended" | "cancelled" | "removed") | null;
+        };
+        readonly FinanceBillableServicePage: {
+            readonly data: readonly components["schemas"]["FinanceBillableService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceExcludedService: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly reservation_code: string;
+            readonly branch_id: string | null;
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly agency_name: string | null;
+            readonly agency_reference: string | null;
+            readonly holder_name: string;
+            /**
+             * Format: date
+             * @description Day of the service in America/Santo_Domingo.
+             */
+            readonly service_date: string;
+            readonly description: string;
+            readonly charge_unit: ("service" | "person" | "group" | "unit") | null;
+            readonly quantity: number | null;
+            readonly currency: ("USD" | "DOP" | "EUR") | null;
+            readonly amount: string | null;
+            /** @description The mission ended as a no-show. It is left out of the fortnight unless a person includes it. */
+            readonly no_show: boolean;
+            /**
+             * @description Why it is not in the invoice.
+             * @enum {string}
+             */
+            readonly reason: "price_pending" | "currency_unsupported" | "no_charge" | "amount_out_of_range" | "suspended" | "cancelled" | "removed" | "invoiced" | "other_currency" | "no_show";
+        };
+        readonly FinanceInvoiceLine: {
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly reservation_code: string;
+            readonly branch_id: string | null;
+            readonly agency_reference: string | null;
+            readonly holder_name: string;
+            /**
+             * Format: date
+             * @description Day of the service in America/Santo_Domingo.
+             */
+            readonly service_date: string;
+            readonly description: string;
+            /** @enum {string} */
+            readonly charge_unit: "service" | "person" | "group" | "unit";
+            readonly quantity: number;
+            readonly base_amount: string;
+            /**
+             * @description Provisional until the accountant confirms the tax.
+             * @enum {string}
+             */
+            readonly tax_treatment: "exempt";
+            readonly tax_amount: string;
+            readonly total_amount: string;
+        };
+        readonly FinanceFortnightInvoice: {
+            /**
+             * Format: date
+             * @description Accounting day. Its month must be open and, for dollars, the day needs its approved rate.
+             */
+            readonly invoice_date: string;
+            readonly agency_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /**
+             * Format: date
+             * @description First day of the fortnight: the 1st, up to the 15th, or the 16th, up to the end of the month.
+             */
+            readonly fortnight_start: string;
+            /** @description Only the services of this branch. */
+            readonly branch_id?: string;
+            /** @description No-shows of the fortnight that the person decides to charge. */
+            readonly no_show_ids?: readonly components["schemas"]["Uuid"][];
+        };
+        readonly FinanceServicesInvoice: {
+            /**
+             * Format: date
+             * @description Accounting day. Its month must be open and, for dollars, the day needs its approved rate.
+             */
+            readonly invoice_date: string;
+            /** @description Services of one agency, or of one direct reservation, in one currency. */
+            readonly service_ids: readonly components["schemas"]["Uuid"][];
+        };
+        readonly FinanceInvoicePreviewRequest: components["schemas"]["FinanceFortnightInvoice"] | components["schemas"]["FinanceServicesInvoice"];
+        readonly FinanceFortnightInvoiceIssue: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @description The one of the preview. */
+            readonly fingerprint: string;
+            /**
+             * Format: date
+             * @description Accounting day. Its month must be open and, for dollars, the day needs its approved rate.
+             */
+            readonly invoice_date: string;
+            readonly agency_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /**
+             * Format: date
+             * @description First day of the fortnight: the 1st, up to the 15th, or the 16th, up to the end of the month.
+             */
+            readonly fortnight_start: string;
+            /** @description Only the services of this branch. */
+            readonly branch_id?: string;
+            /** @description No-shows of the fortnight that the person decides to charge. */
+            readonly no_show_ids?: readonly components["schemas"]["Uuid"][];
+        };
+        readonly FinanceServicesInvoiceIssue: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @description The one of the preview. */
+            readonly fingerprint: string;
+            /**
+             * Format: date
+             * @description Accounting day. Its month must be open and, for dollars, the day needs its approved rate.
+             */
+            readonly invoice_date: string;
+            /** @description Services of one agency, or of one direct reservation, in one currency. */
+            readonly service_ids: readonly components["schemas"]["Uuid"][];
+        };
+        readonly FinanceInvoiceIssue: components["schemas"]["FinanceFortnightInvoiceIssue"] | components["schemas"]["FinanceServicesInvoiceIssue"];
+        readonly FinanceInvoicePreview: {
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string | null;
+            } | null;
+            readonly branch_id: string | null;
+            readonly currency: ("DOP" | "USD") | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly fortnight_start: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            readonly rate: string | null;
+            readonly total_pesos: string | null;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly lines: readonly components["schemas"]["FinanceInvoiceLine"][];
+            readonly excluded: readonly components["schemas"]["FinanceExcludedService"][];
+            readonly obstacles: readonly ("nothing_to_invoice" | "service_not_billable" | "customer_unavailable" | "rate_missing" | "period_not_open" | "branch_not_provisioned" | "ledger_not_provisioned")[];
+            /** @description Identifies this content for the issue. Null while there are obstacles. */
+            readonly fingerprint: string | null;
+        };
+        readonly FinanceInvoicePreviewResponse: {
+            readonly data: components["schemas"]["FinanceInvoicePreview"];
+        };
+        readonly FinanceInvoice: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "issued";
+            readonly entry_id: components["schemas"]["Uuid"];
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly rate: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly fortnight_start: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly issued_by_user_id: number;
+            readonly issued_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceInvoiceResponse: {
+            readonly data: components["schemas"]["FinanceInvoice"];
+        };
+        readonly FinanceInvoiceListItem: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "issued";
+            readonly entry_id: components["schemas"]["Uuid"];
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly rate: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly fortnight_start: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly issued_by_user_id: number;
+            readonly issued_at: components["schemas"]["UtcInstant"];
+            readonly issued_by_name: string | null;
+        };
+        readonly FinanceInvoicePage: {
+            readonly data: readonly components["schemas"]["FinanceInvoiceListItem"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceInvoiceDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "issued";
+            readonly entry_id: components["schemas"]["Uuid"];
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly rate: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly fortnight_start: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly issued_by_user_id: number;
+            readonly issued_at: components["schemas"]["UtcInstant"];
+            readonly issued_by_name: string | null;
+            readonly lines: readonly components["schemas"]["FinanceInvoiceLine"][];
+        };
+        readonly FinanceInvoiceDetailResponse: {
+            readonly data: components["schemas"]["FinanceInvoiceDetail"];
+        };
+        readonly FinanceInvoiceException: {
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string;
+            readonly service_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly type: "transfer" | "excursion";
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly reservation_code: string;
+            readonly differences: readonly ("removed" | "suspended" | "cancelled" | "customer" | "holder" | "service_date" | "description" | "quantity" | "amount")[];
+            readonly invoiced: {
+                readonly customer_name: string;
+                readonly holder_name: string;
+                /**
+                 * Format: date
+                 * @description Day of the service in America/Santo_Domingo.
+                 */
+                readonly service_date: string;
+                readonly description: string;
+                readonly quantity: number | null;
+                readonly currency: string | null;
+                readonly amount: string | null;
+            };
+            readonly current: {
+                readonly customer_name: string;
+                readonly holder_name: string;
+                /**
+                 * Format: date
+                 * @description Day of the service in America/Santo_Domingo.
+                 */
+                readonly service_date: string;
+                readonly description: string;
+                readonly quantity: number | null;
+                readonly currency: string | null;
+                readonly amount: string | null;
+            } | null;
+        };
+        readonly FinanceInvoiceExceptionPage: {
+            readonly data: readonly components["schemas"]["FinanceInvoiceException"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
         readonly FinancePeriod: {
             readonly id: components["schemas"]["Uuid"];
             /** @description Accounting month in America/Santo_Domingo. */
@@ -5983,6 +6435,192 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceBillableServices: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day of the fortnight. */
+                readonly fortnight_start: string;
+                /** @description Only the services of this agency. Not together with customer. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Only the sales without agency. */
+                readonly customer?: "direct";
+                /** @description Only this currency, plus the services without a price. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Only this branch. */
+                readonly branch_id?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Pending services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceBillableServicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly previewFinanceInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceInvoicePreviewRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Proposed invoice */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoicePreviewResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceInvoices: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First invoice day included. */
+                readonly from?: string;
+                /** @description Last invoice day included. */
+                readonly to?: string;
+                /** @description Only this agency. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Only this currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Issued invoices */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly issueFinanceInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceInvoiceIssue"];
+            };
+        };
+        readonly responses: {
+            /** @description Issued invoice */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoiceResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceInvoiceExceptions: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Changed services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoiceExceptionPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceInvoice: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Invoice with its services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoiceDetailResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

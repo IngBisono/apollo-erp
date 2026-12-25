@@ -36,6 +36,10 @@ final readonly class PostEntry
             }
             $operator = $actor->operatorId;
             $company = $this->entries->company($operator) ?? throw new FinanceConflict('The ledger is not provisioned.');
+            // A shared journal would accept it, and the entry could never be corrected.
+            if ($draft->branchId !== null && ! $this->entries->hasBranch($operator, $draft->branchId)) {
+                throw new FinanceConflict('The branch is not provisioned.');
+            }
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
                 throw new FinanceConflict('The month is not open.');
             }

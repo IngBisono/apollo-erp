@@ -21,6 +21,11 @@ final readonly class PostgresEntryStore implements EntryStore
         return $company === null ? null : (int) $company;
     }
 
+    public function hasBranch(string $operator, string $branchId): bool
+    {
+        return $this->database->table('apollo_finance_journals')->where('operator_id', $operator)->where('branch_id', $branchId)->exists();
+    }
+
     public function resolve(string $operator, ?string $branchId, string $journal, array $accounts): array
     {
         $scope = fn (string $table): Builder => $this->database->table($table)->where('operator_id', $operator)

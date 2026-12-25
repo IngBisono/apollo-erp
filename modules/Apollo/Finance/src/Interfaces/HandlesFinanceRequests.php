@@ -20,9 +20,18 @@ use stdClass;
 trait HandlesFinanceRequests
 {
     /** @param bool $creates A new record has no revision yet. */
-    private function command(Request $request, array $rules, bool $creates = false): array
+    private function command(Request $request, array $rules, bool $creates = false, int $maxBytes = 4096): array
     {
-        if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > 4096) {
+        return $this->body($request, [
+            'operation_id'      => ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'],
+            'expected_revision' => ['required', 'integer:strict', $creates ? 'in:0' : 'between:1,'.FinanceOperation::MAX_REVISION],
+            ...$rules,
+        ], $maxBytes);
+    }
+
+    private function body(Request $request, array $rules, int $maxBytes): array
+    {
+        if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > $maxBytes) {
             throw new InvalidArgumentException('A JSON command is required.');
         }
         $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
@@ -30,11 +39,7 @@ trait HandlesFinanceRequests
             throw new InvalidArgumentException('Invalid command body.');
         }
 
-        return $this->validate((array) $body, [
-            'operation_id'      => ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'],
-            'expected_revision' => ['required', 'integer:strict', $creates ? 'in:0' : 'between:1,'.FinanceOperation::MAX_REVISION],
-            ...$rules,
-        ]);
+        return $this->validate((array) $body, $rules);
     }
 
     private function query(Request $request, array $rules): array
