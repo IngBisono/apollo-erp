@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Finance\Application;
 
+use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Identity\Contracts\AccessDenied;
@@ -21,6 +22,7 @@ final readonly class PostEntry
         private FinanceOperations $operations,
         private EntryStore $entries,
         private ExchangeRateStore $rates,
+        private PeriodStore $periods,
         private Ledger $ledger,
     ) {}
 
@@ -34,6 +36,9 @@ final readonly class PostEntry
             }
             $operator = $actor->operatorId;
             $company = $this->entries->company($operator) ?? throw new FinanceConflict('The ledger is not provisioned.');
+            if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
+                throw new FinanceConflict('The month is not open.');
+            }
             $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, $draft->accounts());
             $rate = $draft->currency === EntryDraft::LOCAL_CURRENCY ? null
                 : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.');

@@ -350,6 +350,12 @@ try {
     "AND has_column_privilege('i21_runtime','public.apollo_finance_exchange_rates','rate','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_finance_exchange_rates','rate_date','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_exchange_rates','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_finance_periods','status','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_finance_periods','month','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_finance_approvals','status','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_finance_approvals','requested_by_user_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_periods','DELETE,TRUNCATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_approvals','DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.accounts_account_moves','DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.accounts_account_move_lines','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_services','SELECT') " +

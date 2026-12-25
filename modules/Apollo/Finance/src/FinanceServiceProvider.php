@@ -4,20 +4,28 @@ declare(strict_types=1);
 
 namespace Apollo\Finance;
 
+use Apollo\Finance\Application\Approvals;
+use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
 use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
+use Apollo\Finance\Application\Periods;
+use Apollo\Finance\Application\PeriodStore;
 use Apollo\Finance\Console\ProvisionLedgerCommand;
 use Apollo\Finance\Domain\FinanceText;
 use Apollo\Finance\Infrastructure\Aureus\AureusCatalogWriter;
 use Apollo\Finance\Infrastructure\Aureus\AureusLedger;
 use Apollo\Finance\Infrastructure\Aureus\AureusMigrations;
+use Apollo\Finance\Infrastructure\PostgresApprovalStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
+use Apollo\Finance\Infrastructure\PostgresPeriodStore;
+use Apollo\Finance\Interfaces\ApprovalController;
 use Apollo\Finance\Interfaces\EntryController;
 use Apollo\Finance\Interfaces\ExchangeRateController;
+use Apollo\Finance\Interfaces\PeriodController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +38,10 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(OperationLog::class, fn () => new PostgresOperationLog(DB::connection()));
         $this->app->bind(ExchangeRateStore::class, fn () => new PostgresExchangeRateStore(DB::connection()));
         $this->app->bind(EntryStore::class, fn () => new PostgresEntryStore(DB::connection()));
+        $this->app->bind(PeriodStore::class, fn () => new PostgresPeriodStore(DB::connection()));
+        $this->app->bind(ApprovalStore::class, fn () => new PostgresApprovalStore(DB::connection()));
+        // Every action that needs a second person registers here.
+        $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -48,6 +60,16 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::patch('/exchange-rates/{id}', [ExchangeRateController::class, 'revise'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::post('/exchange-rates/{id}/approval', [ExchangeRateController::class, 'approve'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/periods', [PeriodController::class, 'index']);
+            Route::get('/periods/{id}/history', [PeriodController::class, 'history'])->where('id', FinanceText::UUID);
+            Route::post('/periods', [PeriodController::class, 'open'])->middleware('throttle:apollo-business-write');
+            Route::post('/periods/{id}/closure', [PeriodController::class, 'close'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/periods/{id}/reopening', [PeriodController::class, 'requestReopening'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/approvals', [ApprovalController::class, 'index']);
+            Route::post('/approvals/{id}/decision', [ApprovalController::class, 'decide'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);

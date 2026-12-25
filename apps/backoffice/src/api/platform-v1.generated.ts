@@ -1,5 +1,159 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/finance/periods": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the accounting months
+         * @description Requires finance.view. Months of the operator, newest first, up to 25 items per page. A month that is not listed was never opened and admits no entries.
+         */
+        readonly get: operations["listFinancePeriods"];
+        readonly put?: never;
+        /**
+         * Open an accounting month
+         * @description Requires finance.treasury in a membership without branch. Entries are only posted in an open month. A month already opened is a conflict, also when it is closed. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["openFinancePeriod"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/periods/{id}/closure": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Close an accounting month
+         * @description Requires finance.treasury in a membership without branch. It waits for the entries being posted at that moment and refuses the later ones. An identical retry returns the original result.
+         */
+        readonly post: operations["closeFinancePeriod"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/periods/{id}/reopening": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to reopen a closed month
+         * @description Requires finance.treasury in a membership without branch. The month stays closed until a different person approves the request. A second request while one is pending is a conflict. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinancePeriodReopening"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/periods/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the changes of an accounting month
+         * @description Requires finance.view. Append-only changes, newest first, up to 25 items per page.
+         */
+        readonly get: operations["getFinancePeriodHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/approvals": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the requests for a second person
+         * @description Requires finance.view. Requests of the operator, newest first, up to 25 items per page.
+         */
+        readonly get: operations["listFinanceApprovals"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/approvals/{id}/decision": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Approve or reject the request of another person
+         * @description Requires finance.refund or approvals.manager in a membership without branch. The requester gets 403, also from another membership. Approving executes the action in the same transaction; if its subject changed, the request stays pending and the answer is a conflict. An identical retry returns the original result.
+         */
+        readonly post: operations["decideFinanceApproval"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/exchange-rates": {
         readonly parameters: {
             readonly query?: never;
@@ -2278,6 +2432,103 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly FinancePeriod: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @description Accounting month in America/Santo_Domingo. */
+            readonly month: string;
+            /** @enum {string} */
+            readonly status: "open" | "closed";
+            readonly revision: number;
+        };
+        readonly FinancePeriodResponse: {
+            readonly data: components["schemas"]["FinancePeriod"];
+        };
+        readonly FinancePeriodPage: {
+            readonly data: readonly components["schemas"]["FinancePeriod"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinancePeriodOpen: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @description Accounting month in America/Santo_Domingo. */
+            readonly month: string;
+        };
+        readonly FinancePeriodClosure: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+        };
+        readonly FinanceReopeningRequest: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly reason: string;
+        };
+        readonly FinancePeriodChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly action: "opened" | "closed" | "reopened";
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["FinancePeriod"] | null;
+            readonly after: components["schemas"]["FinancePeriod"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinancePeriodHistoryPage: {
+            readonly data: readonly components["schemas"]["FinancePeriodChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceApprovalRequest: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @description Action that needs a second person, such as period_reopening. */
+            readonly kind: string;
+            readonly subject_id: components["schemas"]["Uuid"];
+            readonly subject_revision: number;
+            /** @description What is being approved. The month, for a reopening. */
+            readonly subject: string;
+            readonly reason: string;
+            /** @enum {string} */
+            readonly status: "pending" | "approved" | "rejected";
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            readonly revision: number;
+        };
+        readonly FinanceApprovalRequestResponse: {
+            readonly data: components["schemas"]["FinanceApprovalRequest"];
+        };
+        readonly FinanceApprovalListItem: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @description Action that needs a second person, such as period_reopening. */
+            readonly kind: string;
+            readonly subject_id: components["schemas"]["Uuid"];
+            readonly subject_revision: number;
+            /** @description What is being approved. The month, for a reopening. */
+            readonly subject: string;
+            readonly reason: string;
+            /** @enum {string} */
+            readonly status: "pending" | "approved" | "rejected";
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            readonly revision: number;
+            readonly requested_by_name: string | null;
+            readonly decided_by_name: string | null;
+        };
+        readonly FinanceApprovalPage: {
+            readonly data: readonly components["schemas"]["FinanceApprovalListItem"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceDecision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @enum {string} */
+            readonly decision: "approved" | "rejected";
+        };
         readonly FinanceExchangeRate: {
             readonly id: components["schemas"]["Uuid"];
             /** Format: date */
@@ -5292,6 +5543,223 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listFinancePeriods: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Filter by status. */
+                readonly status?: "open" | "closed";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Accounting months */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePeriodPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly openFinancePeriod: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinancePeriodOpen"];
+            };
+        };
+        readonly responses: {
+            /** @description Open month */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePeriodResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly closeFinancePeriod: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinancePeriodClosure"];
+            };
+        };
+        readonly responses: {
+            /** @description Closed month */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePeriodResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinancePeriodReopening: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinancePeriodHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Month changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePeriodHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceApprovals: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Filter by status. */
+                readonly status?: "pending" | "approved" | "rejected";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Requests */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly decideFinanceApproval: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceDecision"];
+            };
+        };
+        readonly responses: {
+            /** @description Decided request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listFinanceExchangeRates: {
         readonly parameters: {
             readonly query?: {

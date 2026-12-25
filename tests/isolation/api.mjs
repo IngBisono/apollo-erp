@@ -952,6 +952,33 @@ route('get', exchangeRatePath + '/{id}/history', async local => {
   assert.deepEqual(events.map(event => event.action), ['approved', 'revised', 'proposed']);
   assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
 }, (local, other) => equivalent(id => admin(local, 'get', `${exchangeRatePath}/${id}/history`), other.exchangeRate, absent.membership, 404, 'not_found'));
+const periodPath = financePath + '/periods';
+route('post', periodPath, async local => {
+  local.period = expect(await admin(local, 'post', periodPath, exchangeRateBody({ month: '2031-01' })), 200).id;
+}, foreignActor('post', periodPath, () => exchangeRateBody({ month: '2031-02' })));
+route('get', periodPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', periodPath), 200).map(row => row.id), [local.period]);
+}, foreignActor('get', periodPath));
+route('post', periodPath + '/{id}/closure', async local => {
+  assert.equal(expect(await admin(local, 'post', `${periodPath}/${local.period}/closure`, exchangeRateBody({}, 1)), 200).status, 'closed');
+}, (local, other) => equivalent(id => admin(local, 'post', `${periodPath}/${id}/closure`, exchangeRateBody({}, 1)),
+  other.period, absent.membership, 404, 'not_found'));
+route('get', periodPath + '/{id}/history', async local => {
+  const events = expect(await admin(local, 'get', `${periodPath}/${local.period}/history`), 200);
+  assert.deepEqual(events.map(event => event.action), ['closed', 'opened']);
+}, (local, other) => equivalent(id => admin(local, 'get', `${periodPath}/${id}/history`), other.period, absent.membership, 404, 'not_found'));
+route('post', periodPath + '/{id}/reopening', async local => {
+  local.approval = expect(await admin(local, 'post', `${periodPath}/${local.period}/reopening`, exchangeRateBody({ reason: 'Aislamiento' }, 2)), 200).id;
+}, (local, other) => equivalent(id => admin(local, 'post', `${periodPath}/${id}/reopening`, exchangeRateBody({ reason: 'Aislamiento' }, 2)),
+  other.period, absent.membership, 404, 'not_found'));
+route('get', financePath + '/approvals', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', financePath + '/approvals'), 200).map(row => row.id), [local.approval]);
+}, foreignActor('get', financePath + '/approvals'));
+route('post', financePath + '/approvals/{id}/decision', async local => {
+  // The requester cannot decide it, even as administrator.
+  expect(await admin(local, 'post', `${financePath}/approvals/${local.approval}/decision`, exchangeRateBody({ decision: 'approved' }, 1)), 403, 'access_denied');
+}, (local, other) => equivalent(id => admin(local, 'post', `${financePath}/approvals/${id}/decision`, exchangeRateBody({ decision: 'approved' }, 1)),
+  other.approval, absent.membership, 404, 'not_found'), { changesState: false });
 // No API posts entries yet. The finance integration covers the isolation of existing ones.
 route('get', financePath + '/entries', async local => {
   assert.deepEqual(expect(await admin(local, 'get', financePath + '/entries'), 200), []);
