@@ -3061,6 +3061,7 @@ describe("Review points 1 to 10 on #203", () => {
     const rulePendingCreated: Reservation = {
       ...sampleReservation,
       code: "R-0105",
+      // The first route has its price; the second one is what the notice has to talk about.
       routes: [
         {
           ...sampleReservation.routes[0],

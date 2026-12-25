@@ -1780,8 +1780,15 @@ export function ReservationFormView({
   );
 
   if (mode === "create" && createdReservation) {
-    const createdRoute =
-      createdReservation.type === "transfer" ? createdReservation.routes[0] : undefined;
+    const services =
+      createdReservation.type === "excursion"
+        ? [createdReservation.excursion]
+        : createdReservation.routes;
+    // One service without a price is enough for the whole reservation to be waiting for it.
+    const undecided =
+      services.find(({ rate_status }) => rate_status === "pending") ??
+      services.find(({ total_status }) => total_status !== "calculated") ??
+      services[0];
     return (
       <div className="business-page">
         <section className="editor home-card" role="status" aria-live="polite">
@@ -1794,12 +1801,8 @@ export function ReservationFormView({
               </h1>
               <p className="muted">
                 {es.reservations.form.createdDescriptionFor(
-                  createdReservation.type === "excursion"
-                    ? createdReservation.excursion.rate_status
-                    : createdRoute?.rate_status,
-                  createdReservation.type === "excursion"
-                    ? createdReservation.excursion.total_status
-                    : createdRoute?.total_status,
+                  undecided?.rate_status,
+                  undecided?.total_status,
                 )}
               </p>
             </div>
