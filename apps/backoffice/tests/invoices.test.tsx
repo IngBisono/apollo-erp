@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  agencyInvoice,
+  createFinanceBackend,
+  directInvoice,
+  FINANCE_NOW,
+  financeMembership,
+  SOL,
+} from "../e2e/finance-fixture";
+import { es } from "../src/i18n/es";
+import { parseFinanceUrlSearch } from "../src/lib/url-filters";
+import { openFinance, row } from "./finance-harness";
+
+const copy = es.finance.invoices;
+const changes = es.finance.exceptions;
+const LIST = "/app/finanzas/facturas";
+const withReservations = financeMembership({
+  profile: "administrator",
+  capabilities: ["finance.view", "reservations.view"],
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(FINANCE_NOW) });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("issued invoices", () => {
+  it("filters by agency, currency and day", async () => {
+    const backend = createFinanceBackend();
+    const router = openFinance(LIST, backend);
+    expect((await row(/VEN\/2026\/0001/)).textContent).toContain("20,000.00 USD");
+    expect(screen.getByText(copy.internalNotice)).toBeTruthy();
+    expect((await row(/VEN\/2026\/0000/)).textContent).toContain(copy.chosen);
+
+    await screen.findByRole("option", { name: SOL.agency_name });
+    await userEvent.selectOptions(screen.getByLabelText(copy.agency), SOL.agency_id);
+    await userEvent.selectOptions(
+      screen.getByLabelText(es.finance.billing.filters.currency),
+      "USD",
+    );
+    await waitFor(() =>
+      expect(router.state.location.searchStr).toBe(`?agency=${SOL.agency_id}&currency=USD`),
+    );
+    expect(backend.requests.at(-1)?.search).toBe(`?agency_id=${SOL.agency_id}&currency=USD`);
+    await waitFor(() => expect(screen.queryByText("VEN/2026/0000")).toBeNull());
+    expect(parseFinanceUrlSearch("invoices", { agency: "direct", branch: "puj-01" })).toEqual({
+      status: "all",
+      from: "",
+      to: "",
+      journal: "",
+      page: 1,
+    });
+  });
+
+  it("links to the entry, and to the reservation only for whoever can open it", async () => {
+    const backend = createFinanceBackend();
+    openFinance(`${LIST}/${agencyInvoice.id}`, backend);
+    const summary = await screen.findByRole("region", { name: es.finance.billing.preview.summary });
+    expect(screen.getByText(agencyInvoice.notice)).toBeTruthy();
+    expect(within(summary).getByText("RD$ 60.95000000 por dólar")).toBeTruthy();
+    expect(within(summary).getByRole("link", { name: "VEN/2026/0001" }).getAttribute("href")).toBe(
+      `/app/finanzas/asientos/${agencyInvoice.entry_id}`,
+    );
+    expect((await row(/R-101/)).textContent).toContain("12,000.00 USD");
+    expect(screen.queryByRole("link", { name: "R-101" })).toBeNull();
+    cleanup();
+
+    openFinance(`${LIST}/${directInvoice.id}`, backend, { membership: withReservations });
+    const links = await screen.findAllByRole("link", { name: "R-103" });
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute("href")).toBe(
+      `/app/reservaciones/${directInvoice.customer.reservation_id}`,
+    );
+  });
+
+  it("explains a missing invoice, an empty list and the limit of a branch", async () => {
+    const scope = { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null };
+    const router = openFinance(
+      `${LIST}/88888888-0000-4000-8000-000000000009`,
+      createFinanceBackend({ invoices: [] }),
+      { membership: financeMembership({ scope }) },
+    );
+    expect(await screen.findByText(copy.missingTitle)).toBeTruthy();
+    await router.navigate({ to: LIST });
+    expect(await screen.findByText(copy.emptyTitle)).toBeTruthy();
+    expect(screen.getByText(copy.branchNotice, { exact: false })).toBeTruthy();
+  });
+});
+
+describe("changes after invoicing", () => {
+  it("says with words what changed and what was invoiced", async () => {
+    openFinance(`${LIST}/cambios`, createFinanceBackend(), { membership: withReservations });
+    const changed = await row(/R-101/);
+    const cells = within(changed).getAllByRole("cell");
+    expect(cells[0].textContent).toBe(
+      changes.differences.service_date + changes.differences.amount,
+    );
+    expect(cells[1].textContent).toContain("Importe: 12,000.00 USD");
+    expect(cells[1].textContent).not.toContain("cambió");
+    expect(cells[2].textContent).toContain("Importe: 12,500.00 USD (cambió)");
+    expect(cells[2].textContent).toContain("Fecha: 22 nov 2026 (cambió)");
+    expect(cells[2].textContent).toContain("Cliente: Agencia Sol Sintética");
+    expect(within(changed).getByRole("link", { name: "R-101" })).toBeTruthy();
+    expect((await row(/R-102/)).textContent).toContain(changes.removedNow);
+  });
+
+  it("recovers from a failure and says when nothing changed", async () => {
+    let failing = true;
+    openFinance(`${LIST}/cambios`, createFinanceBackend({ exceptions: [] }), {
+      failReads: () => failing,
+    });
+    const retry = await screen.findByRole("button", { name: "Reintentar" });
+    failing = false;
+    await userEvent.click(retry);
+    expect(await screen.findByText(changes.emptyTitle)).toBeTruthy();
+  });
+});

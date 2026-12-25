@@ -1555,6 +1555,23 @@ textarea.input {
 .finance-count dd {
   font-weight: 600;
 }
+.finance-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  text-align: left;
+}
+.finance-facts dt,
+.finance-facts dd {
+  display: inline;
+  margin: 0;
+}
+.finance-facts dt {
+  color: var(--muted);
+}
+.finance-changed {
+  font-weight: 600;
+}
 .finance-obstacles {
   display: grid;
   gap: 12px;
