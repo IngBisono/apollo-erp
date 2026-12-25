@@ -329,11 +329,11 @@ check([DB::table('apollo_finance_invoice_documents')->count(), DB::table('apollo
 check($as($branchB, fn () => $documents->download($uuid(), $sold['id']))['pdf'] !== '' && $as($member(OPERATOR, null, ['finance.view']), fn () => $documents->download($uuid(), $invoiceId)) === $file, 'Viewing is enough');
 
 // Two people download it for the first time at once: one PDF, two records.
-$first = null;
-$second = $contend('print', ['id' => $uuid(), 'invoice' => $joint['id']], function () use ($documents, $joint, $uuid, &$first): void {
-    $first = $documents->download($uuid(), $joint['id'])['pdf'];
+$ours = null;
+$theirs = $contend('print', ['id' => $uuid(), 'invoice' => $joint['id']], function () use ($documents, $joint, $uuid, &$ours): void {
+    $ours = $documents->download($uuid(), $joint['id'])['pdf'];
 }, 'advisory');
-check($second === ['pdf' => hash('sha256', $first)] && $downloads($joint['id']) === 2 && DB::table('apollo_finance_invoice_documents')->where('invoice_id', $joint['id'])->count() === 1, 'One PDF for both');
+check($theirs === ['pdf' => hash('sha256', $ours)] && $downloads($joint['id']) === 2 && DB::table('apollo_finance_invoice_documents')->where('invoice_id', $joint['id'])->count() === 1, 'One PDF for both');
 
 // 500 lines within the memory of production.
 ini_set('memory_limit', '512M');
