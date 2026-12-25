@@ -53,6 +53,16 @@ test('transport rejections and HEAD remain distinct from JSON operation coverage
   assert.throws(() => contract.assertCoverage(), /Missing real positive response/);
 });
 
+test('a literal path wins over a parameter in the same place', async () => {
+  const contract = createResponseContract(document);
+  const settings = url.replace('/session', '/reservations/voucher-settings');
+  const failure = { error: { code: 'csrf_mismatch', message: 'Synthetic' } };
+  await contract.observe(settings, 'POST', response(failure, 419));
+  await contract.observe(`${settings}/history`, 'GET', response({ data: [], page: 1, has_more: false }));
+  await assert.rejects(contract.observe(settings.replace('voucher-settings', '00000000-0000-0000-0000-000000000001'),
+    'POST', response(failure, 419)), /Unsupported method/);
+});
+
 test('legacy framework errors, missing messages, unknown codes and debug fields cannot satisfy the initial envelope', async () => {
   const contract = createResponseContract(document);
   for (const body of [{ message: 'never-log-this-value', errors: { password: ['never-log-this-value'] } },
