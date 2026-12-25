@@ -594,6 +594,20 @@ route('patch', reservationPath + '/{id}', async local => {
     other.reservations.routeId, absent.membership, 422, 'validation_failed');
 });
 
+const settingsPath = reservationPath + '/voucher-settings';
+const settingsBody = (local, revision) => ({ operation_id: randomUUID(), expected_revision: revision, logo: { action: 'keep' },
+  company: { ...local.voucherSettings.company, trade_name: local.descriptor.operator_id }, instructions: local.voucherSettings.instructions });
+route('get', settingsPath, async local => {
+  local.voucherSettings = expect(await admin(local, 'get', settingsPath), 200);
+  assert.equal(local.voucherSettings.revision, 0, 'Settings saved by the other installation must not appear');
+}, foreignActor('get', settingsPath));
+route('post', settingsPath, async local => {
+  const saved = expect(await admin(local, 'post', settingsPath, settingsBody(local, 0)), 200);
+  assert.deepEqual([saved.revision, saved.company.trade_name], [1, local.descriptor.operator_id]);
+}, foreignActor('post', settingsPath, local => settingsBody(local, 1)));
+route('get', settingsPath + '/history', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', settingsPath + '/history'), 200).map(change => change.after.company.trade_name), [local.descriptor.operator_id]);
+}, foreignActor('get', settingsPath + '/history'));
 route('get', reservationPath + '/{id}/voucher', async local => {
   assert.equal(expect(await admin(local, 'get', reservationEntry(local) + '/voucher'), 200).code, local.reservations.code);
 }, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/voucher'),

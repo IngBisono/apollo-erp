@@ -34,6 +34,8 @@ use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Application\VoucherIssueCommand;
 use Apollo\Reservations\Application\VoucherIssueStore;
 use Apollo\Reservations\Application\Vouchers;
+use Apollo\Reservations\Application\VoucherSettings;
+use Apollo\Reservations\Application\VoucherSettingsCommand;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
@@ -45,6 +47,7 @@ use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
+use Apollo\Reservations\Domain\VoucherBrand;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\RecordNotFoundException;
@@ -108,6 +111,7 @@ $reservationClock = new class implements ReservationClock
 $app->instance(ReservationClock::class, $reservationClock);
 $reservations = $app->make(Reservations::class);
 $vouchers = $app->make(Vouchers::class);
+$voucherSettings = $app->make(VoucherSettings::class);
 
 function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder', bool $reactivate = false): ReservationCommand
 {
@@ -167,6 +171,27 @@ if (($argv[1] ?? '') === 'suspend-contender') {
     try {
         $reservations->changeStatus(new ReservationStatusCommand($input['target'], $input['operation'], 1, ReservationStatus::Suspended, null));
         check(false, 'Competing suspension with stale revision must fail');
+    } catch (ReservationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+/** Saves the settings printed now with another trade name. */
+function voucherSettingsCommand(string $tradeName, int $expectedRevision, string $operation, ?string $logo = null, bool $removeLogo = false): VoucherSettingsCommand
+{
+    $brand = $GLOBALS['voucherSettings']->printed(RES_OPERATOR)['brand'];
+
+    return new VoucherSettingsCommand($operation, $expectedRevision, new VoucherBrand([...$brand->company, 'trade_name' => $tradeName], $brand->instructions), $logo, $removeLogo);
+}
+
+if (($argv[1] ?? '') === 'settings-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $voucherSettings->save(voucherSettingsCommand('Marca Perdedora', $input['revision'], (string) Str::uuid()));
+        check(false, 'Competing settings with stale revision must fail');
     } catch (ReservationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
@@ -1582,6 +1607,79 @@ foreach (['branch' => 'branch-other', 'operator' => 'operator-res-other'] as $sc
 fails(fn () => $vouchers->download($voucherReservation, (string) Str::uuid()), ReservationNotFound::class);
 fails(fn () => $app->make(VoucherIssueStore::class)->pdf(RES_OPERATOR, (string) Str::uuid()), RecordNotFoundException::class);
 
+// Voucher settings: the server configuration until the operator saves its own, then append-only revisions.
+$settingsRows = static fn () => DB::table('apollo_reservation_voucher_settings')->where('operator_id', RES_OPERATOR);
+$initial = $voucherSettings->show();
+check($initial['revision'] === 0 && $initial['saved_at'] === null && $initial['company']['trade_name'] === config('apollo_voucher.trade_name')
+    && $voucherSettings->history(1) === ['data' => [], 'page' => 1, 'has_more' => false], 'Without saved settings the installation values are shown');
+$syntheticLogo = static function (int $blue): string {
+    $image = imagecreatetruecolor(60, 30);
+    imagefill($image, 0, 0, (int) imagecolorallocate($image, 20, 80, $blue));
+    ob_start();
+    imagepng($image);
+
+    return (string) ob_get_clean();
+};
+$settingsOperation = (string) Str::uuid();
+$firstCommand = voucherSettingsCommand('Marca Uno', 0, $settingsOperation, $syntheticLogo(120));
+$firstSettings = $voucherSettings->save($firstCommand);
+check($firstSettings['revision'] === 1 && $firstSettings['company']['trade_name'] === 'Marca Uno' && array_keys($firstSettings['company']) === array_keys(VoucherBrand::COMPANY)
+    && $firstSettings['logo'] !== null && $voucherSettings->show() === $firstSettings, 'Saved settings are the current ones, with their fields in printing order');
+check($voucherSettings->save($firstCommand) === $firstSettings && $settingsRows()->count() === 1, 'Repeating a save records nothing');
+$conflicts(fn () => $voucherSettings->save(voucherSettingsCommand('Otra Intención', 0, $settingsOperation)), 'conflict', 'An operation keeps its intent');
+$conflicts(fn () => $voucherSettings->save(voucherSettingsCommand('Marca Tardía', 0, (string) Str::uuid())), 'conflict', 'Saving requires the current revision');
+
+$brandedOperation = (string) Str::uuid();
+$brandedIssue = $issueVoucher(2, $brandedOperation);
+$brandedPdf = $vouchers->download($voucherReservation, $brandedIssue['id']);
+check(! in_array($brandedIssue['id'], [$firstIssue['id'], $secondIssue['id'], $thirdIssue['id']], true) && str_contains($brandedPdf['pdf'], '/Subtype /Image')
+    && $vouchers->preview($voucherReservation)['company']['trade_name'] === 'Marca Uno'
+    && $vouchers->download($voucherReservation, $firstIssue['id']) === $firstPdf, 'The next issue prints the settings and earlier ones stay');
+$reusedOperation = (string) Str::uuid();
+check($issueVoucher(2, $reusedOperation) === $brandedIssue, 'The same content reuses its issue');
+
+$secondSettings = $voucherSettings->save(voucherSettingsCommand('Marca Dos', 1, (string) Str::uuid()));
+check($secondSettings['logo'] === $firstSettings['logo'], 'Saving without a new logo keeps the current one');
+check($issueVoucher(2, $reusedOperation) === $brandedIssue && $issueVoucher(2, $brandedOperation) === $brandedIssue
+    && $issueVoucher(2)['id'] !== $brandedIssue['id'], 'An operation returns its issue even after the settings change');
+$requests = DB::table('apollo_reservation_voucher_requests')->where('operator_id', RES_OPERATOR)->where('issue_id', $brandedIssue['id']);
+check((clone $requests)->pluck('operation_id')->sort()->values()->all() === collect([$brandedOperation, $reusedOperation])->sort()->values()->all()
+    && (clone $requests)->where('actor_user_id', 1)->where('actor_membership_id', 'b518f09e-fe26-4bd0-90a9-be1262486314')->count() === 2, 'Every request is recorded once with who made it');
+
+$settingsConnection = 'settings-'.Str::random(8);
+$settingsProcess = new Process([PHP_BINARY, __FILE__, 'settings-contender'], input: json_encode(['revision' => 2, 'connection' => $settingsConnection], JSON_THROW_ON_ERROR), timeout: 55);
+$settingsContender = postgresContender($settingsProcess, $settingsConnection, fn () => $voucherSettings->save(voucherSettingsCommand('Marca Ganadora', 2, (string) Str::uuid(), removeLogo: true)));
+check(json_decode($settingsContender, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict'] && $voucherSettings->show()['company']['trade_name'] === 'Marca Ganadora'
+    && $voucherSettings->show()['logo'] === null && $settingsRows()->count() === 3, 'Of two simultaneous saves only one is kept');
+
+$settingsHistory = $voucherSettings->history(1)['data'];
+check(array_column(array_column($settingsHistory, 'after'), 'revision') === [3, 2, 1] && $settingsHistory[2]['before'] === null
+    && $settingsHistory[0]['before'] === $settingsHistory[1]['after'] && $settingsHistory[0]['after']['logo_fingerprint'] === null
+    && $settingsHistory[1]['after']['logo_fingerprint'] === hash('sha256', (string) base64_decode((string) $firstSettings['logo'])), 'The history links every revision with the previous one');
+foreach (range(4, 27) as $revision) {
+    $voucherSettings->save(voucherSettingsCommand('Marca '.$revision, $revision - 1, (string) Str::uuid()));
+}
+$firstPage = $voucherSettings->history(1);
+check(count($firstPage['data']) === 25 && $firstPage['has_more'] && $firstPage['data'][24]['before']['revision'] === 2
+    && array_column(array_column($voucherSettings->history(2)['data'], 'after'), 'revision') === [2, 1], 'The history is paged without losing the previous revision');
+
+foreach (['apollo_reservation_voucher_settings' => ['actor_user_id' => 2], 'apollo_reservation_voucher_requests' => ['actor_user_id' => 2]] as $table => $values) {
+    fails(fn () => DB::table($table)->where('operator_id', RES_OPERATOR)->update($values), QueryException::class);
+    fails(fn () => DB::table($table)->where('operator_id', RES_OPERATOR)->delete(), QueryException::class);
+    fails(fn () => DB::statement('TRUNCATE '.$table), QueryException::class);
+}
+$reservationAccess->capabilities = ['reservations.view', 'reservations.write', 'configuration.manage'];
+foreach ([fn () => $voucherSettings->show(), fn () => $voucherSettings->history(1), fn () => $voucherSettings->save(voucherSettingsCommand('Marca Ajena', 27, (string) Str::uuid()))] as $denied) {
+    fails($denied, AccessDenied::class);
+}
+$reservationAccess->capabilities = null;
+$reservationAccess->branch = 'branch-other';
+fails(fn () => $voucherSettings->show(), AccessDenied::class);
+$reservationAccess->branch = null;
+$reservationAccess->operator = 'operator-res-other';
+check($voucherSettings->show()['revision'] === 0 && $voucherSettings->history(1)['data'] === [], 'Settings of another operator are never shown');
+$reservationAccess->operator = RES_OPERATOR;
+
 $changeStatus($voucherReservation, 2, ReservationStatus::Suspended);
 $conflicts(fn () => $issueVoucher(3), 'voucher_unavailable', 'A suspended reservation has no voucher to issue');
 $conflicts(fn () => $vouchers->download($voucherReservation, $firstIssue['id']), 'voucher_unavailable', 'Nor an earlier one to download');
@@ -1590,16 +1688,32 @@ check($vouchers->download($voucherReservation, $firstIssue['id']) === $firstPdf 
 $changeStatus($voucherReservation, 4, ReservationStatus::Cancelled, 'Motivo sintético');
 $conflicts(fn () => $issueVoucher(5), 'voucher_unavailable', 'A cancelled reservation has no voucher to issue');
 
+$voucherMigrations = array_map(static fn (string $name) => require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_30_00000'.$name.'.php', [
+    'requests' => '4_create_reservation_voucher_requests', 'settings' => '3_create_reservation_voucher_settings',
+]);
 $voucherMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_30_000002_create_reservation_voucher_issues.php';
 DB::beginTransaction();
 try {
+    foreach ($voucherMigrations as $table => $migration) {
+        fails(fn () => DB::transaction(fn () => $migration->down()), QueryException::class);
+        DB::statement('SET LOCAL session_replication_role = replica');
+        DB::table('apollo_reservation_voucher_'.$table)->delete();
+        DB::statement('SET LOCAL session_replication_role = origin');
+        $migration->down();
+    }
+    $voucherMigrations['requests']->up();
+    $backfilled = DB::table('apollo_reservation_voucher_requests')->whereColumn('operation_id', 'issue_id');
+    check($backfilled->count() === DB::table('apollo_reservation_voucher_issues')->count(), 'Vouchers issued before the registry keep their own request');
+    $voucherMigrations['requests']->down();
     fails(fn () => DB::transaction(fn () => $voucherMigration->down()), QueryException::class);
     DB::statement('SET LOCAL session_replication_role = replica');
     DB::table('apollo_reservation_voucher_issues')->delete();
     DB::statement('SET LOCAL session_replication_role = origin');
     $voucherMigration->down();
     $voucherMigration->up();
-    check($voucherRows()->count() === 0, 'The voucher registry only rolls back while it is empty');
+    $voucherMigrations['settings']->up();
+    $voucherMigrations['requests']->up();
+    check($voucherRows()->count() === 0 && $settingsRows()->count() === 0, 'The voucher tables only roll back without losing anything');
 } finally {
     DB::rollBack();
 }

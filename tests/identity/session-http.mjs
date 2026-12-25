@@ -50,7 +50,7 @@ function sessionClient(base, password, initialCookies = []) {
             ...(duplicate || rateOverlap ? ['existing_id'] : partyDuplicate ? ['existing_partner_id'] : reservationField ? ['field'] : [])],
           `${method} ${path}: unexpected error fields`);
           if (reservationField) {
-            assert.match(value.error.field, /^(?:type|email|excursion(?:\.(?:shift_id|lodging_id|supplier_id|rate\.units))?)$/);
+            assert.match(value.error.field, /^(?:type|email|excursion(?:\.(?:shift_id|lodging_id|supplier_id|rate\.units))?|logo|instructions\.(?:transfer|excursion)|company\.[a-z_]+)$/);
           }
           assert.equal(typeof value.error.message, 'string');
           assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);

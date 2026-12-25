@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// Synthetic defaults: every installation sets its own details. {phone} is replaced by the configured phone.
+// Printed until the operator saves its own settings in Apollo. Synthetic defaults: every installation sets its own.
+// {phone} is replaced by the phone.
 return [
     'trade_name'   => env('APOLLO_VOUCHER_TRADE_NAME', 'Agencia de Ejemplo'),
     'legal_name'   => env('APOLLO_VOUCHER_LEGAL_NAME', 'Agencia de Ejemplo, S.R.L.'),

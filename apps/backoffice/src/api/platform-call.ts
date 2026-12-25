@@ -27,13 +27,14 @@ export async function runPlatformCall<T>(
   fallbackMessage: string,
   signal?: AbortSignal,
   mediaType = "application/json",
+  timeoutMs = 15000,
 ): Promise<T> {
   let dispatched = false;
   try {
     signal?.throwIfAborted();
     const bounded = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-      : AbortSignal.timeout(15000);
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs);
     dispatched = true;
     const { response, data, error } = await operation(bounded);
 

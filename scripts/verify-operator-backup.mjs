@@ -317,6 +317,14 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_issues','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_voucher_issues','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_voucher_issues','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_requests','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_requests','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_voucher_requests','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_voucher_requests','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_settings','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_voucher_settings','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_voucher_settings','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_voucher_settings','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_excursions','name','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_excursions','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_excursions','id','UPDATE') " +

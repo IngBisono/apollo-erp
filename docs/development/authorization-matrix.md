@@ -69,15 +69,16 @@ sus propias pruebas y participar en la aceptación final.
 
 `WorkProfile` define seis perfiles: los cinco internos de ADR-0016 (Administrador
 general, Reservaciones, Operaciones, Ventas y Finanzas) y `technical-support`,
-perfil temporal de soporte. Existen 25 capacidades, es decir, 6 × 25 = 150 pares
+perfil temporal de soporte. Existen 26 capacidades, es decir, 6 × 26 = 156 pares
 verificados contra una matriz esperada independiente. El paquete adicional
 `reservation-payments:v1` solo otorga `reservations.collect_payment` sobre
-Reservaciones.
+Reservaciones. `reservations.voucher_settings` es de todo el operador: ni siquiera un
+administrador de sucursal la recibe.
 
 | Perfil | Dominio y PostgreSQL | API (socket HTTP real) | Navegador |
 | --- | --- | --- | --- |
-| Administrador general | 25 capacidades; negativos de operador ajeno, membresía de otro usuario, sucursal y sin sesión/MFA (`unit.php`, `integration.php`) | Consultas autorizadas y escrituras registradas solo en `operator-a`; digest de `operator-b` intacto | Navegación con todas las áreas |
-| Reservaciones, Operaciones, Ventas, Finanzas | 150 pares y áreas 5 × 5 (200 solo si es administrador o área propia) | 8 operaciones administrativas × membresía propia y de administrador: `403 access_denied` con digest sin cambios | Denegaciones con sesión real, CSRF y digest; un cruce de área por perfil |
+| Administrador general | 26 capacidades; negativos de operador ajeno, membresía de otro usuario, sucursal y sin sesión/MFA (`unit.php`, `integration.php`) | Consultas autorizadas y escrituras registradas solo en `operator-a`; digest de `operator-b` intacto | Navegación con todas las áreas |
+| Reservaciones, Operaciones, Ventas, Finanzas | 156 pares y áreas 5 × 5 (200 solo si es administrador o área propia) | 8 operaciones administrativas × membresía propia y de administrador: `403 access_denied` con digest sin cambios | Denegaciones con sesión real, CSRF y digest; un cruce de área por perfil |
 | `technical-support` (temporal) | Mínimo privilegio, sin `finance.refund`; caducidad y revocación | 21 denegaciones adicionales; expiración devuelve 401 | Revocación y caducidad en navegador |
 
 Límites conocidos, sin ampliar M1: el administrador conserva `finance.*` por diseño

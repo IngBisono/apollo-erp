@@ -96,6 +96,19 @@ return new class extends Migration
             $$;
             CREATE TRIGGER apollo_finance_invoice_lines_seal AFTER INSERT ON apollo_finance_invoice_lines
                 REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION apollo_finance_seal_invoice();
+
+            -- The lines come after their invoice, so its absence can only be seen when the transaction ends.
+            CREATE FUNCTION apollo_finance_require_invoice_lines() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM apollo_finance_invoice_lines l WHERE l.operator_id = NEW.operator_id AND l.invoice_id = NEW.id) THEN
+                    RAISE EXCEPTION 'An invoice needs its lines' USING ERRCODE = '23514';
+                END IF;
+                RETURN NULL;
+            END;
+            $$;
+            CREATE CONSTRAINT TRIGGER apollo_finance_invoices_have_lines AFTER INSERT ON apollo_finance_invoices
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION apollo_finance_require_invoice_lines();
             SQL);
     }
 
@@ -109,7 +122,7 @@ return new class extends Migration
                 END IF;
             END $$;
             DROP TABLE apollo_finance_invoice_lines, apollo_finance_invoices;
-            DROP FUNCTION apollo_finance_seal_invoice();
+            DROP FUNCTION apollo_finance_seal_invoice(), apollo_finance_require_invoice_lines();
             SQL);
     }
 };

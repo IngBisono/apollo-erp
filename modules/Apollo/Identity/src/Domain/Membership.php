@@ -43,7 +43,10 @@ final readonly class Membership
     /** @return list<Capability> */
     public function capabilities(): array
     {
-        $base = $this->profile->capabilities($this->packageVersion);
+        $base = array_values(array_filter(
+            $this->profile->capabilities($this->packageVersion),
+            fn (Capability $capability): bool => $this->branchId === null || ! $capability->isOperatorWide(),
+        ));
 
         return $base === [] ? [] : [...$base, ...($this->additionalPackage?->capabilities() ?? [])];
     }

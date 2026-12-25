@@ -30,7 +30,9 @@ export function createResponseContract(document, { validateRequests = false } = 
     return content['application/json'] ? compileSchema(content['application/json'].schema) : Object.keys(content);
   };
   const observeRequest = validateRequests ? createRequestContract(document, compileSchema) : undefined;
-  const entries = Object.entries(document.paths).map(([path, item]) => ({
+  // As in OpenAPI, a literal path wins over one with a parameter in the same place.
+  const parameters = ([path]) => path.split('{').length;
+  const entries = Object.entries(document.paths).sort((a, b) => parameters(a) - parameters(b)).map(([path, item]) => ({
     match: new RegExp(`^${path.split('/').map(segment => /^\{[^}]+\}$/.test(segment)
       ? '[^/]+' : escape(segment)).join('/')}/?$`),
     operations: new Map(Object.entries(item).filter(([method]) => methods.has(method))

@@ -28,7 +28,7 @@ function member(WorkProfile $profile, array $overrides = []): Membership
 // Expected matrix is independent of the implementation; every enum addition must be reviewed here.
 $matrix = [
     'administrator' => ['reservations.view', 'reservations.write', 'reservations.cancel', 'reservations.suspend',
-        'reservations.collect_payment', 'operations.view', 'operations.dispatch', 'operations.transition',
+        'reservations.collect_payment', 'reservations.voucher_settings', 'operations.view', 'operations.dispatch', 'operations.transition',
         'operations.costs', 'sales.view', 'sales.write', 'sales.quote', 'sales.handoff', 'finance.view',
         'finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund',
         'administration.view', 'identity.members.manage', 'configuration.manage', 'audit.view', 'approvals.manager', 'technical.diagnostics.view'],
@@ -65,6 +65,9 @@ check($tested === count(WorkProfile::cases()) * count(Capability::cases()), 'Mat
 check(WorkProfile::tryFrom('audit') === null && WorkProfile::tryFrom('support') === null, 'No separate audit or permanent support profile');
 
 $scoped = member(WorkProfile::Administrator, ['branchId' => 'branch-a']);
+check(array_values(array_filter(Capability::cases(), static fn (Capability $capability): bool => ! in_array($capability, $scoped->capabilities(), true)))
+    === [Capability::ReservationsVoucherSettings], 'A branch administrator lacks only what belongs to the whole operator');
+fails(fn () => $authorization->requireAnyCapability($scoped, [Capability::ReservationsVoucherSettings], 'operator-a', $now), AccessDenied::class);
 $authorization->requireCapability($scoped, Capability::FinanceView, new ResourceScope('operator-a', 'branch-a'), $now);
 foreach ([new ResourceScope('operator-a'), new ResourceScope('operator-a', 'branch-b'),
     new ResourceScope('operator-b', 'branch-a')] as $scope) {
