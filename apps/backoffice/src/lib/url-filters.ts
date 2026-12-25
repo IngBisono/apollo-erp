@@ -745,6 +745,8 @@ export const FINANCE_STATUSES = {
   invoices: ["all"],
   credits: ["all", "pending", "issued", "rejected"],
   receipts: ["all", "registered", "reversed"],
+  receivable: ["all"],
+  statement: ["all"],
   exceptions: ["all"],
   entries: ["all"],
 } as const;
@@ -759,7 +761,7 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   journal: string;
   /** An agency, or `direct` for the sales without one. */
   agency?: string;
-  /** The reservation of a direct sale, as the customer of a receipt. */
+  /** The reservation of a direct sale, as the customer. */
   reservation?: string;
   currency?: "DOP" | "USD";
   branch?: string;
@@ -781,7 +783,7 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
   const text = (value: unknown, pattern: RegExp) =>
-    (view === "billing" || view === "invoices" || view === "receipts") &&
+    ["billing", "invoices", "receipts", "receivable", "statement"].includes(view) &&
     typeof value === "string" &&
     pattern.test(value)
       ? value
@@ -792,9 +794,15 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const agency =
     view === "billing" && search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
   const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
-  const branch = view === "invoices" ? undefined : text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/);
-  // A receipt has one customer: an agency or the reservation of a direct sale.
-  const reservation = agency ? undefined : ofReceipts(search.reservation, UUID_RE);
+  const branch =
+    view === "billing" || view === "receipts"
+      ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/)
+      : undefined;
+  // It has one customer: an agency or the reservation of a direct sale.
+  const reservation =
+    agency || view === "billing" || view === "invoices"
+      ? undefined
+      : text(search.reservation, UUID_RE);
   const method = ofReceipts(search.method, /^(?:cash|transfer|terminal)$/) as
     | "cash"
     | "transfer"

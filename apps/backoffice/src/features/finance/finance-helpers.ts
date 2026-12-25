@@ -125,6 +125,12 @@ export function subtractAmount(amount: string, part: string): string {
   return fromCents(toCents(amount) - toCents(part));
 }
 
+/** Below zero when the first one is smaller, as for `sort`. */
+export function compareAmounts(one: string, other: string): number {
+  const difference = toCents(one) - toCents(other);
+  return difference < 0n ? -1 : difference > 0n ? 1 : 0;
+}
+
 /** Pages read at most to answer one question; each one has 25 records. */
 export const MAX_PAGES_READ = 20;
 

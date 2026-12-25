@@ -1576,6 +1576,10 @@ textarea.input {
 .finance-changed {
   font-weight: 600;
 }
+.application-balance th:not(:first-child),
+.application-balance td {
+  text-align: right;
+}
 .finance-obstacles {
   display: grid;
   gap: 12px;

@@ -655,6 +655,48 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeReceivableRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar",
+    ...financeSearchOptions("receivable"),
+    component: function FinanceReceivableRouteComp() {
+      const search = financeReceivableRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "receivable",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeStatementRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar/estado",
+    ...financeSearchOptions("statement"),
+    component: function FinanceStatementRouteComp() {
+      const search = financeStatementRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "statement",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar/estado", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
   const financeReceiptRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/cobros/$receiptId",
@@ -754,6 +796,8 @@ export function createBusinessRouter(options: {
       financeCreditRoute,
       financeReceiptsRoute,
       financeReceiptRoute,
+      financeReceivableRoute,
+      financeStatementRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,
