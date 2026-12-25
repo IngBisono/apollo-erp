@@ -531,6 +531,56 @@ async function checkInvoicesHttp(guest, requests, fixture) {
     for (const url of [treasuryWrites[1], treasuryWrites[3]]) await requests[role](url, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
   }
 
+  // The bank against its statement, by hand. A fee and unknown money are only noted.
+  fixture('clear-limits');
+  const sheets = '/finance/bank-reconciliations';
+  const opening = cmd({ branch_id: 'branch-a', currency: 'DOP', statement_date: today, statement_balance: '20.00' });
+  const sheet = (await branch(sheets, 'POST', opening)).data;
+  assert.deepEqual([sheet.id, sheet.status, sheet.book_balance, sheet.in_transit_amount, sheet.in_transit_count, sheet.unexplained_amount, sheet.closed_at, 'reopening' in sheet], [opening.operation_id, 'open', '0.00', '0.00', 2, '20.00', null, false]);
+  assert.deepEqual((await branch(sheets, 'POST', opening)).data, sheet);
+  assert.equal((await finance(sheets, 'POST', { ...opening, operation_id: randomUUID() }, 409)).error.code, 'conflict');
+  const sheetUrl = `${sheets}/${sheet.id}`;
+  const listed = state => finance(`${sheetUrl}/movements?state=${state}`);
+  const [takenOut, putIn] = (await listed('in_transit')).data;
+  assert.deepEqual([takenOut.amount, putIn.amount, (await listed('marked')).data], ['-30.00', '30.00', []]);
+  const marking = cmd({ mark_entry_ids: [putIn.entry_id], items: [{ amount: '-2.50', reason: 'Comisión del banco' }] }, 1);
+  const revised = (await branch(sheetUrl, 'PATCH', marking)).data;
+  assert.deepEqual([revised.revision, revised.marked_amount, revised.marked_count, revised.in_transit_amount, revised.items, revised.items_amount, revised.unexplained_amount], [2, '30.00', 1, '-30.00', marking.items, '-2.50', '-7.50']);
+  assert.deepEqual((await branch(sheetUrl, 'PATCH', marking)).data, revised);
+  assert.equal((await finance(`${sheetUrl}/closure`, 'POST', cmd({}, 2), 409)).error.code, 'not_reconciled');
+  for (const fields of [{}, { items: [{ amount: '1.00' }] }, { items: [{ amount: 1, reason: 'A' }] }, { items: { amount: '1.00', reason: 'A' } }, { mark_entry_ids: [] }, { mark_entry_ids: ['1'] }, { statement_balance: '1' }, { statement_date: '2031-05-01' }, { status: 'closed' }]) {
+    await finance(sheetUrl, 'PATCH', cmd(fields, 2), 422);
+  }
+  await finance(sheetUrl, 'PATCH', cmd({ mark_entry_ids: [missing] }, 2), 409);
+  await finance(sheetUrl, 'PATCH', cmd({ statement_balance: '27.50' }, 1), 409);
+  await finance(sheetUrl, 'PATCH', cmd({ statement_balance: '27.50' }, 2));
+  const matching = cmd({}, 3);
+  const matched = (await branch(`${sheetUrl}/closure`, 'POST', matching)).data;
+  assert.deepEqual([matched.status, matched.revision, matched.unexplained_amount, matched.in_transit_count], ['closed', 4, '0.00', 1]);
+  assert.deepEqual((await branch(`${sheetUrl}/closure`, 'POST', matching)).data, matched);
+  assert.deepEqual([(await finance(sheetUrl)).data.closed_by_name, (await finance(sheetUrl)).data.reopening], ['Synthetic session user', null]);
+  await finance(sheetUrl, 'PATCH', cmd({ statement_balance: '1.00' }, 4), 409);
+  await finance(`${sheetUrl}/reopening`, 'POST', cmd({ reason: ' ' }, 4), 422);
+  const reopenSheet = (await finance(`${sheetUrl}/reopening`, 'POST', cmd({ reason: 'Faltó una comisión' }, 4))).data;
+  await finance(verdict(reopenSheet.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(reopenSheet.id), 'POST', cmd({ decision: 'approved' }, 1));
+  assert.deepEqual([(await finance(sheetUrl)).data.status, (await finance(sheetUrl)).data.reopening.status], ['open', 'approved']);
+  assert.equal((await finance(`${sheetUrl}/discard`, 'POST', cmd({}, 5))).data.status, 'discarded');
+  assert.deepEqual((await finance(`${sheets}?status=discarded&branch_id=branch-a&currency=DOP&from=${today}&to=${today}&page=1`)).data.map(row => row.id), [sheet.id]);
+  for (const url of [`${sheets}?status=pending`, `${sheetUrl}/movements`, `${sheetUrl}/movements?state=all`]) await finance(url, 'GET', undefined, 422);
+  await branch(`${sheets}?branch_id=branch-b`, 'GET', undefined, 403);
+  await branch(sheets, 'POST', cmd({ branch_id: 'branch-b', currency: 'DOP', statement_date: today, statement_balance: '0.00' }), 403);
+  await finance(`${sheets}/${missing}`, 'GET', undefined, 404);
+  const sheetReads = [sheets, sheetUrl, `${sheetUrl}/movements?state=marked`];
+  const sheetWrites = [[sheets, 'POST', opening], [sheetUrl, 'PATCH', marking], [`${sheetUrl}/closure`, 'POST', matching], [`${sheetUrl}/discard`, 'POST', matching], [`${sheetUrl}/reopening`, 'POST', cmd({ reason: 'Motivo' }, 4)]];
+  for (const url of sheetReads) await guest.request(url, 'GET', undefined, 401);
+  for (const [url, method] of sheetWrites) await guest.request(url, method, {}, 419);
+  fixture('clear-limits');
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+    for (const url of sheetReads) await requests[role](url, 'GET', undefined, 403);
+    for (const [url, method, body] of sheetWrites) await requests[role](url, method, body, 403);
+  }
+
   // More than a hundred chosen services fit in a request, to preview, invoice and credit them.
   fixture('clear-limits');
   const chosen = [];

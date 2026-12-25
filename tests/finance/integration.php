@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Apollo\Finance\Application\Applications;
 use Apollo\Finance\Application\Approvals;
+use Apollo\Finance\Application\BankReconciliations;
 use Apollo\Finance\Application\CashClosings;
 use Apollo\Finance\Application\CreditNoteDocuments;
 use Apollo\Finance\Application\Deposits;
@@ -108,6 +109,8 @@ if (isset($argv[1])) {
             'issue'      => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
             'receive'    => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
             'deposit'    => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
+            'match'      => $app->make(BankReconciliations::class)->close($input['id'], $input['reconciliation'], $input['revision']),
+            'mark'       => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
             'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'], 'Motivo')),
             'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
             'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
@@ -468,6 +471,7 @@ require __DIR__.'/documents.php';
 require __DIR__.'/receipts.php';
 require __DIR__.'/applications.php';
 require __DIR__.'/treasury.php';
+require __DIR__.'/bank-reconciliations.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -505,12 +509,18 @@ $runtimeClosing = $count('2031-12-05', '0.00', 'Motivo', 'branch-a');
 $decide($second, $closings->find($runtimeClosing['id'])['adjustment']['approval_id'], true);
 $decide($second, $closings->requestReopening($uuid(), $runtimeClosing['id'], 1, 'Motivo')['id'], true);
 check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
+$runtimeSheet = $openSheet('2031-12-05', '0.00', ['branchId' => 'branch-a']);
+$runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 1, [], array_column($sheets->movements($runtimeSheet['id'], 'in_transit', 1)['data'], 'entry_id'), []);
+$runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 2, ['statement_balance' => $runtimeSheet['marked_amount']], [], []);
+$runtimeSheet = $sheets->close($uuid(), $runtimeSheet['id'], 3);
+$decide($second, $sheets->requestReopening($uuid(), $runtimeSheet['id'], 4, 'Motivo')['id'], true);
+check($sheets->discard($uuid(), $runtimeSheet['id'], 5)['status'] === 'discarded', 'The runtime role reconciles, reopens and discards');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

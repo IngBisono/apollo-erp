@@ -6,6 +6,7 @@ use Apollo\Finance\Application\FinanceOperation;
 use Apollo\Finance\Application\LedgerCatalog;
 use Apollo\Finance\Application\LedgerPosting;
 use Apollo\Finance\Domain\AccountingMonth;
+use Apollo\Finance\Domain\BankStatement;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\CashCount;
 use Apollo\Finance\Domain\Cents;
@@ -60,6 +61,17 @@ fails(fn () => $counted('-1.00'), $invalid);
 fails(fn () => $counted('1.00', ' '), $invalid);
 fails(fn () => Cents::signed('1.5'), $invalid);
 check(Cents::signed('-12345678901.05') === -1_234_567_890_105, 'A balance may be larger than an amount');
+
+// What a person notes of a bank statement: exact amounts with a sign, and never without a reason.
+$note = static fn (mixed ...$fields): array => BankStatement::items([(object) $fields]);
+check($note(amount: '-12.50', reason: ' Comisión  de marzo ') === [['amount' => '-12.50', 'reason' => 'Comisión de marzo']] && BankStatement::items([]) === [], 'A fee');
+foreach ([['amount' => '0.00', 'reason' => 'A'], ['amount'              => '-0.00', 'reason' => 'A'], ['amount' => '1', 'reason' => 'A'], ['amount' => 1, 'reason' => 'A'], ['amount' => '1.00'], ['amount' => '1.00', 'reason' => ' '],
+    ['amount' => '1.00', 'reason' => 'A', 'entry_id' => 'A'], ['amount' => '10000000000.00', 'reason' => 'A']] as $fields) {
+    fails(fn () => $note(...$fields), $invalid);
+}
+fails(fn () => BankStatement::items(array_fill(0, 51, (object) ['amount' => '1.00', 'reason' => 'A'])), $invalid);
+fails(fn () => BankStatement::items(['amount' => '1.00', 'reason' => 'A']), $invalid);
+fails(fn () => new BankStatement(BusinessDate::on('2026-12-05'), '1000000000000.00'), $invalid);
 
 // The accounting day is the one of Santo Domingo, also at the end of the year.
 check(BusinessDate::at(new DateTimeImmutable('2027-01-01T03:59:59Z'))->value === '2026-12-31', 'Still the previous year');
