@@ -85,6 +85,13 @@ export const es = {
       unavailableDescription:
         "El tablero operativo de servicios, misiones y asignaciones todavía no está habilitado en esta interfaz.",
     },
+    settings: {
+      title: "Ajustes",
+      eyebrow: "CONFIGURACIÓN / AJUSTES",
+      heading: "Ajustes del voucher",
+      unavailableTitle: "Sección aún no disponible",
+      unavailableDescription: "Los ajustes todavía no están habilitados en esta interfaz.",
+    },
     forbidden: {
       title: "Acceso denegado",
       heading: "Sin permiso para esta sección",
@@ -2027,6 +2034,83 @@ export const es = {
       ticketNumber: "N.º de ticket",
       guidance: "Indicaciones",
       notes: "Notas",
+    },
+    voucherSettings: {
+      subtitle:
+        "Datos de la empresa, logo e indicaciones que salen en los vouchers. Los ya emitidos no cambian.",
+      loading: "Cargando ajustes del voucher…",
+      loadFailed: "No se pudieron cargar los ajustes del voucher.",
+      saveFailed: "No se pudieron guardar los ajustes del voucher.",
+      formHeading: "Datos y textos",
+      neverSaved:
+        "Todavía no hay ajustes guardados: estos son los valores iniciales de la instalación.",
+      current: (revision: number, savedAt: string) => `Revisión ${revision}, guardada ${savedAt}.`,
+      revision: (revision: number) => `Revisión ${revision}`,
+      savedNotice: (revision: number) =>
+        `Ajustes guardados (revisión ${revision}). Los próximos vouchers los usarán.`,
+      reloadedNotice: "Se cargó la última versión guardada.",
+      save: "Guardar ajustes",
+      discard: "Descartar cambios",
+      fields: {
+        trade_name: "Nombre comercial",
+        legal_name: "Razón social",
+        tax_id: "RNC",
+        address: "Dirección",
+        phone: "Teléfono",
+        email: "Correo",
+        website: "Página web",
+      },
+      instructions: {
+        transfer: "Indicaciones de traslado",
+        excursion: "Indicaciones de excursión",
+        hint: "Una indicación por línea, en el orden en que se imprimen: hasta 12, de 300 caracteres cada una. Escribe {phone} donde deba salir el teléfono de la empresa.",
+      },
+      logo: {
+        legend: "Logo",
+        alt: "Logo que se imprimirá",
+        none: "Sin logo",
+        saved: "Con logo",
+        different: "Otro logo, sin guardar",
+        choose: "Elegir logo",
+        replace: "Cambiar logo",
+        hint: "PNG o JPEG de hasta 5 MB y 4 millones de píxeles. Se guarda recortado y reducido.",
+        remove: "Quitar logo",
+        confirmTitle: "¿Quitar el logo?",
+        confirmDescription:
+          "Cuando guardes los ajustes, los próximos vouchers saldrán sin logo. Los ya emitidos no cambian.",
+        addedEntry: "Se añadió el logo",
+        replacedEntry: "Se cambió el logo",
+        removedEntry: "Se quitó el logo",
+      },
+      preview: {
+        heading: "Vista previa",
+        description:
+          "Una reserva de ejemplo con los datos del formulario, aunque no los hayas guardado.",
+      },
+      sample: {
+        code: "R-EJEMPLO",
+        seller: "Usuario de Ejemplo",
+        holder: "Pasajero de Ejemplo",
+        companion: "Acompañante de Ejemplo",
+        airport: "Aeropuerto de Ejemplo",
+        hotel: "Hotel de Ejemplo",
+        zone: "Zona de Ejemplo",
+        excursion: "Excursión de Ejemplo",
+        shift: "Mañana",
+      },
+      errors: {
+        required: "Este dato es obligatorio.",
+        tooLong: (max: number) => `No puede superar los ${max} caracteres.`,
+        email: "Escribe un correo válido.",
+        noLines: "Escribe al menos una indicación.",
+        tooManyLines: (count: number, max: number) =>
+          `Hay ${count} indicaciones y el máximo es ${max}.`,
+        longLine: (position: number, max: number) =>
+          `La indicación ${position} supera los ${max} caracteres.`,
+        marker: (position: number) =>
+          `La indicación ${position} tiene llaves: solo se admite {phone}.`,
+        logo: "No se pudo usar la imagen. Debe ser PNG o JPEG, de hasta 5 MB y 4 millones de píxeles.",
+      },
     },
     errors: {
       loadListFailed: "No se pudo cargar el listado de reservaciones.",

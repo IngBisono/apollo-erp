@@ -41,6 +41,7 @@ const profileCapabilities: Record<Membership["profile"], readonly string[]> = {
   administrator: [
     ...Object.values(baseCapabilities).flat(),
     "reservations.collect_payment",
+    "reservations.voucher_settings",
     "administration.view",
     "identity.members.manage",
     "configuration.manage",

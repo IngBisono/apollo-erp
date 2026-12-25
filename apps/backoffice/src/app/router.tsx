@@ -53,6 +53,10 @@ const OperationsPage = lazy(() =>
   import("./pages/OperationsPage").then((module) => ({ default: module.OperationsPage })),
 );
 
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage })),
+);
+
 type RouterContext = {
   authGateway: AuthGateway;
   queryClient: QueryClient;
@@ -440,6 +444,18 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const voucherSettingsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/ajustes/voucher",
+    component: () => (
+      <Suspense
+        fallback={<StatePanel kind="loading" title={es.reservations.voucherSettings.loading} />}
+      >
+        <SettingsPage authGateway={authGateway} />
+      </Suspense>
+    ),
+  });
+
   const catchAllRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/$",
@@ -461,6 +477,7 @@ export function createBusinessRouter(options: {
       operationsDriversRoute,
       operationsVehiclesRoute,
       operationsDetailRoute,
+      voucherSettingsRoute,
       catchAllRoute,
     ]),
   ]);

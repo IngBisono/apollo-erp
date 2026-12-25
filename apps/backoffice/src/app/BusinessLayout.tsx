@@ -7,6 +7,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   Shield,
   Truck,
 } from "lucide-react";
@@ -61,6 +62,7 @@ const sectionIcons: Record<BusinessSectionId, typeof Home> = {
   catalog: BookOpen,
   reservations: CalendarCheck,
   operations: Truck,
+  settings: Settings,
 };
 
 function matchesDesktopBreakpoint(): boolean {
