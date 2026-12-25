@@ -46,6 +46,8 @@ export function ApprovalsView({
     queryKey: scopedQueryKey(membership, "finance", "approvals", search.status, search.page),
     queryFn: ({ signal }) =>
       financeApi.listApprovals(membership, { status, page: search.page }, signal),
+    // Another person may have decided meanwhile.
+    staleTime: 0,
   });
 
   const action = useFinanceAction<Decision>({

@@ -40,7 +40,7 @@ test("daily rate: missing, proposed, approved, frozen and its history", async ({
   await expect(page.getByRole("alertdialog")).toContainText("RD$ 61.12345678");
   await inspect(page, "tasas-aprobar", true, WIDTHS);
   await page.getByRole("alertdialog").getByRole("button", { name: "Aprobar" }).click();
-  await expect(page.getByText(/Se aprobó RD\$ 61.12345678/)).toBeVisible();
+  await expect(page.getByText(/Se aprobó RD\$\s61.12345678/)).toBeVisible();
   await expect(today.getByText("Aprobada")).toBeVisible();
 
   const used = page.getByRole("row", { name: /24 dic 2026/ });
