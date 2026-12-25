@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Files, ReceiptText } from "lucide-react";
+import { ArrowLeft, Files } from "lucide-react";
 import type { RefObject } from "react";
 import type { FinanceApi, FinanceInvoice, FinanceInvoiceListItem } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
@@ -18,12 +18,11 @@ import { formatAmount, formatExchangeRate, formatFortnight } from "./finance-hel
 import {
   FinanceDateRange,
   FinancePageFrame,
-  PagedTable,
   ReservationCode,
   useAgencyOptions,
 } from "./finance-shared";
 import { InvoiceDownload } from "./InvoiceDownload";
-import { invoiceLineColumns } from "./InvoicePreview";
+import { InvoiceServices } from "./InvoiceServices";
 
 const copy = es.finance.invoices;
 const billing = es.finance.billing;
@@ -174,10 +173,11 @@ export function InvoicesView({
 export function InvoiceDetailView({
   financeApi,
   membership,
-  headingRef,
   csrfToken,
+  headingRef,
   invoiceId,
-}: ViewProps & { csrfToken: string; invoiceId: string }) {
+  serviceId,
+}: ViewProps & { csrfToken: string; invoiceId: string; serviceId?: string }) {
   const invoiceQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "invoice", invoiceId),
     queryFn: ({ signal }) => financeApi.getInvoice(membership, invoiceId, signal),
@@ -272,15 +272,13 @@ export function InvoiceDetailView({
               )}
             </dl>
           </section>
-          <PagedTable
-            title={copy.services}
-            icon={<ReceiptText aria-hidden="true" />}
-            caption={copy.servicesCaption}
-            columns={invoiceLineColumns(membership, invoice.currency)}
-            rows={invoice.lines}
-            getRowKey={(line) => line.service_id}
-            status="ready"
-            emptyTitle={billing.preview.noLines}
+          <InvoiceServices
+            key={invoice.id}
+            financeApi={financeApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            invoice={invoice}
+            serviceId={serviceId}
           />
         </>
       )}
