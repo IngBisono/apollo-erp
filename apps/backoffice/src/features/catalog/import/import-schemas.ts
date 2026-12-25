@@ -51,7 +51,7 @@ export type PreparedImportSheet<K extends CatalogImportKind = CatalogImportKind>
   rows: PreparedImportRow<K>[];
 };
 
-const ZONE_CODE_RE = /^[A-Z0-9_-]{1,32}$/;
+export const ZONE_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 
 const CANONICAL_HEADERS: Record<CatalogImportKind, readonly string[]> = {
   zones: ["Código", "Nombre"],

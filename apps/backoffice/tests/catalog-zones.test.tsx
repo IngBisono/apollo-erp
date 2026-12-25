@@ -322,6 +322,33 @@ describe("ZonesSection", () => {
     expect(screen.getByText("Registro inicial creado")).toBeTruthy();
   });
 
+  it("points at the field that is wrong and accepts a code typed in lower case", async () => {
+    const api = makeMockCatalogApi();
+    renderWithRouterAndQuery(({ search, setSearch }) => (
+      <ZonesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await userEvent.click(await screen.findByRole("button", { name: "Nueva zona" }));
+    const code = screen.getByLabelText("Código");
+    await userEvent.type(code, "-puj");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(code.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByLabelText("Nombre").getAttribute("aria-invalid")).toBe("true");
+    expect(api.createZone).not.toHaveBeenCalled();
+
+    await userEvent.clear(code);
+    await userEvent.type(code, "puj-sur");
+    await userEvent.type(screen.getByLabelText("Nombre"), "Punta Cana Sur");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.createZone).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.createZone).mock.calls[0][2].code).toBe("PUJ-SUR");
+  });
+
   it("preserves typed changes on 409 conflict and reloads latest version on demand", async () => {
     const revisedOnServer: CatalogZone = { ...sampleZone, name: "Bávaro Norte v3", revision: 3 };
     const api = makeMockCatalogApi({

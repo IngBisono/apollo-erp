@@ -694,7 +694,7 @@ export const es = {
       validation: {
         zoneCodeRequired: "El código de zona es obligatorio.",
         zoneCodeInvalid:
-          "El código solo admite letras mayúsculas, números, guion o guion bajo (máx. 32).",
+          "El código empieza por letra o número y solo admite letras, números, guion o guion bajo (máx. 32).",
         zoneNameTooLong: "El nombre supera los 160 caracteres.",
         placeTypeRequired: "El tipo de lugar es obligatorio.",
         placeTypeInvalid: (raw: string) =>
