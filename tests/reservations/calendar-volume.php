@@ -280,4 +280,9 @@ echo sprintf("Calendar volume measures: %d reservations seeded in %d ms; month %
     (int) ((hrtime(true) - $volumeSeedStarted) / 1e6));
 
 DB::rollBack();
+// ANALYZE's row and page counts survive the rollback while its statistics do not, which would mislead the planner
+// for the modules that run next on this database.
+foreach (array_keys($rows) as $table) {
+    DB::unprepared('VACUUM (ANALYZE) '.$table);
+}
 $reservationAccess->operator = RES_OPERATOR;
