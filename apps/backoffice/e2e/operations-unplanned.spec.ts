@@ -1,12 +1,17 @@
 import { expect, test } from "@playwright/test";
+import type { OperationUnplannedService } from "../src/api/operations-api";
 import { inspect, start } from "./operations-harness";
 import {
+  assignedToReview,
   createUnplannedBackend,
   GO_SHOW_ID,
   goShowService,
   NOW,
   opsMembership,
+  RESERVATION_ID,
+  ROUTE_ID,
   reservationService,
+  routeChangedHistory,
   type UnplannedBackend,
 } from "./unplanned-fixture";
 
@@ -145,4 +150,76 @@ test("reject and reopen from the tray, by keyboard", async ({ page }) => {
   await inspect(page, "historial");
 
   expect(errors).toEqual([]);
+});
+
+test("reviewing a transfer says what its reservation changed", async ({ page }) => {
+  const transfer = reservationService({ revision: 3, ...assignedToReview });
+  const goShow: OperationUnplannedService = {
+    ...goShowService({
+      revision: 3,
+      ...assignedToReview,
+      internal_notes: null,
+      lead_name: "Lucía Domínguez",
+      flight: "AA 1042",
+      regularization: { status: "regularized", resolution: null, revision: 2 },
+    }),
+    attention: assignedToReview.attention,
+    closed_cause: null,
+    code: "R-0102",
+    holder_name: "Lucía Domínguez",
+    reservation_id: RESERVATION_ID,
+    route_id: ROUTE_ID,
+  };
+  const backend = createUnplannedBackend({
+    services: [transfer, goShow],
+    missionEvents: {
+      [transfer.id]: routeChangedHistory(transfer, ["scheduled_at", "passengers"]),
+      [goShow.id]: routeChangedHistory(goShow, ["flight", "lead_name"]),
+    },
+  });
+  const errors = await start(page, backend, `/app/operaciones/${transfer.id}`);
+  const banner = page.getByRole("alert").filter({ hasText: "Cambió la reservación" });
+  const dialog = page.getByRole("alertdialog");
+  const widths = [1440, 360];
+
+  await expect(banner.getByText("Cambió la hora y los pasajeros")).toBeVisible();
+  await inspect(page, "detalle-traslado-cambio", false, widths);
+  await banner.getByRole("button", { name: "Revisar cambio" }).click();
+  await expect(dialog.getByText("Cambió la hora y los pasajeros")).toBeVisible();
+  await expect(dialog.getByText("Máximo 500 caracteres.")).toBeVisible();
+  await inspect(page, "revisar-cambio-traslado", true, widths);
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/app/operaciones/${goShow.id}`);
+  await expect(page.getByText("La reservación no coincide con lo que se asignó")).toBeVisible();
+  // The regularization compares fewer data than the review: it must not claim that everything matches.
+  await expect(
+    page.getByText("La hora, los pasajeros y los lugares declarados coinciden con la reserva."),
+  ).toBeVisible();
+  await inspect(page, "detalle-go-show-enlazado", false, widths);
+  await page.getByRole("alert").getByRole("button", { name: "Revisar cambio" }).click();
+  await expect(dialog.getByText("Cambió el vuelo y el encargado")).toBeVisible();
+  await inspect(page, "revisar-go-show-enlazado", true, widths);
+  await page.keyboard.press("Escape");
+  expect(errors).toEqual([]);
+
+  // Without its history the notice says so; the answer of the server is the only console error.
+  await page.route("**/operations/services/*/events*", (route) => route.abort());
+  await page.goto(`/app/operaciones/${transfer.id}`);
+  await expect(banner.getByText(/No se pudo consultar el historial/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await inspect(page, "detalle-historial-fallido", false, widths);
+  await banner.getByRole("button", { name: "Revisar cambio" }).click();
+  await expect(dialog.getByText(/No se pudo consultar el historial/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await inspect(page, "revisar-historial-fallido", true, widths);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/app/operaciones/99999999-9999-4999-8999-999999999999");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Servicio operativo no encontrado" }),
+  ).toBeVisible();
+  await inspect(page, "servicio-no-encontrado", false, widths);
 });

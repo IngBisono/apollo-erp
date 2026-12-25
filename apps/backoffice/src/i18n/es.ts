@@ -2331,6 +2331,7 @@ export const es = {
     notesBadge: "Con notas",
     routeChangedBadge: "Cambió la reservación",
     routeChangedBannerTitle: "Cambió la reservación mientras el servicio estaba asignado",
+    routeChangedBannerTitleUnplanned: "La reservación no coincide con lo que se asignó",
     routeChangedBannerDescription:
       "Debes revisar la asignación actual («Mantener asignación» o «Cambiar asignación») antes de poder iniciar este servicio.",
     routeChangedBannerDescriptionExcursion:
@@ -2343,6 +2344,11 @@ export const es = {
       "Hay cambios pendientes anteriores a la primera página del historial.",
     routeChangedPartialNotice:
       "No se alcanzó la última revisión o asignación en la primera página del historial; puede haber cambios anteriores sin mostrar.",
+    routeChangedHistoryLoading: "Consultando en el historial qué cambió…",
+    routeChangedHistoryError:
+      "No se pudo consultar el historial: no se sabe qué cambió. Compara el servicio con la reservación antes de decidir.",
+    routeChangedHistorySilent:
+      "El historial no indica qué cambió. Compara el servicio con la reservación antes de decidir.",
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
     startBlockedUnassignedExcursion: "No se puede iniciar: asigna un proveedor primero.",
@@ -2623,6 +2629,7 @@ export const es = {
       reasonLabel: "Motivo",
       reasonOptionalLabel: "Motivo (opcional)",
       reasonHint: "Entre 1 y 500 caracteres.",
+      reasonOptionalHint: "Máximo 500 caracteres.",
       unassignTitle: (code: string) => `Quitar asignación · ${code}`,
       unassignExcursionTitle: (code: string) => `Quitar proveedor · ${code}`,
       unassignDescription:
@@ -2879,7 +2886,7 @@ export const es = {
         reservationApplies:
           "El servicio aún no empieza: se prestará con los datos de la reserva enlazada.",
         differences: (fields: string) => `Lo declarado difiere de la reserva en: ${fields}.`,
-        noDifferences: "Lo declarado coincide con la reserva.",
+        noDifferences: "La hora, los pasajeros y los lugares declarados coinciden con la reserva.",
         differenceNames: {
           origin: "origen",
           destination: "destino",
