@@ -11,8 +11,8 @@ use Apollo\Identity\Contracts\AuthorizedActor;
 use InvalidArgumentException;
 
 /**
- * The count of a cash box at the end of a day. What the ledger expects is only told once the count is saved, and from
- * then on nothing enters that day or an earlier one.
+ * The count of a cash box at the end of a day. The first one always counts, right or wrong: what the ledger expects is only
+ * told once it is saved, and from then on nothing enters that day or an earlier one.
  */
 final readonly class CashClosings
 {
@@ -46,32 +46,34 @@ final readonly class CashClosings
                     throw new FinanceConflict('The cash box is already closed on that day.', FinanceConflict::CASH_DAY_CLOSED);
                 }
                 $expected = $this->boxes->balance($operator, $box->branchId, $box->role, $count->date->value);
-                $difference = $count->difference($expected);
-                if ($difference !== 0 && $count->reason === null) {
-                    // It does not say how much: whoever counts has not seen what the ledger expects.
-                    throw new FinanceConflict('The count does not match the ledger.', FinanceConflict::REASON_REQUIRED);
-                }
-                $this->store->save($operator, ['id' => $operationId, ...$count->fields(), 'expected_amount' => $expected, 'difference_amount' => Cents::format($difference),
+                $this->store->save($operator, ['id' => $operationId, ...$count->fields(), 'expected_amount' => $expected, 'difference_amount' => Cents::format($count->difference($expected)),
                     'closed_by_user_id'             => $actor->userId, 'closed_at' => gmdate('c')]);
-                if ($difference !== 0) {
-                    $this->approvals->request(FinanceOperation::derived($operationId, 'approval', 'requested', $operationId, 1, [])->operationId, CashDifference::KIND, $operationId, 1,
-                        (string) $count->reason, self::WRITE, operatorWide: false);
-                }
 
                 // Only the detail talks about what waits for a second person.
                 return [null, array_diff_key($this->store->find($operator, null, $operationId) ?? throw new FinanceConflict, ['adjustment' => true, 'reopening' => true])];
             }, operatorWide: false);
     }
 
+    /** Says why the count does not match and asks a second person to post the difference. */
+    public function requestAdjustment(string $operationId, string $id, int $expectedRevision, string $reason): array
+    {
+        return $this->ask(CashDifference::KIND, $operationId, $id, $expectedRevision, $reason);
+    }
+
     /** Only asks for it: another person decides. */
     public function requestReopening(string $operationId, string $id, int $expectedRevision, string $reason): array
+    {
+        return $this->ask(CashReopening::KIND, $operationId, $id, $expectedRevision, $reason);
+    }
+
+    private function ask(string $kind, string $operationId, string $id, int $expectedRevision, string $reason): array
     {
         $actor = $this->operations->reader(self::WRITE);
         if ($this->store->find($actor->operatorId, $actor->branchId, $id) === null) {
             throw new FinanceNotFound;
         }
 
-        return $this->approvals->request($operationId, CashReopening::KIND, $id, $expectedRevision, $reason, self::WRITE, operatorWide: false);
+        return $this->approvals->request($operationId, $kind, $id, $expectedRevision, $reason, self::WRITE, operatorWide: false);
     }
 
     public function list(array $filters, int $page): array

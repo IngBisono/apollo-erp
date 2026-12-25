@@ -25,6 +25,9 @@ final readonly class CashDifference implements ApprovedAction
     public function describe(string $operator, string $subjectId, int $subjectRevision): string
     {
         [$box, $closing] = $this->closings->hold($operator, $subjectId, $subjectRevision);
+        if (! in_array($closing['difference_status'], ['unexplained', 'rejected'], true)) {
+            throw new FinanceConflict('There is no difference left to explain.');
+        }
 
         return sprintf('%s de caja · %s %s · %s · %s', self::name($closing), $box->currency, self::amount($closing), $box->branchId, $closing['closing_date']);
     }

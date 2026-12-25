@@ -55,10 +55,9 @@ check([$taken()->box->role, $taken()->bank->role, $taken()->reference] === ['cas
 foreach ([['amount' => '0.00'], ['amount' => '-1.00'], ['currency' => 'EUR'], ['branchId' => 'Sucursal 1'], ['reference' => ' '], ['reference' => str_repeat('1', 121)]] as $change) {
     fails(fn () => $taken($change), $invalid);
 }
-$counted = static fn (string $amount, ?string $reason = null): CashCount => new CashCount('branch-a', 'DOP', BusinessDate::on('2026-12-05'), $amount, $reason);
+$counted = static fn (string $amount): CashCount => new CashCount('branch-a', 'DOP', BusinessDate::on('2026-12-05'), $amount);
 check([$counted('90.00')->difference('100.50'), $counted('100.50')->difference('100.50'), $counted('0.00')->difference('-0.50')] === [-1050, 0, 50], 'Missing, exact and left over');
 fails(fn () => $counted('-1.00'), $invalid);
-fails(fn () => $counted('1.00', ' '), $invalid);
 fails(fn () => Cents::signed('1.5'), $invalid);
 check(Cents::signed('-12345678901.05') === -1_234_567_890_105, 'A balance may be larger than an amount');
 

@@ -2517,6 +2517,7 @@ pre {
 <li><a href="#listFinanceCashClosings"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings</a></li>
 <li><a href="#closeFinanceCashBox"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings</a></li>
 <li><a href="#getFinanceCashClosing"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings/{id}</a></li>
+<li><a href="#requestFinanceCashAdjustment"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/difference</a></li>
 <li><a href="#requestFinanceCashReopening"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/reopening</a></li>
 <li><a href="#listFinanceTreasuryBoxes"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-boxes</a></li>
 <li><a href="#listFinanceTreasuryMovements"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-movements</a></li>
@@ -4980,7 +4981,7 @@ pre {
 <section class="api-operation" aria-labelledby="closeFinanceCashBox">
 <h2 id="closeFinanceCashBox" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings</h2>
 <p><code>closeFinanceCashBox</code> · Sesión autenticada</p>
-<p lang="en">Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A difference is not posted on its own: it leaves a request that a different person decides, and it can only be approved while this is the last closing of the box. The operation id becomes the record id. An identical retry returns the original result.</p>
+<p lang="en">Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A valid count is always saved, whether it matches or not, and counting again needs a reopening that a different person approves. A difference is not posted on its own: it stays unexplained until somebody gives its reason. The operation id becomes the record id. An identical retry returns the original result.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -5061,6 +5062,55 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingDetailResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestFinanceCashAdjustment">
+<h2 id="requestFinanceCashAdjustment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/difference</h2>
+<p><code>requestFinanceCashAdjustment</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. The reason goes to a different person, who decides whether the entry of the difference is posted on the counted day. Only the last closing of the box admits it, with one request at a time; after a rejection it can be explained again. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceReopeningRequest">FinanceReopeningRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReopeningRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceApprovalRequestResponse">FinanceApprovalRequestResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending request&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApprovalRequestResponse&quot;
       }
     }
   }
@@ -17248,12 +17298,6 @@ pre {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
       &quot;description&quot;: &quot;Everything that is in the box at the end of the day.&quot;
-    },
-    &quot;reason&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;minLength&quot;: 1,
-      &quot;maxLength&quot;: 500,
-      &quot;description&quot;: &quot;Required when the count does not match the ledger.&quot;
     }
   }
 }</code></pre></details></div>
@@ -17264,7 +17308,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;cash_day_closed: that day or a later one is already closed. reason_required: the count does not match the ledger and needs a reason; it does not tell the difference. conflict: anything else.&quot;,
+  &quot;description&quot;: &quot;cash_day_closed: that day or a later one is already closed, whatever was counted. conflict: anything else.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -17278,8 +17322,7 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;enum&quot;: [
             &quot;conflict&quot;,
-            &quot;cash_day_closed&quot;,
-            &quot;reason_required&quot;
+            &quot;cash_day_closed&quot;
           ]
         },
         &quot;message&quot;: {
@@ -17305,7 +17348,7 @@ pre {
     &quot;counted_amount&quot;,
     &quot;expected_amount&quot;,
     &quot;difference_amount&quot;,
-    &quot;reason&quot;,
+    &quot;difference_status&quot;,
     &quot;closed_by_user_id&quot;,
     &quot;closed_at&quot;
   ],
@@ -17357,17 +17400,16 @@ pre {
       &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
       &quot;description&quot;: &quot;Counted less expected: positive when money is left over and negative when it is missing.&quot;
     },
-    &quot;reason&quot;: {
-      &quot;anyOf&quot;: [
-        {
-          &quot;type&quot;: &quot;string&quot;,
-          &quot;minLength&quot;: 1,
-          &quot;maxLength&quot;: 500
-        },
-        {
-          &quot;type&quot;: &quot;null&quot;
-        }
-      ]
+    &quot;difference_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;none&quot;,
+        &quot;unexplained&quot;,
+        &quot;pending&quot;,
+        &quot;approved&quot;,
+        &quot;rejected&quot;
+      ],
+      &quot;description&quot;: &quot;none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.&quot;
     },
     &quot;closed_by_user_id&quot;: {
       &quot;type&quot;: &quot;integer&quot;,
@@ -17405,7 +17447,7 @@ pre {
     &quot;counted_amount&quot;,
     &quot;expected_amount&quot;,
     &quot;difference_amount&quot;,
-    &quot;reason&quot;,
+    &quot;difference_status&quot;,
     &quot;closed_by_user_id&quot;,
     &quot;closed_at&quot;,
     &quot;adjustment&quot;,
@@ -17460,17 +17502,16 @@ pre {
       &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
       &quot;description&quot;: &quot;Counted less expected: positive when money is left over and negative when it is missing.&quot;
     },
-    &quot;reason&quot;: {
-      &quot;anyOf&quot;: [
-        {
-          &quot;type&quot;: &quot;string&quot;,
-          &quot;minLength&quot;: 1,
-          &quot;maxLength&quot;: 500
-        },
-        {
-          &quot;type&quot;: &quot;null&quot;
-        }
-      ]
+    &quot;difference_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;none&quot;,
+        &quot;unexplained&quot;,
+        &quot;pending&quot;,
+        &quot;approved&quot;,
+        &quot;rejected&quot;
+      ],
+      &quot;description&quot;: &quot;none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.&quot;
     },
     &quot;closed_by_user_id&quot;: {
       &quot;type&quot;: &quot;integer&quot;,
@@ -17488,7 +17529,7 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ],
-      &quot;description&quot;: &quot;Entry that posts the difference. Null when there was none.&quot;
+      &quot;description&quot;: &quot;Last explanation of the difference. Null when nobody gave one.&quot;
     },
     &quot;reopening&quot;: {
       &quot;anyOf&quot;: [
