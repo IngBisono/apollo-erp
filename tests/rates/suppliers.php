@@ -114,7 +114,7 @@ $agreeExcursion = function (array $changes = [], ?string $supplier = null) use (
     return $id;
 };
 $askExcursion = fn (string $shift, array $changes = []): array => $costs->excursion(RATE_OPERATOR, new SupplierExcursionSearch(
-    $changes['supplier'] ?? $guide, EXCURSION, $shift, $changes['date'] ?? '2031-01-01', 2, 1, 0, $changes['units'] ?? null));
+    $changes['supplier'] ?? $guide, EXCURSION, $shift, $changes['date'] ?? '2031-01-01', 2, 1, 0, $changes['units'] ?? null, isset($changes['units']) ? $changes['unit'] ?? 'Buggy' : null));
 check($askExcursion(MORNING) === $none, 'An excursion without an agreed rate says so');
 $allShifts = $agreeExcursion();
 check($askExcursion(MORNING)['rates'][0]['quote']['total'] === '77.00', 'The excursion cost is broken down by age');
@@ -123,6 +123,9 @@ check(array_column($askExcursion(EVENING)['rates'], 'id') === [$evening] && arra
 fails(fn () => $agreeExcursion(['currency' => 'DOP']), RateConflict::class);
 $buggy = $agreeExcursion(['unit' => 'unit', 'child' => null, 'name' => 'Buggy', 'capacity' => 2, 'amount' => '20.00']);
 check($askExcursion(MORNING)['status'] === 'ambiguous' && array_column($askExcursion(MORNING)['rates'], 'id') === [$allShifts, $buggy], 'Two charge units fit: the sale rule does not decide');
+$byUnits = static fn (array $changes): array => array_map(static fn (array $rate): array => [$rate['quote']['total'], $rate['quantity_source']], $askExcursion(MORNING, $changes)['rates']);
+check($byUnits([]) === [['77.00', null], ['40.00', 'minimum']] && $byUnits(['units' => 3, 'unit' => 'BUGGY ']) === [['77.00', null], ['60.00', 'sold']]
+    && $byUnits(['units' => 1])[1] === ['40.00', 'minimum'] && $byUnits(['units' => 3, 'unit' => 'Cuatrimoto'])[1] === ['40.00', 'minimum'], 'Units sold only price the rate of the same unit');
 check(array_column(array_column($askExcursion(MORNING, ['units' => 3])['rates'], 'quote'), 'total') === ['77.00', '60.00'], 'Requested units price the unit rate');
 fails(fn () => $agreeExcursion([], $carrier), InvalidArgumentException::class);
 check($sales() == $salesBefore, 'Supplier rates never reach the sale options');

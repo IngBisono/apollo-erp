@@ -45,6 +45,9 @@ final class ServiceCost
         foreach ([...($serviceType === 'excursion' ? self::EXCURSION : self::TRANSFER), ...self::PASSENGERS] as $key) {
             $basis[$key] = $detail[$key];
         }
+        if (($detail['units'] ?? null) !== null) {
+            $basis['units'] = $detail['units'];
+        }
 
         return $basis;
     }
@@ -86,23 +89,35 @@ final class ServiceCost
             'currency'      => $rate['currency'] ?? null,
             'amount'        => $total,
             'lines'         => $rate['quote']['lines'] ?? [],
-            'candidates'    => $answer['status'] !== self::AMBIGUOUS ? [] : array_map(static fn (array $option): array => [
-                'rate_id'       => $option['id'],
-                'rate_revision' => $option['revision'],
-                'charge_unit'   => $option['charge_unit'],
-                'name'          => $option['vehicle'] ?? $option['unit_name'] ?? null,
-                'currency'      => $option['currency'],
-                'amount'        => $option['quote']['total'],
-            ], $answer['rates']),
+            'candidates'    => $answer['status'] === self::AMBIGUOUS ? self::options($answer['rates']) : [],
+
+            'quantity_source' => $rate['quantity_source'] ?? null,
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rates
+     * @return list<array<string, mixed>>
+     */
+    public static function options(array $rates): array
+    {
+        return array_map(static fn (array $rate): array => [
+            'rate_id'       => $rate['id'],
+            'rate_revision' => $rate['revision'],
+            'charge_unit'   => $rate['charge_unit'],
+            'name'          => $rate['vehicle'] ?? $rate['unit_name'] ?? null,
+            'currency'      => $rate['currency'],
+            'amount'        => $rate['quote']['total'],
+        ], $rates);
     }
 
     /** @return array<string, mixed> */
     public static function released(): array
     {
         return [
-            'status'        => self::RELEASED, 'supplier_id' => null, 'service_date' => null, 'basis' => null, 'rate_id' => null,
-            'rate_revision' => null, 'currency' => null, 'amount' => null, 'lines' => [], 'candidates' => [],
+            'status'          => self::RELEASED, 'supplier_id' => null, 'service_date' => null, 'basis' => null, 'rate_id' => null,
+            'rate_revision'   => null, 'currency' => null, 'amount' => null, 'lines' => [], 'candidates' => [],
+            'quantity_source' => null,
         ];
     }
 

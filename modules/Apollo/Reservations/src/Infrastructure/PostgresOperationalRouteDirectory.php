@@ -211,6 +211,8 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
                 'exc.pickup_location',
                 'exc.pickup_instructions',
                 'exc.details',
+                'exc.rate_unit_name',
+                'exc.rate_units',
             ]);
 
         if ($branchId !== null) {
@@ -247,6 +249,7 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
      *     pickup_instructions: ?string,
      *     pickup_pending: bool,
      *     details: ?string,
+     *     units: ?array{name: string, count: int},
      *     scheduled_at: string,
      *     sort_instant: string,
      *     business_date: string
@@ -301,6 +304,7 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
                 'pickup_instructions' => $row->pickup_instructions === null ? null : (string) $row->pickup_instructions,
                 'pickup_pending'      => ExcursionPickup::isPending($pickupTime, $pickupLocation),
                 'details'             => $row->details === null ? null : (string) $row->details,
+                'units'               => $row->rate_units === null ? null : ['name' => (string) $row->rate_unit_name, 'count' => (int) $row->rate_units],
                 'scheduled_at'        => ReservationText::formatBusinessInstant($instant),
                 'sort_instant'        => $instant->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'),
                 'business_date'       => (string) $row->service_date,

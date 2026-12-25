@@ -938,6 +938,19 @@ route('get', operationsPath + '/services/{id}/costs', async local => {
   assert.ok(entries.every(entry => entry.supplier_name !== undefined && !('actor_user_id' in entry)));
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/costs`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('get', operationsPath + '/services/{id}/cost-options', async local => {
+  const response = await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/cost-options`);
+  assert.ok([200, 409].includes(response.status));
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/cost-options`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('post', operationsPath + '/services/{id}/costs', async local => {
+  const response = await admin(local, 'post', `${operationsPath}/services/${local.operations.serviceId}/costs`, {
+    operation_id: randomUUID(), expected_revision: 0, rate_id: local.supplierRates['supplier-transfers'], reason: 'Synthetic isolation',
+  });
+  assert.ok([409, 422].includes(response.status));
+}, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/services/${id}/costs`, {
+  operation_id: randomUUID(), expected_revision: 0, rate_id: other.supplierRates['supplier-transfers'],
+}), other.operations.serviceId, absent.membership, 404, 'not_found'));
 const costPeriod = operationsPath + '/service-costs?from=2031-01-01&to=2031-01-31';
 route('get', operationsPath + '/service-costs', async local => {
   assert.ok(Array.isArray(expect(await admin(local, 'get', costPeriod), 200)));

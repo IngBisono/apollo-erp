@@ -99,6 +99,30 @@ final readonly class OperationsController
         });
     }
 
+    public function costOptions(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $this->query($request, []);
+
+            return ['data' => $this->costs->options($id)];
+        });
+    }
+
+    public function chooseCost(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $data = $this->validate($this->jsonBody($request), [
+                'operation_id'      => $this->idRules(required: true),
+                'expected_revision' => ['required', 'integer:strict', 'between:0,2147483647'],
+                'rate_id'           => $this->idRules(required: true),
+                'reason'            => ['sometimes', 'nullable', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
+            ]);
+
+            return ['data' => $this->costs->choose($id, $data['operation_id'], $data['expected_revision'], $data['rate_id'],
+                OperationText::normalizeOptionalReason($data['reason'] ?? null))];
+        });
+    }
+
     public function suppliers(Request $request): JsonResponse
     {
         return $this->respond(function () use ($request): array {
