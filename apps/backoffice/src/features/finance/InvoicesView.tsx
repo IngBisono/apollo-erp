@@ -14,6 +14,7 @@ import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
+import { DocumentDownload } from "./DocumentDownload";
 import { formatAmount, formatExchangeRate, formatFortnight } from "./finance-helpers";
 import {
   FinanceDateRange,
@@ -21,7 +22,6 @@ import {
   ReservationCode,
   useAgencyOptions,
 } from "./finance-shared";
-import { InvoiceDownload } from "./InvoiceDownload";
 import { InvoiceServices } from "./InvoiceServices";
 
 const copy = es.finance.invoices;
@@ -202,11 +202,10 @@ export function InvoiceDetailView({
           {copy.back}
         </Link>
         {invoice && (
-          <InvoiceDownload
-            financeApi={financeApi}
-            membership={membership}
-            csrfToken={csrfToken}
-            invoice={invoice}
+          <DocumentDownload
+            kind="factura"
+            number={invoice.number}
+            request={(body) => financeApi.downloadInvoice(membership, csrfToken, invoice.id, body)}
           />
         )}
       </div>

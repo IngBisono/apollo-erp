@@ -358,6 +358,26 @@ export function createFinanceApi(
       );
     },
 
+    downloadCreditNote(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceInvoiceDownload"],
+    ) {
+      return runPlatformCall<Blob>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/credit-notes/{id}/pdf", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            parseAs: "blob",
+            signal,
+          }),
+        errors.downloadCreditNote,
+        undefined,
+        "application/pdf",
+      );
+    },
+
     /** Invoiced services whose reservation says something else today. */
     listInvoiceExceptions(actor: Membership, page = 1, signal?: AbortSignal) {
       return runPlatformCall<Schemas["FinanceInvoiceExceptionPage"]>(

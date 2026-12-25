@@ -21,6 +21,9 @@ interface CreditNoteStore
     /** @return list<array<string, mixed>> Lines of the invoice in the request, with the note that credited each one. */
     public function lines(string $operator, string $id): array;
 
+    /** @return list<array{number: string, note_date: string, total_amount: string}> Approved notes of one invoice, oldest first. */
+    public function issued(string $operator, string $invoiceId): array;
+
     /** Makes the notes of one invoice wait for each other until the transaction ends. */
     public function hold(string $operator, string $invoiceId): void;
 

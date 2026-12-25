@@ -273,6 +273,26 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.deepEqual((await finance(`${invoices}/${issued.id}`)).data, detail);
   assert.deepEqual((await finance(exceptions)).data, []);
   await finance(credits, 'POST', cmd({ invoice_id: issued.id, void: true, reason: 'Motivo' }), 409);
+
+  // The PDF of the note, with the permissions of the note, and the mark on the one of its voided invoice.
+  const notePdf = `${credits}/${asked.id}/pdf`;
+  const noteDownload = { operation_id: randomUUID() };
+  const printedNote = await finance(notePdf, 'POST', noteDownload);
+  assert.equal(printedNote.disposition, `attachment; filename="nota-de-credito-${credited.number.replaceAll('/', '-')}.pdf"`);
+  const noteText = pdfText(printedNote.pdf);
+  for (const part of [credited.number, issued.number, 'Agencia Facturas', '65.00 USD', '3,932.50', 'Exento', 'Documento interno']) assert.ok(noteText.includes(part), `The note must print ${part}`);
+  assert.doesNotMatch(noteText, new RegExp(`supplier|proveedor|cost|NOTA-INTERNA|555-0177|Synthetic|${voiding.reason}|${asked.id}`, 'i'));
+  assert.ok((await finance(notePdf, 'POST', noteDownload)).pdf.equals(printedNote.pdf));
+  assert.ok((await administrator(notePdf, 'POST', { operation_id: randomUUID() })).pdf.equals(printedNote.pdf));
+  await administrator(notePdf, 'POST', noteDownload, 409);
+  await finance(`${credits}/${missing}/pdf`, 'POST', { operation_id: randomUUID() }, 404);
+  await branch(notePdf, 'POST', { operation_id: randomUUID() }, 404);
+  for (const body of [{}, { operation_id: '1' }, { ...noteDownload, reason: 'Otro' }]) await finance(notePdf, 'POST', body, 422);
+  await guest.request(notePdf, 'POST', {}, 419);
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) await requests[role](notePdf, 'POST', { operation_id: randomUUID() }, 403);
+  const marked = await finance(pdf, 'POST', { operation_id: randomUUID() });
+  assert.ok(pdfText(marked.pdf).includes(`ANULADA por la nota de crédito ${credited.number}`) && !marked.pdf.equals(printed.pdf));
+  assert.ok((await finance(pdf, 'POST', download)).pdf.equals(printed.pdf));
   assert.doesNotMatch(JSON.stringify([asked, credited]), /supplier|cost|NOTA-INTERNA|555-0177/);
 
   // A branch only sees and asks for its own.
@@ -281,6 +301,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.ok((await branch('/finance/approvals')).data.every(row => row.kind !== 'credit_note'));
   await branch(credits, 'POST', cmd({ invoice_id: issued.id, void: true, reason: 'Motivo' }), 404);
   const ownAsked = (await branch(credits, 'POST', cmd({ invoice_id: ownIssued.id, service_ids: own.service_ids, reason: 'Motivo' }))).data;
+  await branch(`${credits}/${ownAsked.id}/pdf`, 'POST', { operation_id: randomUUID() }, 409);
   await finance(verdict(ownAsked.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
   assert.deepEqual((await branch(credits)).data.map(row => [row.id, row.status, row.branch_id]), [[ownAsked.id, 'rejected', 'branch-a']]);
 

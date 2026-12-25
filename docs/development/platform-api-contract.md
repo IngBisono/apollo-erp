@@ -140,9 +140,13 @@ El `rate` de una excursión sigue las reglas del de una ruta: `authorized` enví
 
 Mientras no haya ajustes guardados, los datos salen de la configuración del servidor: `APOLLO_VOUCHER_TRADE_NAME`, `APOLLO_VOUCHER_LEGAL_NAME`, `APOLLO_VOUCHER_TAX_ID`, `APOLLO_VOUCHER_ADDRESS`, `APOLLO_VOUCHER_PHONE`, `APOLLO_VOUCHER_EMAIL`, `APOLLO_VOUCHER_WEBSITE` y `APOLLO_VOUCHER_LOGO_PATH` (ruta absoluta de un PNG o JPEG fuera del repositorio). Los valores por defecto son sintéticos y, sin archivo legible, no hay logo.
 
-### PDF de la factura
+### PDF de la factura y de la nota de crédito
 
-`POST /finance/invoices/{id}/pdf` descarga el PDF de una factura emitida con el mismo permiso y la misma sucursal que verla (`finance.view`); una factura ajena o inexistente responde `404`. Imprime solo lo que la factura guardó al emitirse, por lista permitida: nunca proveedor, costo, notas ni identificadores. La primera descarga fija los datos de la empresa y el logo, y las siguientes devuelven los mismos bytes aunque cambien los ajustes. Es un `POST` porque cada descarga queda registrada con su autor y su fecha; repetir un `operation_id` no la registra dos veces. Dibujar una factura de 500 líneas usa unos 160 MB, así que esta ruta necesita un `memory_limit` mayor que los 128 MB por defecto de PHP.
+`POST /finance/invoices/{id}/pdf` descarga el PDF de una factura emitida con el mismo permiso y la misma sucursal que verla (`finance.view`); una factura ajena o inexistente responde `404`. Imprime solo lo que la factura guardó al emitirse, por lista permitida: nunca proveedor, costo, notas ni identificadores. La primera descarga fija los datos de la empresa y el logo, y las siguientes devuelven los mismos bytes aunque cambien los ajustes, mientras no se apruebe otra nota de crédito sobre la factura. Es un `POST` porque cada descarga queda registrada con su autor y su fecha; repetir un `operation_id` no la registra dos veces. Dibujar una factura de 500 líneas usa unos 160 MB, así que esta ruta necesita un `memory_limit` mayor que los 128 MB por defecto de PHP.
+
+Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que devuelve la descarga siguiente: con las notas y el importe acreditado o, si ya no queda nada por cobrar, con «ANULADA» en todas las páginas y el número y la fecha de la nota que la anuló. El total original no cambia y las versiones anteriores se conservan; repetir el `operation_id` de una descarga devuelve la versión que se descargó entonces.
+
+`POST /finance/credit-notes/{id}/pdf` descarga el PDF de una nota aprobada con el permiso y la sucursal de verla. Una solicitud pendiente o rechazada responde `409`. La primera descarga lo fija y cada una queda registrada. Nunca imprime el motivo, que se escribe para quien decide, ni quién la pidió o la aprobó.
 
 ## Tarifas de excursión y precio por edad
 

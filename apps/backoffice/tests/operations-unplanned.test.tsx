@@ -835,3 +835,15 @@ describe("regularization", () => {
     );
   });
 });
+
+describe("service that is not found", () => {
+  it("gives the page a level 1 heading and the way back", async () => {
+    open(DETAIL, createUnplannedBackend({ services: [] }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: es.operations.notFoundTitle }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByText(es.operations.notFoundDescription)).toBeTruthy();
+    expect(screen.getByRole("link", { name: es.operations.actions.backToBoard })).toBeTruthy();
+  });
+});

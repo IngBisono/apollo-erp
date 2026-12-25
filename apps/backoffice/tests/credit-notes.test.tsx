@@ -56,6 +56,60 @@ const isDisabled = (element: HTMLElement) => (element as HTMLButtonElement).disa
 const reasonOf = (dialog: HTMLElement) =>
   within(dialog).getByLabelText<HTMLTextAreaElement>(es.finance.reason.label);
 
+describe("the PDF of a credit note", () => {
+  const saved: string[] = [];
+  const download = es.finance.invoices.download;
+  const open = (note: typeof issued, backend = createFinanceBackend({ notes: [note] })) => {
+    openFinance(`${NOTES}/${note.id}`, backend, {
+      membership: financeMembership({ capabilities: ["finance.view"] }),
+    });
+    return backend;
+  };
+  beforeEach(() => {
+    saved.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    // jsdom has neither of them.
+    Object.assign(URL, { createObjectURL: () => "blob:note", revokeObjectURL: () => {} });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("saves an approved note for whoever can see it", async () => {
+    const backend = open(issued);
+    await userEvent.click(await screen.findByRole("button", { name: download }));
+    await waitFor(() => expect(saved).toEqual(["nota-de-credito-NCR-2026-0001.pdf"]));
+    expect(backend.writes).toEqual([
+      {
+        method: "POST",
+        path: `credit-notes/${issued.id}/pdf`,
+        body: { operation_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
+      },
+    ]);
+  });
+
+  it("says that it failed and retries the same download", async () => {
+    const backend = open(issued);
+    backend.beforeNextWrite(() => "lose-reply");
+    const action = await screen.findByRole("button", { name: download });
+    await userEvent.click(action);
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    await userEvent.click(action);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    const [first, second] = backend.writes.map((write) => write.body.operation_id);
+    expect(second).toBe(first);
+  });
+
+  it.each(["pending", "rejected"] as const)("does not offer it when it is %s", async (status) => {
+    open({ ...partial, status });
+    expect(await region(copy.summary)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: download })).toBeNull();
+  });
+});
+
 describe("asking for a credit note", () => {
   it("offers the PDF next to crediting and voiding", async () => {
     openFinance(INVOICE, createFinanceBackend());

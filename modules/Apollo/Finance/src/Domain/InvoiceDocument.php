@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace Apollo\Finance\Domain;
 
-/** What the PDF of an invoice prints, field by field: only what was saved when it was issued. */
+/** What the PDF of an invoice or of a credit note prints, field by field: only what was saved when it was issued. */
 final class InvoiceDocument
 {
     /**
      * @param  array<string, mixed>  $invoice  With its lines.
      * @param  array<string, string>  $company
+     * @param  list<array{number: string, note_date: string, total_amount: string}>  $notes  Approved over it, oldest first.
      * @return array<string, mixed>
      */
-    public static function of(array $invoice, array $company): array
+    public static function of(array $invoice, array $company, array $notes = []): array
     {
+        $credited = array_sum(array_map(Cents::parse(...), array_column($notes, 'total_amount')));
         $fortnight = $invoice['fortnight_start'] === null ? null : new Fortnight($invoice['fortnight_start']);
 
         return [
+            'title'         => 'Factura',
             'company'       => $company,
             'number'        => $invoice['number'],
-            'invoice_date'  => $invoice['invoice_date'],
+            'date'          => $invoice['invoice_date'],
+            'corrects'      => null,
             'fortnight'     => $fortnight === null ? null : ['from' => $fortnight->from, 'to' => $fortnight->to],
             'customer_name' => $invoice['customer']['name'],
             'currency'      => $invoice['currency'],
@@ -38,7 +42,33 @@ final class InvoiceDocument
             'total_amount' => $invoice['total_amount'],
             'rate'         => $invoice['rate'],
             'total_pesos'  => $invoice['rate'] === null ? null : Cents::format((new ExchangeRate($invoice['rate']))->pesos(Cents::parse($invoice['total_amount']))),
-            'notice'       => $invoice['notice'],
+            'credit'       => $notes === [] ? null : [
+                'voided' => $credited === Cents::parse($invoice['total_amount']),
+                'notes'  => array_map(static fn (array $note): array => ['number' => $note['number'], 'date' => $note['note_date']], $notes),
+                'amount' => Cents::format($credited),
+            ],
+            'notice' => $invoice['notice'],
         ];
+    }
+
+    /**
+     * The reason is left out: it is written for whoever decides, not for the customer.
+     *
+     * @param  array<string, mixed>  $note  Approved, with its lines.
+     * @param  array<string, string>  $company
+     * @return array<string, mixed>
+     */
+    public static function ofNote(array $note, array $company): array
+    {
+        return [
+            ...self::of([...$note, 'invoice_date' => $note['note_date'], 'fortnight_start' => null], $company),
+            'title'    => 'Nota de crédito',
+            'corrects' => ['number' => $note['invoice_number'], 'date' => $note['invoice_date']],
+        ];
+    }
+
+    public static function filename(string $kind, string $number): string
+    {
+        return $kind.'-'.trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', $number), '-').'.pdf';
     }
 }

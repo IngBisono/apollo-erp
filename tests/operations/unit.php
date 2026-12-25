@@ -502,6 +502,9 @@ foreach ([['adults' => 0], ['infants'                    => -1], ['adults' => 10
 // Declared against reserved: what differs, and which instant is the operational one.
 $declaredRow = [...$declared()->toArray(), 'kind' => 'arrival'];
 $reservedDetail = [...UnplannedServiceProjection::detail($declaredRow), 'adults' => 3, 'mode' => 'shared', 'sort_instant' => '2030-01-15T05:00:00.000000Z'];
+check(UnplannedServiceProjection::changedFields(UnplannedServiceProjection::detail($declaredRow), UnplannedServiceProjection::detail($declaredRow)) === []
+    && UnplannedServiceProjection::changedFields(UnplannedServiceProjection::detail($declaredRow), $reservedDetail) === ['scheduled_at', 'mode', 'passengers'],
+    'A reservation that says what was dispatched has nothing to review');
 $unplannedService = ['unplanned' => $declaredRow, 'regularization' => ['status' => 'regularized', 'resolution' => null, 'revision' => 2]];
 $pendingView = UnplannedServiceProjection::project($unplannedService, 'pending', $reservedDetail, [$id => 'Aeropuerto']);
 check($pendingView['differences'] === ['scheduled_at', 'passengers'] && $pendingView['declared_applies'] === false && $pendingView['claimed_agency'] === null

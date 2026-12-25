@@ -69,6 +69,15 @@ final readonly class PostgresCreditNoteStore implements CreditNoteStore
             })->where('request.id', $id)->orderBy('line.position')->get()->map(static fn (stdClass $row): array => (array) $row)->all();
     }
 
+    public function issued(string $operator, string $invoiceId): array
+    {
+        return array_map(static fn (stdClass $row): array => (array) $row, $this->database->select(<<<'SQL'
+            SELECT e.number, n.note_date, n.total_amount FROM apollo_finance_credit_notes n
+                JOIN apollo_finance_entries e ON e.operator_id = n.operator_id AND e.id = n.entry_id
+                WHERE n.operator_id = ? AND n.invoice_id = ? ORDER BY n.issued_at, n.note_date, e.number
+            SQL, [$operator, $invoiceId]));
+    }
+
     public function hold(string $operator, string $invoiceId): void
     {
         $this->database->select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['apollo.finance.credit.'.$operator.'.'.$invoiceId]);
