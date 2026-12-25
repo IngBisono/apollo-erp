@@ -22857,7 +22857,9 @@ pre {
     &quot;kind&quot;,
     &quot;origin_zone_name&quot;,
     &quot;destination_zone_name&quot;,
-    &quot;flight_departure_at&quot;
+    &quot;flight_departure_at&quot;,
+    &quot;lead_name&quot;,
+    &quot;passengers&quot;
   ],
   &quot;properties&quot;: {
     &quot;mode&quot;: {
@@ -22935,6 +22937,53 @@ pre {
         }
       ],
       &quot;description&quot;: &quot;Flight departure of a departure route. scheduled_at is its pickup.&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Person in charge of this route, only when different from the holder.&quot;
+    },
+    &quot;passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;adults&quot;,
+            &quot;children&quot;,
+            &quot;infants&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;adults&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            },
+            &quot;children&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            },
+            &quot;infants&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            }
+          }
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers of this route, only when different from the reservation.&quot;
     }
   }
 }</code></pre></details></div>

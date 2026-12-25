@@ -300,8 +300,8 @@ export async function checkReservationsHttp(client, users, fixture) {
     'revision', 'routes', 'status', 'type',
   ]);
   assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
-    'destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'mode', 'origin_name',
-    'origin_zone_name', 'scheduled_at',
+    'destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'lead_name', 'mode', 'origin_name',
+    'origin_zone_name', 'passengers', 'scheduled_at',
   ]);
   assert.equal(voucher.routes[0].destination_zone_name, 'Bavaro Res Zone');
   assert.equal(voucher.created_by_name, 'Synthetic session user');
@@ -477,6 +477,16 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(multi.routes[0].total, '901.00');
   assert.equal(multi.routes[2].total, '1351.50');
   assert.deepEqual(multi.routes[2].effective, { lead_name: departure.lead_name, adults: 3, children: 0, infants: 0 });
+  // The voucher names the travelers of a route only when they differ from the header, on screen and on paper.
+  const multiVoucherPath = `${base}/${multi.id}/voucher`;
+  const travelers = (await resActor(multiVoucherPath)).data.routes.map(({ lead_name, passengers }) => ({ lead_name, passengers }));
+  const unchanged = { lead_name: null, passengers: null };
+  assert.deepEqual(travelers, [unchanged, unchanged, { lead_name: departure.lead_name, passengers: { adults: 3, children: 0, infants: 0 } }, unchanged]);
+  const multiIssue = (await resActor(`${multiVoucherPath}/issues`, 'POST', cmd({}, multi.revision))).data;
+  const multiPrinted = pdfText((await resActor(`${multiVoucherPath}/issues/${multiIssue.id}/pdf`)).pdf);
+  assert.equal(multiPrinted.split(departure.lead_name).length, 2);
+  assert.ok(multiPrinted.includes('3 adultos') && multiPrinted.includes('2 adultos'));
+  assert.doesNotMatch(multiPrinted, /901\.00|1351\.50|USD|INTERNAL-SENTINEL-DO-NOT-PRINT/);
   assert.equal(multi.routes[1].rate_status, 'pending');
   assert.equal(multi.routes[3].rate_status, 'pending');
 

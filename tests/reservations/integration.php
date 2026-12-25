@@ -1577,6 +1577,46 @@ check((int) $issueRow->actor_user_id === 1 && $issueRow->actor_membership_id ===
 $conflicts(fn () => $issueVoucher(2), 'conflict', 'Issuing requires the current revision');
 $conflicts(fn () => $issueVoucher(1, $voucherOperation, $bookVoucher('2031-05-11T10:00:00-04:00')), 'conflict', 'An operation cannot move to another reservation');
 
+// An issue recorded before routes printed their own travelers keeps its document and its operation.
+$earlierReservation = (string) Str::uuid();
+$earlierOperation = (string) Str::uuid();
+$reservations->apply(new ReservationCommand(
+    $earlierReservation,
+    $earlierReservation,
+    0,
+    new ReservationHeaderInput('Titular Anterior', null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [
+        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-05-13T10:00:00-04:00'), 'private', null, RateChoice::pending()),
+        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-05-16T10:00:00-04:00'), 'private', null, RateChoice::pending(), null, 'Encargada Propia', 1, 1, 0),
+    ],
+));
+$currentContent = $vouchers->preview($earlierReservation);
+check(array_column($currentContent['routes'], 'lead_name') === [null, 'Encargada Propia']
+    && array_column($currentContent['routes'], 'passengers') === [null, ['adults' => 1, 'children' => 1, 'infants' => 0]], 'Each route shows only its own travelers');
+$earlierContent = [...$currentContent, 'routes' => array_map(static fn (array $route): array => array_diff_key($route, ['lead_name' => null, 'passengers' => null]), $currentContent['routes'])];
+$earlierPdf = "%PDF-1.7\nemitido antes del cambio\n%%EOF\n";
+DB::table('apollo_reservation_voucher_issues')->insert([
+    ...array_diff_key((array) $issueRow, ['pdf' => null]),
+    'operation_id'   => $earlierOperation,
+    'reservation_id' => $earlierReservation,
+    'fingerprint'    => hash('sha256', json_encode([1, $earlierContent, null], JSON_THROW_ON_ERROR)),
+    'content'        => json_encode($earlierContent, JSON_THROW_ON_ERROR),
+    'pdf'            => $earlierPdf,
+]);
+DB::table('apollo_reservation_voucher_requests')->insert([
+    'operator_id'         => RES_OPERATOR,
+    'operation_id'        => $earlierOperation,
+    'issue_id'            => $earlierOperation,
+    'actor_user_id'       => $issueRow->actor_user_id,
+    'actor_membership_id' => $issueRow->actor_membership_id,
+    'requested_at'        => $issueRow->issued_at,
+]);
+$renewedIssue = $issueVoucher(1, null, $earlierReservation);
+check($issueVoucher(1, $earlierOperation, $earlierReservation)['id'] === $earlierOperation && $renewedIssue['id'] !== $earlierOperation
+    && $issueVoucher(1, null, $earlierReservation) === $renewedIssue, 'The new design is issued once and the earlier operation keeps its issue');
+check($vouchers->download($earlierReservation, $earlierOperation)['pdf'] === $earlierPdf
+    && str_starts_with($vouchers->download($earlierReservation, $renewedIssue['id'])['pdf'], '%PDF-'), 'An issue without the new fields is still downloaded as it was');
+
 $reservations->apply(reservationCommand($voucherReservation, (string) Str::uuid(), 1, '2031-05-10T10:00:00-04:00', RateChoice::pending(), 'Titular Corregido'));
 $secondIssue = $issueVoucher(2);
 check($secondIssue['id'] !== $firstIssue['id'] && $voucherRows()->count() === 2, 'A changed reservation is issued again');
