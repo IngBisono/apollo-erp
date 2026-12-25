@@ -598,6 +598,32 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/credit-notes/{id}/pdf": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Download an approved credit note as PDF
+         * @description Requires finance.view. Only an approved note has a document: a pending or rejected request is a conflict. The first download fixes it and every later one returns the same bytes. It never prints the reason nor who asked for it or decided it. Approving a note also gives its invoice one more PDF, which the next download of the invoice returns with the credited amount, or marked as voided when nothing is left; the earlier ones are kept. Each request is recorded with its actor and instant. An identical retry is recorded once. Another operator's id returns the same 404 as a missing one. The file name only carries the number of the note.
+         */
+        readonly post: operations["downloadFinanceCreditNote"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/invoices/{id}/pdf": {
         readonly parameters: {
             readonly query?: never;
@@ -8018,6 +8044,40 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceAgingPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly downloadFinanceCreditNote: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceInvoiceDownload"];
+            };
+        };
+        readonly responses: {
+            /** @description Credit note document */
+            readonly 200: {
+                headers: {
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/pdf": string;
                 };
             };
             readonly default: components["responses"]["Failure"];

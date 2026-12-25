@@ -9,10 +9,12 @@ use Apollo\Finance\Application\ApplicationStore;
 use Apollo\Finance\Application\Approvals;
 use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\CreditNoteApproval;
+use Apollo\Finance\Application\CreditNoteDocuments;
 use Apollo\Finance\Application\CreditNoteStore;
+use Apollo\Finance\Application\DocumentStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
-use Apollo\Finance\Application\InvoiceDocumentStore;
+use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\InvoiceRenderer;
 use Apollo\Finance\Application\InvoiceStore;
 use Apollo\Finance\Application\Ledger;
@@ -32,9 +34,9 @@ use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
 use Apollo\Finance\Infrastructure\PostgresApplicationStore;
 use Apollo\Finance\Infrastructure\PostgresApprovalStore;
 use Apollo\Finance\Infrastructure\PostgresCreditNoteStore;
+use Apollo\Finance\Infrastructure\PostgresDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
-use Apollo\Finance\Infrastructure\PostgresInvoiceDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
@@ -67,7 +69,8 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(InvoiceStore::class, fn () => new PostgresInvoiceStore(DB::connection()));
         $this->app->bind(CreditNoteStore::class, fn () => new PostgresCreditNoteStore(DB::connection()));
         $this->app->bind(FinanceClock::class, SystemFinanceClock::class);
-        $this->app->bind(InvoiceDocumentStore::class, fn () => new PostgresInvoiceDocumentStore(DB::connection()));
+        $this->app->when(InvoiceDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_invoice_documents'));
+        $this->app->when(CreditNoteDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_credit_note_documents'));
         $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
         $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
         $this->app->bind(ApplicationStore::class, fn () => new PostgresApplicationStore(DB::connection()));
@@ -114,6 +117,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/credit-notes', [CreditNoteController::class, 'index']);
             Route::post('/credit-notes', [CreditNoteController::class, 'request'])->middleware('throttle:apollo-business-write');
             Route::get('/credit-notes/{id}', [CreditNoteController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/credit-notes/{id}/pdf', [InvoiceDocumentController::class, 'downloadNote'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::post('/invoices/{id}/pdf', [InvoiceDocumentController::class, 'download'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/receipt-branches', [ReceiptController::class, 'branches']);

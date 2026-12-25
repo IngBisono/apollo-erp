@@ -2502,6 +2502,7 @@ pre {
 <li><a href="#listFinanceInvoiceBalances"><span class="api-method">GET</span> /api/apollo/v1/finance/invoice-balances</a></li>
 <li><a href="#getFinanceCustomerStatement"><span class="api-method">GET</span> /api/apollo/v1/finance/customer-statement</a></li>
 <li><a href="#getFinanceReceivablesAging"><span class="api-method">GET</span> /api/apollo/v1/finance/receivables-aging</a></li>
+<li><a href="#downloadFinanceCreditNote"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes/{id}/pdf</a></li>
 <li><a href="#downloadFinanceInvoice"><span class="api-method">POST</span> /api/apollo/v1/finance/invoices/{id}/pdf</a></li>
 <li><a href="#listFinanceExchangeRates"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates</a></li>
 <li><a href="#proposeFinanceExchangeRate"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates</a></li>
@@ -4215,6 +4216,63 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceAgingPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="downloadFinanceCreditNote">
+<h2 id="downloadFinanceCreditNote" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes/{id}/pdf</h2>
+<p><code>downloadFinanceCreditNote</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Only an approved note has a document: a pending or rejected request is a conflict. The first download fixes it and every later one returns the same bytes. It never prints the reason nor who asked for it or decided it. Approving a note also gives its invoice one more PDF, which the next download of the invoice returns with the credited amount, or marked as voided when nothing is left; the earlier ones are kept. Each request is recorded with its actor and instant. An identical retry is recorded once. Another operator&#39;s id returns the same 404 as a missing one. The file name only carries the number of the note.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceInvoiceDownload">FinanceInvoiceDownload</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceDownload&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Credit note document&quot;,
+  &quot;headers&quot;: {
+    &quot;Content-Disposition&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    }
+  },
+  &quot;content&quot;: {
+    &quot;application/pdf&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;binary&quot;
       }
     }
   }

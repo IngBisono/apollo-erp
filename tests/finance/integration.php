@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Apollo\Finance\Application\Applications;
 use Apollo\Finance\Application\Approvals;
+use Apollo\Finance\Application\CreditNoteDocuments;
 use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
 use Apollo\Finance\Application\FinanceConflict;
@@ -97,12 +98,13 @@ if (isset($argv[1])) {
     DB::statement("SET lock_timeout = '35s'");
     try {
         $result = match ($argv[1]) {
-            'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
-            'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
-            'issue'   => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
-            'receive' => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
-            'apply'   => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
-            'print'   => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
+            'post'       => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
+            'propose'    => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
+            'issue'      => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
+            'receive'    => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
+            'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
+            'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
+            'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
             // What the reservation module does to its row while cancelling.
             'cancel'  => ['updated' => DB::table('apollo_reservations')->where('id', $input['id'])->update(['status' => 'cancelled', 'status_reason' => 'Motivo', 'revision' => DB::raw('revision + 1')])],
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
@@ -455,6 +457,7 @@ $decide($second, $reopen($january, 4)['id'], true);
 
 require __DIR__.'/invoices.php';
 require __DIR__.'/credit-notes.php';
+require __DIR__.'/documents.php';
 require __DIR__.'/receipts.php';
 require __DIR__.'/applications.php';
 
@@ -477,6 +480,8 @@ check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['d
 $approve($ask($runtimeInvoice['id']));
 check($credited($runtimeInvoice['id']) === '12.00' && $issue($byHand([$runtimeSale['service']]))['total_amount'] === '12.00', 'The runtime role credits and invoices again');
 check(str_starts_with($documents->download($uuid(), $sold['id'])['pdf'], '%PDF-'), 'The runtime role saves and reads a PDF');
+check(str_starts_with($noteDocuments->download($uuid(), $notes->list(['invoice_id' => $runtimeInvoice['id']], 1)['data'][0]['id'])['pdf'], '%PDF-')
+    && str_contains(implode(pdfPages($documents->download($uuid(), $runtimeInvoice['id'])['pdf'])), 'ANULADA'), 'And the ones of a credit note and its invoice');
 $runtimeReceipt = $receive();
 $decide($second, $takeBack($runtimeReceipt['id'])['id'], true);
 check($receipts->find($runtimeReceipt['id'])['status'] === 'reversed', 'The runtime role receives and reverses');
@@ -491,7 +496,7 @@ check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The run
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');
