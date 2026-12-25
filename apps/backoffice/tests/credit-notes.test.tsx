@@ -57,6 +57,14 @@ const reasonOf = (dialog: HTMLElement) =>
   within(dialog).getByLabelText<HTMLTextAreaElement>(es.finance.reason.label);
 
 describe("asking for a credit note", () => {
+  it("offers the PDF next to crediting and voiding", async () => {
+    openFinance(INVOICE, createFinanceBackend());
+    const actions = await region(request.title);
+    expect(screen.getByRole("button", { name: es.finance.invoices.download })).toBeTruthy();
+    expect(await box(new RegExp(first.reservation_code))).toBeTruthy();
+    expect(within(actions).getByRole("button", { name: request.void })).toBeTruthy();
+  });
+
   it("shows what is credited and what stays, demands a reason and sends the chosen services", async () => {
     const backend = createFinanceBackend();
     const router = openFinance(INVOICE, backend);

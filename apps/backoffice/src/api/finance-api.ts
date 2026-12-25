@@ -338,6 +338,26 @@ export function createFinanceApi(
       );
     },
 
+    downloadInvoice(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceInvoiceDownload"],
+    ) {
+      return runPlatformCall<Blob>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/invoices/{id}/pdf", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            parseAs: "blob",
+            signal,
+          }),
+        errors.downloadInvoice,
+        undefined,
+        "application/pdf",
+      );
+    },
+
     /** Invoiced services whose reservation says something else today. */
     listInvoiceExceptions(actor: Membership, page = 1, signal?: AbortSignal) {
       return runPlatformCall<Schemas["FinanceInvoiceExceptionPage"]>(

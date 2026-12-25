@@ -21,6 +21,7 @@ import {
   ReservationCode,
   useAgencyOptions,
 } from "./finance-shared";
+import { InvoiceDownload } from "./InvoiceDownload";
 import { InvoiceServices } from "./InvoiceServices";
 
 const copy = es.finance.invoices;
@@ -200,6 +201,14 @@ export function InvoiceDetailView({
           <ArrowLeft aria-hidden="true" />
           {copy.back}
         </Link>
+        {invoice && (
+          <InvoiceDownload
+            financeApi={financeApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            invoice={invoice}
+          />
+        )}
       </div>
       {invoiceQuery.isPending ? (
         <StatePanel kind="loading" title={copy.loadingDetail} />
