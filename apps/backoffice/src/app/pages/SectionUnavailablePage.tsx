@@ -20,6 +20,7 @@ const sectionCopy: Record<
   reservations: es.routes.reservations,
   operations: es.routes.operations,
   finance: es.routes.finance,
+  settings: es.routes.settings,
 };
 
 export function SectionUnavailablePage({

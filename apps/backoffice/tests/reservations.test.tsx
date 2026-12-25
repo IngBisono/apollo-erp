@@ -560,6 +560,9 @@ function buildMockApis(overrides?: {
     getReservationVoucher: vi.fn().mockResolvedValue(sampleVoucher),
     issueReservationVoucher: vi.fn().mockResolvedValue(sampleIssue),
     downloadReservationVoucher: vi.fn().mockResolvedValue(new Blob(["%PDF-"])),
+    getVoucherSettings: vi.fn(),
+    saveVoucherSettings: vi.fn(),
+    getVoucherSettingsHistory: vi.fn(),
     getReservationHistory: vi.fn().mockResolvedValue({
       data: [
         {

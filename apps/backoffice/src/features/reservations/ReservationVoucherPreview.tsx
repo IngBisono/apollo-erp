@@ -21,7 +21,14 @@ function languageName(code: string) {
  * (`GET /reservations/{id}/voucher`), with the same data as the PDF, which has no accessibility
  * tags. Never accepts internal notes, totals, pricing or suppliers.
  */
-export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVoucher }) {
+export function ReservationVoucherPreview({
+  voucher,
+  logo,
+}: {
+  voucher: ReservationVoucher;
+  /** Address of the image, only for the preview of the settings. */
+  logo?: string;
+}) {
   const headingId = useId();
   const { company } = voucher;
   return (
@@ -32,6 +39,7 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
         </p>
       )}
       <address className="voucher-company">
+        {logo && <img src={logo} alt="" />}
         <strong>{company.trade_name}</strong>
         <span>{company.legal_name}</span>
         <span>{copy.taxId(company.tax_id)}</span>

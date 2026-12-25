@@ -34,6 +34,11 @@ export type ReservationRepresentativeList = components["schemas"]["ReservationRe
 export type ReservationVoucher = components["schemas"]["ReservationVoucher"];
 export type ReservationVoucherIssue = components["schemas"]["ReservationVoucherIssue"];
 export type ReservationVoucherIssueInput = components["schemas"]["ReservationVoucherIssueInput"];
+export type ReservationVoucherSettings = components["schemas"]["ReservationVoucherSettings"];
+export type ReservationVoucherSettingsInput =
+  components["schemas"]["ReservationVoucherSettingsInput"];
+export type ReservationVoucherSettingsChange =
+  components["schemas"]["ReservationVoucherSettingsChange"];
 export type ReservationVoucherRoute = components["schemas"]["ReservationVoucherRoute"];
 
 export type ReservationStatus = components["schemas"]["ReservationStatus"];
@@ -248,6 +253,59 @@ export function createReservationsApi(
         es.reservations.errors.downloadVoucherFailed,
         signal,
         "application/pdf",
+      );
+    },
+
+    async getVoucherSettings(
+      actor: Membership,
+      signal?: AbortSignal,
+    ): Promise<ReservationVoucherSettings> {
+      const result = await runPlatformCall<{ readonly data: ReservationVoucherSettings }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/voucher-settings", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        es.reservations.voucherSettings.loadFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async saveVoucherSettings(
+      actor: Membership,
+      csrf: string,
+      input: ReservationVoucherSettingsInput,
+      signal?: AbortSignal,
+    ): Promise<ReservationVoucherSettings> {
+      const result = await runPlatformCall<{ readonly data: ReservationVoucherSettings }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/voucher-settings", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.voucherSettings.saveFailed,
+        signal,
+        "application/json",
+        // The logo travels inside, up to 7 MB on a slow connection.
+        60000,
+      );
+      return result.data;
+    },
+
+    getVoucherSettingsHistory(actor: Membership, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<components["schemas"]["ReservationVoucherSettingsHistoryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/voucher-settings/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: page > 1 ? { page } : {},
+            },
+            signal: bounded,
+          }),
+        es.catalog.history.errorTitle,
+        signal,
       );
     },
 

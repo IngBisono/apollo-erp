@@ -1,13 +1,14 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-QpLTu82MVssJH3ukxJ8M8tAF1EVFrJPo2r6q+3Efb9E='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-Dz6ITluLnYuS6dMQ9dXLK9d3WbkfkiNulnpb/MJmPc0='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
   --canvas: #f5f5f3;
   --surface: #ffffff;
+  --paper: #ffffff;
   --text: #202423;
   --muted: #565f5c;
   --line: #d5d9d6;
@@ -1247,6 +1248,39 @@ textarea.input {
   font-style: normal;
   text-align: right;
 }
+/* The server puts the logo on white, as the paper of the voucher, whatever the theme. */
+.voucher-company img,
+.voucher-settings-logo img {
+  background: var(--paper);
+  max-width: 100%;
+  max-height: 72px;
+  object-fit: contain;
+}
+.voucher-company img {
+  justify-self: end;
+}
+.voucher-settings-logo img {
+  padding: 6px;
+  border: 1px solid var(--line);
+}
+.voucher-settings-logo,
+.voucher-settings-types {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.voucher-settings-types {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.voucher-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
 .voucher-issuer {
   display: grid;
   text-align: right;
@@ -1862,6 +1896,9 @@ textarea.input {
   }
 }
 @media (max-width: 1100px) {
+  .voucher-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .calendar-count-label {
     display: none;
   }

@@ -7,6 +7,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   Shield,
   Truck,
   Wallet,
@@ -63,6 +64,7 @@ const sectionIcons: Record<BusinessSectionId, typeof Home> = {
   reservations: CalendarCheck,
   operations: Truck,
   finance: Wallet,
+  settings: Settings,
 };
 
 function matchesDesktopBreakpoint(): boolean {
