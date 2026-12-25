@@ -16,6 +16,7 @@ export type CatalogTab =
   | "proveedores"
   | "tarifas"
   | "tarifas-excursion"
+  | "tarifas-proveedor"
   | "excursiones";
 
 export type CatalogUrlSearch = {
@@ -29,6 +30,7 @@ export type CatalogUrlSearch = {
   origin_id: string;
   mode: "all" | "private" | "shared";
   agency_id: string;
+  supplier_id?: string;
   valid_on: string;
   excursion_id?: string;
   /** Only meaningful together with `excursion_id`. */
@@ -134,6 +136,7 @@ export function parseCatalogUrlSearch(
     rawTab === "proveedores" ||
     rawTab === "tarifas" ||
     rawTab === "tarifas-excursion" ||
+    rawTab === "tarifas-proveedor" ||
     rawTab === "excursiones"
       ? rawTab
       : "zonas";
@@ -159,6 +162,8 @@ export function parseCatalogUrlSearch(
     : "all";
   const rawAgencyId = (get("agency_id") ?? "").trim();
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
+  const rawSupplierId = (get("supplier_id") ?? "").trim().toLowerCase();
+  const supplier_id = UUID_RE.test(rawSupplierId) ? rawSupplierId : "";
   const rawValidOn = (get("valid_on") ?? "").trim();
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
   const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
@@ -179,6 +184,7 @@ export function parseCatalogUrlSearch(
     origin_id,
     mode,
     agency_id,
+    ...(supplier_id ? { supplier_id } : {}),
     valid_on,
     ...(excursion_id ? { excursion_id } : {}),
     ...(shift_id ? { shift_id } : {}),
@@ -195,7 +201,13 @@ export function serializeCatalogUrlSearch(
   if (search.tab !== "zonas") {
     out.tab = search.tab;
   }
-  if (search.q.trim() && search.tab !== "tarifas" && search.tab !== "tarifas-excursion") {
+  const saleRates = search.tab === "tarifas" || search.tab === "tarifas-excursion";
+  const supplierRates = search.tab === "tarifas-proveedor";
+  const transferRates =
+    search.tab === "tarifas" || (supplierRates && search.service !== "excursion");
+  const excursionRates =
+    search.tab === "tarifas-excursion" || (supplierRates && search.service === "excursion");
+  if (search.q.trim() && !saleRates && !supplierRates) {
     out.q = search.q.trim().slice(0, 100);
   }
   if (search.status !== "all") {
@@ -204,24 +216,23 @@ export function serializeCatalogUrlSearch(
   if (search.tab === "lugares" && search.type !== "all") {
     out.type = search.type;
   }
-  if ((search.tab === "lugares" || search.tab === "tarifas") && search.zone_id !== "all") {
+  if ((search.tab === "lugares" || transferRates) && search.zone_id !== "all") {
     out.zone_id = search.zone_id;
   }
   if (search.tab === "agencias" && search.reference_policy !== "all") {
     out.reference_policy = search.reference_policy;
   }
-  if (search.tab === "proveedores" && search.service !== "all") {
+  if ((search.tab === "proveedores" || supplierRates) && search.service !== "all") {
     out.service = search.service;
   }
-  if (search.tab === "tarifas") {
+  if (transferRates) {
     if (search.origin_id !== "all") out.origin_id = search.origin_id;
     if (search.mode !== "all") out.mode = search.mode;
   }
-  if (search.tab === "tarifas" || search.tab === "tarifas-excursion") {
-    if (search.agency_id !== "all") out.agency_id = search.agency_id;
-    if (search.valid_on) out.valid_on = search.valid_on;
-  }
-  if (search.tab === "tarifas-excursion") {
+  if (saleRates && search.agency_id !== "all") out.agency_id = search.agency_id;
+  if (supplierRates && search.supplier_id) out.supplier_id = search.supplier_id;
+  if ((saleRates || supplierRates) && search.valid_on) out.valid_on = search.valid_on;
+  if (excursionRates) {
     if (search.excursion_id) out.excursion_id = search.excursion_id;
     if (search.excursion_id && search.shift_id) out.shift_id = search.shift_id;
     if (search.charge_unit) out.charge_unit = search.charge_unit;
