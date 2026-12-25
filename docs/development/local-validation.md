@@ -70,7 +70,7 @@ npm --prefix apps/backoffice audit
 node scripts/frontend-sbom.mjs --check
 ```
 
-El job `frontend` también construye Storybook (`npm --prefix apps/backoffice run build:storybook`) y ejecuta su suite de navegador (axe, teclado y responsive de las trece historias) tras `npm run test:e2e`; en local, `verify-design-catalog.mjs quality` y `browser` reproducen ese control.
+El job `frontend` también construye Storybook (`npm --prefix apps/backoffice run build:storybook`) y ejecuta su suite de navegador (axe, teclado y responsive de las trece historias). CI la corre a la vez que `npm run test:e2e`, y los controles de contrato a la vez que los del backoffice, con `scripts/ci/run-parallel.mjs`; en local, `verify-design-catalog.mjs quality` y `browser` reproducen ese control.
 
 Para compatibilidad, CI fija `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la PR.
 
