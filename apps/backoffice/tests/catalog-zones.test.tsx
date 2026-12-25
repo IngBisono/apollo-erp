@@ -497,10 +497,11 @@ describe("ZonesSection", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ data: [sampleZone], page: 1, has_more: false }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
+      vi.fn(async (input: RequestInfo | URL) =>
+        Response.json({
+          data: new Request(input).url.includes("/zones") ? [sampleZone] : [],
+          page: 1,
+          has_more: false,
         }),
       ),
     );
