@@ -61,6 +61,11 @@ trait HandlesFinanceRequests
         return Validator::make($input, $rules)->validate();
     }
 
+    private function idRules(): array
+    {
+        return ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'];
+    }
+
     private function pageRules(): array
     {
         return ['page' => ['sometimes', 'required', 'string', 'regex:/^[1-9][0-9]{0,3}$/D', 'numeric', 'max:'.OperationLog::MAX_PAGE]];

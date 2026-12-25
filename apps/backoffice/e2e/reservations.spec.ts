@@ -683,6 +683,26 @@ test("creates inbound and outbound routes and replaces a saved route at 360px", 
   await verifyResponsive();
 });
 
+test("the voucher shows the travelers of a route only when it changes them", async ({ page }) => {
+  await installMockReservationsBackend(page);
+  await page.goto(`/app/reservaciones/${MULTI_ROUTE_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  const routes = page.locator(".voucher-card .voucher-route-card");
+  await expect(routes).toHaveCount(2);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(routes.nth(0)).not.toContainText(/Encargado|Pasajeros/);
+    await expect(routes.nth(1)).toContainText(/EncargadoEncargada sintética.*Pasajeros3 adultos/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(scan.violations).toEqual([]);
+  }
+});
+
 test("suspends, reactivates with a new date and cancels with accessible dialogs at desktop and 360 px", async ({
   page,
 }) => {

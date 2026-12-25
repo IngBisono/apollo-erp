@@ -20,14 +20,16 @@ $parties = is_string($path) && preg_match('~^/api/apollo/v1/parties/(?:agencies/
 $rates = is_string($path) && preg_match('~^/api/apollo/v1/rates/(?:transfers|excursions)(?:/(?:options|[a-f0-9-]{36}(?:/history)?))?/?$~D', $path);
 $reservations = is_string($path) && preg_match('~^/api/apollo/v1/reservations(?:/(?:representatives|voucher-settings(?:/history)?|calendar(?:/[0-9]{4}-[0-9]{2}-[0-9]{2})?|[a-f0-9-]{36}(?:/(?:history|voucher(?:/issues(?:/[a-f0-9-]{36}/pdf)?)?|operational-status|suspend|reactivate|cancel|restore))?))?/?$~D', $path);
 $operations = is_string($path) && preg_match('~^/api/apollo/v1/operations/(?:services(?:/[a-f0-9-]{36}(?:/events)?)?|suppliers|(?:drivers|vehicles)(?:/[a-f0-9-]{36}(?:/history)?)?|unplanned-services(?:/[a-f0-9-]{36}/regularization(?:-events)?)?|missions/[a-f0-9-]{36}/(?:resources|assignment|transitions|route-review|no-show))/?$~D', $path);
-$finance = is_string($path) && preg_match('~^/api/apollo/v1/finance/(?:exchange-rates(?:/[a-f0-9-]{36}(?:/(?:history|approval))?)?|entries(?:/[a-f0-9-]{36})?|periods(?:/[a-f0-9-]{36}/(?:history|closure|reopening))?|approvals(?:/[a-f0-9-]{36}/decision)?|billable-services|invoices(?:/(?:preview|exceptions|[a-f0-9-]{36}(?:/pdf)?))?)/?$~D', $path);
+$finance = is_string($path) && preg_match('~^/api/apollo/v1/finance/(?:exchange-rates(?:/[a-f0-9-]{36}(?:/(?:history|approval))?)?|entries(?:/[a-f0-9-]{36})?|periods(?:/[a-f0-9-]{36}/(?:history|closure|reopening))?|approvals(?:/[a-f0-9-]{36}/decision)?|billable-services|invoices(?:/(?:preview|exceptions|[a-f0-9-]{36}(?:/pdf)?))?|credit-notes(?:/[a-f0-9-]{36}(?:/pdf)?)?)/?$~D', $path);
 if (! $catalog && ! $excursions && ! $parties && ! $rates && ! $reservations && ! $operations && ! $finance && (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm|recovery/(?:start|confirm))|password/(?:request|reset)))?|identity(?:/(?:context|areas/[a-z]+|security-events|users/(?:invite|[0-9]+/mfa-recovery)|mfa-recovery/authorizations|memberships(?:/[a-f0-9-]{36}(?:/history)?)?|support(?:/(?:users/invite|memberships(?:/[a-f0-9-]{36}(?:/history)?)?))?))?)/?$~D', $path))) {
     http_response_code(404);
     exit;
 }
 // The authorization contract bounds decoded fields. JSON escaping can use six
 // bytes per reason byte and two per reference byte, plus the command envelope.
-$bodyLimit = rtrim((string) $path, '/') === '/api/apollo/v1/reservations/voucher-settings' ? 6800000 : ($reservations || $excursions ? 131072 : ($operations ? 65536 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096)));
+// Invoices and credit notes take lists of chosen services, up to the limit of their controllers.
+$serviceLists = $finance && preg_match('~/finance/(?:invoices(?:/preview)?|credit-notes)/?$~D', $path);
+$bodyLimit = rtrim((string) $path, '/') === '/api/apollo/v1/reservations/voucher-settings' ? 6800000 : ($reservations || $excursions ? 131072 : ($serviceLists ? 100000 : ($operations ? 65536 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096))));
 if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bodyLimit) {
     http_response_code(413);
     exit;

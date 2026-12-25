@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { createFinanceApi } from "../../api/finance-api";
 import { ApprovalsView } from "../../features/finance/ApprovalsView";
 import { BillingView } from "../../features/finance/BillingView";
+import { CreditNoteDetailView, CreditNotesView } from "../../features/finance/CreditNotesView";
 import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
@@ -22,7 +23,8 @@ type ListView<TView extends FinanceListView> = {
 export type FinancePageView =
   | { [TView in FinanceListView]: ListView<TView> }[FinanceListView]
   | { kind: "entry"; entryId: string }
-  | { kind: "invoice"; invoiceId: string };
+  | { kind: "credit"; noteId: string }
+  | { kind: "invoice"; invoiceId: string; serviceId?: string };
 
 export function FinancePage({
   authGateway,
@@ -63,7 +65,9 @@ function FinanceContent({
       ? es.finance.entries.detailFallback
       : view.kind === "invoice"
         ? es.finance.invoices.detailFallback
-        : es.finance[view.kind].title,
+        : view.kind === "credit"
+          ? es.finance.credits.detailFallback
+          : es.finance[view.kind].title,
   );
   const financeApi = useMemo(() => createFinanceApi(), []);
   const shared = { ...actor, financeApi, headingRef };
@@ -93,7 +97,15 @@ function FinanceContent({
       {view.kind === "invoices" && (
         <InvoicesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
-      {view.kind === "invoice" && <InvoiceDetailView {...shared} invoiceId={view.invoiceId} />}
+      {view.kind === "invoice" && (
+        <InvoiceDetailView {...shared} invoiceId={view.invoiceId} serviceId={view.serviceId} />
+      )}
+      {view.kind === "credits" && (
+        <CreditNotesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "credit" && (
+        <CreditNoteDetailView key={view.noteId} {...shared} userId={userId} noteId={view.noteId} />
+      )}
       {view.kind === "exceptions" && (
         <InvoiceExceptionsView
           {...shared}

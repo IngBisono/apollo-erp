@@ -50,6 +50,8 @@ const transfer: ReservationVoucher = {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
       flight_departure_at: "2026-12-20T18:05:00-04:00",
+      lead_name: null,
+      passengers: null,
     },
   ],
 };

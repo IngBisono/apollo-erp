@@ -74,7 +74,9 @@ export function CatalogPage({
         <h1 ref={headingRef} tabIndex={-1}>
           {es.catalog.heading}
         </h1>
-        <p className="muted">{es.catalog.subtitle}</p>
+        <p className="muted">
+          {canReadSuppliers ? es.catalog.subtitle : es.catalog.subtitleWithoutSuppliers}
+        </p>
       </div>
 
       <nav className="catalog-subnav" aria-label={es.catalog.tabsLabel}>

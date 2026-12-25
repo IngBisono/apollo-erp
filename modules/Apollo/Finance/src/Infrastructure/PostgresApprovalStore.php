@@ -25,9 +25,15 @@ final readonly class PostgresApprovalStore implements ApprovalStore
         return $row === null ? null : $this->snapshot($row);
     }
 
-    public function list(string $operator, array $filters, int $page): array
+    public function list(string $operator, ?string $branchId, array $filters, int $page): array
     {
-        $rows = $this->approvals($operator)->where(array_intersect_key($filters, ['status' => true]))->orderByDesc('requested_at')->orderBy('id')
+        $rows = $this->approvals($operator)->where(array_intersect_key($filters, ['status' => true]))
+            ->when($branchId !== null, static fn (Builder $query): Builder => $query->whereRaw(<<<'SQL'
+                (kind <> 'credit_note' OR EXISTS (SELECT 1 FROM apollo_finance_credit_requests r
+                    JOIN apollo_finance_invoices i ON i.operator_id = r.operator_id AND i.id = r.invoice_id
+                    WHERE r.operator_id = apollo_finance_approvals.operator_id AND r.id = apollo_finance_approvals.subject_id AND i.branch_id = ?))
+                SQL, [$branchId]))
+            ->orderByDesc('requested_at')->orderBy('id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map($this->snapshot(...))->all(), $page);

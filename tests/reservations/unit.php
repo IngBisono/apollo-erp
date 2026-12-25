@@ -209,7 +209,7 @@ sort($voucherKeys);
 check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
 $routeKeys = array_keys($voucher['routes'][0]);
 sort($routeKeys);
-check($routeKeys === ['destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'mode', 'origin_name', 'origin_zone_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
+check($routeKeys === ['destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'lead_name', 'mode', 'origin_name', 'origin_zone_name', 'passengers', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
 $encodedVoucher = json_encode($voucher, JSON_THROW_ON_ERROR);
 check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
     && ! str_contains($encodedVoucher, '50.00')
@@ -230,7 +230,7 @@ check(count($pages) === 1 && str_contains($pdf, '/Lang (es-DO)') && str_contains
     && ! preg_match('~/JavaScript|/OpenAction|/URI|/EmbeddedFile~', $pdf), 'A short voucher is one page with a title, a language and nothing active');
 $plain = static fn (string $text): string => (string) preg_replace('/\\s+/u', '', $text);
 foreach (['Reserva de Traslado', 'R-000001', 'Por: Usuaria Sintética', '1 dic 2026 · 09:15', 'Íñigo Muñoz <script>alert(1)</script> &amp; "Cía"',
-    '809-555-0199', 'private-email@example.invalid', '2 Adulto · 0 Niño · 0 Infante', 'Español', 'Rutas (1)', '✈ Llegada', 'Privado', 'PUJ Airport',
+    '809-555-0199', 'private-email@example.invalid', 'Pasajeros 2 adultos Idiomas', 'Español', 'Rutas (1)', '✈ Llegada', 'Privado', 'PUJ Airport',
     'Synthetic Lodging', 'Zona Costa', '19 dic 2026 · 23:59', 'AA100', 'Synthetic guidance', 'Línea <b>dos</b> <img src="file:///etc/passwd">',
     'RNC: 000-00000-0', 'www.example.invalid'] as $text) {
     check(str_contains($plain($pages[0]), $plain($text)), 'The PDF prints: '.$text);
@@ -245,6 +245,28 @@ foreach (range(1, 20) as $i) {
     check(count($page) === 1 && preg_match("/Inicio $i\\b.*?Final $i\\b.*?AA10[01]/s", $page[0]) === 1, 'A route card is never split: '.$i);
 }
 check(str_contains(implode($pages), 'Rutas (20)') && str_contains($plain($pages[0]), $plain('20 dic 2026 · 18:05')) && str_contains($pages[1], 'R-000001 · Página 2 de '.count($pages)), 'Long vouchers number their pages');
+
+// A route says who is in charge and how many travel only when it differs from the header.
+$travelers = static fn (array $overrides): array => VoucherProjection::fromReservation([
+    ...$voucher, 'email' => null, 'phone' => null, 'internal_notes' => 'INTERNAL-SENTINEL-SECRET', 'routes' => [[...$route, ...$overrides, 'supplier_name' => 'PROVEEDOR-SECRETO', 'total' => '50.00']],
+], $voucherContext, $voucherCompany, []);
+foreach ([
+    'nothing'                    => [[], null, null],
+    'the same values'            => [['lead_name' => 'Ana María Pérez', 'adults' => 2, 'children' => 0, 'infants' => 0], null, null],
+    'only the person in charge'  => [['lead_name' => 'Luis Ruta'], 'Luis Ruta', null],
+    'only the passengers'        => [['adults' => 1, 'children' => 1], null, ['adults' => 1, 'children' => 1, 'infants' => 0]],
+    'the person and the numbers' => [['lead_name' => 'Luis Ruta', 'infants' => 2], 'Luis Ruta', ['adults' => 2, 'children' => 0, 'infants' => 2]],
+] as $case => [$overrides, $lead, $passengers]) {
+    $changed = $travelers([...array_fill_keys(['lead_name', 'adults', 'children', 'infants'], null), ...$overrides]);
+    check($changed['routes'][0]['lead_name'] === $lead && $changed['routes'][0]['passengers'] === $passengers, 'The route projects what it changes: '.$case);
+    $text = $plain(implode(pdfPages($renderer->render($changed, null))));
+    check(str_contains($text, 'EncargadoLuisRuta') === ($lead !== null) && substr_count($text, 'Pasajeros') === ($passengers === null ? 1 : 2)
+        && ! preg_match('/SECRET|50\.00/', $text.json_encode($changed, JSON_THROW_ON_ERROR)), 'The PDF prints what the route changes and nothing internal: '.$case);
+}
+foreach ([[1, 0, 0, '1adulto'], [2, 1, 0, '2adultos·1niño'], [1, 2, 1, '1adulto·2niños·1infante'], [0, 1, 2, '1niño·2infantes']] as [$adults, $children, $infants, $expected]) {
+    [, $pages] = $print(['adults' => $adults, 'children' => $children, 'infants' => $infants]);
+    check(str_contains($plain($pages[0]), 'Pasajeros'.$expected.'Idiomas'), 'Passengers are counted without zeros: '.$expected);
+}
 
 $names = array_map(static fn (int $i): string => "Miembro $i Ñáñez", range(1, 200));
 [, $pages] = $print(['members' => $names]);
