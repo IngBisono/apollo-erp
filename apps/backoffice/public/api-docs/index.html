@@ -2483,6 +2483,9 @@ pre {
 <li><a href="#issueFinanceInvoice"><span class="api-method">POST</span> /api/apollo/v1/finance/invoices</a></li>
 <li><a href="#listFinanceInvoiceExceptions"><span class="api-method">GET</span> /api/apollo/v1/finance/invoices/exceptions</a></li>
 <li><a href="#getFinanceInvoice"><span class="api-method">GET</span> /api/apollo/v1/finance/invoices/{id}</a></li>
+<li><a href="#listFinanceCreditNotes"><span class="api-method">GET</span> /api/apollo/v1/finance/credit-notes</a></li>
+<li><a href="#requestFinanceCreditNote"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes</a></li>
+<li><a href="#getFinanceCreditNote"><span class="api-method">GET</span> /api/apollo/v1/finance/credit-notes/{id}</a></li>
 <li><a href="#downloadFinanceInvoice"><span class="api-method">POST</span> /api/apollo/v1/finance/invoices/{id}/pdf</a></li>
 <li><a href="#listFinanceExchangeRates"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates</a></li>
 <li><a href="#proposeFinanceExchangeRate"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates</a></li>
@@ -3268,6 +3271,147 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceDetailResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceCreditNotes">
+<h2 id="listFinanceCreditNotes" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/credit-notes</h2>
+<p><code>listFinanceCreditNotes</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Newest request first, up to 25 items per page. A member of one branch only sees the ones of the invoices it sees.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;issued&quot;,
+        &quot;rejected&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Filter by status.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;invoice_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;description&quot;: &quot;Only this invoice.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCreditNotePage">FinanceCreditNotePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Credit notes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNotePage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestFinanceCreditNote">
+<h2 id="requestFinanceCreditNote" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes</h2>
+<p><code>requestFinanceCreditNote</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.invoice. Nothing changes until a different person approves it through the decision of its approval_id. Then the note is issued with the reverse entry at the rate of the invoice, and its services can be invoiced again. A line already credited is a conflict. The operation id becomes the record id. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceCreditNoteRequest">FinanceCreditNoteRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNoteRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCreditNoteResponse">FinanceCreditNoteResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending request&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNoteResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceCreditNote">
+<h2 id="getFinanceCreditNote" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/credit-notes/{id}</h2>
+<p><code>getFinanceCreditNote</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. What the second person reads before deciding. Another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCreditNoteDetailResponse">FinanceCreditNoteDetailResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Credit note with its services&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNoteDetailResponse&quot;
       }
     }
   }
@@ -11672,6 +11816,903 @@ pre {
   &quot;properties&quot;: {
     &quot;data&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceDetail&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceServicesCredit" tabindex="-1"><details><summary>FinanceServicesCredit</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceServicesCredit: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;invoice_id&quot;,
+    &quot;service_ids&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;service_ids&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 2000,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+      },
+      &quot;description&quot;: &quot;Services of the invoice whose whole lines are credited.&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceInvoiceVoid" tabindex="-1"><details><summary>FinanceInvoiceVoid</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceInvoiceVoid: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;invoice_id&quot;,
+    &quot;void&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;void&quot;: {
+      &quot;const&quot;: true,
+      &quot;description&quot;: &quot;Credits every line that is left.&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNoteRequest" tabindex="-1"><details><summary>FinanceCreditNoteRequest</summary><p>Referencias: <a href="#schemas-FinanceInvoiceVoid">FinanceInvoiceVoid</a> · <a href="#schemas-FinanceServicesCredit">FinanceServicesCredit</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNoteRequest: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceServicesCredit&quot;
+    },
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceVoid&quot;
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNote" tabindex="-1"><details><summary>FinanceCreditNote</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNote: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;status&quot;,
+    &quot;number&quot;,
+    &quot;entry_id&quot;,
+    &quot;note_date&quot;,
+    &quot;invoice_id&quot;,
+    &quot;invoice_number&quot;,
+    &quot;invoice_date&quot;,
+    &quot;voids_invoice&quot;,
+    &quot;branch_id&quot;,
+    &quot;customer&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;base_amount&quot;,
+    &quot;tax_amount&quot;,
+    &quot;total_amount&quot;,
+    &quot;reason&quot;,
+    &quot;notice&quot;,
+    &quot;approval_id&quot;,
+    &quot;approval_revision&quot;,
+    &quot;requested_by_user_id&quot;,
+    &quot;requested_at&quot;,
+    &quot;decided_by_user_id&quot;,
+    &quot;decided_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;issued&quot;,
+        &quot;rejected&quot;
+      ]
+    },
+    &quot;number&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null until it is approved.&quot;
+    },
+    &quot;entry_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;note_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Day of the approval in America/Santo_Domingo, never earlier than the invoice.&quot;
+    },
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;invoice_number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;invoice_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;voids_invoice&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;It takes back every line that was left.&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the invoice joins services of several branches.&quot;
+    },
+    &quot;customer&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;type&quot;,
+        &quot;agency_id&quot;,
+        &quot;reservation_id&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;type&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;agency&quot;,
+            &quot;holder&quot;
+          ]
+        },
+        &quot;agency_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;reservation_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ],
+          &quot;description&quot;: &quot;Reservation of a direct sale.&quot;
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        }
+      }
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;,
+          &quot;description&quot;: &quot;Pesos per dollar with eight exact decimals.&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The one of the invoice.&quot;
+    },
+    &quot;base_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;tax_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;total_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;notice&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 200,
+      &quot;description&quot;: &quot;States that the document is internal and has no fiscal value.&quot;
+    },
+    &quot;approval_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;approval_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647,
+      &quot;description&quot;: &quot;The one that the decision expects.&quot;
+    },
+    &quot;requested_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;requested_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;decided_by_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNoteResponse" tabindex="-1"><details><summary>FinanceCreditNoteResponse</summary><p>Referencias: <a href="#schemas-FinanceCreditNote">FinanceCreditNote</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNoteResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNote&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNoteListItem" tabindex="-1"><details><summary>FinanceCreditNoteListItem</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNoteListItem: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;status&quot;,
+    &quot;number&quot;,
+    &quot;entry_id&quot;,
+    &quot;note_date&quot;,
+    &quot;invoice_id&quot;,
+    &quot;invoice_number&quot;,
+    &quot;invoice_date&quot;,
+    &quot;voids_invoice&quot;,
+    &quot;branch_id&quot;,
+    &quot;customer&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;base_amount&quot;,
+    &quot;tax_amount&quot;,
+    &quot;total_amount&quot;,
+    &quot;reason&quot;,
+    &quot;notice&quot;,
+    &quot;approval_id&quot;,
+    &quot;approval_revision&quot;,
+    &quot;requested_by_user_id&quot;,
+    &quot;requested_at&quot;,
+    &quot;decided_by_user_id&quot;,
+    &quot;decided_at&quot;,
+    &quot;requested_by_name&quot;,
+    &quot;decided_by_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;issued&quot;,
+        &quot;rejected&quot;
+      ]
+    },
+    &quot;number&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null until it is approved.&quot;
+    },
+    &quot;entry_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;note_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Day of the approval in America/Santo_Domingo, never earlier than the invoice.&quot;
+    },
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;invoice_number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;invoice_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;voids_invoice&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;It takes back every line that was left.&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the invoice joins services of several branches.&quot;
+    },
+    &quot;customer&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;type&quot;,
+        &quot;agency_id&quot;,
+        &quot;reservation_id&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;type&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;agency&quot;,
+            &quot;holder&quot;
+          ]
+        },
+        &quot;agency_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;reservation_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ],
+          &quot;description&quot;: &quot;Reservation of a direct sale.&quot;
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        }
+      }
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;,
+          &quot;description&quot;: &quot;Pesos per dollar with eight exact decimals.&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The one of the invoice.&quot;
+    },
+    &quot;base_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;tax_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;total_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;notice&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 200,
+      &quot;description&quot;: &quot;States that the document is internal and has no fiscal value.&quot;
+    },
+    &quot;approval_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;approval_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647,
+      &quot;description&quot;: &quot;The one that the decision expects.&quot;
+    },
+    &quot;requested_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;requested_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;decided_by_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;requested_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNotePage" tabindex="-1"><details><summary>FinanceCreditNotePage</summary><p>Referencias: <a href="#schemas-FinanceCreditNoteListItem">FinanceCreditNoteListItem</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNotePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNoteListItem&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNoteDetail" tabindex="-1"><details><summary>FinanceCreditNoteDetail</summary><p>Referencias: <a href="#schemas-FinanceInvoiceLine">FinanceInvoiceLine</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNoteDetail: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;status&quot;,
+    &quot;number&quot;,
+    &quot;entry_id&quot;,
+    &quot;note_date&quot;,
+    &quot;invoice_id&quot;,
+    &quot;invoice_number&quot;,
+    &quot;invoice_date&quot;,
+    &quot;voids_invoice&quot;,
+    &quot;branch_id&quot;,
+    &quot;customer&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;base_amount&quot;,
+    &quot;tax_amount&quot;,
+    &quot;total_amount&quot;,
+    &quot;reason&quot;,
+    &quot;notice&quot;,
+    &quot;approval_id&quot;,
+    &quot;approval_revision&quot;,
+    &quot;requested_by_user_id&quot;,
+    &quot;requested_at&quot;,
+    &quot;decided_by_user_id&quot;,
+    &quot;decided_at&quot;,
+    &quot;requested_by_name&quot;,
+    &quot;decided_by_name&quot;,
+    &quot;obstacles&quot;,
+    &quot;lines&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;issued&quot;,
+        &quot;rejected&quot;
+      ]
+    },
+    &quot;number&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null until it is approved.&quot;
+    },
+    &quot;entry_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;note_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Day of the approval in America/Santo_Domingo, never earlier than the invoice.&quot;
+    },
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;invoice_number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;invoice_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;voids_invoice&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;It takes back every line that was left.&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the invoice joins services of several branches.&quot;
+    },
+    &quot;customer&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;type&quot;,
+        &quot;agency_id&quot;,
+        &quot;reservation_id&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;type&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;agency&quot;,
+            &quot;holder&quot;
+          ]
+        },
+        &quot;agency_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;reservation_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ],
+          &quot;description&quot;: &quot;Reservation of a direct sale.&quot;
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        }
+      }
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;,
+          &quot;description&quot;: &quot;Pesos per dollar with eight exact decimals.&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The one of the invoice.&quot;
+    },
+    &quot;base_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;tax_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;total_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;notice&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 200,
+      &quot;description&quot;: &quot;States that the document is internal and has no fiscal value.&quot;
+    },
+    &quot;approval_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;approval_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647,
+      &quot;description&quot;: &quot;The one that the decision expects.&quot;
+    },
+    &quot;requested_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;requested_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;decided_by_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;requested_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;obstacles&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;enum&quot;: [
+          &quot;already_credited&quot;,
+          &quot;period_not_open&quot;,
+          &quot;journal_not_provisioned&quot;
+        ]
+      },
+      &quot;description&quot;: &quot;Why approving a pending request now would be a conflict.&quot;
+    },
+    &quot;lines&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 2000,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceLine&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCreditNoteDetailResponse" tabindex="-1"><details><summary>FinanceCreditNoteDetailResponse</summary><p>Referencias: <a href="#schemas-FinanceCreditNoteDetail">FinanceCreditNoteDetail</a></p>
+<pre tabindex="0" aria-label="FinanceCreditNoteDetailResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCreditNoteDetail&quot;
     }
   }
 }</code></pre></details></div>

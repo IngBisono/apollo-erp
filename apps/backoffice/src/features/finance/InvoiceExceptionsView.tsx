@@ -4,6 +4,7 @@ import { FileDiff } from "lucide-react";
 import type { RefObject } from "react";
 import type { FinanceApi, FinanceInvoiceException } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
+import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { es } from "../../i18n/es";
@@ -74,6 +75,8 @@ export function InvoiceExceptionsView({
     staleTime: 0,
   });
 
+  const canAsk = hasCapability(membership, "finance.invoice");
+
   const columns: readonly DataTableColumn<FinanceInvoiceException>[] = [
     {
       key: "service",
@@ -89,6 +92,16 @@ export function InvoiceExceptionsView({
           <Link to="/app/finanzas/facturas/$invoiceId" params={{ invoiceId: item.invoice_id }}>
             {copy.invoice(item.invoice_number)}
           </Link>
+          {canAsk && (
+            <Link
+              to="/app/finanzas/facturas/$invoiceId"
+              params={{ invoiceId: item.invoice_id }}
+              search={{ service: item.service_id }}
+              aria-label={copy.creditOne(item.reservation_code, item.invoice_number)}
+            >
+              {copy.credit}
+            </Link>
+          )}
         </div>
       ),
     },

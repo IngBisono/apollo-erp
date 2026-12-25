@@ -53,7 +53,7 @@ final readonly class InvoiceRequest
     }
 
     /** @return list<string> In one order, so the same selection is the same request. */
-    private static function ids(array $ids): array
+    public static function ids(array $ids): array
     {
         if (count($ids) > self::MAX_SERVICES || array_filter($ids, static fn (mixed $id): bool => ! is_string($id) || ! FinanceText::isId($id)) !== []
             || count(array_unique($ids)) !== count($ids)) {

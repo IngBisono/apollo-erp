@@ -50,18 +50,19 @@ final readonly class ExchangeRate
 
     /**
      * Converts the lines of one side of an entry so that they add up to the converted total.
-     * The missing cents go to the lines with the largest remainder.
+     * The missing cents go to the lines with the largest remainder. Amounts converted in several times, each one with
+     * what preceded it, also add up to the converted total.
      *
      * @param  list<int>  $cents
      * @return list<int>
      */
-    public function allocate(array $cents): array
+    public function allocate(array $cents, int $preceding = 0): array
     {
         $pesos = $remainders = [];
         foreach ($cents as $index => $amount) {
             [$pesos[$index], $remainders[$index]] = $this->convert($amount);
         }
-        $missing = $this->pesos(array_sum($cents)) - array_sum($pesos);
+        $missing = $this->pesos($preceding + array_sum($cents)) - $this->pesos($preceding) - array_sum($pesos);
         arsort($remainders);
         foreach (array_slice(array_keys($remainders), 0, $missing) as $index) {
             $pesos[$index]++;

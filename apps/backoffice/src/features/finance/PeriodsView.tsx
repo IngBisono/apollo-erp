@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarRange, History, Lock, Plus, Undo2 } from "lucide-react";
-import { type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 import type { FinanceApi, FinancePeriod, FinancePeriodChange } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
@@ -10,26 +10,19 @@ import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
-import { FormDialog } from "../../components/FormDialog";
 import { FormField } from "../../components/FormField";
 import { StatePanel } from "../../components/StatePanel";
-import { useServerValidatedForm, ValidatedForm } from "../../components/ValidatedForm";
+import { useServerValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
 import { formatCalendarMonth, isValidCalendarMonth } from "../../lib/calendar-date";
 import { isRevisionConflictError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { CatalogEditorSection, CatalogUnsavedBlockerDialog } from "../catalog/catalog-shared";
-import { useErrorFocus } from "../operations/use-error-focus";
 import { useBusinessToday } from "../reservations/useBusinessToday";
-import {
-  canChangeFinance,
-  explainedConflict,
-  fieldError,
-  formatPeriodChange,
-  readPages,
-} from "./finance-helpers";
+import { canChangeFinance, fieldError, formatPeriodChange, readPages } from "./finance-helpers";
 import { FinancePageFrame, useFinanceAction, useFinanceBlocker } from "./finance-shared";
+import { ReasonDialog } from "./ReasonDialog";
 
 const copy = es.finance.periods;
 const WRITE = ["finance.treasury"] as const;
@@ -38,7 +31,6 @@ type Search = FinanceUrlSearch<"periods">;
 type WriteProps = { financeApi: FinanceApi; membership: Membership; csrfToken: string };
 
 const monthField = new Set(["month"] as const);
-const reasonField = new Set(["reason"] as const);
 
 function OpenPeriodForm({
   financeApi,
@@ -124,125 +116,6 @@ function OpenPeriodForm({
         </fieldset>
       )}
     </CatalogEditorSection>
-  );
-}
-
-function ReopeningDialog({
-  financeApi,
-  membership,
-  csrfToken,
-  period,
-  onRequested,
-  onStale,
-  onClose,
-}: WriteProps & {
-  period: FinancePeriod;
-  onRequested: () => void;
-  onStale: () => void;
-  onClose: () => void;
-}) {
-  const reasonId = useId();
-  const [rejected, setRejected] = useState(false);
-  const reasonRef = useRef<HTMLTextAreaElement | null>(null);
-  const mutation = useMutation({
-    mutationFn: (vars: { reason: string; operationId: string }) =>
-      financeApi.requestPeriodReopening(membership, csrfToken, period.id, {
-        operation_id: vars.operationId,
-        expected_revision: period.revision,
-        reason: vars.reason,
-      }),
-  });
-  const controller = useServerValidatedForm<{ reason: string }, unknown, string>({
-    defaultValues: { reason: "" },
-    allowedFields: reasonField,
-    prepareCommandPayload: ({ reason }) => {
-      // The server keeps a single line.
-      const line = reason.replace(/\s+/g, " ").trim();
-      if (!line) throw fieldError("reason", copy.reasonMissing);
-      return line;
-    },
-    onSubmitCommand: async (reason, operationId) => {
-      try {
-        return await mutation.mutateAsync({ reason, operationId });
-      } catch (error) {
-        if (!isRevisionConflictError(error)) throw error;
-        setRejected(true);
-        onStale();
-        throw explainedConflict(copy.reopenConflict);
-      }
-    },
-    onSuccess: onRequested,
-  });
-  const { errors, submitCount } = controller.form.formState;
-  const bodyRef = useErrorFocus<HTMLDivElement>(submitCount);
-  const field = controller.form.register("reason");
-  const close = () => {
-    // An unconfirmed attempt may have been registered.
-    if (controller.uncertain) onStale();
-    onClose();
-  };
-
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-      title={copy.reopenTitle(formatCalendarMonth(period.month))}
-      description={copy.reopenDescription}
-      pending={controller.pending}
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        reasonRef.current?.focus();
-      }}
-      onCloseAutoFocus={(event) => event.preventDefault()}
-    >
-      <div ref={bodyRef}>
-        <ValidatedForm controller={controller} className="story-stack">
-          <div className="field">
-            <label htmlFor={reasonId}>{copy.reason}</label>
-            <textarea
-              id={reasonId}
-              className="input"
-              rows={3}
-              maxLength={500}
-              required
-              disabled={controller.pending || rejected}
-              aria-invalid={errors.reason ? "true" : undefined}
-              aria-describedby={`${reasonId}-hint${errors.reason ? ` ${reasonId}-error` : ""}`}
-              {...field}
-              ref={(node) => {
-                field.ref(node);
-                reasonRef.current = node;
-              }}
-            />
-            <p id={`${reasonId}-hint`} className="help">
-              {copy.reasonHint}
-            </p>
-            {errors.reason && (
-              <p id={`${reasonId}-error`} className="field-error" role="alert">
-                {errors.reason.message}
-              </p>
-            )}
-          </div>
-          <div className="actions dialog-actions">
-            <Button onClick={close} disabled={controller.pending}>
-              {rejected ? es.finance.actions.close : es.catalog.actions.cancelForm}
-            </Button>
-            {!rejected && (
-              <Button
-                type="submit"
-                variant="primary"
-                pending={controller.pending}
-                pendingLabel={es.patterns.form.submitting}
-              >
-                {copy.requestReopening}
-              </Button>
-            )}
-          </div>
-        </ValidatedForm>
-      </div>
-    </FormDialog>
   );
 }
 
@@ -492,13 +365,21 @@ export function PeriodsView({
         />
       )}
       {reopening && (
-        <ReopeningDialog
-          financeApi={financeApi}
-          membership={membership}
-          csrfToken={csrfToken}
-          period={reopening}
+        <ReasonDialog
+          title={copy.reopenTitle(formatCalendarMonth(reopening.month))}
+          description={copy.reopenDescription}
+          submitLabel={copy.requestReopening}
+          missingMessage={copy.reasonMissing}
+          conflictMessage={copy.reopenConflict}
+          run={(reason, operationId) =>
+            financeApi.requestPeriodReopening(membership, csrfToken, reopening.id, {
+              operation_id: operationId,
+              expected_revision: reopening.revision,
+              reason,
+            })
+          }
           onStale={closure.refresh}
-          onRequested={() => {
+          onDone={() => {
             setReopening(null);
             closure.finish(copy.reopenedNotice(formatCalendarMonth(reopening.month)));
             closure.refresh();

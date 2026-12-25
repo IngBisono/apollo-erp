@@ -408,7 +408,7 @@ describe("accounting months", () => {
     await press(dialog, periods.requestReopening);
     expect(await within(dialog).findByText(periods.reasonMissing)).toBeTruthy();
     await userEvent.type(
-      within(dialog).getByLabelText(periods.reason),
+      within(dialog).getByLabelText(es.finance.reason.label),
       "Falta una factura{Enter}del proveedor",
     );
 
@@ -461,7 +461,10 @@ describe("accounting months", () => {
       }),
     );
     const dialog = await screen.findByRole("alertdialog");
-    await userEvent.type(within(dialog).getByLabelText(periods.reason), "Falta una factura");
+    await userEvent.type(
+      within(dialog).getByLabelText(es.finance.reason.label),
+      "Falta una factura",
+    );
     backend.beforeNextWrite(() => financeFailure(409, "conflict"));
     await press(dialog, periods.requestReopening);
     expect(await within(dialog).findByText(periods.reopenConflict)).toBeTruthy();
