@@ -42,6 +42,7 @@ use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Application\Vouchers;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
@@ -1328,7 +1329,7 @@ try {
 check($statuses->byRouteIds(OPS_OPERATOR, [$noShowTransfer['routes'][0]['id']]) === [
     $noShowTransfer['routes'][0]['id'] => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'no_show'],
 ], 'OperationalStatusDirectory exposes execution_status=no_show without evidence or reason');
-$resVoucherJson = json_encode($reservations->voucher($noShowTransferId), JSON_THROW_ON_ERROR);
+$resVoucherJson = json_encode($app->make(Vouchers::class)->preview($noShowTransferId), JSON_THROW_ON_ERROR);
 check(! str_contains($resVoucherJson, 'SENTINEL-MOTIVO-NO-SHOW-PRIVADO') && ! str_contains($resVoucherJson, 'no_show'),
     'Reservation voucher never contains no-show state, evidence, or reason');
 
@@ -2140,7 +2141,7 @@ foreach (["UPDATE apollo_operations_unplanned_services SET lead_name = 'Otra'", 
     fails(fn () => DB::transaction(fn () => DB::statement($statement)), QueryException::class);
 }
 check(! str_contains(json_encode([$operations->events($goShow['id'], 1), $operations->events($follower['id'], 1)], JSON_THROW_ON_ERROR), 'Pasajera Sin Reserva'), 'Mission events never copy the passenger');
-$reservationSide = json_encode([$reservations->find($target['reservation']), $reservations->voucher($target['reservation']), $statuses->byRouteIds(OPS_OPERATOR, [$target['route_id']])], JSON_THROW_ON_ERROR);
+$reservationSide = json_encode([$reservations->find($target['reservation']), $app->make(Vouchers::class)->preview($target['reservation']), $statuses->byRouteIds(OPS_OPERATOR, [$target['route_id']])], JSON_THROW_ON_ERROR);
 check(! preg_match('/Pasajera Sin Reserva|Agencia Que Dice|Jefa de turno|go_show|evidence/', $reservationSide), 'Reservations never receives the provisional record');
 try {
     $unplannedMigration->down();

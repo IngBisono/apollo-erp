@@ -13,6 +13,8 @@ use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Application\VoucherIssueCommand;
+use Apollo\Reservations\Application\Vouchers;
 use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
@@ -30,6 +32,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
+use Symfony\Component\HttpFoundation\Response;
 
 final readonly class ReservationController
 {
@@ -45,7 +48,7 @@ final readonly class ReservationController
 
     private const SEARCH_TEXT = ['string', 'max:'.ReservationSearch::MAX_LENGTH, self::SINGLE_LINE, self::NONBLANK];
 
-    public function __construct(private Reservations $reservations, private ReservationCalendar $calendar) {}
+    public function __construct(private Reservations $reservations, private ReservationCalendar $calendar, private Vouchers $vouchers) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -139,7 +142,32 @@ final readonly class ReservationController
         return $this->respond(function () use ($request, $id): array {
             $this->query($request, []);
 
-            return ['data' => $this->reservations->voucher($id)];
+            return ['data' => $this->vouchers->preview($id)];
+        });
+    }
+
+    public function issueVoucher(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $input = $this->validate($this->jsonBody($request), [
+                'operation_id'      => $this->idRules(required: true),
+                'expected_revision' => ['required', 'integer:strict', 'between:1,2147483647'],
+            ]);
+
+            return ['data' => $this->vouchers->issue(new VoucherIssueCommand($id, $input['operation_id'], $input['expected_revision']))];
+        });
+    }
+
+    public function downloadVoucher(Request $request, string $id, string $issue): Response
+    {
+        return $this->guard(function () use ($request, $id, $issue): Response {
+            $this->query($request, []);
+            ['filename' => $filename, 'pdf' => $pdf] = $this->vouchers->download($id, $issue);
+
+            return response($pdf, 200, [
+                'Content-Type'        => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            ]);
         });
     }
 
@@ -469,8 +497,19 @@ final readonly class ReservationController
 
     private function respond(callable $operation): JsonResponse
     {
+        return $this->guard(fn (): JsonResponse => response()->json($operation()));
+    }
+
+    /**
+     * @template T of Response
+     *
+     * @param  callable(): T  $operation
+     * @return T|JsonResponse
+     */
+    private function guard(callable $operation): Response
+    {
         try {
-            return response()->json($operation());
+            return $operation();
         } catch (AccessDenied) {
             return response()->json(['error' => ['code' => 'access_denied']], 403);
         } catch (ReservationNotFound) {

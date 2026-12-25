@@ -32,8 +32,10 @@ function sessionClient(base, password, initialCookies = []) {
           // Only the transport code: the cause message may carry addresses or data.
           throw new Error(`${method} ${path}: ${error.name}${error.cause?.code ? ` (${error.cause.code})` : ''}`);
         });
-        const text = await response.text();
-        const value = JSON.parse(text);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        const file = response.headers.get('content-type') === 'application/pdf';
+        const text = bytes.toString(file ? 'latin1' : 'utf8');
+        const value = file ? { pdf: bytes, disposition: response.headers.get('content-disposition') } : JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -56,7 +58,7 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:transfers|excursions)|reservations)\/[^/]+\/history|finance\/exchange-rates\/[^/]+\/history|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/exchange-rates\/[^/]+\/history|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
         if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');

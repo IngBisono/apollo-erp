@@ -32,6 +32,8 @@ export type ReservationHistoryPage = components["schemas"]["ReservationHistoryPa
 export type ReservationRepresentative = components["schemas"]["ReservationRepresentative"];
 export type ReservationRepresentativeList = components["schemas"]["ReservationRepresentativeList"];
 export type ReservationVoucher = components["schemas"]["ReservationVoucher"];
+export type ReservationVoucherIssue = components["schemas"]["ReservationVoucherIssue"];
+export type ReservationVoucherIssueInput = components["schemas"]["ReservationVoucherIssueInput"];
 export type ReservationVoucherRoute = components["schemas"]["ReservationVoucherRoute"];
 
 export type ReservationStatus = components["schemas"]["ReservationStatus"];
@@ -208,6 +210,45 @@ export function createReservationsApi(
         signal,
       );
       return result.data;
+    },
+
+    async issueReservationVoucher(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationVoucherIssueInput,
+      signal?: AbortSignal,
+    ): Promise<ReservationVoucherIssue> {
+      const result = await runPlatformCall<{ readonly data: ReservationVoucherIssue }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/{id}/voucher/issues", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.downloadVoucherFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async downloadReservationVoucher(
+      actor: Membership,
+      id: string,
+      issue: string,
+      signal?: AbortSignal,
+    ): Promise<Blob> {
+      return runPlatformCall<Blob>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/{id}/voucher/issues/{issue}/pdf", {
+            params: { header: requireMembershipHeader(actor), path: { id, issue } },
+            parseAs: "blob",
+            signal: bounded,
+          }),
+        es.reservations.errors.downloadVoucherFailed,
+        signal,
+        "application/pdf",
+      );
     },
 
     async getReservationOperationalStatus(

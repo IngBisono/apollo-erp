@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Eye, Pencil, Printer } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { ReservationCalendarService, ReservationsApi } from "../../api/reservations-api";
@@ -18,6 +18,7 @@ import {
 } from "./ReservationCalendarService";
 import { type RequestStatusAction, ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
+import { ReservationVoucherDownload } from "./ReservationVoucherDownload";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import { formatReservationChannelAgency, formatReservationTotal } from "./reservation-helpers";
 
@@ -30,6 +31,7 @@ export function ReservationQuickDetail({
   service,
   reservationsApi,
   membership,
+  csrfToken,
   notice,
   onRequestStatus,
   onClose,
@@ -42,6 +44,7 @@ export function ReservationQuickDetail({
   service: ReservationCalendarService | undefined;
   reservationsApi: ReservationsApi;
   membership: Membership;
+  csrfToken: string;
   notice: ReactNode;
   onRequestStatus: RequestStatusAction;
   onClose: () => void;
@@ -112,10 +115,13 @@ export function ReservationQuickDetail({
               </Link>
             )}
           {voucherQuery.data && (
-            <Button onClick={() => window.print()}>
-              <Printer aria-hidden="true" />
-              {copy.print}
-            </Button>
+            <ReservationVoucherDownload
+              reservationsApi={reservationsApi}
+              membership={membership}
+              csrfToken={csrfToken}
+              reservationId={reservationId}
+              voucher={voucherQuery.data}
+            />
           )}
           {reservation && (
             <ReservationStatusActions

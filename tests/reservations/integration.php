@@ -31,6 +31,9 @@ use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Application\VoucherIssueCommand;
+use Apollo\Reservations\Application\VoucherIssueStore;
+use Apollo\Reservations\Application\Vouchers;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
@@ -44,6 +47,7 @@ use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -103,6 +107,7 @@ $reservationClock = new class implements ReservationClock
 };
 $app->instance(ReservationClock::class, $reservationClock);
 $reservations = $app->make(Reservations::class);
+$vouchers = $app->make(Vouchers::class);
 
 function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder', bool $reactivate = false): ReservationCommand
 {
@@ -564,7 +569,7 @@ $conflicts(fn () => $changeStatus($lifeId, 1, ReservationStatus::Suspended, 'Otr
 $conflicts(fn () => $changeStatus($lifeId, 2, ReservationStatus::Suspended), 'invalid_status_change', 'A suspended reservation cannot be suspended again');
 $suspensionEvent = $reservations->history($lifeId, 1)['data'][0];
 check($suspensionEvent['before']['status'] === 'active' && $suspensionEvent['after']['status_reason'] === 'Vuelo cancelado', 'History records the status and reason');
-$suspendedVoucher = $reservations->voucher($lifeId);
+$suspendedVoucher = $vouchers->preview($lifeId);
 check($suspendedVoucher['status'] === 'suspended' && ! str_contains(json_encode($suspendedVoucher, JSON_THROW_ON_ERROR), 'Vuelo cancelado'), 'Voucher shows the status but never the reason');
 check(array_column($reservations->list(['status' => 'suspended'], 1)['data'], 'id') === [$lifeId]
     && $reservations->list(['status' => 'cancelled'], 1)['data'] === [], 'List filters by status');
@@ -858,7 +863,7 @@ check($newMissionForRoute2 !== null && $newMissionForRoute2 !== $withdrawnMissio
 $restoreEvent = $reservations->history($multiRestoreId, 1)['data'][0];
 check($restoreEvent['restored_from_revision'] === 1 && $restoreEvent['reason'] === 'Volver al itinerario completo',
     'History records source revision and internal restore reason');
-check(! str_contains(json_encode($reservations->voucher($multiRestoreId), JSON_THROW_ON_ERROR), 'Volver al itinerario completo'),
+check(! str_contains(json_encode($vouchers->preview($multiRestoreId), JSON_THROW_ON_ERROR), 'Volver al itinerario completo'),
     'Voucher never exposes restore reason');
 check($restore($multiRestoreId, 2, 1, 'Volver al itinerario completo', $restoreOp) == $restoredMulti
     && count($reservations->history($multiRestoreId, 1)['data']) === 3, 'Repeated restore replays idempotently');
@@ -1340,7 +1345,7 @@ $conflicts(fn () => $restore($waiting['id'], 2, 1), 'rate_available', 'Restoring
 // Operations receives the service without its price.
 $operational = json_encode($app->make(OperationalRouteDirectory::class)->excursionsByReservationIds('operator-res-pricing', null, [$priced['id']]), JSON_THROW_ON_ERROR);
 check(str_contains($operational, $priced['id']) && ! preg_match('/rate|amount|total|currency|315\.00/', $operational), 'Operations never receives the price');
-check(! preg_match('/rate|amount|total|currency|315\.00/', json_encode($reservations->voucher($priced['id']), JSON_THROW_ON_ERROR)), 'The voucher never shows the price');
+check(! preg_match('/rate|amount|total|currency|315\.00/', json_encode($vouchers->preview($priced['id']), JSON_THROW_ON_ERROR)), 'The voucher never shows the price');
 
 // Data written before this version: no price fields in snapshots.
 $beforeRestoreKeys = $reservations->history($waiting['id'], 1)['data'];
@@ -1482,7 +1487,7 @@ check(! str_contains($multiOpsJson, 'PRIVATE-') && ! str_contains($multiOpsJson,
     && ! str_contains($multiOpsJson, 'supplier') && ! str_contains($multiOpsJson, 'evidence') && ! str_contains($multiOpsJson, 'reason'),
     'Operational status never leaks driver, vehicle, supplier, evidence or reason');
 $detailJson = json_encode($reservations->find($multiOpsRes['id']), JSON_THROW_ON_ERROR);
-$voucherJson = json_encode($reservations->voucher($multiOpsRes['id']), JSON_THROW_ON_ERROR);
+$voucherJson = json_encode($vouchers->preview($multiOpsRes['id']), JSON_THROW_ON_ERROR);
 $historyJson = json_encode($reservations->history($multiOpsRes['id'], 1), JSON_THROW_ON_ERROR);
 check(! str_contains($detailJson, 'execution_status') && ! str_contains($voucherJson, 'execution_status') && ! str_contains($historyJson, 'execution_status'),
     'Reservation detail, voucher and history never include operational status');
@@ -1519,6 +1524,85 @@ $reservationAccess->operator = RES_OPERATOR;
 fails(fn () => $reservations->operationalStatus((string) Str::uuid()), ReservationNotFound::class);
 fails(fn () => $reservations->operationalStatus('not-a-uuid'), ReservationNotFound::class);
 $reservationAccess->capabilities = null;
+
+// Voucher issues: append-only, idempotent and frozen, whatever happens to the reservation or the configuration later.
+$bookVoucher = static function (string $instant) use ($reservations): string {
+    $id = (string) Str::uuid();
+    $reservations->apply(reservationCommand($id, $id, 0, $instant, RateChoice::pending()));
+
+    return $id;
+};
+$voucherReservation = $bookVoucher('2031-05-10T10:00:00-04:00');
+$issueVoucher = static fn (int $revision, ?string $operation = null, ?string $target = null): array => $vouchers->issue(
+    new VoucherIssueCommand($target ?? $voucherReservation, $operation ?? (string) Str::uuid(), $revision),
+);
+$voucherRows = static fn () => DB::table('apollo_reservation_voucher_issues')->where('operator_id', RES_OPERATOR)->where('reservation_id', $voucherReservation);
+$voucherOperation = (string) Str::uuid();
+$firstIssue = $issueVoucher(1, $voucherOperation);
+$firstPdf = $vouchers->download($voucherReservation, $firstIssue['id']);
+check($firstIssue['id'] === $voucherOperation && $firstIssue['revision'] === 1 && str_starts_with($firstPdf['pdf'], '%PDF-')
+    && $firstPdf['filename'] === 'voucher-'.$reservations->find($voucherReservation)['code'].'.pdf', 'Issuing records a PDF named after the code');
+check($issueVoucher(1, $voucherOperation) === $firstIssue && $issueVoucher(1) === $firstIssue && $voucherRows()->count() === 1,
+    'Repeating the operation or the content returns the recorded issue');
+$issueRow = $voucherRows()->first();
+$issuedContent = json_decode($issueRow->content, true, flags: JSON_THROW_ON_ERROR);
+check((int) $issueRow->actor_user_id === 1 && $issueRow->actor_membership_id === 'b518f09e-fe26-4bd0-90a9-be1262486314'
+    && $issuedContent == $vouchers->preview($voucherReservation) && $issuedContent['company']['trade_name'] === config('apollo_voucher.trade_name')
+    && $issuedContent['instructions'] !== [], 'An issue keeps its actor and the content and texts it printed');
+$conflicts(fn () => $issueVoucher(2), 'conflict', 'Issuing requires the current revision');
+$conflicts(fn () => $issueVoucher(1, $voucherOperation, $bookVoucher('2031-05-11T10:00:00-04:00')), 'conflict', 'An operation cannot move to another reservation');
+
+$reservations->apply(reservationCommand($voucherReservation, (string) Str::uuid(), 1, '2031-05-10T10:00:00-04:00', RateChoice::pending(), 'Titular Corregido'));
+$secondIssue = $issueVoucher(2);
+check($secondIssue['id'] !== $firstIssue['id'] && $voucherRows()->count() === 2, 'A changed reservation is issued again');
+check($vouchers->download($voucherReservation, $firstIssue['id']) === $firstPdf
+    && $vouchers->download($voucherReservation, $secondIssue['id'])['pdf'] !== $firstPdf['pdf'], 'An earlier issue keeps its exact document');
+check($issueVoucher(1, $voucherOperation) === $firstIssue, 'A late retry still returns its own issue');
+config(['apollo_voucher.phone' => '809-555-0142']);
+$thirdIssue = $app->make(Vouchers::class)->issue(new VoucherIssueCommand($voucherReservation, (string) Str::uuid(), 2));
+check($thirdIssue['id'] !== $secondIssue['id'] && $vouchers->download($voucherReservation, $firstIssue['id']) === $firstPdf, 'Changed texts are issued again without touching earlier issues');
+
+foreach ([
+    fn () => $voucherRows()->update(['revision' => 2]),
+    fn () => $voucherRows()->delete(),
+    fn () => DB::statement('TRUNCATE apollo_reservation_voucher_issues'),
+] as $mutation) {
+    fails($mutation, QueryException::class);
+}
+$reservationAccess->capabilities = ['reservations.write'];
+fails(fn () => $issueVoucher(2), AccessDenied::class);
+fails(fn () => $vouchers->download($voucherReservation, $firstIssue['id']), AccessDenied::class);
+$reservationAccess->capabilities = null;
+foreach (['branch' => 'branch-other', 'operator' => 'operator-res-other'] as $scope => $foreign) {
+    [$own, $reservationAccess->{$scope}] = [$reservationAccess->{$scope}, $foreign];
+    fails(fn () => $issueVoucher(2), ReservationNotFound::class);
+    fails(fn () => $vouchers->download($voucherReservation, $firstIssue['id']), ReservationNotFound::class);
+    $reservationAccess->{$scope} = $own;
+}
+fails(fn () => $vouchers->download($voucherReservation, (string) Str::uuid()), ReservationNotFound::class);
+fails(fn () => $app->make(VoucherIssueStore::class)->pdf(RES_OPERATOR, (string) Str::uuid()), RecordNotFoundException::class);
+
+$changeStatus($voucherReservation, 2, ReservationStatus::Suspended);
+$conflicts(fn () => $issueVoucher(3), 'voucher_unavailable', 'A suspended reservation has no voucher to issue');
+$conflicts(fn () => $vouchers->download($voucherReservation, $firstIssue['id']), 'voucher_unavailable', 'Nor an earlier one to download');
+$reactivate($voucherReservation, 3, '2031-05-12T10:00:00-04:00', RateChoice::pending());
+check($vouchers->download($voucherReservation, $firstIssue['id']) === $firstPdf && $issueVoucher(4)['revision'] === 4, 'Reactivating brings the vouchers back');
+$changeStatus($voucherReservation, 4, ReservationStatus::Cancelled, 'Motivo sintético');
+$conflicts(fn () => $issueVoucher(5), 'voucher_unavailable', 'A cancelled reservation has no voucher to issue');
+
+$voucherMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_30_000002_create_reservation_voucher_issues.php';
+DB::beginTransaction();
+try {
+    fails(fn () => DB::transaction(fn () => $voucherMigration->down()), QueryException::class);
+    DB::statement('SET LOCAL session_replication_role = replica');
+    DB::table('apollo_reservation_voucher_issues')->delete();
+    DB::statement('SET LOCAL session_replication_role = origin');
+    $voucherMigration->down();
+    $voucherMigration->up();
+    check($voucherRows()->count() === 0, 'The voucher registry only rolls back while it is empty');
+} finally {
+    DB::rollBack();
+}
 
 require __DIR__.'/calendar-volume.php';
 
