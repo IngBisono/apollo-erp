@@ -17,6 +17,8 @@ import { FinancePageFrame } from "./finance-shared";
 const copy = es.finance.approvals;
 /** Its subject is the note itself. */
 const CREDIT_NOTE = "credit_note";
+/** Its subject is the receipt itself. */
+const RECEIPT_REVERSAL = "receipt_reversal";
 
 type Search = FinanceUrlSearch<"approvals">;
 
@@ -55,6 +57,20 @@ export function ApprovalsView({
   });
 
   const actionCell = (request: FinanceApprovalListItem) => {
+    if (request.kind === RECEIPT_REVERSAL) {
+      return (
+        <div className="catalog-row-actions">
+          {decision.controls({ ...request, what: request.subject })}
+          <Link
+            to="/app/finanzas/cobros/$receiptId"
+            params={{ receiptId: request.subject_id }}
+            aria-label={`${copy.seeReceipt}: ${request.subject}`}
+          >
+            {copy.seeReceipt}
+          </Link>
+        </div>
+      );
+    }
     if (request.kind !== CREDIT_NOTE) {
       return decision.controls({ ...request, what: describeApproval(request) });
     }

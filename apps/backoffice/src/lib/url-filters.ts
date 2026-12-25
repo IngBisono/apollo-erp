@@ -744,6 +744,7 @@ export const FINANCE_STATUSES = {
   billing: ["all", "ready", "no_show", "blocked"],
   invoices: ["all"],
   credits: ["all", "pending", "issued", "rejected"],
+  receipts: ["all", "registered", "reversed"],
   exceptions: ["all"],
   entries: ["all"],
 } as const;
@@ -758,8 +759,12 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   journal: string;
   /** An agency, or `direct` for the sales without one. */
   agency?: string;
+  /** The reservation of a direct sale, as the customer of a receipt. */
+  reservation?: string;
   currency?: "DOP" | "USD";
   branch?: string;
+  method?: "cash" | "transfer" | "terminal";
+  unapplied?: "true" | "false";
   page: number;
 };
 
@@ -776,16 +781,34 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
   const text = (value: unknown, pattern: RegExp) =>
-    (view === "billing" || view === "invoices") && typeof value === "string" && pattern.test(value)
+    (view === "billing" || view === "invoices" || view === "receipts") &&
+    typeof value === "string" &&
+    pattern.test(value)
       ? value
       : undefined;
+  const ofReceipts = (value: unknown, pattern: RegExp) =>
+    view === "receipts" ? text(value, pattern) : undefined;
   // The list of invoices cannot be asked for the direct sales alone.
   const agency =
     view === "billing" && search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
   const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
-  const branch = view === "billing" ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/) : undefined;
+  const branch = view === "invoices" ? undefined : text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/);
+  // A receipt has one customer: an agency or the reservation of a direct sale.
+  const reservation = agency ? undefined : ofReceipts(search.reservation, UUID_RE);
+  const method = ofReceipts(search.method, /^(?:cash|transfer|terminal)$/) as
+    | "cash"
+    | "transfer"
+    | "terminal"
+    | undefined;
+  const unapplied = ofReceipts(String(search.unapplied), /^(?:true|false)$/) as
+    | "true"
+    | "false"
+    | undefined;
   return {
     ...(agency ? { agency } : {}),
+    ...(reservation ? { reservation } : {}),
+    ...(method ? { method } : {}),
+    ...(unapplied ? { unapplied } : {}),
     ...(currency ? { currency } : {}),
     ...(branch ? { branch } : {}),
     status: statuses.find((status) => status === search.status) ?? statuses[0],
@@ -821,6 +844,9 @@ export function serializeFinanceUrlSearch(
     ...(search.agency ? { agency: search.agency } : {}),
     ...(search.currency ? { currency: search.currency } : {}),
     ...(search.branch ? { branch: search.branch } : {}),
+    ...(search.reservation ? { reservation: search.reservation } : {}),
+    ...(search.method ? { method: search.method } : {}),
+    ...(search.unapplied ? { unapplied: search.unapplied } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

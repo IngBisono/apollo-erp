@@ -8,6 +8,7 @@ import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
+import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
@@ -24,6 +25,7 @@ export type FinancePageView =
   | { [TView in FinanceListView]: ListView<TView> }[FinanceListView]
   | { kind: "entry"; entryId: string }
   | { kind: "credit"; noteId: string }
+  | { kind: "receipt"; receiptId: string }
   | { kind: "invoice"; invoiceId: string; serviceId?: string };
 
 export function FinancePage({
@@ -67,7 +69,9 @@ function FinanceContent({
         ? es.finance.invoices.detailFallback
         : view.kind === "credit"
           ? es.finance.credits.detailFallback
-          : es.finance[view.kind].title,
+          : view.kind === "receipt"
+            ? es.finance.receipts.detailFallback
+            : es.finance[view.kind].title,
   );
   const financeApi = useMemo(() => createFinanceApi(), []);
   const shared = { ...actor, financeApi, headingRef };
@@ -105,6 +109,12 @@ function FinanceContent({
       )}
       {view.kind === "credit" && (
         <CreditNoteDetailView key={view.noteId} {...shared} userId={userId} noteId={view.noteId} />
+      )}
+      {view.kind === "receipts" && (
+        <ReceiptsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "receipt" && (
+        <ReceiptDetailView key={view.receiptId} {...shared} receiptId={view.receiptId} />
       )}
       {view.kind === "exceptions" && (
         <InvoiceExceptionsView
