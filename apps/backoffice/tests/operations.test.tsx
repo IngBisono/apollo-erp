@@ -1536,6 +1536,53 @@ describe("Operations daily board and detail UI (#17)", () => {
     }
   });
 
+  it.each<[string, Partial<OperationTransferService>, string]>([
+    ["already started", { execution_status: "in_progress" }, es.operations.startNotPending],
+    [
+      "withdrawn",
+      { closed: true, closed_cause: "reservation_cancelled" },
+      es.operations.startWithdrawn,
+    ],
+    ["to be reviewed", { route_changed: true }, es.operations.startBlockedRouteChanged],
+  ])(
+    "does not ask to press Iniciar again on a service that another person left %s",
+    async (_name, change, message) => {
+      const assigned: OperationTransferService = {
+        ...baseService,
+        planning_status: "assigned",
+        assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      };
+      renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsListView
+            operationsApi={buildMockOpsApi({
+              listServices: vi.fn().mockResolvedValue({
+                data: [assigned],
+                page: 1,
+                has_more: false,
+                ...quietDay,
+                as_of: baseService.as_of,
+              }),
+              getService: vi
+                .fn()
+                .mockResolvedValue({ ...assigned, revision: assigned.revision + 1, ...change }),
+            })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            search={search}
+            onSearchChange={setSearch}
+          />
+        ),
+        "/app/operaciones",
+      );
+      await userEvent.click(
+        await screen.findByRole("button", { name: es.operations.actions.start }),
+      );
+      expect((await screen.findByRole("alert")).textContent).toContain(message);
+      expect(screen.queryByText(es.operations.startServiceChangedNotice)).toBeNull();
+    },
+  );
+
   it("blocks Iniciar with zero POSTs when server revision changed (Point 3), invalidates on discard (Point 9), and shows supplier_name in event history (Point 10)", async () => {
     const assignable: OperationService = {
       ...baseService,

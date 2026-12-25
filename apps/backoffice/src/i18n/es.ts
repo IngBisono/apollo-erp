@@ -694,7 +694,7 @@ export const es = {
       validation: {
         zoneCodeRequired: "El código de zona es obligatorio.",
         zoneCodeInvalid:
-          "El código solo admite letras mayúsculas, números, guion o guion bajo (máx. 32).",
+          "El código empieza por letra o número y solo admite letras, números, guion o guion bajo (máx. 32).",
         zoneNameTooLong: "El nombre supera los 160 caracteres.",
         placeTypeRequired: "El tipo de lugar es obligatorio.",
         placeTypeInvalid: (raw: string) =>
@@ -2334,6 +2334,8 @@ export const es = {
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
     startBlockedUnassignedExcursion: "No se puede iniciar: asigna un proveedor primero.",
+    startNotPending: "El servicio ya no está pendiente: no hace falta iniciarlo.",
+    startWithdrawn: "El servicio se retiró de la operación y ya no se puede iniciar.",
     startServiceChangedNotice: "El servicio cambió; revísalo y vuelve a pulsar Iniciar",
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
