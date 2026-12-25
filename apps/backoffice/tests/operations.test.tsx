@@ -2306,11 +2306,12 @@ describe("F27b excursion operations UI", () => {
 
     expect(await screen.findByText(es.operations.routeChangedSupplierNotice)).toBeTruthy();
     expect(screen.getByText(/Se quitó el proveedor \(Catamarán Caribe\)/)).toBeTruthy();
+    // In the notice and in the history.
     expect(
-      screen.getByText(
+      screen.getAllByText(
         "Cambió la excursión, la fecha, el turno, el alojamiento, la recogida y el proveedor",
       ),
-    ).toBeTruthy();
+    ).toHaveLength(2);
 
     await userEvent.click(
       screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
