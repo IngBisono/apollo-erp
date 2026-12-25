@@ -23,6 +23,9 @@ final readonly class CreditNoteApproval implements ApprovedAction
         private FinanceOperations $operations,
         private CreditNoteStore $store,
         private InvoiceStore $invoices,
+        private ApplicationStore $applications,
+        private ReceiptStore $receipts,
+        private Settlement $settlement,
         private PostEntry $ledger,
         private FinanceClock $clock,
     ) {}
@@ -50,17 +53,47 @@ final readonly class CreditNoteApproval implements ApprovedAction
             throw new FinanceConflict('A line is credited only once.');
         }
         $invoice = $this->invoices->find($operator, null, $note['invoice_id']) ?? throw new FinanceNotFound;
-        $credited = $this->invoices->credited($operator, [$invoice['id']])[$invoice['id']] ?? '0.00';
         $date = $this->date($note);
+        $settled = $this->release($actor, $operationId, $invoice, Cents::parse($note['total_amount']), $date, $approval);
         $name = mb_substr($note['customer']['name'], 0, 200);
         $entry = $this->ledger->reverse(FinanceOperation::derived($operationId, 'entry', 'posted', $id, 1, [])->operationId,
             new EntryDraft(self::JOURNAL, $date, $note['currency'], mb_substr('Nota de crédito de '.$invoice['number'].': '.$name, 0, 200),
                 [EntryLine::debit('income', $note['total_amount'], 'Servicios'), EntryLine::credit('receivable', $note['total_amount'], $name)], $note['branch_id']),
-            $invoice['entry_id'], Cents::parse($credited));
+            $invoice['entry_id'], $settled);
         $this->store->issue($operator, $id, ['entry_id' => $entry['id'], 'note_date' => $date->value, 'notice' => InvoiceDraft::NOTICE,
             'issued_by_user_id'                         => $actor->userId, 'issued_at' => gmdate('c')]);
         $this->operations->record($actor, FinanceOperation::derived($operationId, self::KIND, 'issued', $id, 1, ['approval_id' => $approval['id']]),
             [$note, [...$this->store->find($operator, null, $id) ?? throw new FinanceConflict, 'revision' => 2]]);
+    }
+
+    /**
+     * Crediting what was already paid returns the excess to the customer, from the last application to the first.
+     *
+     * @return int Cents of the invoice settled just before the note.
+     */
+    private function release(AuthorizedActor $actor, string $operationId, array $invoice, int $credit, BusinessDate $date, array $approval): int
+    {
+        $settled = $this->settlement->settled($actor->operatorId, $invoice['id']);
+        $excess = max($settled + $credit - Cents::parse($invoice['total_amount']), 0);
+        if ($excess === 0) {
+            return $settled;
+        }
+        $applications = $this->applications->applied($actor->operatorId, null, $invoice['id']);
+        $receipts = array_unique(array_column($applications, 'receipt_id'));
+        sort($receipts);
+        foreach ($receipts as $receipt) {
+            $this->receipts->hold($actor->operatorId, $receipt);
+        }
+        $left = $excess;
+        foreach ($applications as $application) {
+            $cents = min($left, Cents::parse($application['applied_amount']));
+            if ($cents > 0) {
+                $this->settlement->release($actor, $operationId, $application, $cents, $date, $approval);
+                $left -= $cents;
+            }
+        }
+
+        return $settled - $excess;
     }
 
     /**

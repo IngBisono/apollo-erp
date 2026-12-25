@@ -408,6 +408,150 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/receipts/{id}/applications": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Apply a receipt to an invoice
+         * @description Requires finance.receivable. The invoice must be of the same customer and currency. In dollars, the difference between the rate of the receipt and the one of the invoice is posted as an exchange difference. A receipt that waits for the decision of its reversal cannot be applied. An identical retry returns the original result.
+         */
+        readonly post: operations["applyFinanceReceipt"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receipt-applications": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the applications of a receipt or of an invoice
+         * @description Requires finance.view and exactly one of receipt_id and invoice_id. Newest first, up to 25 items per page.
+         */
+        readonly get: operations["listFinanceReceiptApplications"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receipt-applications/{id}/release": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to undo an application
+         * @description Requires finance.receivable. Nothing changes until a different person approves it through the decision of the returned request. Then the invoice is owed again and the money returns to the advance of the customer. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceApplicationRelease"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/invoice-balances": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the balance of every invoice
+         * @description Requires finance.view. A member of one branch only gets what its invoices and receipts say. Newest first, up to 25 items per page.
+         */
+        readonly get: operations["listFinanceInvoiceBalances"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/customer-statement": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the statement of a customer in one currency
+         * @description Requires finance.view. A member of one branch only gets what its invoices and receipts say. Exactly one of agency_id and reservation_id. The summary covers every date; the movements, the chosen ones. Newest first, up to 25 items per page.
+         */
+        readonly get: operations["getFinanceCustomerStatement"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/receivables-aging": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the open balances by age
+         * @description Requires finance.view. A member of one branch only gets what its invoices and receipts say. By days since the date of each invoice: no due date is agreed yet. The largest balance first, up to 25 items per page.
+         */
+        readonly get: operations["getFinanceReceivablesAging"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/invoices/{id}/pdf": {
         readonly parameters: {
             readonly query?: never;
@@ -3487,6 +3631,202 @@ export interface components {
             readonly data: readonly components["schemas"]["FinanceReceiptDetail"][];
             readonly page: number;
             readonly has_more: boolean;
+        };
+        readonly FinanceApplicationRequest: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            /** @description Greater than zero, up to what is left of the receipt and of the invoice. */
+            readonly amount: string;
+        };
+        readonly FinanceApplicationRelease: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly cause: "application_release" | "receipt_reversal" | "credit_note";
+            readonly approval_id: components["schemas"]["Uuid"];
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly number: string;
+            readonly amount: string;
+            /** Format: date */
+            readonly release_date: string;
+        };
+        readonly FinanceReceiptApplication: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "applied" | "released";
+            readonly revision: number;
+            readonly receipt_id: components["schemas"]["Uuid"];
+            readonly receipt_number: string;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string;
+            readonly customer_name: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly amount: string;
+            /** @description What still pays the invoice, without what was released. */
+            readonly applied_amount: string;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /**
+             * Format: date
+             * @description Day it was applied in America/Santo_Domingo, never earlier than the receipt or the invoice.
+             */
+            readonly application_date: string;
+            readonly applied_by_user_id: number;
+            readonly applied_at: components["schemas"]["UtcInstant"];
+            /** @description Request to undo it that waits for a decision. */
+            readonly pending_release_approval_id: components["schemas"]["Uuid"] | null;
+            readonly releases: readonly components["schemas"]["FinanceApplicationRelease"][];
+        };
+        readonly FinanceReceiptApplicationResponse: {
+            readonly data: components["schemas"]["FinanceReceiptApplication"];
+        };
+        readonly FinanceReceiptApplicationItem: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "applied" | "released";
+            readonly revision: number;
+            /** @description Null when it belongs to a branch the member does not see. */
+            readonly receipt_id: components["schemas"]["Uuid"] | null;
+            /** @description Null when it belongs to a branch the member does not see. */
+            readonly receipt_number: string | null;
+            /** @description Null when it belongs to a branch the member does not see. */
+            readonly invoice_id: components["schemas"]["Uuid"] | null;
+            /** @description Null when it belongs to a branch the member does not see. */
+            readonly invoice_number: string | null;
+            readonly customer_name: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly amount: string;
+            /** @description What still pays the invoice, without what was released. */
+            readonly applied_amount: string;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /**
+             * Format: date
+             * @description Day it was applied in America/Santo_Domingo, never earlier than the receipt or the invoice.
+             */
+            readonly application_date: string;
+            readonly applied_by_user_id: number;
+            readonly applied_at: components["schemas"]["UtcInstant"];
+            /** @description Request to undo it that waits for a decision. */
+            readonly pending_release_approval_id: components["schemas"]["Uuid"] | null;
+            readonly releases: readonly components["schemas"]["FinanceApplicationRelease"][];
+            readonly applied_by_name: string | null;
+        };
+        readonly FinanceReceiptApplicationPage: {
+            readonly data: readonly components["schemas"]["FinanceReceiptApplicationItem"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceInvoiceBalance: {
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description Null when it has services of several branches or of none. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly total_amount: string;
+            readonly credited_amount: string;
+            readonly applied_amount: string;
+            /** @description Total less credited and applied. Never negative. */
+            readonly balance: string;
+            /** @enum {string} */
+            readonly status: "open" | "settled";
+        };
+        readonly FinanceInvoiceBalancePage: {
+            readonly data: readonly components["schemas"]["FinanceInvoiceBalance"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceStatementMovement: {
+            /** @enum {string} */
+            readonly type: "invoice" | "credit_note" | "receipt" | "receipt_reversal";
+            /** @description Invoice, credit note or receipt. */
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** Format: date */
+            readonly date: string;
+            /** @description Positive when the customer owes more. */
+            readonly amount: string;
+            /** @description What the customer owed after it. Negative when it is in their favor. */
+            readonly balance: string;
+        };
+        readonly FinanceStatementPage: {
+            readonly data: readonly components["schemas"]["FinanceStatementMovement"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly summary: {
+                readonly invoiced: string;
+                readonly credited: string;
+                /** @description Without the reversed receipts. */
+                readonly received: string;
+                /** @description Invoiced less credited and received. */
+                readonly balance: string;
+                /** @description Open balance of the invoices. */
+                readonly receivable: string;
+                /** @description Received and not applied to any invoice: in favor of the customer. */
+                readonly unapplied: string;
+            };
+        };
+        readonly FinanceAgingRow: {
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly days_0_30: string;
+            readonly days_31_60: string;
+            readonly days_61_90: string;
+            readonly days_over_90: string;
+            readonly total: string;
+        };
+        readonly FinanceAgingTotal: {
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly days_0_30: string;
+            readonly days_31_60: string;
+            readonly days_61_90: string;
+            readonly days_over_90: string;
+            readonly total: string;
+        };
+        readonly FinanceAgingPage: {
+            readonly data: readonly components["schemas"]["FinanceAgingRow"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            /** @description Of every customer, by currency. */
+            readonly totals: readonly components["schemas"]["FinanceAgingTotal"][];
+            /**
+             * Format: date
+             * @description Today in America/Santo_Domingo.
+             */
+            readonly as_of: string;
         };
         readonly FinanceReopeningRequest: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -7318,6 +7658,214 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly applyFinanceReceipt: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceApplicationRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Application */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptApplicationResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceReceiptApplications: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Applications of this receipt. */
+                readonly receipt_id?: components["schemas"]["Uuid"];
+                /** @description Applications to this invoice. */
+                readonly invoice_id?: components["schemas"]["Uuid"];
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Applications */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptApplicationPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceApplicationRelease: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceInvoiceBalances: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only this invoice. */
+                readonly invoice_id?: components["schemas"]["Uuid"];
+                /** @description Only this agency. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Only this direct sale. */
+                readonly reservation_id?: components["schemas"]["Uuid"];
+                /** @description Filter by currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Open while something is left to collect. */
+                readonly status?: "open" | "settled";
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Balances */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceInvoiceBalancePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceCustomerStatement: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Agency. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id?: components["schemas"]["Uuid"];
+                /** @description Currency of the statement. */
+                readonly currency: "DOP" | "USD";
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Statement */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceStatementPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceReceivablesAging: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only this agency. */
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Only this direct sale. */
+                readonly reservation_id?: components["schemas"]["Uuid"];
+                /** @description Filter by currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Aging */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceAgingPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];
