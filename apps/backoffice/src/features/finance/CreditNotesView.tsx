@@ -15,6 +15,7 @@ import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { useApprovalDecision } from "./approval-decision";
 import { creditNoteName, creditNoteState } from "./credit-helpers";
+import { DocumentDownload } from "./DocumentDownload";
 import { formatAmount, formatExchangeRate, fortnightOf } from "./finance-helpers";
 import { FinancePageFrame, PagedTable } from "./finance-shared";
 import { invoiceLineColumns } from "./InvoicePreview";
@@ -177,6 +178,13 @@ export function CreditNoteDetailView({
           <ArrowLeft aria-hidden="true" />
           {copy.back}
         </Link>
+        {note?.status === "issued" && note.number && (
+          <DocumentDownload
+            kind="nota-de-credito"
+            number={note.number}
+            request={(body) => financeApi.downloadCreditNote(membership, csrfToken, note.id, body)}
+          />
+        )}
       </div>
       {decision.feedback}
       {noteQuery.isPending ? (

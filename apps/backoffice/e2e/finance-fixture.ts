@@ -748,6 +748,11 @@ export function createFinanceBackend({
         ? reply("%PDF-1.7\n")
         : failure(404, "not_found");
     }
+    if (resource === "credit-notes" && action === "pdf") {
+      const note = state.notes.find((row) => row.id === id);
+      if (!note) return failure(404, "not_found");
+      return note.status === "issued" ? reply("%PDF-1.7\n") : conflict();
+    }
     if (resource === "invoices") return issue(body);
     if (resource === "credit-notes") return requestNote(body);
     if (resource === "exchange-rates") {
