@@ -21,7 +21,8 @@ function postgresContender(Process $process, string $connection, callable $write
                 }
                 usleep(50000);
             } while ($process->isRunning() && microtime(true) < $deadline);
-            check(false, 'The independent PostgreSQL writer must reach the '.$waitEvent.' transaction lock');
+            check(false, 'The independent PostgreSQL writer must reach the '.$waitEvent.' transaction lock: '.$connection.' '
+                .($process->isRunning() ? 'waits for '.($session?->wait_event ?? 'nothing') : 'ended with '.$process->getOutput().$process->getErrorOutput()));
         });
         $process->wait();
         check($process->isSuccessful() && $process->getErrorOutput() === '', 'Concurrent writer failed');

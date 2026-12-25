@@ -12,6 +12,10 @@ final class FinanceConflict extends RuntimeException
 
     public const PERIOD_NOT_OPEN = 'period_not_open';
 
+    public const CASH_DAY_CLOSED = 'cash_day_closed';
+
+    public const CASH_INSUFFICIENT = 'cash_insufficient';
+
     /** @param string $errorCode What the caller can act on. Only the operations that publish it show it. */
     public function __construct(string $message = '', public readonly string $errorCode = 'conflict')
     {

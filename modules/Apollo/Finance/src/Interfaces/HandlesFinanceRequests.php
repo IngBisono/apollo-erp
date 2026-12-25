@@ -8,6 +8,7 @@ use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\FinanceOperation;
 use Apollo\Finance\Application\OperationLog;
+use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\FinanceText;
 use Apollo\Identity\Contracts\AccessDenied;
 use Illuminate\Http\JsonResponse;
@@ -74,6 +75,12 @@ trait HandlesFinanceRequests
     private function dateRangeRules(): array
     {
         return array_fill_keys(['from', 'to'], ['sometimes', ...$this->dateRules()]);
+    }
+
+    /** Branch and currency of a cash box or a bank. */
+    private function treasuryRules(): array
+    {
+        return ['branch_id' => ['required', 'string', 'regex:/^'.FinanceText::BRANCH.'$/D'], 'currency' => ['required', 'string', 'in:'.implode(',', EntryDraft::CURRENCIES)]];
     }
 
     private function dateRules(): array

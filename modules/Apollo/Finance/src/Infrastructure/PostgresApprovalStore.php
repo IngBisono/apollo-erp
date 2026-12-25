@@ -39,8 +39,14 @@ final readonly class PostgresApprovalStore implements ApprovalStore
                         JOIN apollo_finance_receipts r ON r.operator_id = a.operator_id AND r.id = a.receipt_id
                         JOIN apollo_finance_invoices i ON i.operator_id = a.operator_id AND i.id = a.invoice_id
                         WHERE a.operator_id = apollo_finance_approvals.operator_id AND a.id = apollo_finance_approvals.subject_id AND r.branch_id = ? AND i.branch_id = ?)
+                    WHEN 'deposit_reversal' THEN EXISTS (SELECT 1 FROM apollo_finance_deposits d
+                        WHERE d.operator_id = apollo_finance_approvals.operator_id AND d.id = apollo_finance_approvals.subject_id AND d.branch_id = ?)
+                    WHEN 'cash_difference' THEN EXISTS (SELECT 1 FROM apollo_finance_cash_closings c
+                        WHERE c.operator_id = apollo_finance_approvals.operator_id AND c.id = apollo_finance_approvals.subject_id AND c.branch_id = ?)
+                    WHEN 'cash_reopening' THEN EXISTS (SELECT 1 FROM apollo_finance_cash_closings c
+                        WHERE c.operator_id = apollo_finance_approvals.operator_id AND c.id = apollo_finance_approvals.subject_id AND c.branch_id = ?)
                     ELSE true END
-                SQL, [$branchId, $branchId, $branchId, $branchId]))
+                SQL, array_fill(0, 7, $branchId)))
             ->orderByDesc('requested_at')->orderBy('id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
