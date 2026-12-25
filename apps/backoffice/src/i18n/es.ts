@@ -3175,6 +3175,7 @@ export const es = {
       read: "No se pudo consultar la información de finanzas.",
       write: "No se pudo guardar el cambio.",
       downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
+      downloadCreditNote: "No se pudo preparar el PDF de la nota de crédito. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
