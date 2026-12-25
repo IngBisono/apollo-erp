@@ -1756,6 +1756,12 @@ export function ReservationFormView({
       reservationsApi.getReservation(membership, reservationId ?? "", signal),
     enabled: mode === "edit" && Boolean(reservationId),
   });
+  // Opens with the first read that succeeds here, never with an old copy whose read failed.
+  const editTarget = `${membership.id}:${reservationId ?? ""}`;
+  const [openedTarget, setOpenedTarget] = useState<string | null>(null);
+  if (openedTarget !== editTarget && existingQuery.isFetchedAfterMount && existingQuery.isSuccess) {
+    setOpenedTarget(editTarget);
+  }
 
   const handleSuccessSaved = useCallback(
     (saved: Reservation) => {
@@ -1841,7 +1847,7 @@ export function ReservationFormView({
     // Keep ReservationEditHost mounted once an initial record has loaded: background refetch
     // failures (including 404) must never wipe the user's draft or in-flight save state.
     // A copy read by an earlier screen may already be old, and the form keeps the one it opens with.
-    const initialRecord = existingQuery.isFetchedAfterMount ? existingQuery.data : undefined;
+    const initialRecord = openedTarget === editTarget ? existingQuery.data : undefined;
     if (!initialRecord) {
       if (!existingQuery.isFetchedAfterMount) {
         return (

@@ -23,7 +23,6 @@ import { OperationActionDialogHost, type OperationActionRequest } from "./Operat
 import { OperationAttentionBadges } from "./OperationAttentionBadges";
 import { OperationsHistoryPanel } from "./OperationsHistoryPanel";
 import {
-  findPendingRouteChangeEvent,
   formatNoShowChannel,
   formatNoShowResult,
   formatOperationAsOf,
@@ -39,6 +38,7 @@ import {
   formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
+import { PendingRouteChange } from "./PendingRouteChange";
 import { UnplannedServicePanel } from "./UnplannedServicePanel";
 import { formatOperationOrigin } from "./unplanned-helpers";
 
@@ -72,12 +72,6 @@ export function OperationDetailView({
 
   const service = detailQuery.data;
 
-  const recentEventsQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "operations", "events", serviceId, 1),
-    queryFn: ({ signal }) => operationsApi.getServiceEvents(membership, serviceId, 1, signal),
-    enabled: Boolean(service?.type === "excursion" && service.route_changed && !service.closed),
-  });
-
   const handleMutationCompleted = useCallback(
     (updated: OperationService) => {
       setActiveAction(null);
@@ -105,11 +99,15 @@ export function OperationDetailView({
   if (detailQuery.isError && isNotFoundError(detailQuery.error)) {
     return (
       <div className="business-page">
-        <StatePanel
-          kind="empty"
-          title={es.operations.notFoundTitle}
-          description={es.operations.notFoundDescription}
-        />
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">{es.operations.eyebrow}</p>
+            <h1 ref={headingRef} tabIndex={-1}>
+              {es.operations.notFoundTitle}
+            </h1>
+          </div>
+        </div>
+        <StatePanel kind="empty" title={es.operations.notFoundDescription} />
         <div className="actions">
           <Link to="/app/operaciones" className="button-link">
             <ArrowLeft aria-hidden="true" />
@@ -144,10 +142,6 @@ export function OperationDetailView({
   }
 
   const isExcursion = service.type === "excursion";
-  const pendingChange = isExcursion
-    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
-    : null;
-  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
   const canStartNow =
     service.execution_status === "pending" &&
@@ -241,18 +235,21 @@ export function OperationDetailView({
           <div className="conflict-banner-body">
             <AlertTriangle aria-hidden="true" />
             <div>
-              <p className="state-title">{es.operations.routeChangedBannerTitle}</p>
+              <p className="state-title">
+                {service.origin !== "reservation"
+                  ? es.operations.routeChangedBannerTitleUnplanned
+                  : es.operations.routeChangedBannerTitle}
+              </p>
               <p>
                 {isExcursion
                   ? es.operations.routeChangedBannerDescriptionExcursion
                   : es.operations.routeChangedBannerDescription}
               </p>
-              {supplierChangedInReservation && (
-                <p className="help">{es.operations.routeChangedSupplierNotice}</p>
-              )}
-              {pendingChange && !pendingChange.complete && (
-                <p className="help">{es.operations.routeChangedPartialNotice}</p>
-              )}
+              <PendingRouteChange
+                operationsApi={operationsApi}
+                membership={membership}
+                service={service}
+              />
             </div>
           </div>
           {canDispatch && (
