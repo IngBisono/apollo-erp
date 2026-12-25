@@ -1486,6 +1486,36 @@ textarea.input {
 .operation-indicator[aria-pressed="true"] .operation-indicator-label {
   font-weight: 600;
 }
+.finance-today {
+  display: grid;
+  gap: 12px;
+}
+.finance-today > * {
+  margin: 0;
+}
+.finance-today-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.finance-today-rate strong {
+  font-size: 26px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.finance-today-missing {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.finance-today-missing svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--error);
+}
 .operation-assignee-notes {
   flex: 1 1 100%;
   order: 1;

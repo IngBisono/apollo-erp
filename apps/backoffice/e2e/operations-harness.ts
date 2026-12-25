@@ -2,15 +2,24 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
-import { NOW, opsMembership, type UnplannedBackend } from "./unplanned-fixture";
+import { NOW, opsMembership } from "./unplanned-fixture";
 
-export async function start(page: Page, backend: UnplannedBackend, path: string) {
+type Backend = {
+  handle(method: string, url: URL, body: unknown): { status: number; body: unknown };
+};
+
+export async function start(
+  page: Page,
+  backend: Backend,
+  path: string,
+  { membershipId = opsMembership.id, now = NOW } = {},
+) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.clock.install({ time: new Date(NOW) });
+  await page.clock.install({ time: new Date(now) });
   // As wide as the fallback font of the CI, so that an overflow shows up here first.
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
@@ -24,7 +33,7 @@ export async function start(page: Page, backend: UnplannedBackend, path: string)
     const reply = backend.handle(
       request.method(),
       new URL(request.url()),
-      request.method() === "POST" ? request.postDataJSON() : null,
+      request.method() === "GET" ? null : request.postDataJSON(),
     );
     await route.fulfill({
       status: reply.status,
@@ -35,12 +44,17 @@ export async function start(page: Page, backend: UnplannedBackend, path: string)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(path);
   const profile = page.getByLabel("Perfil disponible");
-  if (await profile.isVisible()) await profile.selectOption(opsMembership.id);
+  if (await profile.isVisible()) await profile.selectOption(membershipId);
   return errors;
 }
 
-export async function inspect(page: Page, name: string, modal = false) {
-  for (const width of [1440, 1280, 390]) {
+export async function inspect(
+  page: Page,
+  name: string,
+  modal = false,
+  widths: readonly number[] = [1440, 1280, 390],
+) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     const overflow = await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll('[role="alertdialog"]')].map(
