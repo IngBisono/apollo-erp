@@ -22,7 +22,7 @@ interface EntryStore
     /**
      * Links and seals a posted move. The database verifies it here and freezes it from this point.
      *
-     * @param  array{id: string, move_id: int, number: string, journal: string, branch_id: ?string, entry_date: string, currency: string, rate_id: ?string, rate: ?string, reverses_entry_id?: string}  $entry
+     * @param  array{id: string, move_id: int, number: string, journal: string, branch_id: ?string, entry_date: string, currency: string, rate_id: ?string, rate: ?string, reverses_entry_id?: string, receipt_entry_id?: string, invoice_entry_id?: string}  $entry
      */
     public function seal(string $operator, array $entry): void;
 
