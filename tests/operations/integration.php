@@ -1996,6 +1996,18 @@ $setStatus($editable['reservation'], 5, ReservationStatus::Cancelled);
 check($operations->findService($follower['id'])['closed_cause'] === 'reservation_cancelled' && $operations->findService($follower['id'])['attention'] === [], 'Cancelling withdraws the linked service');
 $conflicts(fn () => $regularize($operations->findService($follower['id']), 'investigating'), 'invalid_transition', 'A cancelled reservation keeps its link');
 
+// The review is only asked for when what was dispatched differs from the reservation, and names each difference.
+foreach ([[null, []], ['AA901', ['flight']]] as [$declaredFlight, $differs]) {
+    $same = $bookMission('2032-01-27T22:00:00-04:00');
+    $dispatched = $declare(['scheduledAt' => '2032-01-27T22:00:00-04:00', 'leadName' => 'Titular Ops', 'flight' => $declaredFlight ?? 'AA900']);
+    $dispatched = $operations->assign($dispatched['mission_id'], (string) Str::uuid(), 1, opsSpareFleet(), null);
+    $dispatched = $regularize($dispatched, 'regularized', $same['route_id']);
+    $lastEvent = $operations->events($dispatched['id'], 1)['data'][0];
+    check($dispatched['planning_status'] === 'assigned' && $dispatched['route_changed'] === ($differs !== [])
+        && $lastEvent['event_type'] === ($differs === [] ? 'assigned' : 'route_changed') && $lastEvent['changed_fields'] === $differs,
+        'Linking an assigned service asks for a review only of what differs');
+}
+
 $twoRoutesId = (string) Str::uuid();
 $twoRoutes = $reservations->apply($lifecycleCommand($twoRoutesId, 0, [[null, '2032-01-27T20:00:00-04:00'], [null, '2032-01-27T21:00:00-04:00']]));
 [$stays, $removed] = array_column($twoRoutes['routes'], 'id');

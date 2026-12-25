@@ -61,9 +61,7 @@ import {
   buildUnassignCommandBody,
   computeNoShowWaitMinutes,
   emptyNoShowContactAttempt,
-  findPendingRouteChangeEvent,
   formatOperationAssignmentSummary,
-  formatOperationChangedFields,
   formatOperationDateHeading,
   formatOperationDateTime,
   formatOperationExcursionPickupSummary,
@@ -81,6 +79,7 @@ import {
   validateReasonDraft,
   validateRouteReviewDraft,
 } from "./operations-helpers";
+import { PendingRouteChange } from "./PendingRouteChange";
 
 export type OperationActionRequest =
   | { kind: "assign"; serviceId: string }
@@ -1661,7 +1660,11 @@ function AssignActionForm({
           aria-describedby={errors.reason ? reasonErrorId : undefined}
           {...register("reason")}
         />
-        <p className="help">{es.operations.dialogs.reasonHint}</p>
+        <p className="help">
+          {effectiveRequireReason
+            ? es.operations.dialogs.reasonHint
+            : es.operations.dialogs.reasonOptionalHint}
+        </p>
         {errors.reason && (
           <p id={reasonErrorId} className="field-error" role="alert">
             {errors.reason.message}
@@ -1741,17 +1744,6 @@ function RouteReviewActionForm({
           vehicleLabel: baseService.assignment.vehicle_label,
         }
       : null;
-
-  const recentEventsQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "operations", "events", initialService.id, 1),
-    queryFn: ({ signal }) =>
-      operationsApi.getServiceEvents(membership, initialService.id, 1, signal),
-    enabled: isExcursion,
-  });
-  const pendingChange = isExcursion
-    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
-    : null;
-  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
   const resourcesQuery = useQuery<OperationMissionResources>({
     queryKey: scopedQueryKey(membership, "operations", "resources", baseService.mission_id),
@@ -1988,19 +1980,13 @@ function RouteReviewActionForm({
       }
       className="story-stack"
     >
-      {isExcursion && pendingChange && (
+      {baseService.route_changed && (
         <div className="status lab-notice" role="status">
-          <p className="state-title">
-            {pendingChange.complete
-              ? formatOperationChangedFields(pendingChange.changed_fields, "excursion")
-              : pendingChange.changed_fields.length > 0
-                ? es.operations.routeChangedPartialSummary(
-                    formatOperationChangedFields(pendingChange.changed_fields, "excursion"),
-                  )
-                : es.operations.routeChangedPartialEmpty}
-          </p>
-          {!pendingChange.complete && <p>{es.operations.routeChangedPartialNotice}</p>}
-          {supplierChangedInReservation && <p>{es.operations.routeChangedSupplierNotice}</p>}
+          <PendingRouteChange
+            operationsApi={operationsApi}
+            membership={membership}
+            service={baseService}
+          />
         </div>
       )}
 
@@ -2076,7 +2062,11 @@ function RouteReviewActionForm({
           aria-describedby={errors.reason ? reasonErrorId : undefined}
           {...register("reason")}
         />
-        <p className="help">{es.operations.dialogs.reasonHint}</p>
+        <p className="help">
+          {requiresOverlapAcceptance
+            ? es.operations.dialogs.reasonHint
+            : es.operations.dialogs.reasonOptionalHint}
+        </p>
         {errors.reason && (
           <p id={reasonErrorId} className="field-error" role="alert">
             {errors.reason.message}
@@ -2117,7 +2107,6 @@ const reasonAllowedFields = new Set<keyof ReasonFormValues>(["reason"]);
 const reasonFieldAliases: Readonly<Record<string, keyof ReasonFormValues>> = { reason: "reason" };
 
 function SimpleReasonCommandForm({
-  kind,
   initialService,
   operationsApi,
   membership,
@@ -2128,10 +2117,8 @@ function SimpleReasonCommandForm({
   sendCommand,
   onSuccess,
   onCancel,
-  onSwitchToAssign,
   onPendingChange,
 }: {
-  kind: Exclude<OperationActionRequest["kind"], "assign" | "no_show">;
   initialService: OperationService;
   operationsApi: OperationsApi;
   membership: Membership;
@@ -2145,7 +2132,6 @@ function SimpleReasonCommandForm({
   ) => Promise<OperationService>;
   onSuccess: (updated: OperationService) => void;
   onCancel: () => void;
-  onSwitchToAssign?: () => void;
   onPendingChange: (pending: boolean) => void;
 }) {
   const [baseService, setBaseService] = useState(initialService);
@@ -2154,19 +2140,6 @@ function SimpleReasonCommandForm({
   const reasonId = useId();
   const reasonErrorId = useId();
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
-  const isExcursion = baseService.type === "excursion";
-
-  const recentEventsQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "operations", "events", initialService.id, 1),
-    queryFn: ({ signal }) =>
-      operationsApi.getServiceEvents(membership, initialService.id, 1, signal),
-    enabled: kind === "route_review" && isExcursion,
-  });
-  const pendingChange =
-    kind === "route_review" && isExcursion
-      ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
-      : null;
-  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
   const controller = useServerValidatedForm<
     ReasonFormValues,
@@ -2238,22 +2211,6 @@ function SimpleReasonCommandForm({
       }
       className="story-stack"
     >
-      {kind === "route_review" && isExcursion && pendingChange && (
-        <div className="status lab-notice" role="status">
-          <p className="state-title">
-            {pendingChange.complete
-              ? formatOperationChangedFields(pendingChange.changed_fields, "excursion")
-              : pendingChange.changed_fields.length > 0
-                ? es.operations.routeChangedPartialSummary(
-                    formatOperationChangedFields(pendingChange.changed_fields, "excursion"),
-                  )
-                : es.operations.routeChangedPartialEmpty}
-          </p>
-          {!pendingChange.complete && <p>{es.operations.routeChangedPartialNotice}</p>}
-          {supplierChangedInReservation && <p>{es.operations.routeChangedSupplierNotice}</p>}
-        </div>
-      )}
-
       <OperationServiceSummary service={baseService} includeAssignment />
 
       <div className="field">
@@ -2273,7 +2230,11 @@ function SimpleReasonCommandForm({
           aria-describedby={errors.reason ? reasonErrorId : undefined}
           {...register("reason")}
         />
-        <p className="help">{es.operations.dialogs.reasonHint}</p>
+        <p className="help">
+          {requireReason
+            ? es.operations.dialogs.reasonHint
+            : es.operations.dialogs.reasonOptionalHint}
+        </p>
         {errors.reason && (
           <p id={reasonErrorId} className="field-error" role="alert">
             {errors.reason.message}
@@ -2285,13 +2246,6 @@ function SimpleReasonCommandForm({
         <Button onClick={onCancel} disabled={pending}>
           {es.patterns.dialog.defaultCancel}
         </Button>
-        {kind === "route_review" && onSwitchToAssign && (
-          <Button onClick={onSwitchToAssign} disabled={pending}>
-            {isExcursion
-              ? es.operations.actions.changeSupplier
-              : es.operations.actions.changeAssignment}
-          </Button>
-        )}
         <Button
           type="submit"
           variant={dangerTone ? "default" : "primary"}
@@ -2993,7 +2947,6 @@ export function OperationActionDialogHost({
             return (
               <SimpleReasonCommandForm
                 key={formKey}
-                kind="unassign"
                 initialService={freshService}
                 operationsApi={operationsApi}
                 membership={membership}
@@ -3074,7 +3027,6 @@ export function OperationActionDialogHost({
           return (
             <SimpleReasonCommandForm
               key={formKey}
-              kind={action.kind}
               initialService={freshService}
               operationsApi={operationsApi}
               membership={membership}
