@@ -1,0 +1,163 @@
+import { expect, test } from "@playwright/test";
+import {
+  createFinanceBackend,
+  exchangeRate,
+  FINANCE_NOW,
+  financeFailure,
+  financeMembership,
+  unusedRate,
+  usedRate,
+} from "./finance-fixture";
+import { inspect, start } from "./operations-harness";
+
+const WIDTHS = [1440, 360];
+const finance = { membershipId: financeMembership().id, now: FINANCE_NOW };
+
+test("daily rate: missing, proposed, approved, frozen and its history", async ({ page }) => {
+  const backend = createFinanceBackend();
+  const errors = await start(page, backend, "/app/finanzas", finance);
+  const today = page.getByRole("region", { name: /^Hoy, / });
+  await expect(today.getByText(/Falta la tasa de hoy/)).toBeVisible();
+  await expect(page).toHaveTitle("Tasa del dólar · Apollo Backoffice");
+  await inspect(page, "tasas-falta-hoy", false, WIDTHS);
+
+  // By keyboard, from the button to the saved rate.
+  await today.getByRole("button", { name: "Proponer la tasa de hoy" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Proponer una tasa" })).toBeFocused();
+  await page.getByLabel("Pesos por dólar").fill("61,12");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Pesos por dólar")).toBeFocused();
+  await inspect(page, "tasas-proponer-error", false, WIDTHS);
+  await page.getByLabel("Pesos por dólar").fill("61.12345678");
+  await page.keyboard.press("Enter");
+  await expect(today.getByText("RD$ 61.12345678")).toBeVisible();
+  await expect(today.getByText(/falta aprobarla/)).toBeVisible();
+  await inspect(page, "tasas-propuesta", false, WIDTHS);
+
+  await today.getByRole("button", { name: "Aprobar" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("RD$ 61.12345678");
+  await inspect(page, "tasas-aprobar", true, WIDTHS);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Aprobar" }).click();
+  await expect(page.getByText(/Se aprobó RD\$ 61.12345678/)).toBeVisible();
+  await expect(today.getByText("Aprobada")).toBeVisible();
+
+  const used = page.getByRole("row", { name: /24 dic 2026/ });
+  await used.getByRole("button", { name: "Corregir" }).click();
+  await expect(page.getByText(/ya se usó en un asiento/)).toBeVisible();
+  await inspect(page, "tasas-usada", false, WIDTHS);
+  await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(used.getByRole("button", { name: "Corregir" })).toBeFocused();
+
+  await page
+    .getByRole("row", { name: /25 dic 2026/ })
+    .getByRole("button", { name: "Historial" })
+    .click();
+  await expect(page.getByText("Propuesta: RD$ 61.12345678")).toBeVisible();
+  await inspect(page, "tasas-historial", false, WIDTHS);
+
+  await page.getByLabel("Desde").fill("2026-12-24");
+  await expect(page).toHaveURL(/\/app\/finanzas\?from=2026-12-24$/);
+  await expect(page.getByRole("row", { name: /23 dic 2026/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a rate changed by someone else keeps what was typed", async ({ page }) => {
+  const backend = createFinanceBackend({ rates: [exchangeRate(), usedRate, unusedRate] });
+  await start(page, backend, "/app/finanzas", finance);
+  const row = page.getByRole("row", { name: /25 dic 2026/ });
+  await row.getByRole("button", { name: "Corregir" }).click();
+  await page.getByLabel("Pesos por dólar").fill("61.5");
+  backend.beforeNextWrite(() => {
+    const index = backend.state.rates.findIndex((rate) => rate.id === exchangeRate().id);
+    backend.state.rates[index] = exchangeRate({ rate: "61.40000000", revision: 2 });
+    return undefined;
+  });
+  await page.getByRole("button", { name: "Guardar corrección" }).click();
+  await expect(page.getByText("El registro cambió mientras lo editabas")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "RD$ 61.40000000" }).first()).toBeVisible();
+  await expect(page.getByLabel("Pesos por dólar")).toHaveValue("61.5");
+  await inspect(page, "tasas-conflicto", false, WIDTHS);
+});
+
+test("months: close, ask for a reopening and retry the same operation", async ({ page }) => {
+  const backend = createFinanceBackend();
+  await start(page, backend, "/app/finanzas", finance);
+  await page.getByRole("link", { name: "Meses contables" }).click();
+  await expect(page.getByRole("heading", { name: "Meses contables" })).toBeFocused();
+  await expect(page.getByText("Reapertura pedida: otra persona debe decidir")).toBeVisible();
+  await inspect(page, "meses-lista", false, WIDTHS);
+
+  await page.getByRole("button", { name: "Abrir mes" }).click();
+  await page.getByLabel("Mes", { exact: true }).fill("2027-01");
+  await inspect(page, "meses-abrir", false, WIDTHS);
+  await page.getByRole("button", { name: "Abrir mes" }).last().press("Enter");
+  await expect(page.getByRole("row", { name: /enero de 2027/ })).toBeVisible();
+
+  const december = page.getByRole("row", { name: /diciembre de 2026/ });
+  const dialog = page.getByRole("alertdialog");
+  await december.getByRole("button", { name: "Cerrar mes" }).click();
+  await expect(dialog).toContainText("Nadie podrá registrar movimientos");
+  await inspect(page, "meses-cerrar", true, WIDTHS);
+  await page.keyboard.press("Escape");
+  await expect(december.getByRole("button", { name: "Cerrar mes" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Cerrar mes" }).click();
+  await expect(december.getByText("Cerrado")).toBeVisible();
+
+  await december.getByRole("button", { name: "Pedir reapertura" }).click();
+  await expect(dialog.getByLabel("Motivo")).toBeFocused();
+  await page.keyboard.type("Falta la factura de un proveedor");
+  backend.beforeNextWrite(() => "lose-reply");
+  await dialog.getByRole("button", { name: "Pedir reapertura" }).click();
+  await expect(dialog.getByText("Resultado incierto en el envío anterior")).toBeVisible();
+  await inspect(page, "meses-reapertura-incierta", true, WIDTHS);
+  await dialog.getByRole("button", { name: "Reintentar envío original" }).click();
+  await expect(page.getByText(/Se pidió la reapertura de diciembre de 2026/)).toBeVisible();
+  const [first, second] = backend.writes.slice(-2);
+  expect(second).toEqual(first);
+});
+
+test("empty, failing, read only, denied and dark", async ({ page }) => {
+  const backend = createFinanceBackend({
+    membership: financeMembership({ capabilities: ["finance.view"] }),
+    rates: [],
+    periods: [],
+    approvals: [],
+  });
+  const handle = backend.handle.bind(backend);
+  let failing = true;
+  backend.handle = (method, url, body) =>
+    failing && url.pathname.includes("/finance/")
+      ? financeFailure(503, "service_unavailable", "Servicio no disponible.")
+      : handle(method, url, body);
+  await start(page, backend, "/app/finanzas", finance);
+  await expect(page.getByText("No se pudo consultar la tasa de hoy")).toBeVisible();
+  await inspect(page, "tasas-error", false, WIDTHS);
+  failing = false;
+  // Each panel recovers on its own, and the first button stays until its answer arrives.
+  for (const name of [/^Hoy,/, "Tasas por día"]) {
+    await page.getByRole("region", { name }).getByRole("button", { name: "Reintentar" }).click();
+  }
+  await expect(page.getByText("Todavía no hay tasas")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Proponer/ })).toHaveCount(0);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "tasas-solo-lectura-oscuro", false, WIDTHS);
+  await page.getByRole("link", { name: "Meses contables" }).click();
+  await expect(page.getByText("Todavía no se ha abierto ningún mes")).toBeVisible();
+  await inspect(page, "meses-vacio-oscuro", false, WIDTHS);
+});
+
+test("without finance.view the section is not offered", async ({ page }) => {
+  const backend = createFinanceBackend({
+    membership: financeMembership({
+      profile: "reservations",
+      capabilities: ["reservations.view"],
+    }),
+  });
+  await start(page, backend, "/app/finanzas/meses", finance);
+  await expect(page.getByRole("heading", { name: "Sin permiso para esta sección" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Finanzas" })).toHaveCount(0);
+  expect(backend.requests).toEqual([]);
+  await inspect(page, "sin-permiso", false, WIDTHS);
+});

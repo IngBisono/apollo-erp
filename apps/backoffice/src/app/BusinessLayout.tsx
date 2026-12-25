@@ -9,6 +9,7 @@ import {
   PanelLeftOpen,
   Shield,
   Truck,
+  Wallet,
 } from "lucide-react";
 import {
   createContext,
@@ -61,6 +62,7 @@ const sectionIcons: Record<BusinessSectionId, typeof Home> = {
   catalog: BookOpen,
   reservations: CalendarCheck,
   operations: Truck,
+  finance: Wallet,
 };
 
 function matchesDesktopBreakpoint(): boolean {

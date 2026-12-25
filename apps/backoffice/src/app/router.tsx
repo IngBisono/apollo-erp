@@ -19,10 +19,13 @@ import {
   createDefaultOperationsUrlSearch,
   defaultCatalogUrlSearch,
   defaultFleetUrlSearch,
+  type FinanceListView,
+  type FinanceUrlSearch,
   type FleetUrlSearch,
   isPrivateReservationSearch,
   type OperationsUrlSearch,
   parseCatalogUrlSearch,
+  parseFinanceUrlSearch,
   parseFleetUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
@@ -30,12 +33,14 @@ import {
   parseUnplannedUrlSearch,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
+  serializeFinanceUrlSearch,
   serializeFleetUrlSearch,
   serializeReservationsRouteSearch,
   serializeUnplannedUrlSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
+import type { FinancePageView } from "./pages/FinancePage";
 import { HomePage } from "./pages/HomePage";
 import type { OperationsPageView } from "./pages/OperationsPage";
 import type { ReservationsPageView } from "./pages/ReservationsPage";
@@ -51,6 +56,10 @@ const ReservationsPage = lazy(() =>
 
 const OperationsPage = lazy(() =>
   import("./pages/OperationsPage").then((module) => ({ default: module.OperationsPage })),
+);
+
+const FinancePage = lazy(() =>
+  import("./pages/FinancePage").then((module) => ({ default: module.FinancePage })),
 );
 
 type RouterContext = {
@@ -239,6 +248,30 @@ function OperationsFleetRouteView({
       })}
     />
   );
+}
+
+function FinanceRouteView({
+  authGateway,
+  view,
+}: {
+  authGateway: AuthGateway;
+  view: FinancePageView;
+}) {
+  return (
+    <Suspense fallback={<StatePanel kind="loading" title={es.patterns.table.defaultLoading} />}>
+      <FinancePage authGateway={authGateway} view={view} />
+    </Suspense>
+  );
+}
+
+/** Anything the finance lists do not filter by is dropped from the address. */
+function financeSearchOptions<TView extends FinanceListView>(view: TView) {
+  const middleware: SearchMiddleware<FinanceUrlSearch<TView>> = ({ search, next }) =>
+    serializeFinanceUrlSearch(view, parseFinanceUrlSearch(view, next(search))) as never;
+  return {
+    validateSearch: (search: Record<string, unknown>) => parseFinanceUrlSearch(view, search),
+    search: { middlewares: [middleware] },
+  };
 }
 
 export function createBusinessRouter(options: {
@@ -440,6 +473,48 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeRatesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas",
+    ...financeSearchOptions("rates"),
+    component: function FinanceRatesRouteComp() {
+      const search = financeRatesRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "rates",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financePeriodsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/meses",
+    ...financeSearchOptions("periods"),
+    component: function FinancePeriodsRouteComp() {
+      const search = financePeriodsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "periods",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/meses", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
   const catchAllRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/$",
@@ -461,6 +536,8 @@ export function createBusinessRouter(options: {
       operationsDriversRoute,
       operationsVehiclesRoute,
       operationsDetailRoute,
+      financeRatesRoute,
+      financePeriodsRoute,
       catchAllRoute,
     ]),
   ]);
