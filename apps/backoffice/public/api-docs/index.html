@@ -2306,7 +2306,15 @@ pre {
 <h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
 <p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
 <p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Includes pricing zones, exact places and the tourism profiles of canonical partners. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
-<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
+<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listFinanceExchangeRates"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates</a></li>
+<li><a href="#proposeFinanceExchangeRate"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates</a></li>
+<li><a href="#getFinanceExchangeRate"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates/{id}</a></li>
+<li><a href="#reviseFinanceExchangeRate"><span class="api-method">PATCH</span> /api/apollo/v1/finance/exchange-rates/{id}</a></li>
+<li><a href="#approveFinanceExchangeRate"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates/{id}/approval</a></li>
+<li><a href="#getFinanceExchangeRateHistory"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates/{id}/history</a></li>
+<li><a href="#listFinanceEntries"><span class="api-method">GET</span> /api/apollo/v1/finance/entries</a></li>
+<li><a href="#getFinanceEntry"><span class="api-method">GET</span> /api/apollo/v1/finance/entries/{id}</a></li>
+<li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#createExcursion"><span class="api-method">POST</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#getExcursion"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}</a></li>
 <li><a href="#reviseExcursion"><span class="api-method">PATCH</span> /api/apollo/v1/excursions/{id}</a></li>
@@ -2419,6 +2427,400 @@ pre {
 <li><a href="#getMfaRecoveryState"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</a></li>
 <li><a href="#authorizeMfaRecovery"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</a></li>
 <li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
+<section class="api-operation" aria-labelledby="listFinanceExchangeRates">
+<h2 id="listFinanceExchangeRates" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates</h2>
+<p><code>listFinanceExchangeRates</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Rates of the operator, newest day first, up to 25 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;proposed&quot;,
+        &quot;approved&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Filter by status.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRatePage">FinanceExchangeRatePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Daily rates&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRatePage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="proposeFinanceExchangeRate">
+<h2 id="proposeFinanceExchangeRate" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates</h2>
+<p><code>proposeFinanceExchangeRate</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury in a membership without branch. There is one rate per day; another proposal for the same day is a conflict. The operation id becomes the record id. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateCreate">FinanceExchangeRateCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateResponse">FinanceExchangeRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Proposed rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceExchangeRate">
+<h2 id="getFinanceExchangeRate" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates/{id}</h2>
+<p><code>getFinanceExchangeRate</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateResponse">FinanceExchangeRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Daily rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseFinanceExchangeRate">
+<h2 id="reviseFinanceExchangeRate" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/finance/exchange-rates/{id}</h2>
+<p><code>reviseFinanceExchangeRate</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury in a membership without branch. The rate returns to proposed and needs approval again. A rate already used by an entry is a conflict. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateRevision">FinanceExchangeRateRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateResponse">FinanceExchangeRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Corrected rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="approveFinanceExchangeRate">
+<h2 id="approveFinanceExchangeRate" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates/{id}/approval</h2>
+<p><code>approveFinanceExchangeRate</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury in a membership without branch. Only an approved rate can value an entry of its day. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceApproval">FinanceApproval</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApproval&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateResponse">FinanceExchangeRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Approved rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceExchangeRateHistory">
+<h2 id="getFinanceExchangeRateHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates/{id}/history</h2>
+<p><code>getFinanceExchangeRateHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Append-only changes, newest first, up to 25 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateHistoryPage">FinanceExchangeRateHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Rate changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceEntries">
+<h2 id="listFinanceEntries" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/entries</h2>
+<p><code>listFinanceEntries</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Entries posted by Apollo in the AureusERP ledger, newest first, up to 25 items per page. A membership with a branch only reads the entries of that branch. Internal record without fiscal value.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;journal&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z][a-z0-9_]{1,39}$&quot;
+    },
+    &quot;description&quot;: &quot;Filter by journal role.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceEntryPage">FinanceEntryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Posted entries&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceEntry">
+<h2 id="getFinanceEntry" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/entries/{id}</h2>
+<p><code>getFinanceEntry</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. An entry of another operator, or of another branch for a membership with a branch, returns the same 404 as a missing one. Posted entries never change.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceEntryResponse">FinanceEntryResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Posted entry&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntryResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listExcursions">
 <h2 id="listExcursions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions</h2>
 <p><code>listExcursions</code> · Sesión autenticada</p>
@@ -8627,6 +9029,441 @@ pre {
   }
 }</code></pre></details></div></section>
 <section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-FinanceExchangeRate" tabindex="-1"><details><summary>FinanceExchangeRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;rate_date&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;status&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;rate_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;const&quot;: &quot;USD&quot;
+    },
+    &quot;rate&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;,
+      &quot;description&quot;: &quot;Pesos per dollar with eight exact decimals.&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;proposed&quot;,
+        &quot;approved&quot;
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRateResponse" tabindex="-1"><details><summary>FinanceExchangeRateResponse</summary><p>Referencias: <a href="#schemas-FinanceExchangeRate">FinanceExchangeRate</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRateResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRate&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRatePage" tabindex="-1"><details><summary>FinanceExchangeRatePage</summary><p>Referencias: <a href="#schemas-FinanceExchangeRate">FinanceExchangeRate</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRatePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRate&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRateCreate" tabindex="-1"><details><summary>FinanceExchangeRateCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRateCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;rate_date&quot;,
+    &quot;rate&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;rate_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Accounting day in America/Santo_Domingo.&quot;
+    },
+    &quot;rate&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,8})?$&quot;,
+      &quot;description&quot;: &quot;Pesos per dollar, above zero and with up to eight decimals. A number is rejected.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRateRevision" tabindex="-1"><details><summary>FinanceExchangeRateRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRateRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;rate&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;rate&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,8})?$&quot;,
+      &quot;description&quot;: &quot;Pesos per dollar, above zero and with up to eight decimals. A number is rejected.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceApproval" tabindex="-1"><details><summary>FinanceApproval</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceApproval: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRateChange" tabindex="-1"><details><summary>FinanceExchangeRateChange</summary><p>Referencias: <a href="#schemas-FinanceExchangeRate">FinanceExchangeRate</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRateChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;action&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;action&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;proposed&quot;,
+        &quot;revised&quot;,
+        &quot;approved&quot;
+      ]
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRate&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRate&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceExchangeRateHistoryPage" tabindex="-1"><details><summary>FinanceExchangeRateHistoryPage</summary><p>Referencias: <a href="#schemas-FinanceExchangeRateChange">FinanceExchangeRateChange</a></p>
+<pre tabindex="0" aria-label="FinanceExchangeRateHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntryLine" tabindex="-1"><details><summary>FinanceEntryLine</summary>
+<pre tabindex="0" aria-label="FinanceEntryLine: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;account&quot;,
+    &quot;label&quot;,
+    &quot;debit&quot;,
+    &quot;credit&quot;,
+    &quot;amount&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;account&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;role&quot;,
+        &quot;code&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;role&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z][a-z0-9_]{1,39}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;code&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        }
+      }
+    },
+    &quot;label&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;debit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,10})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos.&quot;
+    },
+    &quot;credit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,10})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos.&quot;
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Currency of the entry. Negative on the credit side.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntry" tabindex="-1"><details><summary>FinanceEntry</summary><p>Referencias: <a href="#schemas-FinanceEntryLine">FinanceEntryLine</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceEntry: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;number&quot;,
+    &quot;journal&quot;,
+    &quot;branch_id&quot;,
+    &quot;entry_date&quot;,
+    &quot;currency&quot;,
+    &quot;rate_id&quot;,
+    &quot;rate&quot;,
+    &quot;description&quot;,
+    &quot;lines&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;journal&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z][a-z0-9_]{1,39}$&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;entry_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Approved rate of the entry date. Null for an entry in pesos.&quot;
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;,
+          &quot;description&quot;: &quot;Pesos per dollar with eight exact decimals.&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;description&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;lines&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 2,
+      &quot;maxItems&quot;: 500,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntryLine&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntryResponse" tabindex="-1"><details><summary>FinanceEntryResponse</summary><p>Referencias: <a href="#schemas-FinanceEntry">FinanceEntry</a></p>
+<pre tabindex="0" aria-label="FinanceEntryResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntry&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntryPage" tabindex="-1"><details><summary>FinanceEntryPage</summary><p>Referencias: <a href="#schemas-FinanceEntry">FinanceEntry</a></p>
+<pre tabindex="0" aria-label="FinanceEntryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntry&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-ExcursionSeasonInput" tabindex="-1"><details><summary>ExcursionSeasonInput</summary>
 <pre tabindex="0" aria-label="ExcursionSeasonInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,

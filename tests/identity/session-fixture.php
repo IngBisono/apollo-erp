@@ -31,6 +31,9 @@ if (in_array($action, ['catalog-fixtures', 'catalog-verify-move', 'catalog-limit
 if (in_array($action, ['parties-seed', 'parties-archive', 'parties-check-privacy'], true)) {
     require dirname(__DIR__).'/parties/fixture.php';
 }
+if ($action === 'finance-seed') {
+    require dirname(__DIR__).'/finance/fixture.php';
+}
 if ($action === 'rates-legacy-history') {
     require dirname(__DIR__).'/rates/fixture.php';
 }

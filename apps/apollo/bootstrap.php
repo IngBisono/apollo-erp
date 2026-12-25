@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use Apollo\Catalog\CatalogServiceProvider;
 use Apollo\Excursions\ExcursionsServiceProvider;
+use Apollo\Finance\FinanceServiceProvider;
 use Apollo\Identity\IdentityServiceProvider;
 use Apollo\Operations\OperationsServiceProvider;
 use Apollo\Parties\PartiesServiceProvider;
@@ -21,6 +22,7 @@ $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 $loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
 $loader->addPsr4('Apollo\\Operations\\', $root.'/modules/Apollo/Operations/src');
+$loader->addPsr4('Apollo\\Finance\\', $root.'/modules/Apollo/Finance/src');
 
 $app = require $root.'/apps/core/bootstrap/app.php';
 $runtime = getenv('APOLLO_RUNTIME_CONTEXT');
@@ -35,5 +37,6 @@ $app->register(PartiesServiceProvider::class);
 $app->register(RatesServiceProvider::class);
 $app->register(ReservationsServiceProvider::class);
 $app->register(OperationsServiceProvider::class);
+$app->register(FinanceServiceProvider::class);
 
 return $app;

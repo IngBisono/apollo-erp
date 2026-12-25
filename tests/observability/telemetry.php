@@ -66,6 +66,12 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups/priva
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/availability', 'POST') === 'other');
+foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/private', 'PATCH exchange-rates/private',
+    'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'GET entries/private'] as $endpoint) {
+    [$method, $path] = explode(' ', $endpoint);
+    telemetryCheck(RedMetrics::route('api/apollo/v1/finance/'.$path, $method) === 'catalog');
+}
+telemetryCheck(RedMetrics::route('api/apollo/v1/finance/entries', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/events', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'GET') === 'catalog');

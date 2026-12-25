@@ -94,8 +94,8 @@ test('verify-session-auth rejects invalid explicit timeout before touching Docke
   );
 });
 
-test('operations and reservations launchers give verify-session-auth 30 minutes internally with a higher parent guard', () => {
-  for (const script of ['scripts/verify-operations.mjs', 'scripts/verify-reservations.mjs']) {
+test('finance, operations and reservations launchers give verify-session-auth 30 minutes internally with a higher parent guard', () => {
+  for (const script of ['scripts/verify-finance.mjs', 'scripts/verify-operations.mjs', 'scripts/verify-reservations.mjs']) {
     const source = readFileSync(resolve(root, script), 'utf8');
     assert.match(source, /1_800_000/);
     assert.match(source, /APOLLO_SESSION_TIMEOUT_MS:\s*String\(timeoutMs\)/);

@@ -181,6 +181,9 @@ node scripts/verify-excursions.mjs integration
 node scripts/verify-operations.mjs unit
 node scripts/verify-operations.mjs quality
 node scripts/verify-operations.mjs integration
+node scripts/verify-finance.mjs unit
+node scripts/verify-finance.mjs quality
+node scripts/verify-finance.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs
 node scripts/verify-identity-maintenance.mjs unit
 node scripts/verify-identity-maintenance.mjs quality

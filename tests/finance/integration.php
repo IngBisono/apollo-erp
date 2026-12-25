@@ -1,0 +1,318 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Finance\Application\Entries;
+use Apollo\Finance\Application\ExchangeRates;
+use Apollo\Finance\Application\FinanceConflict;
+use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\PostEntry;
+use Apollo\Finance\Domain\BusinessDate;
+use Apollo\Finance\Domain\EntryDraft;
+use Apollo\Finance\Domain\EntryLine;
+use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Infrastructure\Aureus\BoundCompanyContext;
+use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+use Webkul\Account\AccountManager;
+use Webkul\Account\Models\Move;
+use Webkul\Account\Models\MoveLine;
+use Webkul\Security\Models\User;
+
+require dirname(__DIR__).'/identity/support.php';
+require dirname(__DIR__).'/core/postgres-contention.php';
+require __DIR__.'/support.php';
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+set_exception_handler(function (Throwable $error): void {
+    $site = basename($error->getFile()) === 'support.php' ? $error->getTrace()[0] : [];
+    fwrite(STDERR, 'Finance fixture: '.$error::class.' at '.basename($site['file'] ?? $error->getFile()).':'.($site['line'] ?? $error->getLine())
+        .' '.Str::limit($error->getMessage(), 600).PHP_EOL);
+    exit(1);
+});
+check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-') &&
+    DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable PostgreSQL required');
+
+const OPERATOR = 'operator-finance-fixture';
+const OTHER_OPERATOR = 'operator-finance-other';
+const WRITE = ['finance.view', 'finance.invoice', 'finance.treasury'];
+
+$input = isset($argv[1]) ? json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR) : [];
+$user = $input['user'] ?? (int) User::withoutEvents(fn () => User::query()->forceCreate([
+    'name'     => 'Synthetic finance actor', 'email' => Str::uuid().'@example.invalid',
+    'password' => Hash::make(Str::random(32)), 'is_active' => true,
+])->getKey());
+$member = static fn (string $operator, ?string $branch = null, array $capabilities = WRITE, ?string $membership = null): AuthorizedActor => new AuthorizedActor($user,
+    $membership ?? 'a518f09e-fe26-4bd0-90a9-be1262486371', $operator, $branch, $capabilities);
+$session = new FinanceActor($member(OPERATOR));
+$app->instance(OperatorAccess::class, $session);
+$rates = $app->make(ExchangeRates::class);
+$post = $app->make(PostEntry::class);
+$entries = $app->make(Entries::class);
+$as = function (AuthorizedActor $actor, callable $work) use ($session): mixed {
+    $previous = $session->actor;
+    $session->actor = $actor;
+    try {
+        return $work();
+    } finally {
+        $session->actor = $previous;
+    }
+};
+$uuid = static fn (): string => (string) Str::uuid();
+$sale = static fn (string $date, string $currency, string $amount, ?string $branch = null, string $journal = 'sales', string $debit = 'receivable'): EntryDraft => new EntryDraft($journal,
+    BusinessDate::on($date), $currency, 'Venta sintética', [EntryLine::debit($debit, $amount, 'Total'), EntryLine::credit('income', $amount, 'Servicio')], $branch);
+
+if (isset($argv[1])) {
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $result = match ($argv[1]) {
+            'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
+            'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
+            'revise'  => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+        };
+    } catch (FinanceConflict) {
+        $result = ['conflict' => true];
+    }
+    echo json_encode($result, JSON_THROW_ON_ERROR);
+    exit;
+}
+
+/** The database refuses the change, whatever door it comes through. */
+$frozen = function (callable $write): void {
+    try {
+        DB::transaction($write);
+    } catch (Throwable $error) {
+        check($error instanceof QueryException && $error->getCode() === '23514', 'Unexpected refusal: '.$error::class.' '.$error->getMessage());
+
+        return;
+    }
+    check(false, 'A sealed record changed');
+};
+$ledgerState = static fn (): array => [
+    DB::table('accounts_account_moves')->count(), DB::table('accounts_account_move_lines')->count(), DB::table('apollo_finance_entries')->count(),
+    DB::table('apollo_finance_operations')->count(), DB::table('sequences')->orderBy('id')->get()->toJson(),
+];
+
+// Catalog: explicit, idempotent and tied to one company in pesos.
+$company = financeCompany('Synthetic finance company', 'DOP');
+$otherCompany = financeCompany('Synthetic other finance company', 'DOP');
+$dollars = financeCompany('Synthetic dollar company', 'USD');
+$provision = function (string $operator, int $company, array $branches): int {
+    config(['apollo.operator_id' => $operator]);
+
+    return Artisan::call('apollo:finance:provision', ['company' => (string) $company, '--branch' => $branches]);
+};
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00')), FinanceConflict::class);
+check($provision(OPERATOR, $dollars, []) === 1, 'A dollar company has no peso ledger');
+check($provision(OPERATOR, $company, ['Sucursal 1']) === 1 && DB::table('apollo_finance_books')->doesntExist(), 'Invalid branch');
+check($provision(OPERATOR, $company, ['branch-a']) === 0 && $provision(OTHER_OPERATOR, $otherCompany, ['branch-a']) === 0, 'Provisioned: '.Artisan::output());
+$catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('accounts_journals')->count(),
+    DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
+$before = $catalog();
+check($before === [18, 16, 9, 8], 'Minimum catalog: '.json_encode($before));
+check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
+check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 20, 13, 12], 'A new branch only adds its own');
+check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
+config(['apollo-finance.accounts.income.code' => '4999']);
+check($provision(OPERATOR, $company, []) === 0 && DB::table('accounts_accounts')->where('code', '4999')->count() === 1, 'The accountant can renumber an account');
+config(['apollo-finance.journals.sales.code' => 'XXX']);
+check($provision(OPERATOR, $company, []) === 1, 'The code of a journal is fixed');
+config(['apollo-finance.journals.sales.code' => 'VEN']);
+check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 22, 'Every code is marked as provisional');
+
+// Daily rate: one per day, approved apart, with history.
+$rateId = $uuid();
+$day = BusinessDate::on('2031-01-15');
+$proposed = $rates->propose($rateId, $day, new ExchangeRate('58.98765432'));
+check($proposed === ['id' => $rateId, 'rate_date' => '2031-01-15', 'currency' => 'USD', 'rate' => '58.98765432', 'status' => 'proposed', 'revision' => 1], 'Exact rate');
+check($rates->propose($rateId, $day, new ExchangeRate('58.98765432')) == $proposed, 'The retry returns the first answer');
+fails(fn () => $rates->propose($rateId, $day, new ExchangeRate('59')), FinanceConflict::class);
+fails(fn () => $rates->propose($uuid(), $day, new ExchangeRate('59')), FinanceConflict::class);
+fails(fn () => $as($member(OPERATOR, membership: $uuid()), fn () => $rates->propose($rateId, $day, new ExchangeRate('58.98765432'))), FinanceConflict::class);
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'USD', '100.00')), FinanceConflict::class);
+$approval = $uuid();
+$approved = $rates->approve($approval, $rateId, 1);
+check($approved['status'] === 'approved' && $approved['revision'] === 2 && $rates->approve($approval, $rateId, 1) == $approved, 'Approved once');
+fails(fn () => $rates->approve($uuid(), $rateId, 2), FinanceConflict::class);
+fails(fn () => $rates->approve($uuid(), $rateId, 1), FinanceConflict::class);
+check($rates->revise($uuid(), $rateId, 2, new ExchangeRate('59'))['status'] === 'proposed', 'A correction needs approval again');
+$rates->revise($uuid(), $rateId, 3, new ExchangeRate('58.98765432'));
+$rates->approve($uuid(), $rateId, 4);
+$history = $rates->history($rateId, 1)['data'];
+check(array_column($history, 'action') === ['approved', 'revised', 'revised', 'approved', 'proposed'] && $history[2]['after']['rate'] === '59.00000000'
+    && $history[0]['actor_name'] === 'Synthetic finance actor', 'Complete history');
+fails(fn () => $as($member(OTHER_OPERATOR), fn () => $rates->find($rateId)), FinanceNotFound::class);
+fails(fn () => $as($member(OTHER_OPERATOR), fn () => $rates->revise($uuid(), $rateId, 5, new ExchangeRate('1'))), FinanceNotFound::class);
+fails(fn () => $as($member(OPERATOR, 'branch-a'), fn () => $rates->approve($uuid(), $rateId, 5)), AccessDenied::class);
+fails(fn () => $as($member(OPERATOR, null, ['finance.view']), fn () => $rates->approve($uuid(), $rateId, 5)), AccessDenied::class);
+
+// Entries: pesos to the cent at the approved rate, and the number taken while posting.
+$state = $ledgerState();
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', null, 'unknown')), FinanceConflict::class);
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', null, 'sales', 'cash_dop')), FinanceConflict::class);
+fails(fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', 'branch-a', 'cash_usd', 'cash_usd')), FinanceConflict::class);
+fails(fn () => $post->post($uuid(), $sale('2031-01-16', 'USD', '1.00')), FinanceConflict::class);
+check($ledgerState() === $state, 'A refused entry leaves nothing behind, not even a used number');
+$dollarId = $uuid();
+$dollarDraft = new EntryDraft('sales', $day, 'USD', 'Quincena sintética', [EntryLine::debit('receivable', '100.00', 'Total'),
+    EntryLine::credit('income', '33.33', 'A'), EntryLine::credit('income', '33.33', 'B'), EntryLine::credit('income', '33.34', 'C')]);
+$dollar = $post->post($dollarId, $dollarDraft);
+check($dollar['rate'] === '58.98765432' && $dollar['rate_id'] === $rateId, 'The entry keeps its rate');
+check($post->post($dollarId, $dollarDraft) == $dollar && DB::table('apollo_finance_entries')->count() === 1, 'A retry posts nothing');
+fails(fn () => $post->post($dollarId, $sale('2031-01-15', 'USD', '100.00')), FinanceConflict::class);
+$read = $entries->find($dollarId);
+check($read['lines'][0]['debit'] === '5898.77' && array_sum(array_map(floatval(...), array_column($read['lines'], 'credit'))) === 5898.77
+    && array_column($read['lines'], 'amount') === ['100.00', '-33.33', '-33.33', '-33.34'], 'Exact pesos: '.json_encode($read['lines']));
+check($read['lines'][1]['account'] === ['role' => 'income', 'code' => '4999', 'name' => 'Ingresos por servicios'], 'Account of the entry');
+check(! array_key_exists('move_id', $read), 'The ledger id stays inside');
+fails(fn () => $rates->revise($uuid(), $rateId, 5, new ExchangeRate('60')), FinanceConflict::class);
+$frozen(fn () => DB::table('apollo_finance_exchange_rates')->where('id', $rateId)->update(['rate' => '60']));
+
+// Entries of two years alternate without repeating numbers. The yearly reset of AureusERP starts again from one.
+$numbers = array_map(fn (string $date): string => $post->post($uuid(), $sale($date, 'DOP', '10.00'))['number'],
+    ['2031-12-31', '2032-01-01', '2031-12-30', '2032-01-02', '2031-12-29']);
+check(count(array_unique($numbers)) === 5 && array_map(fn (string $number): string => substr($number, 0, 9), $numbers) ===
+    ['VEN/2031/', 'VEN/2032/', 'VEN/2031/', 'VEN/2032/', 'VEN/2031/'], 'Consecutive per year: '.json_encode($numbers));
+check((int) substr($numbers[4], 9) === (int) substr($numbers[0], 9) + 2 && (int) substr($numbers[3], 9) === (int) substr($numbers[1], 9) + 1, 'Without gaps');
+
+// The document, the entry and the number are saved or discarded together.
+$state = $ledgerState();
+fails(fn () => DB::transaction(function () use ($post, $sale, $uuid): void {
+    $post->post($uuid(), $sale('2031-01-15', 'USD', '10.00'));
+    throw new DomainException;
+}), DomainException::class);
+check($ledgerState() === $state, 'Joint rollback of Apollo, AureusERP and its sequence');
+
+// What AureusERP accepts on its own: this is why the adapter and the triggers exist.
+$accounting = $app->make(AccountManager::class);
+$own = fn (string $credit): Move => BoundCompanyContext::during($company, function () use ($company, $user, $credit, $accounting): Move {
+    $journal = DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->where('role', 'general')->value('journal_id');
+    $move = Move::query()->create(['move_type' => 'entry', 'state' => 'draft', 'journal_id' => $journal, 'company_id' => $company,
+        'currency_id'                          => DB::table('currencies')->where('name', 'DOP')->value('id'), 'creator_id' => $user, 'date' => '2031-01-15']);
+    foreach (['receivable' => ['100.00', '0.00'], 'income' => ['0.00', $credit]] as $role => [$debit, $value]) {
+        MoveLine::query()->create(['move_id' => $move->getKey(), 'name' => 'Directo', 'display_type' => 'product', 'currency_id' => $move->getAttribute('currency_id'),
+            'account_id'                     => DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', $role)->value('account_id'), 'creator_id' => $user,
+            'debit'                          => $debit, 'credit' => $value, 'balance' => (float) $debit - (float) $value, 'amount_currency' => (float) $debit - (float) $value]);
+    }
+
+    return $accounting->confirmMove($accounting->computeAccountMove($move->refresh()));
+});
+$seal = static fn (Move $move, array $changes = []): bool => DB::table('apollo_finance_entries')->insert([...['operator_id' => OPERATOR, 'id' => (string) Str::uuid(),
+    'move_id'                                                                                                               => $move->getKey(), 'number' => $move->getAttribute('name'), 'journal' => 'general', 'entry_date' => '2031-01-15', 'currency' => 'DOP'], ...$changes]);
+$unbalanced = $own('60.00');
+check(DB::table('accounts_account_moves')->where('id', $unbalanced->getKey())->value('state') === 'posted', 'AureusERP posts an unbalanced entry');
+$frozen(fn () => $seal($unbalanced));
+$balanced = $own('100.00');
+$frozen(fn () => $seal($balanced, ['operator_id' => OTHER_OPERATOR]));
+$frozen(fn () => $seal($balanced, ['entry_date' => '2031-01-14']));
+$frozen(fn () => $seal($balanced, ['number' => 'OTRO']));
+$frozen(fn () => $seal($balanced, ['journal' => 'sales']));
+$frozen(fn () => $seal($balanced, ['currency' => 'USD', 'rate_id' => $rateId, 'rate' => '58.98765432']));
+BoundCompanyContext::during($company, fn () => $accounting->resetToDraftMove($balanced->refresh()));
+check(DB::table('accounts_account_moves')->where('id', $balanced->getKey())->value('state') === 'draft', 'AureusERP returns a posted entry to draft');
+$frozen(fn () => $seal($balanced));
+
+// A sealed entry resists every door of AureusERP and direct SQL.
+$pesoId = $uuid();
+$post->post($pesoId, $sale('2031-01-15', 'DOP', '250.00'));
+$moveId = (int) DB::table('apollo_finance_entries')->where('id', $pesoId)->value('move_id');
+$sealed = BoundCompanyContext::during($company, fn () => Move::query()->findOrFail($moveId));
+$line = MoveLine::query()->withoutGlobalScopes()->where('move_id', $moveId)->orderBy('id')->firstOrFail();
+$snapshot = $entries->find($pesoId);
+$inside = fn (callable $work): Closure => fn () => BoundCompanyContext::during($company, $work);
+$frozen($inside(fn () => $sealed->refresh()->update(['date' => '2031-02-01'])));
+$frozen($inside(fn () => $line->refresh()->update(['debit' => 999])));
+$frozen($inside(fn () => $accounting->resetToDraftMove($sealed->refresh())));
+$frozen($inside(fn () => $accounting->cancelMove($sealed->refresh())));
+$frozen($inside(fn () => $line->refresh()->delete()));
+$frozen($inside(fn () => $sealed->refresh()->delete()));
+$frozen(fn () => DB::table('accounts_account_move_lines')->insert([...(array) DB::table('accounts_account_move_lines')->where('id', $line->getKey())->first(), 'id' => 999_999]));
+$frozen(fn () => DB::table('accounts_account_moves')->where('id', $moveId)->update(['state' => 'draft']));
+$frozen(fn () => DB::statement('TRUNCATE accounts_account_moves CASCADE'));
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_books', 'apollo_finance_accounts', 'apollo_finance_journals'] as $table) {
+    $frozen(fn () => DB::table($table)->update(['operator_id' => OPERATOR]));
+    $frozen(fn () => DB::table($table)->delete());
+}
+$frozen(fn () => DB::table('apollo_finance_exchange_rates')->delete());
+check($entries->find($pesoId) == $snapshot, 'The sealed entry is intact');
+
+// The balance of the account still moves: AureusERP matches a collection against the sealed sale.
+$collectionId = $uuid();
+$post->post($collectionId, new EntryDraft('cash_dop', $day, 'DOP', 'Cobro sintético',
+    [EntryLine::debit('cash_dop', '100.00', 'Efectivo'), EntryLine::credit('receivable', '100.00', 'Cobro')], 'branch-a'));
+$collectionMove = (int) DB::table('apollo_finance_entries')->where('id', $collectionId)->value('move_id');
+$receivable = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'receivable')->value('account_id');
+DB::transaction($inside(fn () => $accounting->reconcile(MoveLine::query()->whereIn('move_id', [$moveId, $collectionMove])->where('account_id', $receivable)->get())));
+check((float) DB::table('accounts_account_move_lines')->where('move_id', $moveId)->where('account_id', $receivable)->value('amount_residual') === 150.0,
+    'A partial collection lowers the open balance of a sealed entry');
+check($entries->find($pesoId) == $snapshot, 'Matching changes nothing else');
+
+// Operator, company and branch isolation.
+fails(fn () => $as($member(OTHER_OPERATOR), fn () => $entries->find($pesoId)), FinanceNotFound::class);
+check($as($member(OTHER_OPERATOR), fn () => $entries->list([], 1))['data'] === [], 'Another operator sees nothing');
+$branch = $member(OPERATOR, 'branch-a');
+fails(fn () => $as($branch, fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00', 'branch-b'))), AccessDenied::class);
+fails(fn () => $as($branch, fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00'))), AccessDenied::class);
+fails(fn () => $as($branch, fn () => $entries->find($pesoId)), FinanceNotFound::class);
+$post->post($uuid(), $sale('2031-01-15', 'DOP', '5.00', 'branch-b', 'cash_dop', 'cash_dop'));
+check(array_column($as($branch, fn () => $entries->list([], 1))['data'], 'id') === [$collectionId], 'A branch only sees its own');
+check(count($entries->list(['journal' => 'cash_dop'], 1)['data']) === 2 && $entries->list(['from' => '2032-01-02'], 1)['data'][0]['number'] === $numbers[3], 'Filters');
+fails(fn () => $as($member(OPERATOR, null, ['finance.view']), fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '1.00'))), AccessDenied::class);
+fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->list([], 1)), AccessDenied::class);
+$foreign = $as($member(OTHER_OPERATOR), fn () => $post->post($uuid(), $sale('2031-01-15', 'DOP', '7.00')));
+check((int) DB::table('accounts_account_moves')->where('id', $foreign['move_id'])->value('company_id') === $otherCompany, 'Each operator posts in its company');
+$mixed = $own('100.00');
+DB::table('accounts_account_move_lines')->where('move_id', $mixed->getKey())->where('credit', '>', 0)
+    ->update(['account_id' => DB::table('apollo_finance_accounts')->where('operator_id', OTHER_OPERATOR)->where('role', 'income')->value('account_id')]);
+$frozen(fn () => $seal($mixed));
+
+// Two processes at once.
+$contend = function (string $mode, array $fields, callable $write, string $wait) use ($user, $uuid): array {
+    $connection = 'apollo-finance-'.$mode.'-'.$uuid();
+    $process = new Process([PHP_BINARY, __FILE__, $mode], input: json_encode([...$fields, 'user' => $user, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
+
+    return json_decode(postgresContender($process, $connection, $write, $wait), true, flags: JSON_THROW_ON_ERROR);
+};
+$same = $uuid();
+$count = DB::table('accounts_account_moves')->count();
+$retried = $contend('post', ['id' => $same, 'date' => '2031-01-15', 'currency' => 'USD'], fn () => $post->post($same, $sale('2031-01-15', 'USD', '100.00')), 'advisory');
+check($retried == $post->post($same, $sale('2031-01-15', 'USD', '100.00')) && DB::table('accounts_account_moves')->count() === $count + 1, 'Two equal requests post once');
+$parallel = null;
+$second = $contend('post', ['id' => $uuid(), 'date' => '2031-01-15', 'currency' => 'DOP'], function () use ($post, $sale, $uuid, &$parallel): void {
+    $parallel = $post->post($uuid(), $sale('2031-01-15', 'DOP', '100.00'));
+}, 'transactionid');
+check((int) substr($second['number'], 9) === (int) substr($parallel['number'], 9) + 1, 'Two simultaneous entries take consecutive numbers');
+$winner = $uuid();
+$loser = $contend('propose', ['id' => $uuid(), 'date' => '2031-03-01'], fn () => $rates->propose($winner, BusinessDate::on('2031-03-01'), new ExchangeRate('60')), 'transactionid');
+check($loser === ['conflict' => true] && $rates->list(['from' => '2031-03-01', 'to' => '2031-03-01'], 1)['data'][0]['rate'] === '60.00000000', 'One rate per day');
+$rates->approve($uuid(), $winner, 1);
+$late = $contend('revise', ['id' => $winner], fn () => $post->post($uuid(), $sale('2031-03-01', 'USD', '100.00')), 'transactionid');
+check($late === ['conflict' => true] && $rates->find($winner)['rate'] === '60.00000000', 'The rate cannot change under an entry that is using it');
+
+// The runtime role of a dedicated installation can post and read, and cannot rewrite.
+DB::statement('CREATE ROLE apollo_finance_runtime');
+DB::statement('GRANT SELECT ON TABLE public.users, public.companies, public.currencies, public.user_allowed_companies TO apollo_finance_runtime');
+DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.partners_partners, public.chatter_followers TO apollo_finance_runtime');
+DB::statement('GRANT USAGE, SELECT ON SEQUENCE public.chatter_followers_id_seq TO apollo_finance_runtime');
+foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as $grant) {
+    DB::statement('GRANT '.$grant.' TO apollo_finance_runtime');
+}
+DB::statement('SET ROLE apollo_finance_runtime');
+$runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
+check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
+$rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+    fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
+}
+DB::statement('RESET ROLE');
+
+echo "Apollo finance ledger, rates, immutability, concurrency and isolation verified\n";

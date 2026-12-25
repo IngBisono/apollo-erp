@@ -13,7 +13,7 @@ switch (process.argv[2]) {
   case 'unit': {
     for (const file of files(resolve(moduleRoot, 'src'))) {
       const source = readFileSync(file, 'utf8');
-      assert.doesNotMatch(source, /Apollo\\(?:Catalog|Excursions|Identity|Parties|Rates|Reservations)\\(?!Contracts\\)[A-Za-z_]/);
+      assert.doesNotMatch(source, /Apollo\\(?:Catalog|Excursions|Finance|Identity|Parties|Rates|Reservations)\\(?!Contracts\\)[A-Za-z_]/);
       if (/[\\/](?:Application|Contracts|Domain)[\\/]/.test(file)) {
         assert.doesNotMatch(source, /(?:Illuminate|Symfony|Webkul)\\|Apollo\\Operations\\(?:Infrastructure|Interfaces)\\|\b(?:app|config|env|DB)\s*\(/);
       }
