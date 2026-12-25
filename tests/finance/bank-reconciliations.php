@@ -57,9 +57,9 @@ try {
 } catch (FinanceConflict $conflict) {
     check($conflict->errorCode === 'not_reconciled' && $sheets->find($opened)['status'] === 'open', 'A difference keeps it open');
 }
-$notes = [['amount' => '-4.00', 'reason' => 'Comisión'], ['amount' => '1.00', 'reason' => 'Dinero sin cobro registrado']];
-$sheet = $revise($sheet, ['items' => $notes]);
-check($sheet['items'] === $notes && $figures($sheet) === ['35.00', '30.00', '5.00', '-3.00', '0.00'] && [DB::table('accounts_account_moves')->count(), DB::table('accounts_account_move_lines')->count(), DB::table('apollo_finance_entries')->count()] === $ledger, 'Notes are only notes');
+$noted = [['amount' => '-4.00', 'reason' => 'Comisión'], ['amount' => '1.00', 'reason' => 'Dinero sin cobro registrado']];
+$sheet = $revise($sheet, ['items' => $noted]);
+check($sheet['items'] === $noted && $figures($sheet) === ['35.00', '30.00', '5.00', '-3.00', '0.00'] && [DB::table('accounts_account_moves')->count(), DB::table('accounts_account_move_lines')->count(), DB::table('apollo_finance_entries')->count()] === $ledger, 'Notes are only notes');
 $state = $sheetState();
 $otherBank = $treasury->movements(new TreasuryBox('branch-b', 'bank', 'DOP'), [], 1)['data'][0]['entry_id'];
 foreach ([[[], [$otherBank]], [[], [$uuid()]], [['statement_date' => '2031-12-07'], []]] as [$changes, $mark]) {
@@ -85,7 +85,7 @@ $tardyReceipt = $bankIn('2.00', '2031-12-08');
 check($figures($sheets->find($opened)) === $figures($first12) && $bankIds($opened, 'in_transit') === [$received5['entry_id']], 'As it was when it was closed');
 $next = $openSheet('2031-12-15', '7.00', $usd);
 $reversalEntry = $receipts->find($received20['id'])['reversal']['entry_id'];
-check($next['items'] === $notes && $figures($next) === ['17.00', '0.00', '-13.00', '-3.00', '-20.00'] && array_diff([$received5['entry_id'], $tardyReceipt['entry_id'], $reversalEntry], $bankIds($next['id'], 'in_transit')) === [], 'The next one starts with what was not explained in the ledger: '.json_encode($next));
+check($next['items'] === $noted && $figures($next) === ['17.00', '0.00', '-13.00', '-3.00', '-20.00'] && array_diff([$received5['entry_id'], $tardyReceipt['entry_id'], $reversalEntry], $bankIds($next['id'], 'in_transit')) === [], 'The next one starts with what was not explained in the ledger: '.json_encode($next));
 fails(fn () => $revise($next, mark: [$dollars['entry_id']]), FinanceConflict::class); // Already in a closed one.
 fails(fn () => $revise($next, ['statement_date' => '2031-12-12']), FinanceConflict::class);
 
@@ -119,11 +119,11 @@ check($logged === ['opened', 'revised', 'revised', 'closed', 'reopened'], 'Its h
 // Against the closing of the month: neither waits for the other, and a closed month can still be reconciled.
 $december = $periods->list(['status' => 'open'], 1)['data'];
 $december = $december[array_search('2031-12', array_column($december, 'month'), true)];
-$rebuilt = $revise($reopened, ['statement_balance' => '29.00']);
-DB::transaction(function () use ($periods, $uuid, $december, $rebuilt, &$parallelClose, $user): void {
+check($figures($reopened) === ['12.00', '7.00', '-25.00', '-3.00', '0.00'], 'The late reversal is in transit, so it still matches: '.json_encode($figures($reopened)));
+DB::transaction(function () use ($periods, $uuid, $december, $reopened, &$parallelClose, $user): void {
     $periods->close($uuid(), $december['id'], $december['revision']);
     $connection = 'apollo-finance-match-'.$uuid();
-    $process = new Process([PHP_BINARY, __DIR__.'/integration.php', 'match'], input: json_encode(['id' => $uuid(), 'reconciliation' => $rebuilt['id'], 'revision' => $rebuilt['revision'], 'today' => '2031-12-16', 'user' => $user, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
+    $process = new Process([PHP_BINARY, __DIR__.'/integration.php', 'match'], input: json_encode(['id' => $uuid(), 'reconciliation' => $reopened['id'], 'revision' => $reopened['revision'], 'today' => '2031-12-16', 'user' => $user, 'connection' => $connection], JSON_THROW_ON_ERROR), timeout: 55);
     $parallelClose = json_decode($process->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
 });
 check(($parallelClose['status'] ?? null) === 'closed', 'It closes while the month is being closed: '.json_encode($parallelClose));

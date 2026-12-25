@@ -4369,11 +4369,11 @@ export interface components {
             readonly reference?: string;
         };
         readonly FinanceReceiptRequest: components["schemas"]["FinanceAgencyReceipt"] | components["schemas"]["FinanceHolderReceipt"];
-        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. cash_day_closed: the cash box was already counted on that day or later. conflict: anything else. */
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else. */
         readonly FinanceReceiptConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed";
+                readonly code: "conflict" | "rate_missing" | "period_not_open";
                 readonly message: string;
             };
         };
