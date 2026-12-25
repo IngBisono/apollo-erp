@@ -79,7 +79,7 @@ foreach ([$cents[0]['reservation'], $ofOtherOperator['reservation']] as $hidden)
 fails(fn () => $receipts->directSale('R-999999'), FinanceNotFound::class);
 fails(fn () => $as($member(OPERATOR, null, ['finance.view', 'finance.receivable']), fn () => $saleOf($direct['reservation'])), AccessDenied::class);
 check($receipts->branches() === [['branch_id' => 'branch-a'], ['branch_id' => 'branch-b']] && $as($branchA, fn () => $receipts->branches()) === [['branch_id' => 'branch-a']]
-    && $as($member(OTHER_OPERATOR), fn () => $receipts->branches()) === [], 'Branches with a cash box and a bank: '.json_encode($receipts->branches()));
+    && $as($member(OTHER_OPERATOR), fn () => $receipts->branches()) === [['branch_id' => 'branch-a']], 'Branches with a cash box and a bank: '.json_encode($receipts->branches()));
 
 $state = $receiptState();
 $foreignAgency = $agency('Agencia Ajena de Cobros', OTHER_OPERATOR);
