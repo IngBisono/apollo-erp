@@ -58,14 +58,14 @@ describe("applying a receipt", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(amountOf(dialog).value).toBe("");
     expect(document.activeElement).toBe(amountOf(dialog));
-    expect(textOf(dialog)).toContain("Pendiente de la factura VEN/2026/000120,000.00 USD—");
+    expect(textOf(dialog)).toContain(
+      "Pendiente de la factura VEN/2026/0001Ahora 20,000.00 USDDespués —",
+    );
     await userEvent.type(amountOf(dialog), "5000.25");
     expect(textOf(dialog)).toContain(
-      "Sin aplicar del cobro BCU/2026/000115,000.00 USD9,999.75 USD",
+      "Sin aplicar del cobro BCU/2026/0001Ahora 15,000.00 USDDespués 9,999.75 USD",
     );
-    expect(textOf(dialog)).toContain(
-      "Pendiente de la factura VEN/2026/000120,000.00 USD14,999.75 USD",
-    );
+    expect(textOf(dialog)).toContain("Ahora 20,000.00 USDDespués 14,999.75 USD");
     await userEvent.dblClick(within(dialog).getByRole("button", { name: copy.dialog.submit }));
     const notice = await screen.findByText(/^Se aplicaron 5,000.25/);
     expect(document.activeElement).toBe(notice);

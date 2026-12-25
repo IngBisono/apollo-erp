@@ -342,7 +342,7 @@ export function StatementView({
               <section className="editor" aria-label={statement.summary}>
                 <h2>{statement.summary}</h2>
                 <p className="help">{statement.summaryHelp}</p>
-                <dl className="context-details">
+                <dl className="context-details amounts">
                   <dt>{statement.invoiced}</dt>
                   <dd>{money(data.summary.invoiced)}</dd>
                   <dt>{statement.credited}</dt>

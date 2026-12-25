@@ -3876,7 +3876,6 @@ export const es = {
           `Aplicar el cobro ${receipt} a la factura ${invoice}`,
         description:
           "La factura pasa a deber menos y el cliente tiene menos dinero a favor. Para deshacerlo hará falta otra persona.",
-        document: "Documento",
         now: "Ahora",
         after: "Después",
         receiptLeft: (number: string) => `Sin aplicar del cobro ${number}`,

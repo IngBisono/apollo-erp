@@ -195,7 +195,7 @@ export function Applications({
       header: copy.columns.applied,
       align: "right",
       render: (application) => (
-        <div className="place-name-cell">
+        <div className="place-name-cell application-left">
           <strong className="tabular-amount">{money(application.applied_amount)}</strong>
           {application.releases.map((release) => (
             <span key={release.id} className="help">
@@ -475,14 +475,19 @@ function ApplyDialog({
     if (controller.uncertain) onStale();
     onClose();
   };
-  const line = (label: string, left: string): ReactNode => (
-    <tr>
-      <th scope="row">{label}</th>
-      <td className="tabular-amount">{money(left)}</td>
-      <td className="tabular-amount">
-        {amount ? <strong>{money(subtractAmount(left, amount))}</strong> : "—"}
-      </td>
-    </tr>
+  const side = (label: string, left: string): ReactNode => (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {text.now} <span className="tabular-amount">{money(left)}</span>
+      </dd>
+      <dd>
+        {text.after}{" "}
+        <strong className="tabular-amount">
+          {amount ? money(subtractAmount(left, amount)) : "—"}
+        </strong>
+      </dd>
+    </div>
   );
 
   return (
@@ -530,19 +535,10 @@ function ApplyDialog({
               </Button>
             </div>
           </div>
-          <table className="application-balance" aria-live="polite">
-            <thead>
-              <tr>
-                <th scope="col">{text.document}</th>
-                <th scope="col">{text.now}</th>
-                <th scope="col">{text.after}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {line(text.receiptLeft(receipt.number), receipt.left)}
-              {line(text.invoiceLeft(invoice.number), invoice.left)}
-            </tbody>
-          </table>
+          <dl className="application-balance" aria-live="polite">
+            {side(text.receiptLeft(receipt.number), receipt.left)}
+            {side(text.invoiceLeft(invoice.number), invoice.left)}
+          </dl>
           <div className="actions dialog-actions">
             <Button onClick={close} disabled={controller.pending}>
               {rejected ? es.finance.actions.close : es.catalog.actions.cancelForm}
@@ -629,7 +625,7 @@ export function InvoiceBalance({
     <>
       <section className="editor" aria-label={text.title}>
         <h2>{text.title}</h2>
-        <dl className="context-details">
+        <dl className="context-details amounts">
           <dt>{text.total}</dt>
           <dd>{money(balance.total_amount)}</dd>
           <dt>{text.credited}</dt>
