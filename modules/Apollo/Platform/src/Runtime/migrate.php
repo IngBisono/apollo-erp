@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Finance\Infrastructure\Aureus\AureusMigrations;
 use Dotenv\Dotenv;
 use Illuminate\Cache\CacheServiceProvider;
 use Illuminate\Config\Repository;
@@ -22,6 +23,7 @@ try {
     }
     $root = dirname(__DIR__, 5);
     require $root.'/apps/core/vendor/autoload.php';
+    require $root.'/modules/Apollo/Finance/src/Infrastructure/Aureus/AureusMigrations.php';
     $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $file = $argv[1];
     $info = lstat($file);
@@ -97,6 +99,17 @@ try {
         $root.'/apps/core/plugins/webkul/security/database/migrations/2025_08_01_073954_alter_users_table.php',
         $root.'/apps/core/plugins/webkul/security/database/migrations/2025_08_21_101646_alter_users_table.php',
         $root.'/apps/core/plugins/webkul/security/database/migrations/2026_01_23_074142_add_multi_factor_auth_columns_in_users_table.php',
+        // The ledger tables of AureusERP and what they reference.
+        $root.'/apps/core/database/migrations/2022_12_14_083707_create_settings_table.php',
+        ...array_map(static fn (string $file): string => $root.'/apps/core/plugins/webkul/support/database/migrations/'.$file.'.php', [
+            '2024_12_10_092651_create_countries_table', '2024_12_10_092657_create_states_table', '2024_12_10_101420_create_banks_table',
+            '2024_12_12_114620_create_activity_plans_table', '2024_12_12_115256_create_activity_types_table',
+            '2025_01_03_105625_create_unit_of_measure_categories_table', '2025_01_03_105627_create_unit_of_measures_table',
+            '2025_01_09_111545_create_utm_mediums_table', '2025_01_09_114324_create_utm_sources_table', '2025_01_10_094256_create_utm_stages_table',
+            '2025_01_10_094325_create_utm_campaigns_table', '2026_08_03_120000_create_sequences_table']),
+        $root.'/apps/core/plugins/webkul/partners/database/migrations/2024_12_11_101420_create_partners_bank_accounts_table.php',
+        $root.'/apps/core/plugins/webkul/chatter/database/migrations/2024_12_23_062355_create_chatter_messages_table.php',
+        ...AureusMigrations::files($root.'/apps/core'),
         $root.'/modules/Apollo/Identity/database/migrations',
         $root.'/modules/Apollo/Catalog/database/migrations',
         $root.'/modules/Apollo/Parties/database/migrations',
@@ -104,13 +117,14 @@ try {
         $root.'/modules/Apollo/Reservations/database/migrations',
         $root.'/modules/Apollo/Excursions/database/migrations',
         $root.'/modules/Apollo/Operations/database/migrations',
+        $root.'/modules/Apollo/Finance/database/migrations',
     ];
     $role = $runtime['DB_USERNAME'];
     if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $role)) {
         throw new RuntimeException;
     }
     $role = '"'.str_replace('"', '""', $role).'"';
-    $connection->transaction(function () use ($connection, $repository, $migrator, $paths, $role): void {
+    $connection->transaction(function () use ($connection, $repository, $migrator, $paths, $role, $root): void {
         // Concurrent upgrades cannot interleave migrations or publish half a batch.
         $connection->statement("SET LOCAL lock_timeout = '5s'");
         $connection->select('SELECT pg_advisory_xact_lock(1095782476)');
@@ -158,6 +172,9 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_fleet_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_unplanned_services, public.apollo_operations_regularization_events TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (status, resolution, linked_service_id, revision) ON TABLE public.apollo_operations_regularizations TO '.$role);
+        foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as $grant) {
+            $connection->statement('GRANT '.$grant.' TO '.$role);
+        }
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);
         }

@@ -10,7 +10,7 @@ import { createIntegrationDeadline, IntegrationTimeoutError, parseIntegrationTim
 import { waitForPostgres } from './core/postgres.mjs';
 import { createSessionServerWatch } from './core/session-server.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
-import { checkCatalogSessions, checkExcursionSessions, checkOperationSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
+import { checkCatalogSessions, checkExcursionSessions, checkFinanceSessions, checkOperationSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
@@ -18,7 +18,7 @@ const { args: positionalArgs, timeoutMs } = parseIntegrationTimeout(process.argv
 const [command, phase] = positionalArgs;
 assert.equal(command, 'integration');
 assert.ok(positionalArgs.length <= 2, 'Only command and optional diagnostic phase are supported');
-assert.ok(phase === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'operations', 'excursions', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(phase), 'Only known diagnostic phases are supported');
+assert.ok(phase === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'operations', 'excursions', 'finance', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(phase), 'Only known diagnostic phases are supported');
 const supportOnly = phase === 'support';
 const mfaRecoveryOnly = phase === 'mfa-recovery';
 const mfaAdministrationOnly = phase === 'mfa-administration';
@@ -32,10 +32,11 @@ const ratesOnly = phase === 'rates';
 const reservationsOnly = phase === 'reservations';
 const excursionsOnly = phase === 'excursions';
 const operationsOnly = phase === 'operations';
+const financeOnly = phase === 'finance';
 const supportBrowserOnly = phase === 'support-ui';
 const browserMode = phase === 'ui' || supportBrowserOnly;
 let responseContract;
-if (contractMode || catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly) {
+if (contractMode || catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly || financeOnly) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
   responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')), { validateRequests: true });
 }
@@ -202,7 +203,7 @@ try {
       if (['code', 'enrollment-code', 'mfa-recovery-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
       else if (action === 'authorization-state') assert.match(result, /^[a-f0-9]{64}$/);
       else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
-      else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures', 'parties-seed'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+      else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures', 'parties-seed', 'finance-seed'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
       if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
       return result;
     };
@@ -237,7 +238,12 @@ try {
       assert.match(result, /Apollo operations PostgreSQL sync, transactions, concurrency and audit verified/);
       console.log(result);
     }
-    const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly ? 'catalog' : undefined));
+    if (financeOnly || contractMode) {
+      const result = runBounded(php, [resolve(root, 'tests/finance/integration.php')], { env });
+      assert.match(result, /Apollo finance ledger, rates, immutability, concurrency and isolation verified/);
+      console.log(result);
+    }
+    const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly || financeOnly ? 'catalog' : undefined));
     if (partiesOnly) env.APOLLO_PARTIES_TEST_DISPATCH_MEMBERSHIP = users.operations.membership;
     const base = `http://127.0.0.1:${await port()}`;
     const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
@@ -260,7 +266,7 @@ try {
         const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
         await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
           mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
-      } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly && !excursionsOnly && !operationsOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+      } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly && !excursionsOnly && !operationsOnly && !financeOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
         if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
           expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
         }
@@ -293,6 +299,10 @@ try {
       if (contractMode || operationsOnly) {
         const operationUsers = operationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
         await checkOperationSessions(base, operationUsers, loginPassword, fixture);
+      }
+      if (contractMode || financeOnly) {
+        const financeUsers = financeOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+        await checkFinanceSessions(base, financeUsers, loginPassword, fixture);
       }
       if (contractMode) contractCoverage = responseContract.assertCoverage();
     } finally { globalThis.fetch = originalFetch; }

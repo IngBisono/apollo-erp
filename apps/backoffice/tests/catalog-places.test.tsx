@@ -10,7 +10,7 @@ import {
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CatalogApi,
   type CatalogPlace,
@@ -30,7 +30,12 @@ import { es } from "../src/i18n/es";
 import { ApiRequestError } from "../src/lib/server-errors";
 import { type CatalogUrlSearch, defaultCatalogUrlSearch } from "../src/lib/url-filters";
 
-afterEach(cleanup);
+// The zone assignments below are current or upcoming relative to this day.
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T16:00:00Z") }));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const adminMembership: Membership = {
   id: "12345678-1234-1234-1234-123456789abc",
