@@ -3107,6 +3107,8 @@ export interface components {
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly flight?: string | null;
+            /** @description Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it. */
+            readonly flight_departure_at?: components["schemas"]["ReservationInstantInput"] | null;
             readonly rate: components["schemas"]["ReservationRateChoiceCreate"];
             readonly lead_name?: string | null;
             readonly adults?: number | null;
@@ -3121,6 +3123,8 @@ export interface components {
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly flight: string | null;
+            /** @description Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it. Required when the saved route already has one, so it is never dropped silently. */
+            readonly flight_departure_at?: components["schemas"]["ReservationInstantInput"] | null;
             readonly rate: components["schemas"]["ReservationRateChoiceRevision"];
             readonly lead_name: string | null;
             readonly adults: number | null;
@@ -3208,6 +3212,8 @@ export interface components {
             /** Format: date */
             readonly business_date: string;
             readonly flight: string | null;
+            /** @description Flight departure of a departure route. scheduled_at is its pickup. */
+            readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
             readonly zone_id: components["schemas"]["Uuid"] | null;
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";
@@ -3240,6 +3246,8 @@ export interface components {
             /** Format: date */
             readonly business_date: string;
             readonly flight: string | null;
+            /** @description Flight departure of a departure route. scheduled_at is its pickup. */
+            readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
             readonly zone_id: components["schemas"]["Uuid"] | null;
             /** @enum {string} */
             readonly rate_status: "authorized" | "pending";

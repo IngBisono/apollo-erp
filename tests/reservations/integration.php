@@ -296,7 +296,8 @@ $legacyBefore = $edited;
 unset($legacyBefore['type']);
 $legacyBefore['routes'][0] = [
     ...array_diff_key($edited['routes'][0], [
-        'kind' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null, 'effective' => null,
+        'kind'                => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null, 'effective' => null,
+        'flight_departure_at' => null,
     ]),
     'classification' => 'arrival',
 ];
@@ -321,6 +322,7 @@ foreach (['before' => $legacyBefore, 'after' => $legacyAfter] as $side => $snaps
     $legacyRoute = $legacyEvent[$side]['routes'][0];
     check($legacyEvent[$side]['type'] === 'transfer' && $legacyRoute['kind'] === 'arrival' && ! array_key_exists('classification', $legacyRoute)
         && array_intersect_key($legacyRoute, $legacyCommand->routes[0]->overrides()) === $legacyCommand->routes[0]->overrides()
+        && $legacyRoute['flight_departure_at'] === null
         && $legacyRoute['effective'] === ['lead_name' => $snapshot['holder_name'], 'adults' => 2, 'children' => 0, 'infants' => 0],
         'Legacy history projects the route using the header from its own revision');
 }
@@ -864,6 +866,53 @@ $conflicts(fn () => $restore($multiRestoreId, 2, 1, 'Otro motivo', $restoreOp), 
 $conflicts(fn () => $reservations->apply(new ReservationCommand($multiRestoreId, $restoreOp, 2, $multiHeader, [
     new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant('2031-01-10T10:00:00-04:00'), 'private', 'AA10', RateChoice::keep(), $keptRouteId),
 ])), 'conflict', 'Edit cannot replay a restore operation_id');
+
+// Flight departure: only on departures, never before the pickup, kept by replay, history and restore.
+$flightMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_30_000001_add_flight_departure_to_routes.php';
+$flightMigration->down();
+check(! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'flight_departure_at'), 'Flight departure rollback removes an unused column');
+$flightMigration->up();
+$flightId = (string) Str::uuid();
+$flightRoute = static fn (?string $departure, ?string $routeId = null, bool $sent = true, string $pickup = '2031-01-12T09:00:00-04:00', string $origin = RES_LODGING, string $destination = RES_AIRPORT): ReservationRouteInput => new ReservationRouteInput(
+    $origin, $destination, ReservationText::parseInstant($pickup), 'private', 'AA20',
+    $routeId === null ? RateChoice::pending() : RateChoice::keep(), $routeId,
+    flightDepartureAt: $departure === null ? null : ReservationText::parseInstant($departure), hasFlightDeparture: $sent,
+);
+$saveFlight = static fn (int $revision, ReservationRouteInput $route, ?string $operation = null): array => $reservations->apply(new ReservationCommand(
+    $flightId, $operation ?? ($revision === 0 ? $flightId : (string) Str::uuid()), $revision, $multiHeader, [$route],
+));
+fails(fn () => $saveFlight(0, $flightRoute('2031-01-12T13:00:00-04:00', origin: $lodging2, destination: RES_LODGING)), InvalidArgumentException::class);
+$withFlight = $saveFlight(0, $flightRoute('2031-01-12T17:00:00Z'));
+$flightRouteId = $withFlight['routes'][0]['id'];
+check($withFlight['routes'][0]['flight_departure_at'] === '2031-01-12T13:00:00-04:00', 'Flight departure is stored in business time');
+check($saveFlight(0, $flightRoute('2031-01-12T13:00:00-04:00')) == $withFlight, 'Flight departure replays idempotently');
+$conflicts(fn () => $saveFlight(0, $flightRoute('2031-01-12T13:30:00-04:00')), 'conflict', 'Another flight departure is another intent');
+fails(fn () => $saveFlight(1, $flightRoute(null, $flightRouteId, false)), InvalidArgumentException::class);
+$withoutFlight = $saveFlight(1, $flightRoute(null, $flightRouteId));
+check($withoutFlight['routes'][0]['flight_departure_at'] === null
+    && $withoutFlight['routes'][0]['rate_status'] === $withFlight['routes'][0]['rate_status'], 'Removing the flight departure keeps the rate');
+check($saveFlight(2, $flightRoute(null, $flightRouteId, false))['revision'] === 3, 'A client without the field can edit a route that has none');
+$flightEvent = $reservations->history($flightId, 1)['data'][1];
+check($flightEvent['before']['routes'][0]['flight_departure_at'] === '2031-01-12T13:00:00-04:00'
+    && $flightEvent['after']['routes'][0]['flight_departure_at'] === null, 'History records the flight departure');
+check($restore($flightId, 3, 1)['routes'][0]['flight_departure_at'] === '2031-01-12T13:00:00-04:00', 'Restore brings the flight departure back');
+foreach (["flight_departure_at = scheduled_at - interval '1 minute'", "kind = 'local'"] as $assignment) {
+    DB::beginTransaction();
+    try {
+        DB::update("UPDATE apollo_reservation_routes SET {$assignment} WHERE operator_id = ? AND id = ?", [RES_OPERATOR, $flightRouteId]);
+        check(false, 'PostgreSQL must reject an incoherent flight departure');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Flight departure constraint');
+    } finally {
+        DB::rollBack();
+    }
+}
+try {
+    $flightMigration->down();
+    check(false, 'Flight departure rollback must refuse once one exists');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot downgrade reservations with flight departure times'), 'Flight departure rollback explains its refusal');
+}
 
 // Suspended reservation stays suspended on restore and does not touch Operations.
 $suspendedMulti = $changeStatus($multiRestoreId, 3, ReservationStatus::Suspended, 'Esperando confirmación');

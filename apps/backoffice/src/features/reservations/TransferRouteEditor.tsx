@@ -49,6 +49,8 @@ function optionKey(option: Pick<TransferRateOption, "id" | "revision">) {
 
 export type RoutePricing = {
   choice: ReservationRateChoiceRevision | null;
+  /** Only departures send their flight departure. */
+  kind?: TransferRouteKind;
   label: string;
   error?: string;
   refresh: () => void;
@@ -162,6 +164,8 @@ export function TransferRouteEditor({
     passengers.every((field, i) => existing.effective[field] === effectiveCounts[i]) &&
     originalAgencyId === agencyId;
   const keep = Boolean(canKeep && !consultRates);
+  // The saved kind still applies while the places of an unchanged route load.
+  const routeKind = kind ?? (canKeep ? existing?.kind : undefined);
   const signature = JSON.stringify([
     route.origin_id,
     route.destination_id,
@@ -255,6 +259,7 @@ export function TransferRouteEditor({
   useLayoutEffect(() => {
     onPricing(fieldKey, {
       choice,
+      kind: routeKind,
       label: rateLabel,
       error,
       refresh: () => {
@@ -427,6 +432,27 @@ export function TransferRouteEditor({
             {...register(`${prefix}.flight`)}
           />
         </div>
+        {routeKind === "departure" && (
+          <>
+            <div className="field">
+              <FormField
+                label={formCopy.fields.flightDepartureDate}
+                type="date"
+                hint={formCopy.flightDepartureHint}
+                error={errors?.flightDepartureDate?.message}
+                {...register(`${prefix}.flightDepartureDate`)}
+              />
+            </div>
+            <div className="field">
+              <FormField
+                label={formCopy.fields.flightDepartureTime}
+                type="time"
+                error={errors?.flightDepartureTime?.message}
+                {...register(`${prefix}.flightDepartureTime`)}
+              />
+            </div>
+          </>
+        )}
       </div>
       <label className="catalog-checkbox">
         <input
