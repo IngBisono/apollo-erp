@@ -161,3 +161,13 @@ test('transfer reservation routes accept free (0.00) and 14-digit calculated tot
     /Contract mismatch/,
   );
 });
+
+test('a file response is checked by its media type and its failures by the shared envelope', async () => {
+  const contract = createResponseContract(document);
+  const pdf = url.replace('/session', '/reservations/00000000-0000-4000-8000-000000000021/voucher/issues/00000000-0000-4000-8000-000000000022/pdf');
+  const file = type => new Response('%PDF-1.7', { status: 200, headers: { 'content-type': type } });
+  await contract.observe(pdf, 'GET', file('application/pdf'));
+  await assert.rejects(contract.observe(pdf, 'GET', file('text/html')), /Undeclared media type/);
+  await contract.observe(pdf, 'GET', response({ error: { code: 'voucher_unavailable', message: 'Sin voucher.' } }, 409));
+  await assert.rejects(contract.observe(pdf, 'GET', response({ error: { code: 'other', message: 'Otro.' } }, 409)), /Contract mismatch/);
+});

@@ -7,14 +7,21 @@ namespace Apollo\Reservations;
 use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Reservations\Application\ReservationCalendarStore;
 use Apollo\Reservations\Application\ReservationStore;
+use Apollo\Reservations\Application\VoucherBranding;
+use Apollo\Reservations\Application\VoucherIssueStore;
+use Apollo\Reservations\Application\VoucherRenderer;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Infrastructure\ConfiguredVoucherBranding;
+use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
 use Apollo\Reservations\Infrastructure\PostgresOperationalRouteDirectory;
 use Apollo\Reservations\Infrastructure\PostgresReservationCalendar;
 use Apollo\Reservations\Infrastructure\PostgresReservationStore;
+use Apollo\Reservations\Infrastructure\PostgresVoucherIssueStore;
 use Apollo\Reservations\Infrastructure\SystemReservationClock;
 use Apollo\Reservations\Interfaces\ReservationController;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -23,6 +30,9 @@ final class ReservationsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(VoucherIssueStore::class, fn (): PostgresVoucherIssueStore => new PostgresVoucherIssueStore(DB::connection()));
+        $this->app->bind(VoucherBranding::class, fn (): ConfiguredVoucherBranding => new ConfiguredVoucherBranding($this->app->make(Repository::class)->get('apollo_voucher')));
+        $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer($this->app->storagePath('framework/cache')));
         $this->app->bindIf(ReservationClock::class, SystemReservationClock::class);
         $this->app->bind(ReservationStore::class, fn (): PostgresReservationStore => new PostgresReservationStore(DB::connection()));
         $this->app->bind(ReservationCalendarStore::class, fn (): PostgresReservationCalendar => new PostgresReservationCalendar(DB::connection()));
@@ -34,6 +44,8 @@ final class ReservationsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The application registers its modules before loading its configuration, so this waits until boot.
+        $this->mergeConfigFrom(dirname(__DIR__).'/config/voucher.php', 'apollo_voucher');
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
         Route::middleware('apollo.session')->prefix('api/apollo/v1/reservations')->group(function (): void {
             Route::get('/', [ReservationController::class, 'index']);
@@ -43,6 +55,10 @@ final class ReservationsServiceProvider extends ServiceProvider
             Route::get('/{id}', [ReservationController::class, 'show'])->where('id', ReservationText::UUID);
             Route::get('/{id}/operational-status', [ReservationController::class, 'operationalStatus'])->where('id', ReservationText::UUID);
             Route::get('/{id}/voucher', [ReservationController::class, 'voucher'])->where('id', ReservationText::UUID);
+            Route::post('/{id}/voucher/issues', [ReservationController::class, 'issueVoucher'])->where('id', ReservationText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/{id}/voucher/issues/{issue}/pdf', [ReservationController::class, 'downloadVoucher'])
+                ->where(['id' => ReservationText::UUID, 'issue' => ReservationText::UUID]);
             Route::get('/{id}/history', [ReservationController::class, 'history'])->where('id', ReservationText::UUID);
             Route::post('/', [ReservationController::class, 'change'])->middleware('throttle:apollo-business-write');
             Route::patch('/{id}', [ReservationController::class, 'change'])->where('id', ReservationText::UUID)

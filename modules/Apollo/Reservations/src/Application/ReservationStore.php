@@ -49,6 +49,9 @@ interface ReservationStore
     /** @return array<string, mixed>|null The normalized snapshot recorded at the given revision. */
     public function revisionSnapshot(string $operator, string $id, int $revision): ?array;
 
+    /** @return array{actor_user_id: int, occurred_at: string} Who created the reservation and when, in business time. */
+    public function creation(string $operator, string $id): array;
+
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(string $operator, string $id, int $page): array;
 }

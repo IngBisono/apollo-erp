@@ -132,6 +132,12 @@ En una excursión, `pickup.time` y `pickup.location` en `null` usan la configura
 
 El `rate` de una excursión sigue las reglas del de una ruta: `authorized` envía la tarifa elegida y su revisión, `keep` conserva la congelada y `pending` confirma que no hay tarifa. Si existe una compatible, `pending` devuelve `409 rate_available`. En las tarifas por unidad, `units` es opcional. Si falta se usa el mínimo que cubre a los pasajeros y nunca se acepta menos. La respuesta añade el desglose congelado en `lines`. Un total `0.00` es válido y distinto de `null`.
 
+### Voucher y PDF
+
+`GET /reservations/{id}/voucher` devuelve los mismos datos que imprime el PDF, por lista permitida. Nunca incluye proveedor, precio, condición de cobro, notas internas ni identificadores. `POST /reservations/{id}/voucher/issues` registra la emisión de la revisión indicada y `GET /reservations/{id}/voucher/issues/{issue}/pdf` descarga siempre el documento registrado, aunque la reserva cambie después. El mismo contenido devuelve la emisión anterior; cualquier cambio crea otra. Una reserva suspendida o cancelada responde `409 voucher_unavailable` en ambas operaciones.
+
+Los datos de la empresa salen de la configuración del servidor: `APOLLO_VOUCHER_TRADE_NAME`, `APOLLO_VOUCHER_LEGAL_NAME`, `APOLLO_VOUCHER_TAX_ID`, `APOLLO_VOUCHER_ADDRESS`, `APOLLO_VOUCHER_PHONE`, `APOLLO_VOUCHER_EMAIL`, `APOLLO_VOUCHER_WEBSITE` y `APOLLO_VOUCHER_LOGO_PATH` (ruta absoluta de un PNG o JPEG fuera del repositorio). Los valores por defecto son sintéticos y, sin archivo legible, no hay logo.
+
 ## Tarifas de excursión y precio por edad
 
 `/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.

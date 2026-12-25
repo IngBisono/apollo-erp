@@ -34,7 +34,6 @@ use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use Apollo\Reservations\Domain\SearchCriterion;
-use Apollo\Reservations\Domain\VoucherProjection;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -143,12 +142,6 @@ final readonly class Reservations
             : $this->operations->byExcursionReservationIds($actor->operatorId, [$row['id']]);
 
         return OperationalStatusProjection::forReservation($row, $statuses);
-    }
-
-    /** @return array<string, mixed> */
-    public function voucher(string $id): array
-    {
-        return VoucherProjection::fromReservation($this->find($id));
     }
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */

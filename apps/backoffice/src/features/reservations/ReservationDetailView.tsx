@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, History, Pencil } from "lucide-react";
 import { Fragment, type RefObject, useCallback, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
@@ -26,6 +26,7 @@ import { useReservationRestoreDialog } from "./ReservationRestoreDialog";
 import { ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { useReservationStatusDialog } from "./ReservationStatusDialog";
+import { ReservationVoucherDownload } from "./ReservationVoucherDownload";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
   excursionServiceFields,
@@ -451,10 +452,13 @@ export function ReservationDetailView({
             {es.catalog.actions.history}
           </Button>
           {voucherQuery.data && (
-            <Button onClick={() => window.print()}>
-              <Printer aria-hidden="true" />
-              {es.reservations.actions.printVoucher}
-            </Button>
+            <ReservationVoucherDownload
+              reservationsApi={reservationsApi}
+              membership={membership}
+              csrfToken={csrfToken}
+              reservationId={reservationId}
+              voucher={voucherQuery.data}
+            />
           )}
         </div>
       </div>

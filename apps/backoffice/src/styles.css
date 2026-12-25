@@ -1060,10 +1060,6 @@ textarea.input {
   overflow-wrap: anywhere;
 }
 
-.reservation-detail-grid .voucher-route-card + .voucher-route-card {
-  margin-block-start: 10px;
-}
-
 .operational-status-cell {
   display: grid;
   gap: 4px;
@@ -1167,6 +1163,9 @@ textarea.input {
 .voucher-routes {
   display: grid;
   gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .voucher-route-card {
   padding: 12px;
@@ -1194,13 +1193,77 @@ textarea.input {
   flex-wrap: wrap;
   gap: 6px;
 }
-.voucher-public-notes {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+.voucher-card p {
+  margin: 0;
 }
-.voucher-public-notes h3 {
-  margin: 0 0 6px;
+.voucher-invalid {
+  padding: 10px;
+  border: 2px solid var(--error);
+  border-radius: 5px;
+  font-weight: 650;
+}
+.voucher-company {
+  display: grid;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-style: normal;
+  text-align: right;
+}
+.voucher-issuer {
+  display: grid;
+  text-align: right;
+}
+.voucher-band {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 650;
+}
+.voucher-block {
+  display: grid;
+  gap: 10px;
+}
+.voucher-block h3 {
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: var(--subtle);
   font-size: 14px;
+  text-align: center;
+}
+.voucher-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.voucher-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.voucher-details dd {
+  margin: 0;
+  font-weight: 650;
+}
+.voucher-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.voucher-notes {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.voucher-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .dialog-content-wide {
   width: min(calc(100vw - 24px), 760px);
@@ -2004,16 +2067,6 @@ textarea.input {
   }
   .print-voucher-only > * + * {
     margin-top: 14px;
-  }
-  .print-voucher-only .voucher-details {
-    display: block;
-  }
-  .print-voucher-only .voucher-details dt {
-    margin-top: 8px;
-    break-after: avoid;
-  }
-  .print-voucher-only .voucher-details dd {
-    margin: 2px 0 0;
   }
   .print-voucher-only .voucher-route-card {
     break-inside: avoid;

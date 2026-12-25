@@ -36,6 +36,9 @@ async function send(installation, method, path, body, headers) {
     body: JSON.stringify(body),
   });
   assert.equal(result.headers.get('cache-control'), 'no-store, private');
+  if (result.headers.get('content-type') === 'application/pdf') {
+    return { status: result.status, value: { data: await result.text() }, cookies: result.headers.getSetCookie() };
+  }
   assert.match(result.headers.get('content-type') ?? '', /^application\/json/);
   return { status: result.status, value: await result.json(), cookies: result.headers.getSetCookie() };
 }
@@ -595,6 +598,22 @@ route('get', reservationPath + '/{id}/voucher', async local => {
   assert.equal(expect(await admin(local, 'get', reservationEntry(local) + '/voucher'), 200).code, local.reservations.code);
 }, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/voucher'),
   other.reservations.id, absent.membership, 404, 'not_found'));
+route('post', reservationPath + '/{id}/voucher/issues', async local => {
+  const { revision } = expect(await admin(local, 'get', reservationEntry(local)), 200);
+  const issue = expect(await admin(local, 'post', reservationEntry(local) + '/voucher/issues',
+    { operation_id: randomUUID(), expected_revision: revision }), 200);
+  assert.equal(issue.reservation_id, local.reservations.id);
+  local.voucherIssue = issue.id;
+}, (local, other) => equivalent(id => admin(local, 'post', reservationPath + '/' + id + '/voucher/issues',
+  { operation_id: randomUUID(), expected_revision: 1 }), other.reservations.id, absent.membership, 404, 'not_found'));
+route('get', reservationPath + '/{id}/voucher/issues/{issue}/pdf', async local => {
+  assert.match(expect(await admin(local, 'get', reservationEntry(local) + '/voucher/issues/' + local.voucherIssue + '/pdf'), 200), /^%PDF-/);
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/voucher/issues/' + local.voucherIssue + '/pdf'),
+    other.reservations.id, absent.membership, 404, 'not_found');
+  await equivalent(issue => admin(local, 'get', reservationEntry(local) + '/voucher/issues/' + issue + '/pdf'),
+    other.voucherIssue, absent.membership, 404, 'not_found');
+});
 route('get', reservationPath + '/{id}/operational-status', async local => {
   const status = expect(await admin(local, 'get', reservationEntry(local) + '/operational-status'), 200);
   assert.equal(status.reservation_id, local.reservations.id);
