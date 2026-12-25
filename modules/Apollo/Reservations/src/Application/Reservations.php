@@ -359,6 +359,12 @@ final readonly class Reservations
         foreach ($command->routes as $route) {
             $existing = $route->id === null ? null : ($beforeRoutes[$route->id] ?? throw new InvalidArgumentException('Route does not belong to this reservation.'));
             [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $asNew ? null : $existing);
+            if ($route->flightDepartureAt !== null && $kind !== TransferRouteKind::Departure) {
+                throw new InvalidArgumentException('Only departure routes have a flight departure.');
+            }
+            if (! $route->hasFlightDeparture && ($existing['flight_departure_at'] ?? null) !== null) {
+                throw new InvalidArgumentException('Explicit flight_departure_at is required when editing a route that has one.');
+            }
             $resolved[] = [
                 'kind' => $kind,
                 'rate' => $this->resolveRate($operator, $command, $route, $before, $existing, $kind, $portId, $zoneId),
@@ -652,6 +658,7 @@ final readonly class Reservations
                 isset($route['adults']) ? (int) $route['adults'] : null,
                 isset($route['children']) ? (int) $route['children'] : null,
                 isset($route['infants']) ? (int) $route['infants'] : null,
+                isset($route['flight_departure_at']) ? ReservationText::parseInstant((string) $route['flight_departure_at']) : null,
             );
         }, $sourceSnapshot['routes'] ?? []);
 

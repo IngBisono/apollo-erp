@@ -49,6 +49,22 @@ export function reservationRouteScheduleLabel(
   return `${copy[field]} ${event}`;
 }
 
+export function formatFlightDeparture(instant: string | null): string {
+  return instant ? formatSantoDomingoDateTime(instant) : es.catalog.history.valueEmpty;
+}
+
+/** Keeps the seconds of a saved instant that the form shows only to the minute. */
+export function draftInstant(
+  date: string,
+  time: string,
+  saved: string | null | undefined,
+): string | null {
+  const original = saved ? extractSantoDomingoDateTime(saved) : null;
+  return saved && original?.date === date && original.time === time
+    ? saved
+    : composeSantoDomingoInstant(date, time);
+}
+
 export type TransferRouteDraft = {
   routeId: string | null;
   consultRates: boolean;
@@ -59,6 +75,8 @@ export type TransferRouteDraft = {
   date: string;
   time: string;
   flight: string;
+  flightDepartureDate: string;
+  flightDepartureTime: string;
   mode: "private" | "shared";
   leadOverride: boolean;
   leadName: string;
@@ -701,6 +719,15 @@ export function formatReservationChangeSummary(
         ),
       );
     }
+    if (beforeRoute.flight_departure_at !== afterRoute.flight_departure_at) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          es.reservations.routes.flightDeparture,
+          formatFlightDeparture(beforeRoute.flight_departure_at),
+          formatFlightDeparture(afterRoute.flight_departure_at),
+        ),
+      );
+    }
     const beforeRate = beforeRoute.rate;
     const afterRate = afterRoute.rate;
     const rateTermsChanged =
@@ -1031,6 +1058,9 @@ function compareReservationRoutes(
         instant ? formatSantoDomingoDateTime(instant) : `${route.date} ${route.time}`,
         formatTransferModeLabel(route.mode),
         route.flight || es.catalog.history.valueEmpty,
+        ...flightDepartureForComparison(
+          composeSantoDomingoInstant(route.flightDepartureDate, route.flightDepartureTime),
+        ),
         formatRouteTraveler(
           route.leadOverride ? route.leadName : draft.holder_name,
           route.leadOverride,
@@ -1058,6 +1088,12 @@ function compareReservationRoutes(
   return rows;
 }
 
+function flightDepartureForComparison(instant: string | null): string[] {
+  return instant
+    ? [`${es.reservations.routes.flightDeparture}: ${formatSantoDomingoDateTime(instant)}`]
+    : [];
+}
+
 function formatStoredRouteForComparison(
   route: ReservationRoute,
   index: number,
@@ -1072,6 +1108,7 @@ function formatStoredRouteForComparison(
     formatTransferModeLabel(route.mode),
     es.reservations.routes.kinds[route.kind],
     route.flight ?? es.catalog.history.valueEmpty,
+    ...flightDepartureForComparison(route.flight_departure_at),
     formatRouteTraveler(route.effective.lead_name, route.lead_name !== null),
     formatRouteTraveler(
       formatPassengersCompact(
@@ -1174,6 +1211,9 @@ export function reservationToFormValues(reservation: Reservation): ReservationFo
       reservation.type === "transfer"
         ? reservation.routes.map((route) => {
             const extracted = extractSantoDomingoDateTime(route.scheduled_at);
+            const flightDeparture = route.flight_departure_at
+              ? extractSantoDomingoDateTime(route.flight_departure_at)
+              : null;
             return {
               routeId: route.id,
               consultRates: false,
@@ -1184,6 +1224,8 @@ export function reservationToFormValues(reservation: Reservation): ReservationFo
               date: extracted?.date ?? route.business_date,
               time: extracted?.time ?? "12:00",
               flight: route.flight ?? "",
+              flightDepartureDate: flightDeparture?.date ?? "",
+              flightDepartureTime: flightDeparture?.time ?? "",
               mode: route.mode,
               leadOverride: route.lead_name != null,
               leadName: route.lead_name ?? "",

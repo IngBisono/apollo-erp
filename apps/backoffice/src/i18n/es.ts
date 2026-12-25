@@ -1363,6 +1363,7 @@ export const es = {
       placeType: "Tipo de lugar de destino",
       destination: "Lugar de destino",
       origin: "Lugar de origen",
+      flightDeparture: "Salida del vuelo",
       selectOrigin: "Selecciona un origen",
       kinds: {
         arrival: "Llegada",
@@ -1838,6 +1839,8 @@ export const es = {
         origin_id: "Origen",
         destination_id: "Lugar de destino",
         flight: "Vuelo (opcional)",
+        flightDepartureDate: "Fecha de salida del vuelo (opcional)",
+        flightDepartureTime: "Hora de salida del vuelo (opcional)",
         mode: "Modalidad",
         holder_name: "Nombre completo del titular",
         email: "Correo electrónico (opcional)",
@@ -1857,6 +1860,7 @@ export const es = {
       },
       timeZoneHint: "Hora de Santo Domingo (UTC-04:00), sin depender de la zona de tu navegador.",
       flightHint: "Máximo 20 caracteres.",
+      flightDepartureHint: "Hora de Santo Domingo. No puede ser anterior a la recogida.",
       languageHint: "Opcional. Código de 2 letras (ejemplo: es, en, fr).",
       passengersExplanation: (holderName: string, expectedCompanions: number, total: number) =>
         `Total: ${total} pasajero(s). El titular (${holderName || "por definir"}) no se repite aquí: se esperan ${expectedCompanions} acompañante(s). Puedes guardar aunque falten nombres ahora.`,
@@ -1919,6 +1923,9 @@ export const es = {
         destinationRequired: "Selecciona el lugar de destino.",
         dateRequired: "Indica una fecha válida.",
         timeRequired: "Indica una hora válida (HH:MM).",
+        flightDepartureIncomplete:
+          "Completa la fecha y la hora de salida del vuelo, o deja ambas vacías.",
+        flightDepartureBeforePickup: "El vuelo no puede salir antes de la recogida.",
         holderRequired: "El nombre del titular es obligatorio.",
         emailInvalid: "Indica un correo electrónico válido o déjalo vacío.",
         phoneInvalid:
@@ -2339,6 +2346,8 @@ export const es = {
       routeReviewBlockedTitle: "La asignación actual ya no sirve para este cambio",
       routeReviewBlockedDriver: (name: string, reasons: string) => `Chofer ${name}: ${reasons}.`,
       routeReviewBlockedVehicle: (name: string, reasons: string) => `Vehículo ${name}: ${reasons}.`,
+      routeReviewTypedAssignment: (driverName: string, vehicleLabel: string) =>
+        `Asignación en texto libre (${driverName} · ${vehicleLabel}): no se pueden comprobar capacidad, licencia ni horario.`,
       routeReviewBlockedHint:
         "No es posible mantener esta asignación con la nueva programación. Pulsa «Cambiar asignación» para elegir otro chofer o vehículo.",
       routeReviewWarningsNotice: (warnings: string) =>

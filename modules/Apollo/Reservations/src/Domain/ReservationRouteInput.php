@@ -26,6 +26,8 @@ final readonly class ReservationRouteInput
         public ?int $adults = null,
         public ?int $children = null,
         public ?int $infants = null,
+        public ?DateTimeImmutable $flightDepartureAt = null,
+        public bool $hasFlightDeparture = true,
     ) {
         if (! ReservationText::isId($originId) || ! ReservationText::isId($destinationId)
             || $originId === $destinationId
@@ -43,6 +45,10 @@ final readonly class ReservationRouteInput
         if (! ReservationText::isDate($businessDate) || preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $businessDate) !== 1) {
             throw new InvalidArgumentException('Transfer route business date must be between 2000-01-01 and 2099-12-31.');
         }
+        if ($flightDepartureAt !== null
+            && ($flightDepartureAt < $scheduledAt || ReservationText::businessDate($flightDepartureAt) > '2099-12-31')) {
+            throw new InvalidArgumentException('A flight cannot depart before its pickup.');
+        }
         $this->businessDate = $businessDate;
     }
 
@@ -58,12 +64,19 @@ final readonly class ReservationRouteInput
         return [
             'origin_id'      => $this->originId,
             'destination_id' => $this->destinationId,
-            'scheduled_at'   => $this->scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
+            'scheduled_at'   => self::utc($this->scheduledAt),
             'mode'           => $this->mode,
             'flight'         => $this->flight,
             'rate'           => $this->rateChoice->fingerprintData(),
             'id'             => $this->id,
             ...$this->overrides(),
+            // Left out when empty so requests recorded before this field keep their fingerprint.
+            ...($this->flightDepartureAt === null ? [] : ['flight_departure_at' => self::utc($this->flightDepartureAt)]),
         ];
+    }
+
+    public static function utc(DateTimeImmutable $instant): string
+    {
+        return $instant->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP');
     }
 }

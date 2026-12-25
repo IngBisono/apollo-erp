@@ -250,6 +250,17 @@ foreach ([
 check((new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Suspended, 'Motivo'))->fingerprint()
     !== (new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Cancelled, 'Motivo'))->fingerprint(), 'Status fingerprint separates actions');
 
+$departure = static fn (?string $flightDeparture, bool $sent = true): ReservationRouteInput => new ReservationRouteInput(
+    $id, $otherId, ReservationText::parseInstant('2031-01-01T10:00:00-04:00'), 'private', 'AA1', RateChoice::pending(),
+    flightDepartureAt: $flightDeparture === null ? null : ReservationText::parseInstant($flightDeparture), hasFlightDeparture: $sent,
+);
+check($departure('2031-01-01T14:00:00Z')->flightDepartureAt !== null, 'A flight may depart at the pickup instant');
+foreach (['2031-01-01T09:59:59-04:00', '2100-01-01T04:00:00Z'] as $invalidDeparture) {
+    fails(fn () => $departure($invalidDeparture), InvalidArgumentException::class);
+}
+check(! array_key_exists('flight_departure_at', $departure(null)->fingerprintData()), 'Requests recorded before the flight departure keep their fingerprint');
+check($departure('2031-01-01T13:00:00-04:00')->fingerprintData()['flight_departure_at'] === '2031-01-01T17:00:00.000000+00:00', 'Flight departure takes part in the fingerprint');
+
 $scheduleRoute = static fn (string $instant, ?string $flight = null): ReservationRouteInput => new ReservationRouteInput($id, $otherId, ReservationText::parseInstant($instant), 'private', $flight, RateChoice::pending());
 $scheduleSnapshot = ['type' => 'transfer', 'routes' => [
     ['origin_id' => $id, 'destination_id' => $otherId, 'scheduled_at' => '2031-01-01T10:00:00-04:00'],
