@@ -2950,6 +2950,52 @@ describe("Review points 1 to 10 on #203", () => {
     expect(reviseReservation.mock.calls[0][3].expected_revision).toBe(2);
   });
 
+  it.each([
+    [500, "server_error", es.reservations.errors.loadDetailFailed],
+    [404, "not_found", es.reservations.notFoundTitle],
+  ])(
+    "does not open the edit form with an old copy when its first read answers %i",
+    async (status, code, shown) => {
+      const current = { ...sampleReservation, revision: 2, holder_name: "Elena Gil" };
+      const mocks = buildMockApis({
+        reservations: {
+          getReservation: vi
+            .fn<ReservationsApi["getReservation"]>()
+            .mockRejectedValueOnce(new ApiRequestError(status, code, "Fallo sintético"))
+            .mockResolvedValue(current),
+        },
+      });
+      renderWithReservationRouter(
+        () => (
+          <ReservationFormView
+            excursionRatesApi={createExcursionRatesApi()}
+            {...mocks}
+            excursionsApi={createExcursionsApi()}
+            mode="edit"
+            reservationId={sampleReservation.id}
+            membership={adminMembership}
+            csrfToken="csrf-1"
+          />
+        ),
+        `/app/reservaciones/${sampleReservation.id}/editar`,
+        (queryClient) =>
+          queryClient.setQueryData(
+            scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+            sampleReservation,
+          ),
+      );
+      expect(await screen.findByText(shown)).toBeTruthy();
+      expect(screen.queryByLabelText(es.reservations.form.fields.holder_name)).toBeNull();
+      if (status === 404) return;
+
+      await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
+      const holder = await screen.findByLabelText<HTMLInputElement>(
+        es.reservations.form.fields.holder_name,
+      );
+      expect(holder.value).toBe("Elena Gil");
+    },
+  );
+
   it("Point 2: background detail refetch with revision +1 preserves typed draft and sends pinned base expected_revision", async () => {
     const getReservation = vi
       .fn<ReservationsApi["getReservation"]>()
