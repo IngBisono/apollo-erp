@@ -890,6 +890,38 @@ describe("F22c excursion reservations", () => {
     await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
   });
 
+  it.each(["availability", "rates"])(
+    "holds the save until the %s arrive instead of refusing it",
+    async (missing) => {
+      const { user, excursionsApi, getExcursionRateOptions, createReservation } = open();
+      await fill(user);
+      let answer = () => {};
+      const waiting = new Promise<void>((resolve) => (answer = resolve));
+      const held =
+        <T,>(value: T) =>
+        () =>
+          waiting.then(() => value);
+      if (missing === "rates") getExcursionRateOptions.mockImplementation(held({ data: [] }));
+      else
+        vi.mocked(excursionsApi.checkAvailability).mockImplementation(
+          held({
+            excursion_id: EXCURSION_ID,
+            date: EXCURSION_DATE,
+            available: true,
+            reasons: [],
+            shifts: [EXCURSION_SHIFT],
+          }),
+        );
+      fireEvent.change(field(es.reservations.form.fields.adults), { target: { value: "2" } });
+      await waitFor(() => expect(save().getAttribute("aria-busy")).toBe("true"));
+      answer();
+      await waitFor(() => expect(save().getAttribute("aria-busy")).not.toBe("true"));
+      await user.click(await confirmation());
+      await user.click(save());
+      await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    },
+  );
+
   it("keeps the configured pickup on screen while availability reloads", async () => {
     const { user, excursionsApi } = open();
     await fill(user);

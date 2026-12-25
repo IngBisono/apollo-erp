@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import {
@@ -75,6 +75,12 @@ type PreparedReservationCommand =
 type EditIntent = { reactivate?: boolean };
 
 const maxRoutes = 20;
+/** Answers a save depends on; without them it would be refused with a notice that says "loading". */
+const saveChecks = new Set<unknown>([
+  "rate-options",
+  "excursion-rate-options",
+  "excursion-availability",
+]);
 const routeFields = [
   "origin_id",
   "destination_id",
@@ -675,6 +681,11 @@ function ReservationFormInner({
   }, [agencyDetailQuery.data, draftValues.agency_id, draftValues.source, selectedAgencyPolicy]);
   // A save sent before the policy arrives would be refused, and its notice cleared on arrival.
   const agencyPolicyLoading = resolvedAgencyPolicy === null && agencyDetailQuery.isFetching;
+  const checking =
+    useIsFetching({
+      queryKey: scopedQueryKey(membership, "reservations"),
+      predicate: ({ queryKey }) => saveChecks.has(queryKey[4]),
+    }) > 0;
 
   useEffect(() => {
     if (resolvedAgencyPolicy !== null) {
@@ -1576,7 +1587,7 @@ function ReservationFormInner({
               <Button
                 type="submit"
                 variant="primary"
-                pending={pending || agencyPolicyLoading}
+                pending={pending || agencyPolicyLoading || checking}
                 pendingLabel={pending ? es.patterns.form.submitting : undefined}
               >
                 {reactivate ? es.reservations.lifecycle.reactivateSubmit : es.catalog.actions.save}
