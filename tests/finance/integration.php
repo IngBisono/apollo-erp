@@ -102,6 +102,19 @@ $ledgerState = static fn (): array => [
     DB::table('apollo_finance_operations')->count(), DB::table('sequences')->orderBy('id')->get()->toJson(),
 ];
 
+// An empty module can be rolled back and installed again.
+$migrations = array_reverse(glob($root.'/modules/Apollo/Finance/database/migrations/*.php') ?: []);
+$tables = array_column(DB::select("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'apollo_finance_%' ORDER BY tablename"), 'tablename');
+$evidence = static fn (): array => array_map(static fn (string $table): int => DB::table($table)->count(),
+    [...$tables, 'accounts_account_moves', 'accounts_account_move_lines']);
+foreach ($migrations as $file) {
+    (require $file)->down();
+}
+check(DB::selectOne("SELECT count(*) AS total FROM pg_tables WHERE tablename LIKE 'apollo_finance_%'")->total === 0, 'Rolled back');
+foreach (array_reverse($migrations) as $file) {
+    (require $file)->up();
+}
+
 // Catalog: explicit, idempotent and tied to one company in pesos.
 $company = financeCompany('Synthetic finance company', 'DOP');
 $otherCompany = financeCompany('Synthetic other finance company', 'DOP');
@@ -314,5 +327,16 @@ foreach (['apollo_finance_entries', 'apollo_finance_operations', 'accounts_accou
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');
+
+foreach ($migrations as $file) {
+    $counts = $evidence();
+    try {
+        (require $file)->down();
+        check(false, basename($file).' must refuse to roll back');
+    } catch (QueryException $error) {
+        check(str_contains($error->getMessage(), 'Cannot roll back'), $error->getMessage());
+    }
+    check($evidence() === $counts, basename($file).' keeps its data');
+}
 
 echo "Apollo finance ledger, rates, immutability, concurrency and isolation verified\n";
