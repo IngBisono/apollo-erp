@@ -2316,9 +2316,9 @@ async function captureF29bSnapshot(page: Page, name: string, modal = false) {
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-test("F29b fleet management, unavailability periods, validated assignment, overlap acceptance, capacity, empty state, keyboard & axe WCAG AA", async ({
-  page,
-}) => {
+// Each capture runs axe at three widths, so the fleet journeys are separate tests: in a single one,
+// axe alone took 16 s of the 30 s limit.
+async function openF29bFleet(page: Page, path: string): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (msg) => {
@@ -2500,8 +2500,15 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/operaciones?date=2026-12-20");
+  await page.goto(path);
   await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  return errors;
+}
+
+test("F29b empty fleet: the assign dialog explains it and leads to Choferes, axe WCAG AA", async ({
+  page,
+}) => {
+  const errors = await openF29bFleet(page, "/app/operaciones?date=2026-12-20");
   await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
 
   // Empty fleet state in assign dialog on R-0101
@@ -2515,6 +2522,15 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
 
   // Navigate to Choferes via link inside empty state
   await emptyDialog.getByRole("link", { name: "Ir a Choferes" }).click();
+  await expect(page.getByRole("heading", { name: "Choferes de flota propia" })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test("F29b drivers: keyboard form, unavailability period, list and history, axe WCAG AA", async ({
+  page,
+}) => {
+  const errors = await openF29bFleet(page, "/app/operaciones/choferes");
   await expect(page.getByRole("heading", { name: "Choferes de flota propia" })).toBeVisible();
 
   // Create driver via keyboard & form with unavailability period
@@ -2543,6 +2559,12 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
   await expect(page.getByText(/No disponibilidad: .*Capacitación operativa/)).toBeVisible();
   await captureF29bSnapshot(page, "chofer-historial");
 
+  expect(errors).toEqual([]);
+});
+
+test("F29b vehicles: reached from Choferes, form and list, axe WCAG AA", async ({ page }) => {
+  const errors = await openF29bFleet(page, "/app/operaciones/choferes");
+
   // Navigate to Vehículos & create vehicle
   await page.getByRole("link", { name: "Vehículos" }).click();
   await expect(page.getByRole("heading", { name: "Vehículos de flota propia" })).toBeVisible();
@@ -2558,9 +2580,13 @@ test("F29b fleet management, unavailability periods, validated assignment, overl
   await expect(page.getByText('Vehículo "Minibús 12" registrado correctamente.')).toBeVisible();
   await captureF29bSnapshot(page, "vehiculos-lista");
 
-  // Go to R-0102 detail to test eligible vs non-eligible, vehicle without capacity, and overlap acceptance
-  await page.goto(`/app/operaciones/${SERVICE_2_ID}`);
-  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  expect(errors).toEqual([]);
+});
+
+test("F29b assignment: eligible and blocked resources, capacity, overlap acceptance and history, axe WCAG AA", async ({
+  page,
+}) => {
+  const errors = await openF29bFleet(page, `/app/operaciones/${SERVICE_2_ID}`);
   await expect(page.getByRole("heading", { name: "Operación R-0102" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cambiar asignación" }).click();

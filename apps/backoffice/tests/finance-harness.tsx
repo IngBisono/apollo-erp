@@ -60,9 +60,10 @@ export function openFinance(
         request.method === "GET" && failReads(url.pathname, url.search)
           ? financeFailure(503, "service_unavailable", "Servicio no disponible.")
           : backend.handle(request.method, url, body);
-      return new Response(JSON.stringify(reply.body), {
+      const file = typeof reply.body === "string";
+      return new Response(file ? String(reply.body) : JSON.stringify(reply.body), {
         status: reply.status,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": file ? "application/pdf" : "application/json" },
       });
     }),
   );
