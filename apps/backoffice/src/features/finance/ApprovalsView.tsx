@@ -1,27 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, ClipboardCheck, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ClipboardCheck } from "lucide-react";
 import type { RefObject } from "react";
 import type { FinanceApi, FinanceApprovalListItem } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { es } from "../../i18n/es";
 import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
-import { canChangeFinance, describeApproval } from "./finance-helpers";
-import { FinancePageFrame, useFinanceAction } from "./finance-shared";
+import { DECIDE, useApprovalDecision } from "./approval-decision";
+import { describeApproval } from "./finance-helpers";
+import { FinancePageFrame } from "./finance-shared";
 
 const copy = es.finance.approvals;
-const DECIDE = ["finance.refund", "approvals.manager"] as const;
+/** Its subject is the note itself. */
+const CREDIT_NOTE = "credit_note";
 
 type Search = FinanceUrlSearch<"approvals">;
-type Decision = {
-  id: string;
-  request: FinanceApprovalListItem;
-  decision: "approved" | "rejected";
-};
 
 export function ApprovalsView({
   financeApi,
@@ -40,7 +37,6 @@ export function ApprovalsView({
   onSearchChange: (next: Search) => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
-  const canDecide = canChangeFinance(membership, ...DECIDE);
   const status = search.status === "all" ? undefined : search.status;
   const approvalsQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "approvals", search.status, search.page),
@@ -50,40 +46,32 @@ export function ApprovalsView({
     staleTime: 0,
   });
 
-  const action = useFinanceAction<Decision>({
+  const decision = useApprovalDecision({
+    financeApi,
     membership,
+    csrfToken,
+    userId,
     headingRef,
-    run: ({ request, decision }, operationId) =>
-      financeApi.decideApproval(membership, csrfToken, request.id, {
-        operation_id: operationId,
-        expected_revision: request.revision,
-        decision,
-      }),
-    conflictMessage: copy.conflict,
-    successNotice: ({ request, decision }) => copy.decided[decision](describeApproval(request)),
   });
 
   const actionCell = (request: FinanceApprovalListItem) => {
-    if (request.status !== "pending") return null;
-    // The server recognizes the person, not the membership: whoever asked can never decide.
-    if (request.requested_by_user_id === userId) {
-      return <span className="help">{copy.ownRequest}</span>;
+    if (request.kind !== CREDIT_NOTE) {
+      return decision.controls({ ...request, what: describeApproval(request) });
     }
-    if (!canDecide) return <span className="help">{copy.waiting}</span>;
+    // A credit note is only decided with all of it in sight.
+    const pending = request.status === "pending";
+    const waiting = pending && decision.waiting(request);
+    const label = pending && !waiting ? copy.reviewNote : copy.seeNote;
     return (
       <div className="catalog-row-actions">
-        {(["approved", "rejected"] as const).map((decision) => (
-          <Button
-            key={decision}
-            disabled={action.locked}
-            onClick={(event) =>
-              action.request({ id: request.id, request, decision }, event.currentTarget)
-            }
-          >
-            {decision === "approved" ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
-            {copy.actions[decision]}
-          </Button>
-        ))}
+        {waiting && <span className="help">{waiting}</span>}
+        <Link
+          to="/app/finanzas/notas/$noteId"
+          params={{ noteId: request.subject_id }}
+          aria-label={`${label}: ${request.subject}`}
+        >
+          {label}
+        </Link>
       </div>
     );
   };
@@ -131,7 +119,6 @@ export function ApprovalsView({
     { key: "actions", header: es.finance.actions.column, align: "right", render: actionCell },
   ];
 
-  const target = action.target;
   return (
     <FinancePageFrame
       current="approvals"
@@ -140,7 +127,7 @@ export function ApprovalsView({
       readOnlyNotice={copy.readOnlyNotice}
       headingRef={headingRef}
     >
-      {action.feedback}
+      {decision.feedback}
 
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add a form control group to view buttons */}
       <div className="actions" role="group" aria-label={copy.viewLabel}>
@@ -180,26 +167,7 @@ export function ApprovalsView({
         }
       />
 
-      {target && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) action.cancel();
-          }}
-          title={copy.confirmTitle[target.decision](describeApproval(target.request))}
-          description={copy.confirmDescription[target.decision](
-            formatCatalogActorLabel(
-              target.request.requested_by_user_id,
-              target.request.requested_by_name,
-            ),
-            target.request.reason,
-          )}
-          confirmLabel={copy.actions[target.decision]}
-          tone={target.decision === "rejected" ? "danger" : "default"}
-          pending={action.pending}
-          onConfirm={action.confirm}
-        />
-      )}
+      {decision.dialog}
     </FinancePageFrame>
   );
 }

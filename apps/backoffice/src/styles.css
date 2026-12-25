@@ -356,6 +356,10 @@ form .actions {
   font-weight: 600;
   margin-bottom: 4px;
 }
+h1.state-title {
+  margin-top: 0;
+  font-size: 22px;
+}
 .state-panel > button,
 .state-panel > .actions {
   margin-top: 12px;

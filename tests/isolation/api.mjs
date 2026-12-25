@@ -1064,6 +1064,13 @@ const receiptBody = id => exchangeRateBody({ agency_id: id, branch_id: 'branch-a
 route('post', receiptPath, async local => {
   expect(await admin(local, 'post', receiptPath, receiptBody(local.parties.agencies)), 409, 'conflict');
 }, (local, other) => equivalent(id => admin(local, 'post', receiptPath, receiptBody(id)), other.parties.agencies, absent.membership, 404, 'not_found'), { changesState: false });
+const branchPath = financePath + '/receipt-branches';
+route('get', branchPath, async local => assert.deepEqual(expect(await admin(local, 'get', branchPath), 200), []), foreignActor('get', branchPath));
+const salePath = financePath + '/direct-sales';
+const saleCode = code => `${salePath}?code=${code}`;
+route('get', salePath, async local => {
+  expect(await admin(local, 'get', saleCode('R-999999')), 404, 'not_found');
+}, foreignActor('get', saleCode('R-999999')));
 route('get', receiptPath, async local => assert.deepEqual(expect(await admin(local, 'get', receiptPath), 200), []), foreignActor('get', receiptPath));
 route('get', receiptPath + '/{id}', async local => {
   expect(await admin(local, 'get', `${receiptPath}/${absent.membership}`), 404, 'not_found');

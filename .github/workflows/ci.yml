@@ -186,6 +186,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - name: Run the browser suite and the Storybook design catalog at the same time
+        env:
+          APOLLO_E2E_WORKERS: 2
         run: |
           exec node ../../scripts/ci/run-parallel.mjs \
             'e2e=npm run test:e2e' \

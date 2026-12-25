@@ -7,6 +7,7 @@ namespace Apollo\Finance\Infrastructure;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\ReceiptStore;
+use Apollo\Finance\Domain\ReceiptDraft;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
@@ -60,6 +61,14 @@ final readonly class PostgresReceiptStore implements ReceiptStore
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map($this->snapshot(...))->all(), $page);
+    }
+
+    public function branches(string $operator, ?string $branchId): array
+    {
+        $boxes = ReceiptDraft::boxes();
+
+        return $this->database->table('apollo_finance_journals')->where('operator_id', $operator)->where('branch_id', $branchId === null ? '<>' : '=', $branchId ?? '')
+            ->whereIn('role', $boxes)->groupBy('branch_id')->havingRaw('count(*) = ?', [count($boxes)])->orderBy('branch_id')->pluck('branch_id')->all();
     }
 
     public function hold(string $operator, string $id): void

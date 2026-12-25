@@ -186,6 +186,19 @@ function RouteCard({ route, position }: { route: ReservationVoucherRoute; positi
             ? ([[copy.flightDeparture, formatFlightDeparture(route.flight_departure_at)]] as const)
             : []),
           [copy.flightLabel, route.flight],
+          ...(route.lead_name ? ([[copy.lead, route.lead_name]] as const) : []),
+          ...(route.passengers
+            ? ([
+                [
+                  copy.passengers,
+                  copy.passengersSummary(
+                    route.passengers.adults,
+                    route.passengers.children,
+                    route.passengers.infants,
+                  ),
+                ],
+              ] as const)
+            : []),
         ]}
       />
     </>

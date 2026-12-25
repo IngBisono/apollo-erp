@@ -32,7 +32,7 @@ final readonly class PostEntry
     {
         return $this->write($operationId, $draft, [], function (string $operator) use ($draft): array {
             $rate = $draft->currency === EntryDraft::LOCAL_CURRENCY ? null
-                : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.');
+                : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.', FinanceConflict::RATE_MISSING);
 
             return [$rate, $draft->pesos(self::rate($rate))];
         });
@@ -108,7 +108,7 @@ final readonly class PostEntry
                 throw new FinanceConflict('The branch is not provisioned.');
             }
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
-                throw new FinanceConflict('The month is not open.');
+                throw new FinanceConflict('The month is not open.', FinanceConflict::PERIOD_NOT_OPEN);
             }
             $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, [...$draft->accounts(), self::DIFFERENCE]);
             [$rate, $pesos] = $value($operator);

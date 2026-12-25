@@ -188,9 +188,16 @@ $small = $bill(['4.00', '4.00'], 'DOP');
 check($apply($early['id'], $small['id'], '1.00')['application_date'] === '2031-09-10', 'The day it is applied');
 check($contend('apply', ['id' => $uuid(), 'receipt' => $early['id'], 'invoice' => $small['id'], 'amount' => '1.00', 'today' => '2031-09-10'], fn () => $periods->close($uuid(), $september['id'], 1), 'transactionid') === ['conflict' => true]
     && $owed($small['id'])['balance'] === '7.00', 'No application slips into a month being closed');
-fails(fn () => $apply($early['id'], $small['id'], '1.00'), FinanceConflict::class);
+try {
+    $apply($early['id'], $small['id'], '1.00');
+    check(false, 'The month is closed');
+} catch (FinanceConflict $conflict) {
+    check($conflict->errorCode === FinanceConflict::PERIOD_NOT_OPEN, 'It says why: '.$conflict->errorCode);
+}
 $clock->day = '2031-12-05';
-check($apply($early['id'], $small['id'], '1.00')['application_date'] === '2031-12-05', 'Later, in an open month');
+// Whoever downloads the first PDF holds the invoice while it is drawn: the application waits and is not refused.
+check($contend('apply', ['id' => $uuid(), 'receipt' => $early['id'], 'invoice' => $small['id'], 'amount' => '1.00'], fn () => $documents->download($uuid(), $small['id']), 'advisory')['application_date'] === '2031-12-05',
+    'Later, in an open month and after the download');
 $october = $open('2031-10');
 $clock->day = '2031-10-10';
 $held = $receive(['agencyId' => $duna, 'currency' => 'DOP', 'amount' => '8.00', 'date' => '2031-10-10']);

@@ -57,7 +57,8 @@ export function createBusinessQueryClient(
     defaultOptions: {
       queries: {
         retry: false,
-        staleTime: 30_000,
+        // Several people work on the same records: every visit reads them again behind what is shown.
+        staleTime: 0,
         refetchOnWindowFocus: false,
       },
       mutations: {

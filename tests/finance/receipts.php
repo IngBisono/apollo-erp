@@ -9,6 +9,7 @@ use Apollo\Finance\Application\Receipts;
 use Apollo\Finance\Application\ReceiptStore;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\ReceiptDraft;
+use Apollo\Finance\Interfaces\HandlesFinanceRequests;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ $balance = static fn (string $role, ?string $branch = null): array => (array) DB
 $paid = $uuid();
 $receivables = $balance('receivable');
 $received = $receive([], $paid);
-check($received['status'] === 'registered' && $received['revision'] === 1 && $received['rate'] === '70.00000000' && $received['amount'] === '100.01' && $received['unapplied_amount'] === '100.01' && $received['reversal'] === null
+check($received['status'] === 'registered' && $received['revision'] === 1 && $received['rate'] === '70.00000000' && $received['amount'] === '100.01' && $received['unapplied_amount'] === '100.01' && ! array_key_exists('reversal', $received) && $receipts->find($paid)['reversal'] === null
     && $received['customer'] === ['type' => 'agency', 'agency_id' => $costa, 'reservation_id' => null, 'name' => 'Agencia Costa'] && $received['registered_by_user_id'] === $user, 'Receipt: '.json_encode($received));
 $entry = $entries->find($received['entry_id']);
 check($entry['number'] === $received['number'] && $entry['journal'] === 'bank_usd' && $entry['branch_id'] === 'branch-a' && $entry['entry_date'] === '2031-12-05'
@@ -54,6 +55,32 @@ $card = $receive(['method' => 'terminal', 'currency' => 'DOP', 'amount' => '20.0
 check($entries->find($card['entry_id'])['journal'] === 'bank_dop' && $card['branch_id'] === 'branch-b', 'An inactive agency still pays, in any branch');
 DB::table('apollo_parties_profiles')->where('id', $costa)->update(['active' => true]);
 
+// Which direct sales can pay: the same ones that registering accepts, found by their exact code.
+$codeOf = static fn (string $reservation): string => DB::table('apollo_reservations')->where('id', $reservation)->value('code');
+$saleOf = static fn (string $reservation): array => $receipts->directSale($codeOf($reservation));
+check($saleOf($direct['reservation']) === ['reservation_id' => $direct['reservation'], 'reservation_code' => $codeOf($direct['reservation']), 'holder_name' => 'Titular Factura', 'branch_id' => null], 'Direct sale: '.json_encode($saleOf($direct['reservation'])));
+$cancelled = $reserve(['branch_id' => 'branch-a', 'status' => 'cancelled', 'status_reason' => 'Motivo'], ['date' => '2031-01-03']);
+$ofOtherBranch = $reserve(['branch_id' => 'branch-b'], ['date' => '2031-01-03']);
+$ofOtherOperator = $reserve([], ['date' => '2031-01-03'], OTHER_OPERATOR);
+$paysHolder = static fn (string $reservation): array => $receive(['agencyId' => null, 'reservationId' => $reservation, 'method' => 'cash', 'currency' => 'DOP', 'amount' => '1.00', 'reference' => null]);
+foreach ([[$cancelled, null], [$ofOtherBranch, FinanceNotFound::class], [$direct, FinanceNotFound::class]] as [$case, $refusal]) {
+    check($saleOf($case['reservation'])['reservation_id'] === $case['reservation'], 'The operator finds it');
+    foreach ([$saleOf, $paysHolder] as $use) {
+        $attempt = static fn () => DB::transaction(function () use ($as, $branchA, $use, $case): void {
+            $as($branchA, fn () => $use($case['reservation']));
+            throw new DomainException;
+        });
+        fails($attempt, $refusal ?? DomainException::class);
+    }
+}
+foreach ([$cents[0]['reservation'], $ofOtherOperator['reservation']] as $hidden) {
+    fails(fn () => $saleOf($hidden), FinanceNotFound::class);
+}
+fails(fn () => $receipts->directSale('R-999999'), FinanceNotFound::class);
+fails(fn () => $as($member(OPERATOR, null, ['finance.view', 'finance.receivable']), fn () => $saleOf($direct['reservation'])), AccessDenied::class);
+check($receipts->branches() === [['branch_id' => 'branch-a'], ['branch_id' => 'branch-b']] && $as($branchA, fn () => $receipts->branches()) === [['branch_id' => 'branch-a']]
+    && $as($member(OTHER_OPERATOR), fn () => $receipts->branches()) === [], 'Branches with a cash box and a bank: '.json_encode($receipts->branches()));
+
 $state = $receiptState();
 $foreignAgency = $agency('Agencia Ajena de Cobros', OTHER_OPERATOR);
 foreach ([
@@ -64,6 +91,21 @@ foreach ([
 ] as [$change, $refusal]) {
     fails(fn () => $receive($change), $refusal);
 }
+foreach ([[['date' => '2031-12-04'], 'rate_missing'], [['date' => '2031-02-01', 'currency' => 'DOP'], 'period_not_open'], [['branchId' => 'branch-z'], 'conflict']] as [$change, $code]) {
+    try {
+        $receive($change);
+        check(false, 'It must be refused');
+    } catch (FinanceConflict $conflict) {
+        check($conflict->errorCode === $code, $code.': '.$conflict->errorCode);
+    }
+}
+// An operation that does not publish the code, like all the earlier ones, keeps answering the common one.
+$handler = new class
+{
+    use HandlesFinanceRequests { respond as public; }
+};
+$answer = static fn (array $codes): string => $handler->respond(fn (): array => $receive(['date' => '2031-12-04']), $codes)->getData(true)['error']['code'];
+check([$answer([]), $answer(['period_not_open']), $answer(['rate_missing'])] === ['conflict', 'conflict', 'rate_missing'], 'Only the declared codes are shown');
 check($receiptState() === $state, 'A refused receipt leaves nothing behind');
 fails(fn () => DB::transaction(function () use ($receive): void {
     $receive();
