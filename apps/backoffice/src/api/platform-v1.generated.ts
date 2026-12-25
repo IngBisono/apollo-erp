@@ -856,7 +856,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Close a day of a cash box with what was counted
-         * @description Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A difference is not posted on its own: it leaves a request that a different person decides, and it can only be approved while this is the last closing of the box. The operation id becomes the record id. An identical retry returns the original result.
+         * @description Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A valid count is always saved, whether it matches or not, and counting again needs a reopening that a different person approves. A difference is not posted on its own: it stays unexplained until somebody gives its reason. The operation id becomes the record id. An identical retry returns the original result.
          */
         readonly post: operations["closeFinanceCashBox"];
         readonly delete?: never;
@@ -885,6 +885,32 @@ export interface paths {
         readonly get: operations["getFinanceCashClosing"];
         readonly put?: never;
         readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/cash-closings/{id}/difference": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Explain the difference of a cash closing
+         * @description Requires finance.treasury. The reason goes to a different person, who decides whether the entry of the difference is posted on the counted day. Only the last closing of the box admits it, with one request at a time; after a rejection it can be explained again. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceCashAdjustment"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -4263,14 +4289,12 @@ export interface components {
             readonly closing_date: string;
             /** @description Everything that is in the box at the end of the day. */
             readonly counted_amount: string;
-            /** @description Required when the count does not match the ledger. */
-            readonly reason?: string;
         };
-        /** @description cash_day_closed: that day or a later one is already closed. reason_required: the count does not match the ledger and needs a reason; it does not tell the difference. conflict: anything else. */
+        /** @description cash_day_closed: that day or a later one is already closed, whatever was counted. conflict: anything else. */
         readonly FinanceCashClosingConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "cash_day_closed" | "reason_required";
+                readonly code: "conflict" | "cash_day_closed";
                 readonly message: string;
             };
         };
@@ -4293,7 +4317,11 @@ export interface components {
             readonly expected_amount: string;
             /** @description Counted less expected: positive when money is left over and negative when it is missing. */
             readonly difference_amount: string;
-            readonly reason: string | null;
+            /**
+             * @description none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.
+             * @enum {string}
+             */
+            readonly difference_status: "none" | "unexplained" | "pending" | "approved" | "rejected";
             readonly closed_by_user_id: number;
             readonly closed_at: components["schemas"]["UtcInstant"];
         };
@@ -4319,10 +4347,14 @@ export interface components {
             readonly expected_amount: string;
             /** @description Counted less expected: positive when money is left over and negative when it is missing. */
             readonly difference_amount: string;
-            readonly reason: string | null;
+            /**
+             * @description none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.
+             * @enum {string}
+             */
+            readonly difference_status: "none" | "unexplained" | "pending" | "approved" | "rejected";
             readonly closed_by_user_id: number;
             readonly closed_at: components["schemas"]["UtcInstant"];
-            /** @description Entry that posts the difference. Null when there was none. */
+            /** @description Last explanation of the difference. Null when nobody gave one. */
             readonly adjustment: components["schemas"]["FinanceTreasuryRequest"] | null;
             /** @description Null when nobody asked for it. */
             readonly reopening: components["schemas"]["FinanceTreasuryRequest"] | null;
@@ -8956,6 +8988,39 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceCashClosingDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceCashAdjustment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

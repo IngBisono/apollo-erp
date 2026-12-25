@@ -20,12 +20,20 @@ final readonly class CashClosingController
     public function close(Request $request): JsonResponse
     {
         return $this->respond(function () use ($request): array {
-            $input = $this->command($request, [...$this->treasuryRules(), 'closing_date' => $this->dateRules(), 'counted_amount' => ['required', 'string', 'max:20'],
-                'reason'                                                                 => ['sometimes', 'required', 'string', 'max:500']], creates: true);
+            $input = $this->command($request, [...$this->treasuryRules(), 'closing_date' => $this->dateRules(), 'counted_amount' => ['required', 'string', 'max:20']], creates: true);
 
             return ['data' => $this->closings->close($input['operation_id'],
-                new CashCount($input['branch_id'], $input['currency'], BusinessDate::on($input['closing_date']), $input['counted_amount'], $input['reason'] ?? null))];
-        }, [FinanceConflict::CASH_DAY_CLOSED, FinanceConflict::REASON_REQUIRED]);
+                new CashCount($input['branch_id'], $input['currency'], BusinessDate::on($input['closing_date']), $input['counted_amount']))];
+        }, [FinanceConflict::CASH_DAY_CLOSED]);
+    }
+
+    public function requestAdjustment(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $input = $this->command($request, ['reason' => ['required', 'string', 'max:500']]);
+
+            return ['data' => $this->closings->requestAdjustment($input['operation_id'], $id, $input['expected_revision'], $input['reason'])];
+        });
     }
 
     public function requestReopening(Request $request, string $id): JsonResponse

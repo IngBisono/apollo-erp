@@ -50,11 +50,9 @@ return new class extends Migration
                 counted_amount numeric(12,2) NOT NULL CHECK (counted_amount >= 0),
                 expected_amount numeric(14,2) NOT NULL,
                 difference_amount numeric(14,2) NOT NULL CHECK (difference_amount = counted_amount - expected_amount),
-                reason varchar(500) CHECK (btrim(reason) <> ''),
                 closed_by_user_id bigint NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
                 closed_at timestamptz NOT NULL,
-                PRIMARY KEY (operator_id, id),
-                CHECK (difference_amount = 0 OR reason IS NOT NULL)
+                PRIMARY KEY (operator_id, id)
             );
             CREATE INDEX apollo_finance_cash_closings_listing ON apollo_finance_cash_closings (operator_id, branch_id, currency, closing_date DESC);
 

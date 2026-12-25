@@ -16,8 +16,6 @@ final class FinanceConflict extends RuntimeException
 
     public const CASH_INSUFFICIENT = 'cash_insufficient';
 
-    public const REASON_REQUIRED = 'reason_required';
-
     /** @param string $errorCode What the caller can act on. Only the operations that publish it show it. */
     public function __construct(string $message = '', public readonly string $errorCode = 'conflict')
     {

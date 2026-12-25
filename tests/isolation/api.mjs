@@ -1101,7 +1101,7 @@ const treasuryBody = {
   [depositPath]: () => exchangeRateBody({ branch_id: 'branch-a', currency: 'DOP', amount: '10.00', deposit_date: '2026-01-02', reference: 'Volante' }),
   [closingPath]: () => exchangeRateBody({ branch_id: 'branch-a', currency: 'DOP', closing_date: '2026-01-02', counted_amount: '0.00' }),
 };
-for (const [path, tail] of [[depositPath, 'reversal'], [closingPath, 'reopening']]) {
+for (const [path, ...tails] of [[depositPath, 'reversal'], [closingPath, 'difference', 'reopening']]) {
   route('get', path, async local => assert.deepEqual(expect(await admin(local, 'get', path), 200), []), foreignActor('get', path));
   route('post', path, async local => {
     expect(await admin(local, 'post', path, treasuryBody[path]()), 409, 'conflict');
@@ -1109,10 +1109,12 @@ for (const [path, tail] of [[depositPath, 'reversal'], [closingPath, 'reopening'
   route('get', path + '/{id}', async local => {
     expect(await admin(local, 'get', `${path}/${absent.membership}`), 404, 'not_found');
   }, foreignActor('get', `${path}/${absent.membership}`));
-  const asking = `${path}/${absent.membership}/${tail}`;
-  route('post', `${path}/{id}/${tail}`, async local => {
-    expect(await admin(local, 'post', asking, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
-  }, foreignActor('post', asking, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+  for (const tail of tails) {
+    const asking = `${path}/${absent.membership}/${tail}`;
+    route('post', `${path}/{id}/${tail}`, async local => {
+      expect(await admin(local, 'post', asking, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+    }, foreignActor('post', asking, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+  }
 }
 route('get', financePath + '/treasury-boxes', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/treasury-boxes'), 200), []), foreignActor('get', financePath + '/treasury-boxes'));
 const movementsOf = `${financePath}/treasury-movements?branch_id=branch-a&type=cash&currency=DOP`;

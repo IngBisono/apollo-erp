@@ -108,7 +108,8 @@ if (isset($argv[1])) {
             'issue'      => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
             'receive'    => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
             'deposit'    => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
-            'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'], 'Motivo')),
+            'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),
+            'explain'    => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
             'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
             'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
             'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
@@ -501,8 +502,8 @@ $approve($ask($runtimeBill['id']));
 check($left($runtimePaid['id']) === '10.00' && $receivables->statement(['agency_id' => $duna, 'currency' => 'USD'], 1)['data'] !== [] && $receivables->aging([], 1)['data'] !== [], 'The runtime role applies, releases and reads balances');
 $runtimeDeposit = $deposit(['branchId' => 'branch-a', 'date' => '2031-12-05', 'amount' => '1.00']);
 $decide($second, $deposits->requestReversal($uuid(), $runtimeDeposit['id'], 1, 'Motivo')['id'], true);
-$runtimeClosing = $count('2031-12-05', '0.00', 'Motivo', 'branch-a');
-$decide($second, $closings->find($runtimeClosing['id'])['adjustment']['approval_id'], true);
+$runtimeClosing = $count('2031-12-05', '0.00', 'branch-a');
+$decide($second, $explain($runtimeClosing['id'])['id'], true);
 check($treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role reads what moved a box');
 $decide($second, $closings->requestReopening($uuid(), $runtimeClosing['id'], 1, 'Motivo')['id'], true);
 check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] === [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');

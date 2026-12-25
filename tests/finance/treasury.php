@@ -28,8 +28,9 @@ $treasury = $app->make(Treasury::class);
 $clock->day = '2031-12-20';
 $deposit = static fn (array $change = [], ?string $id = null): array => $deposits->register($id ?? $uuid(), new DepositDraft(...[...['branchId' => 'branch-b', 'currency' => 'DOP', 'amount' => '40.00', 'reference' => 'Volante 7'],
     ...$change, 'date' => BusinessDate::on($change['date'] ?? '2031-12-10')]));
-$count = static fn (string $date, string $amount, ?string $reason = null, string $branch = 'branch-b', string $currency = 'DOP', ?string $id = null): array => $closings->close($id ?? $uuid(),
-    new CashCount($branch, $currency, BusinessDate::on($date), $amount, $reason));
+$count = static fn (string $date, string $amount, string $branch = 'branch-b', string $currency = 'DOP', ?string $id = null): array => $closings->close($id ?? $uuid(),
+    new CashCount($branch, $currency, BusinessDate::on($date), $amount));
+$explain = static fn (string $id, string $reason = 'Motivo', int $revision = 1): array => $closings->requestAdjustment($uuid(), $id, $revision, $reason);
 $cashIn = static fn (string $amount, string $date, array $change = []): array => $receive([...['method' => 'cash', 'currency' => 'DOP', 'amount' => $amount, 'reference' => null, 'branchId' => 'branch-b', 'date' => $date], ...$change]);
 $codeOfRefusal = static function (callable $attempt): string {
     try {
@@ -102,12 +103,13 @@ foreach ([1, 2] as $revision) {
     fails(fn () => $undoDeposit($first, $revision), FinanceConflict::class);
 }
 
-// Closing: what is expected is only known afterwards, and a difference needs its reason.
+// Closing: what is expected is only known afterwards, and a count that is not valid says nothing and saves nothing.
 $clock->day = '2031-12-18';
 $state = $treasuryState();
-check($codeOfRefusal(fn () => $count('2031-12-16', '35.00')) === 'reason_required' && $treasuryState() === $state, 'A difference needs a reason');
+fails(fn () => $count('2031-12-16', '-1.00'), InvalidArgumentException::class);
 fails(fn () => $count('2031-12-19', '40.00'), InvalidArgumentException::class);
 fails(fn () => $count('2031-12-16', '40.00', branch: 'branch-z'), FinanceConflict::class);
+check($treasuryState() === $state, 'Nothing is saved');
 $boxOf = static fn (string $currency = 'DOP', string $type = 'cash'): array => array_values(array_filter($treasury->boxes(), static fn (array $box): bool => [$box['branch_id'], $box['type'], $box['currency']] === ['branch-b', $type, $currency]))[0];
 check([$boxOf()['balance'], $boxOf()['balance_date']] === [null, null] && $boxOf(type: 'bank') === ['branch_id' => 'branch-b', 'type' => 'bank', 'currency' => 'DOP', 'balance_date' => '2031-12-18', 'balance' => $inBox('bank_dop')], 'A box that was never closed does not tell its balance: '.json_encode($treasury->boxes()));
 foreach ([[], ['from' => '2031-12-01'], ['from' => '2031-12-10', 'to' => '2031-12-15']] as $dates) {
@@ -118,11 +120,12 @@ foreach ([[], ['from' => '2031-12-01'], ['from' => '2031-12-10', 'to' => '2031-1
 check($treasury->movements(new TreasuryBox('branch-b', 'bank', 'DOP'), [], 1)['data'] !== [], 'A bank does');
 $exact = $uuid();
 $closed = $count('2031-12-15', '0.00', id: $exact);
-check([$closed['status'], $closed['revision'], $closed['counted_amount'], $closed['expected_amount'], $closed['difference_amount'], $closed['reason']] === ['closed', 1, '0.00', '0.00', '0.00', null]
+check([$closed['status'], $closed['revision'], $closed['counted_amount'], $closed['expected_amount'], $closed['difference_amount'], $closed['difference_status']] === ['closed', 1, '0.00', '0.00', '0.00', 'none']
     && ! array_key_exists('adjustment', $closed) && $closings->find($exact)['adjustment'] === null && $closings->find($exact)['closed_by_name'] === 'Synthetic finance actor', 'Exact: '.json_encode($closed));
 $state = $treasuryState();
 check($count('2031-12-15', '0.00', id: $exact) == $closed && $treasuryState() === $state, 'A retry closes nothing else');
-fails(fn () => $count('2031-12-15', '1.00', 'Motivo', id: $exact), FinanceConflict::class);
+fails(fn () => $count('2031-12-15', '1.00', id: $exact), FinanceConflict::class);
+fails(fn () => $explain($exact), FinanceConflict::class);
 foreach ([fn () => $count('2031-12-15', '0.00'), fn () => $count('2031-12-14', '0.00'), fn () => $cashIn('1.00', '2031-12-15'), fn () => $cashIn('1.00', '2031-12-10'), fn () => $deposit(['amount' => '1.00', 'date' => '2031-12-15'])] as $late) {
     check($codeOfRefusal($late) === 'cash_day_closed', 'Nothing enters a day that was counted, nor an earlier one');
 }
@@ -130,10 +133,29 @@ check($treasuryState() === $state, 'And it leaves nothing behind');
 $receive(['currency' => 'DOP', 'amount' => '2.00', 'branchId' => 'branch-b', 'date' => '2031-12-15']);
 check($count('2031-12-05', '0.00', currency: 'USD')['difference_amount'] === '0.00', 'The bank and the other currency go apart');
 
-// The difference waits for a second person and enters the day that was counted.
-$short = $count('2031-12-17', '35.00', 'Faltan cinco pesos');
+// The first count is saved as it is. Its difference waits for a reason, then for a second person, and enters the day that was counted.
+$requests = DB::table('apollo_finance_approvals')->count();
+$short = $count('2031-12-17', '35.00');
+$found = $closings->find($short['id']);
+check([$short['expected_amount'], $short['difference_amount'], $short['difference_status'], $found['difference_status'], $found['adjustment'], $inBox()] === ['40.00', '-5.00', 'unexplained', 'unexplained', null, '40.00']
+    && DB::table('apollo_finance_approvals')->count() === $requests, 'Nothing is posted nor asked on its own: '.json_encode($found));
+check($codeOfRefusal(fn () => $count('2031-12-17', '40.00')) === 'cash_day_closed' && $codeOfRefusal(fn () => $count('2031-12-17', '35.00')) === 'cash_day_closed', 'Nobody counts again until it is right');
+fails(fn () => $explain($short['id'], ' '), InvalidArgumentException::class);
+fails(fn () => $explain($short['id'], revision: 2), FinanceConflict::class);
+fails(fn () => $explain($uuid()), FinanceNotFound::class);
+$asking = $uuid();
+$asked = $closings->requestAdjustment($asking, $short['id'], 1, 'Faltan cinco');
+$state = $treasuryState();
+check($closings->requestAdjustment($asking, $short['id'], 1, 'Faltan cinco') == $asked && $treasuryState() === $state, 'A retry asks for nothing else');
+fails(fn () => $explain($short['id']), FinanceConflict::class);
+check($treasuryState() === $state && $closings->find($short['id'])['difference_status'] === 'pending', 'One at a time');
+$decide($second, $asked['id'], false);
+$refused = $closings->find($short['id']);
+check([$refused['difference_status'], $refused['adjustment']['reason'], $closings->list(['from' => '2031-12-17', 'currency' => 'DOP'], 1)['data'][0]['difference_status'], $inBox()] === ['rejected', 'Faltan cinco', 'rejected', '40.00'], 'It can be explained again');
+$rival = $contend('explain', ['id' => $uuid(), 'closing' => $short['id'], 'today' => '2031-12-18'], fn () => $explain($short['id'], 'Faltan cinco pesos'), 'advisory');
 $adjusting = $closings->find($short['id'])['adjustment'];
-check([$short['expected_amount'], $short['difference_amount'], $adjusting['status'], $adjusting['reason'], $adjusting['entry_id'], $inBox()] === ['40.00', '-5.00', 'pending', 'Faltan cinco pesos', null, '40.00'], 'Nothing is posted on its own: '.json_encode($adjusting));
+check($rival === ['conflict' => true] && [$adjusting['status'], $adjusting['reason'], $adjusting['entry_id'], $inBox()] === ['pending', 'Faltan cinco pesos', null, '40.00']
+    && DB::table('apollo_finance_approvals')->where('subject_id', $short['id'])->count() === 2, 'Two explanations at once leave one: '.json_encode($adjusting));
 $subjects = array_column($approvals->list(['status' => 'pending'], 1)['data'], 'subject', 'id');
 check($subjects[$adjusting['approval_id']] === 'Faltante de caja · DOP 5.00 · branch-b · 2031-12-17', $subjects[$adjusting['approval_id']] ?? 'none');
 fails(fn () => $decide($member(OPERATOR, null, $all, $uuid()), $adjusting['approval_id'], true), AccessDenied::class);
@@ -143,19 +165,23 @@ $frozen(function () use ($post, $uuid, $short): void {
 });
 $decide($second, $adjusting['approval_id'], true);
 $adjusted = $closings->find($short['id'])['adjustment'];
-check($adjusted['status'] === 'approved' && $adjusted['entry_date'] === '2031-12-17' && $linesOf($adjusted['entry_id']) === [['cash_difference', '5.00', '0.00', '5.00'], ['cash_dop', '0.00', '5.00', '-5.00']]
+fails(fn () => $explain($short['id']), FinanceConflict::class);
+check($closings->find($short['id'])['difference_status'] === 'approved' && $adjusted['status'] === 'approved' && $adjusted['entry_date'] === '2031-12-17' && $linesOf($adjusted['entry_id']) === [['cash_difference', '5.00', '0.00', '5.00'], ['cash_dop', '0.00', '5.00', '-5.00']]
     && $inBox() === '35.00' && $boxOf() === ['branch_id' => 'branch-b', 'type' => 'cash', 'currency' => 'DOP', 'balance_date' => '2031-12-17', 'balance' => '35.00'], 'The box has what was counted: '.json_encode($adjusted));
 
 // A later count already includes an earlier difference, so only the last one can be posted.
-$over = $count('2031-12-18', '37.00', 'Sobran dos pesos');
+$over = $count('2031-12-18', '37.00');
+$overAsked = $explain($over['id'], 'Sobran dos pesos');
 $clock->day = '2031-12-20';
-$again = $count('2031-12-19', '37.00', 'Siguen sobrando');
+$again = $count('2031-12-19', '37.00');
+$againAsked = $explain($again['id'], 'Siguen sobrando');
 check($again['difference_amount'] === '2.00', 'It is still there');
 $state = $treasuryState();
-fails(fn () => $decide($second, $closings->find($over['id'])['adjustment']['approval_id'], true), FinanceConflict::class);
+fails(fn () => $decide($second, $overAsked['id'], true), FinanceConflict::class);
 fails(fn () => $closings->requestReopening($uuid(), $over['id'], 1, 'Motivo'), FinanceConflict::class);
 check($treasuryState() === $state, 'It would count twice');
-$decide($second, $closings->find($over['id'])['adjustment']['approval_id'], false);
+$decide($second, $overAsked['id'], false);
+fails(fn () => $explain($over['id']), FinanceConflict::class);
 
 // Reopening needs a second person and keeps the closing.
 $reopening = $closings->requestReopening($uuid(), $again['id'], 1, 'Faltó un cobro');
@@ -164,7 +190,11 @@ fails(fn () => $decide($member(OPERATOR, null, $all, $uuid()), $reopening['id'],
 $decide($second, $reopening['id'], true);
 $reopened = $closings->find($again['id']);
 check([$reopened['status'], $reopened['revision'], $reopened['reopening']['status'], $reopened['reopening']['decided_by_name'], $reopened['counted_amount']] === ['reopened', 2, 'approved', 'Synthetic second person', '37.00'], 'Reopened: '.json_encode($reopened));
-fails(fn () => $decide($second, $reopened['adjustment']['approval_id'], true), FinanceConflict::class);
+fails(fn () => $decide($second, $againAsked['id'], true), FinanceConflict::class);
+$decide($second, $againAsked['id'], false);
+foreach ([1, 2] as $revision) {
+    fails(fn () => $explain($again['id'], revision: $revision), FinanceConflict::class);
+}
 fails(fn () => $closings->requestReopening($uuid(), $again['id'], 2, 'Motivo'), FinanceConflict::class);
 check($codeOfRefusal(fn () => $cashIn('2.00', '2031-12-18')) === 'cash_day_closed', 'The earlier closing still counts');
 $cashIn('2.00', '2031-12-19');
@@ -172,8 +202,8 @@ $recounted = $count('2031-12-19', '37.00');
 check($recounted['difference_amount'] === '0.00' && $codeOfRefusal(fn () => $cashIn('2.00', '2031-12-19')) === 'cash_day_closed' && array_column($closings->list(['branch_id' => 'branch-b', 'from' => '2031-12-19', 'currency' => 'DOP'], 1)['data'], 'status', 'id') == [$recounted['id'] => 'closed', $again['id'] => 'reopened'], 'Counted again in another closing');
 
 // Something left over goes the other way, and a reversal cannot enter a closed day either.
-$surplus = $count('2031-12-20', '38.50', 'Sobra');
-$decide($second, $closings->find($surplus['id'])['adjustment']['approval_id'], true);
+$surplus = $count('2031-12-20', '38.50');
+$decide($second, $explain($surplus['id'], 'Sobra')['id'], true);
 check($linesOf($closings->find($surplus['id'])['adjustment']['entry_id']) === [['cash_dop', '1.50', '0.00', '1.50'], ['cash_difference', '0.00', '1.50', '-1.50']] && $inBox() === '38.50', 'Left over');
 $held = $undoDeposit($equal);
 $state = $treasuryState();
@@ -202,7 +232,12 @@ $contest = ['agency' => $costa, 'branch' => 'branch-b', 'today' => '2031-12-23']
 check($contend('receive', ['id' => $uuid(), 'date' => '2031-12-21', ...$contest], fn () => $count('2031-12-21', '43.50'), 'advisory') === ['conflict' => true] && $inBox() === '43.50', 'No receipt slips into a day being counted');
 $tardy = $contend('count', ['id' => $uuid(), 'date' => '2031-12-22', 'amount' => '43.50', 'today' => '2031-12-23'], fn () => $cashIn('9.00', '2031-12-22'), 'advisory');
 check([$tardy['expected_amount'], $tardy['difference_amount']] === ['52.50', '-9.00'], 'The count waits for the receipt in progress: '.json_encode($tardy));
-check($contend('count', ['id' => $uuid(), 'date' => '2031-12-23', 'amount' => '52.50', 'today' => '2031-12-23'], fn () => $count('2031-12-23', '52.50'), 'advisory') === ['conflict' => true], 'One closing per day');
+// Two counts of one day: only the first one stays, and the other is not told whether it was right.
+$state = DB::table('apollo_finance_cash_closings')->count();
+check($contend('count', ['id' => $uuid(), 'date' => '2031-12-23', 'amount' => '52.50', 'today' => '2031-12-23'], function () use ($count, &$wrong): void {
+    $wrong = $count('2031-12-23', '50.00');
+}, 'advisory') === ['conflict' => true] && DB::table('apollo_finance_cash_closings')->count() === $state + 1, 'One closing per day');
+check([$wrong['difference_amount'], $wrong['difference_status']] === ['-2.50', 'unexplained'] && $codeOfRefusal(fn () => $count('2031-12-23', '52.50')) === 'cash_day_closed', 'The first count stays, right or wrong');
 
 // Queries.
 $box = new TreasuryBox('branch-b', 'cash', 'DOP');
@@ -235,7 +270,7 @@ check(array_column($closings->list(['status' => 'reopened'], 1)['data'], 'id') =
 
 // Isolation and permissions.
 check($as($branchA, fn () => [$deposits->list([], 1)['data'], $closings->list([], 1)['data']]) === [[], []] && array_unique(array_column($as($branchA, fn () => $treasury->boxes()), 'branch_id')) === ['branch-a'], 'A branch sees its own boxes');
-foreach ([fn () => $deposits->find($first), fn () => $undoDeposit($dollars['id']), fn () => $closings->find($surplus['id']), fn () => $closings->requestReopening($uuid(), $surplus['id'], 1, 'Motivo')] as $foreign) {
+foreach ([fn () => $deposits->find($first), fn () => $undoDeposit($dollars['id']), fn () => $closings->find($surplus['id']), fn () => $closings->requestReopening($uuid(), $surplus['id'], 1, 'Motivo'), fn () => $explain($surplus['id'])] as $foreign) {
     fails(fn () => $as($branchA, $foreign), FinanceNotFound::class);
     fails(fn () => $as($member(OTHER_OPERATOR), $foreign), FinanceNotFound::class);
 }
@@ -246,7 +281,7 @@ $mine = [DepositReversal::KIND, CashDifference::KIND, CashReopening::KIND];
 check(array_intersect($mine, $kinds($branchA)) === [] && array_diff($mine, $kinds($branchB)) === [], 'Each branch, its requests');
 check($as($member(OTHER_OPERATOR), fn () => [$deposits->list([], 1)['data'], $closings->list([], 1)['data'], $treasury->movements($box, [], 1)['data']]) === [[], [], []] && ! in_array('branch-b', array_column($as($member(OTHER_OPERATOR), fn () => $treasury->boxes()), 'branch_id'), true), 'Another operator sees nothing');
 foreach ([['finance.view'], ['finance.view', 'finance.receivable', 'finance.invoice', 'finance.refund']] as $capabilities) {
-    foreach ([fn () => $deposit(), fn () => $undoDeposit($dollars['id']), fn () => $count('2031-12-23', '0.00'), fn () => $closings->requestReopening($uuid(), $surplus['id'], 1, 'Motivo')] as $write) {
+    foreach ([fn () => $deposit(), fn () => $undoDeposit($dollars['id']), fn () => $count('2031-12-23', '0.00'), fn () => $closings->requestReopening($uuid(), $surplus['id'], 1, 'Motivo'), fn () => $explain($surplus['id'])] as $write) {
         fails(fn () => $as($member(OPERATOR, null, $capabilities), $write), AccessDenied::class);
     }
 }

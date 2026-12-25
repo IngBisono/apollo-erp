@@ -159,6 +159,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/cash-closings', [CashClosingController::class, 'index']);
             Route::post('/cash-closings', [CashClosingController::class, 'close'])->middleware('throttle:apollo-business-write');
             Route::get('/cash-closings/{id}', [CashClosingController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/cash-closings/{id}/difference', [CashClosingController::class, 'requestAdjustment'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::post('/cash-closings/{id}/reopening', [CashClosingController::class, 'requestReopening'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/treasury-boxes', [TreasuryController::class, 'boxes']);

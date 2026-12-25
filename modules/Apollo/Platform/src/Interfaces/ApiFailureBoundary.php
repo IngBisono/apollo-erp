@@ -44,7 +44,6 @@ final class ApiFailureBoundary
         'period_not_open'         => 'El mes contable de esa fecha no está abierto.',
         'cash_day_closed'         => 'La caja ya está cerrada en esa fecha.',
         'cash_insufficient'       => 'La caja no tenía ese importe en esa fecha.',
-        'reason_required'         => 'Lo contado no coincide con el libro. Vuelve a contar o indica un motivo.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
