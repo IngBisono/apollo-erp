@@ -1516,6 +1516,33 @@ textarea.input {
   margin-top: 2px;
   color: var(--error);
 }
+.finance-count {
+  display: contents;
+}
+.finance-count dd {
+  font-weight: 600;
+}
+.finance-obstacles {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.finance-obstacles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.finance-obstacles li > span {
+  flex: 0 1 auto;
+  max-width: calc(100% - 32px);
+}
+.finance-obstacles svg {
+  flex-shrink: 0;
+  color: var(--error);
+}
 .operation-assignee-notes {
   flex: 1 1 100%;
   order: 1;
