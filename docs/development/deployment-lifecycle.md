@@ -33,6 +33,12 @@ y credenciales legados, publicar las cachés y comprobar el primer arranque.
 Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
 devuelve `false`.
 
+En producción, el JIT de PHP 8.3 va apagado (`opcache.jit_buffer_size=0`, el valor
+por defecto) y OPcache sigue activo. Con el JIT por funciones, PHP puede caerse con
+`SIGSEGV`: [php-src #26123](https://github.com/php/php-src/issues/26123). Antes de
+servir, hay que comprobar el ajuste en el proceso que atiende las peticiones, no
+solo en la línea de comandos.
+
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
 El artefacto `custody-linux-x64-<SHA>` de Core corresponde al checkout probado.
