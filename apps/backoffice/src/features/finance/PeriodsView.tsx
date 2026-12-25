@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CalendarRange, History, Lock, Plus, Undo2 } from "lucide-react";
 import { type RefObject, useId, useRef, useState } from "react";
 import type { FinanceApi, FinancePeriod, FinancePeriodChange } from "../../api/finance-api";
@@ -11,6 +12,7 @@ import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
 import { FormDialog } from "../../components/FormDialog";
 import { FormField } from "../../components/FormField";
+import { StatePanel } from "../../components/StatePanel";
 import { useServerValidatedForm, ValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
 import { formatCalendarMonth, isValidCalendarMonth } from "../../lib/calendar-date";
@@ -25,6 +27,7 @@ import {
   explainedConflict,
   fieldError,
   formatPeriodChange,
+  readPages,
 } from "./finance-helpers";
 import { FinancePageFrame, useFinanceAction, useFinanceBlocker } from "./finance-shared";
 
@@ -269,12 +272,15 @@ export function PeriodsView({
     queryFn: ({ signal }) =>
       financeApi.listPeriods(membership, { status, page: search.page }, signal),
   });
-  // Tells which closed months already wait for someone. If it fails, the server still refuses a second request.
+  // Tells which closed months already wait for someone. Until every pending request is read none is offered.
   const pendingQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "finance", "approvals", "pending", 1),
-    queryFn: ({ signal }) => financeApi.listApprovals(membership, { status: "pending" }, signal),
+    queryKey: scopedQueryKey(membership, "finance", "pending-reopenings"),
+    queryFn: ({ signal }) =>
+      readPages((page) =>
+        financeApi.listApprovals(membership, { status: "pending", page }, signal),
+      ),
   });
-  const awaiting = new Set(pendingQuery.data?.data.map((request) => request.subject_id));
+  const awaiting = new Set(pendingQuery.data?.map((request) => request.subject_id));
 
   const closure = useFinanceAction<FinancePeriod>({
     membership,
@@ -305,7 +311,9 @@ export function PeriodsView({
           >
             {copy.statuses[period.status]}
           </span>
-          {awaiting.has(period.id) && <span className="help">{copy.awaitingReopening}</span>}
+          {awaiting.has(period.id) && (
+            <Link to="/app/finanzas/aprobaciones">{copy.awaitingReopening}</Link>
+          )}
         </div>
       ),
     },
@@ -324,17 +332,20 @@ export function PeriodsView({
               {copy.close}
             </Button>
           )}
-          {canWrite && period.status === "closed" && !awaiting.has(period.id) && (
-            <Button
-              onClick={(event) => {
-                closure.begin(event.currentTarget);
-                setReopening(period);
-              }}
-            >
-              <Undo2 aria-hidden="true" />
-              {copy.requestReopening}
-            </Button>
-          )}
+          {canWrite &&
+            period.status === "closed" &&
+            pendingQuery.isSuccess &&
+            !awaiting.has(period.id) && (
+              <Button
+                onClick={(event) => {
+                  closure.begin(event.currentTarget);
+                  setReopening(period);
+                }}
+              >
+                <Undo2 aria-hidden="true" />
+                {copy.requestReopening}
+              </Button>
+            )}
           <Button
             onClick={(event) => {
               closure.begin(event.currentTarget);
@@ -357,6 +368,19 @@ export function PeriodsView({
       headingRef={headingRef}
     >
       {closure.feedback}
+
+      {pendingQuery.isError && (
+        <StatePanel
+          kind="error"
+          title={copy.awaitingUnknown}
+          description={pendingQuery.error.message}
+          onRetry={() => {
+            // The button goes away when the check succeeds.
+            headingRef?.current?.focus();
+            void pendingQuery.refetch();
+          }}
+        />
+      )}
 
       {opening && canWrite && (
         <OpenPeriodForm

@@ -120,6 +120,34 @@ export const dollarEntry: FinanceEntry = {
   ],
 };
 
+export const pesoEntry: FinanceEntry = {
+  id: uuid("44444444", 2),
+  number: "CJD/2026/0007",
+  journal: "cash_dop",
+  branch_id: "puj-01",
+  entry_date: "2026-12-22",
+  currency: "DOP",
+  rate_id: null,
+  rate: null,
+  description: "Cobro en caja",
+  lines: [
+    {
+      account: { role: null, code: null, name: "Cuenta sin código" },
+      label: "Cobro",
+      debit: "850.10",
+      credit: "0.00",
+      amount: "850.10",
+    },
+    {
+      account: { role: "receivable", code: "1201", name: "Cuentas por cobrar" },
+      label: "Cobro",
+      debit: "0.00",
+      credit: "850.10",
+      amount: "-850.10",
+    },
+  ],
+};
+
 type Reply = { status: number; body: unknown };
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -134,7 +162,7 @@ export function createFinanceBackend({
   rates = [usedRate, unusedRate],
   periods = [december, november, october],
   approvals = [octoberRequest],
-  entries = [dollarEntry],
+  entries = [dollarEntry, pesoEntry],
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -221,9 +249,16 @@ export function createFinanceBackend({
       );
     }
     if (resource === "entries") {
+      if (id) {
+        const entry = state.entries.find((item) => item.id === id);
+        return entry ? reply({ data: entry }) : failure(404, "not_found");
+      }
+      const journal = url.searchParams.get("journal");
       return page(
         url,
-        state.entries.filter((entry) => between(url, entry.entry_date)),
+        state.entries.filter(
+          (entry) => between(url, entry.entry_date) && (!journal || entry.journal === journal),
+        ),
       );
     }
     return failure(404, "not_found");
@@ -299,6 +334,29 @@ export function createFinanceBackend({
       };
       state.approvals.unshift(request);
       return reply({ data: request });
+    }
+    if (resource === "approvals") {
+      const before = state.approvals.find((item) => item.id === id);
+      if (!before) return failure(404, "not_found");
+      if (before.requested_by_user_id === userId) return failure(403, "access_denied");
+      const period = state.periods.find((item) => item.id === before.subject_id);
+      const approving = body.decision === "approved";
+      const stale = period?.status !== "closed" || period.revision !== before.subject_revision;
+      if (!fresh(before.revision) || before.status !== "pending" || (approving && stale)) {
+        return conflict();
+      }
+      if (approving && period) {
+        replace(state.periods, { ...period, status: "open", revision: period.revision + 1 });
+      }
+      const after = replace(state.approvals, {
+        ...before,
+        status: approving ? "approved" : "rejected",
+        decided_by_user_id: userId,
+        decided_by_name: "Marta Sintética",
+        decided_at: occurred_at,
+        revision: before.revision + 1,
+      });
+      return reply({ data: after });
     }
     return failure(404, "not_found");
   }

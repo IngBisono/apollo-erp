@@ -3076,6 +3076,7 @@ export const es = {
     errors: {
       read: "No se pudo consultar la información de finanzas.",
       write: "No se pudo guardar el cambio.",
+      tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
     filters: {
@@ -3119,8 +3120,11 @@ export const es = {
       approvalLostNotice:
         "Esta tasa ya está aprobada. Al guardar la corrección vuelve a quedar propuesta y hay que aprobarla otra vez.",
       checkingUsage: "Comprobando si la tasa ya se usó…",
+      usageUnknown:
+        "No se pudo comprobar si esta tasa ya se usó, así que no se puede corregir ahora",
       usedExplanation:
         "Esta tasa ya se usó en un asiento contable y no se puede cambiar. Los importes en pesos se calcularon con ella, y cambiarla los dejaría sin respaldo.",
+      seeEntries: "Ver los asientos de ese día",
       savedNotice: (date: string, rate: string) =>
         `Se guardó ${rate} para el ${date}. Falta aprobarla.`,
       approvedNotice: (date: string, rate: string) =>
@@ -3185,11 +3189,119 @@ export const es = {
         "No se registró la solicitud: el mes cambió o ya hay otra esperando decisión. La lista ya muestra lo último.",
       reopenedNotice: (month: string) =>
         `Se pidió la reapertura de ${month}. Otra persona debe aprobarla.`,
+      awaitingUnknown:
+        "No se pudo comprobar qué meses ya tienen una reapertura pedida, así que no se puede pedir otra ahora",
       awaitingReopening: "Reapertura pedida: otra persona debe decidir",
       history: {
         opened: "Mes abierto",
         closed: "Mes cerrado",
         reopened: "Mes reabierto con la aprobación de otra persona",
+      },
+    },
+    approvals: {
+      nav: "Aprobaciones",
+      title: "Aprobaciones",
+      subtitle:
+        "Hay cambios que una sola persona no puede hacer. Una los pide y otra distinta los aprueba o los rechaza.",
+      readOnlyNotice:
+        "Puedes consultar las solicitudes. Las decide una persona con permiso de aprobación.",
+      viewLabel: "Solicitudes que se muestran",
+      views: {
+        pending: "Pendientes",
+        approved: "Aprobadas",
+        rejected: "Rechazadas",
+        all: "Todas",
+      },
+      loading: "Cargando solicitudes…",
+      tableTitle: "Solicitudes",
+      tableCaption: "Solicitudes de aprobación, de la más reciente a la más antigua",
+      empty: {
+        pending: "No hay solicitudes pendientes",
+        approved: "No hay solicitudes aprobadas",
+        rejected: "No hay solicitudes rechazadas",
+        all: "Todavía no hay solicitudes",
+      },
+      columns: {
+        what: "Qué se pide",
+        reason: "Por qué",
+        requested: "Quién lo pidió",
+        status: "Estado",
+        decided: "Quién decidió",
+      },
+      statuses: { pending: "Pendiente", approved: "Aprobada", rejected: "Rechazada" },
+      undecided: "Sin decidir",
+      reopening: (month: string) => `Reabrir ${month}`,
+      ownRequest: "La pediste tú: otra persona debe decidirla.",
+      waiting: "Espera la decisión de una persona autorizada.",
+      actions: { approved: "Aprobar", rejected: "Rechazar" },
+      confirmTitle: {
+        approved: (what: string) => `Aprobar: ${what}`,
+        rejected: (what: string) => `Rechazar: ${what}`,
+      },
+      confirmDescription: {
+        approved: (who: string, reason: string) =>
+          `Lo pidió ${who}. Motivo: «${reason}». Al aprobarlo, el cambio se aplica en el momento.`,
+        rejected: (who: string, reason: string) =>
+          `Lo pidió ${who}. Motivo: «${reason}». Al rechazarlo no cambia nada. Si hace falta más adelante, habrá que pedirlo de nuevo.`,
+      },
+      decided: {
+        approved: (what: string) => `Se aprobó: ${what}.`,
+        rejected: (what: string) => `Se rechazó: ${what}.`,
+      },
+      conflict:
+        "No se aplicó la decisión: otra persona ya decidió, o lo que se pide cambió después de la solicitud. Si sigue pendiente, recházala para que se pueda pedir de nuevo.",
+    },
+    entries: {
+      nav: "Asientos",
+      title: "Asientos",
+      subtitle: "Cada movimiento registrado, con las cuentas que toca. Solo se consultan.",
+      internalNotice: "Registro interno, sin valor fiscal.",
+      branchNotice: "Ves solo los asientos de tu sucursal.",
+      loading: "Cargando asientos…",
+      loadingDetail: "Cargando asiento…",
+      tableTitle: "Asientos registrados",
+      tableCaption: "Asientos registrados, del más reciente al más antiguo",
+      emptyTitle: "Todavía no hay asientos",
+      emptyDescription: "Aparecerán aquí cuando se registren los primeros movimientos.",
+      columns: {
+        number: "Número",
+        date: "Fecha",
+        journal: "Diario",
+        description: "Descripción",
+        currency: "Moneda",
+        total: "Total en pesos",
+      },
+      journals: {
+        sales: "Ventas",
+        purchases: "Compras",
+        general: "Diario general",
+        exchange_difference: "Diferencia de cambio",
+        cash_dop: "Caja en pesos",
+        cash_usd: "Caja en dólares",
+        bank_dop: "Banco en pesos",
+        bank_usd: "Banco en dólares",
+      },
+      detailFallback: "Detalle del asiento",
+      detailTitle: (number: string) => `Asiento ${number}`,
+      back: "Volver a los asientos",
+      missingTitle: "No encontramos este asiento",
+      missingDescription: "No existe o pertenece a otra sucursal.",
+      summary: "Resumen del asiento",
+      branch: "Sucursal",
+      rate: "Tasa usada",
+      noRate: "No aplica: el asiento está en pesos",
+      rateOf: (rate: string) => `${rate} por dólar`,
+      totalDebit: "Total debe",
+      totalCredit: "Total haber",
+      lines: {
+        title: "Cuentas del asiento",
+        caption: "Cuentas del asiento con su debe y su haber en pesos",
+        account: "Cuenta",
+        label: "Concepto",
+        debit: "Debe",
+        credit: "Haber",
+        amount: (currency: string) => `Importe en ${currency}`,
+        help: "El debe y el haber están siempre en pesos. El importe está en la moneda del asiento y es negativo cuando va al haber.",
       },
     },
   },
