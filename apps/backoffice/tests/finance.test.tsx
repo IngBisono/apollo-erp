@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,7 +7,6 @@ import {
   dollarEntry,
   exchangeRate,
   FINANCE_NOW,
-  type FinanceBackend,
   financeFailure,
   financeMembership,
   MANAGER_ID,
@@ -17,13 +14,9 @@ import {
   octoberRequest,
   pesoEntry,
   TODAY,
-  TREASURER_ID,
   unusedRate,
   usedRate,
 } from "../e2e/finance-fixture";
-import type { Membership } from "../src/api/identity-response";
-import type { AuthGateway } from "../src/app/auth-gateway";
-import { createBusinessRouter } from "../src/app/router";
 import {
   canChangeFinance,
   describeApproval,
@@ -32,10 +25,11 @@ import {
   MAX_PAGES_READ,
   readExchangeRate,
   readPages,
-  sumPesos,
+  sumAmounts,
 } from "../src/features/finance/finance-helpers";
 import { es } from "../src/i18n/es";
 import { parseFinanceUrlSearch, serializeFinanceUrlSearch } from "../src/lib/url-filters";
+import { button, openFinance as open, press, row } from "./finance-harness";
 
 const rates = es.finance.rates;
 const periods = es.finance.periods;
@@ -51,75 +45,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function gatewayFor(membership: Membership, userId: number): AuthGateway {
-  const snapshot = {
-    status: "ready" as const,
-    csrfToken: "csrf-synth",
-    identity: { user_id: userId, operator_id: "alcega-rd", memberships: [membership] },
-    membership,
-  };
-  return {
-    getSnapshot: () => snapshot,
-    subscribe: () => () => {},
-    onCacheClear: vi.fn(() => () => {}),
-    bootstrap: vi.fn(),
-    selectMembership: vi.fn(),
-    revalidateActiveMembership: vi.fn(),
-    logout: vi.fn(),
-    invalidate: vi.fn(),
-    syncFromAccessWorkspace: vi.fn(),
-    getLoginUrl: vi.fn(() => "/access"),
-    navigateToLogin: vi.fn(),
-  };
-}
-
-function open(
-  path: string,
-  backend: FinanceBackend,
-  {
-    membership = financeMembership(),
-    userId = TREASURER_ID,
-    failReads = () => false,
-  }: {
-    membership?: Membership;
-    userId?: number;
-    failReads?: (path: string, search: string) => boolean;
-  } = {},
-) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      const url = new URL(request.url);
-      const body = request.method === "GET" ? null : JSON.parse(await request.text());
-      const reply =
-        request.method === "GET" && failReads(url.pathname, url.search)
-          ? financeFailure(503, "service_unavailable", "Servicio no disponible.")
-          : backend.handle(request.method, url, body);
-      return new Response(JSON.stringify(reply.body), {
-        status: reply.status,
-        headers: { "Content-Type": "application/json" },
-      });
-    }),
-  );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createBusinessRouter({
-    authGateway: gatewayFor(membership, userId),
-    queryClient,
-    onNavigateExternal: vi.fn(),
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
-}
-
-const row = (name: RegExp) => screen.findByRole("row", { name });
-const button = (scope: HTMLElement, name: string) => within(scope).getByRole("button", { name });
-const press = async (scope: HTMLElement, name: string) => userEvent.click(button(scope, name));
 const today = () => screen.findByRole("region", { name: /^Hoy, / });
 
 describe("finance rules", () => {
@@ -177,9 +102,9 @@ describe("finance rules", () => {
 
 describe("ledger figures", () => {
   it("adds and separates amounts without floating point", () => {
-    expect(sumPesos(["0.10", "0.20"])).toBe("0.30");
-    expect(sumPesos([])).toBe("0.00");
-    expect(sumPesos(["99999999999.99", "99999999999.99"])).toBe("199999999999.98");
+    expect(sumAmounts(["0.10", "0.20"])).toBe("0.30");
+    expect(sumAmounts([])).toBe("0.00");
+    expect(sumAmounts(["99999999999.99", "99999999999.99"])).toBe("199999999999.98");
     expect(formatMoney("99999999999.99")).toBe("99,999,999,999.99");
     expect(formatMoney("-20000.00")).toBe("-20,000.00");
     expect(formatMoney("-850.10")).toBe("-850.10");

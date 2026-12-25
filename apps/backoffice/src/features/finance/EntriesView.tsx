@@ -15,9 +15,10 @@ import type { FinanceUrlSearch } from "../../lib/url-filters";
 import {
   describeJournal,
   FINANCE_JOURNALS,
+  formatAmount,
   formatExchangeRate,
   formatMoney,
-  sumPesos,
+  sumAmounts,
 } from "./finance-helpers";
 import { FinanceDateRange, FinancePageFrame } from "./finance-shared";
 
@@ -30,7 +31,7 @@ type ViewProps = {
   headingRef?: RefObject<HTMLHeadingElement | null>;
 };
 
-const pesos = (amount: string) => `RD$ ${formatMoney(amount)}`;
+const pesos = (amount: string) => formatAmount(amount, "DOP");
 
 function EntriesFrame({
   membership,
@@ -82,7 +83,7 @@ const columns: readonly DataTableColumn<FinanceEntry>[] = [
     header: copy.columns.total,
     align: "right",
     className: "tabular-amount",
-    render: (entry) => pesos(sumPesos(entry.lines.map((line) => line.debit))),
+    render: (entry) => pesos(sumAmounts(entry.lines.map((line) => line.debit))),
   },
 ];
 
@@ -252,9 +253,9 @@ export function EntryDetailView({
                 {entry.rate === null ? copy.noRate : copy.rateOf(formatExchangeRate(entry.rate))}
               </dd>
               <dt>{copy.totalDebit}</dt>
-              <dd>{pesos(sumPesos(entry.lines.map((line) => line.debit)))}</dd>
+              <dd>{pesos(sumAmounts(entry.lines.map((line) => line.debit)))}</dd>
               <dt>{copy.totalCredit}</dt>
-              <dd>{pesos(sumPesos(entry.lines.map((line) => line.credit)))}</dd>
+              <dd>{pesos(sumAmounts(entry.lines.map((line) => line.credit)))}</dd>
             </dl>
           </section>
           <DataTable

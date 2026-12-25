@@ -540,6 +540,27 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeBillingRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-facturar",
+    ...financeSearchOptions("billing"),
+    component: function FinanceBillingRouteComp() {
+      const search = financeBillingRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "billing",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-facturar", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
   const financeEntriesRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/asientos",
@@ -606,6 +627,7 @@ export function createBusinessRouter(options: {
       financeRatesRoute,
       financePeriodsRoute,
       financeApprovalsRoute,
+      financeBillingRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,

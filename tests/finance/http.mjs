@@ -137,5 +137,102 @@ export async function checkFinanceHttp(client, users, fixture) {
     await requests[role](`${path}/approval`, 'POST', cmd({}, 3), 403);
   }
   assert.equal((await finance(path)).data.revision, 3);
+  await checkInvoicesHttp(guest, requests, fixture);
   console.log('Apollo finance HTTP, idempotency, permissions, branch scope and entries verified');
+}
+
+/** From a confirmed reservation to its invoice, and what happens when the reservation changes afterwards. */
+async function checkInvoicesHttp(guest, requests, fixture) {
+  fixture('clear-limits');
+  const { administrator, finance, 'mfa-admin-branch': branch } = requests;
+  const invoices = '/finance/invoices';
+  const preview = `${invoices}/preview`;
+  const exceptions = `${invoices}/exceptions`;
+  const missing = randomUUID();
+  const make = async (path, fields) => (await administrator(path, 'POST', cmd({ active: true, ...fields }))).data;
+  const airport = (await make('/catalog/places', { name: 'Aeropuerto Facturas', type: 'airport' })).id;
+  const zone = (await make('/catalog/zones', { name: 'Zona Facturas', code: 'FAC-1' })).id;
+  const lodging = (await make('/catalog/places', { name: 'Hotel Facturas', type: 'lodging', zone_assignment: { zone_id: zone, starts_on: '2031-01-01', ends_on: '2032-01-01' } })).id;
+  const agency = (await make('/parties/agencies', { reference_policy: 'optional', partner: { name: 'Agencia Facturas' } })).id;
+  const rate = await make('/rates/transfers', {
+    origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Facturas', max_passengers: 6, charge_unit: 'service',
+    currency: 'USD', amount: '65.00', starts_on: '2031-01-01', ends_on: '2032-01-01', applies_both_directions: false,
+  });
+  const reserve = async (day, { actor = administrator, mode = 'private', choice = { choice: 'authorized', id: rate.id, revision: rate.revision }, ...fields } = {}) => (await actor('/reservations', 'POST', cmd({
+    type: 'transfer', holder_name: 'Titular Facturas', phone: '809-555-0177', internal_notes: 'NOTA-INTERNA', adults: 2, children: 0, infants: 0,
+    source: 'agency', agency_id: agency, agency_reference: 'AG-HTTP',
+    routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: `${day}T14:30:00-04:00`, mode, rate: choice }], ...fields,
+  }))).data;
+  // Ten minutes to midnight of the 15th in Santo Domingo is already the 16th in UTC.
+  const edge = await reserve('2031-05-15', { routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: '2031-05-15T23:50:00-04:00', mode: 'private', rate: { choice: 'authorized', id: rate.id, revision: rate.revision } }] });
+  // Nobody has a rate for the shared service.
+  const unpriced = await reserve('2031-05-03', { mode: 'shared', choice: { choice: 'pending' } });
+  const next = await reserve('2031-05-16');
+  const ofBranch = await reserve('2031-05-20', { actor: branch });
+  const direct = await reserve('2031-05-04', { source: 'office', agency_id: undefined, agency_reference: undefined });
+  const service = reservation => reservation.routes[0].id;
+
+  const pending = `/finance/billable-services?fortnight_start=2031-05-01`;
+  const first = (await finance(`${pending}&agency_id=${agency}&page=1`)).data;
+  assert.deepEqual(Object.fromEntries(first.map(row => [row.service_id, row.reason])), { [service(edge)]: null, [service(unpriced)]: 'price_pending' });
+  assert.doesNotMatch(JSON.stringify(first), /supplier|cost|NOTA-INTERNA|555-0177/);
+  assert.deepEqual((await finance(`${pending}&customer=direct&currency=USD`)).data.map(row => row.service_id), [service(direct)]);
+  for (const query of ['', '?fortnight_start=2031-05-02', '?fortnight_start=2031-05-01&currency=EUR', `?fortnight_start=2031-05-01&customer=direct&agency_id=${agency}`,
+    '?fortnight_start=2031-05-01&customer=agency', '?fortnight_start=2031-05-01&supplier=1']) await finance(`/finance/billable-services${query}`, 'GET', undefined, 422);
+
+  // Preview and issue.
+  const fortnight = { invoice_date: '2031-05-01', agency_id: agency, currency: 'USD', fortnight_start: '2031-05-01' };
+  const seen = (await finance(preview, 'POST', fortnight)).data;
+  assert.deepEqual([seen.total_amount, seen.rate, seen.total_pesos, seen.obstacles, seen.lines.length], ['65.00', '60.50000000', '3932.50', [], 1]);
+  assert.equal(seen.notice, 'Documento interno sin valor fiscal.');
+  assert.deepEqual(seen.excluded.map(row => [row.service_id, row.reason]), [[service(unpriced), 'price_pending']]);
+  const blocked = (await finance(preview, 'POST', { ...fortnight, invoice_date: '2031-04-30' })).data;
+  assert.deepEqual([blocked.obstacles.sort(), blocked.fingerprint], [['period_not_open', 'rate_missing'], null]);
+  for (const body of [{}, { ...fortnight, currency: 'EUR' }, { ...fortnight, fortnight_start: '2031-05-15' }, { ...fortnight, service_ids: [service(edge)] }, { ...fortnight, total_amount: '1' },
+    { invoice_date: '2031-05-01', service_ids: [] }, { invoice_date: '2031-05-01', service_ids: ['1'] }, { invoice_date: '2031-05-01', service_ids: [service(edge), service(edge)] },
+    { invoice_date: '2031-05-01', service_ids: [service(edge), service(direct)] }]) await finance(preview, 'POST', body, 422);
+  await finance(preview, 'POST', { invoice_date: '2031-05-01', service_ids: [missing] }, 404);
+  await finance(invoices, 'POST', cmd(fortnight), 422);
+  await finance(invoices, 'POST', cmd({ ...fortnight, fingerprint: 'f'.repeat(64) }), 409);
+  const issue = cmd({ ...fortnight, fingerprint: seen.fingerprint });
+  const issued = (await finance(invoices, 'POST', issue)).data;
+  assert.deepEqual([issued.id, issued.status, issued.total_amount, issued.customer.name], [issue.operation_id, 'issued', '65.00', 'Agencia Facturas']);
+  assert.deepEqual((await finance(invoices, 'POST', issue)).data, issued);
+  await finance(invoices, 'POST', { ...issue, currency: 'DOP' }, 409);
+  await finance(invoices, 'POST', cmd({ ...fortnight, fingerprint: seen.fingerprint }), 409);
+  await administrator(invoices, 'POST', issue, 409);
+  assert.equal((await finance(`${entries}/${issued.entry_id}`)).data.number, issued.number);
+  const detail = (await finance(`${invoices}/${issued.id}`)).data;
+  assert.deepEqual([detail.issued_by_name, detail.lines.length, detail.lines[0].service_id, detail.lines[0].agency_reference], ['Synthetic session user', 1, service(edge), 'AG-HTTP']);
+  assert.doesNotMatch(JSON.stringify(detail), /supplier|cost|NOTA-INTERNA|555-0177/);
+  assert.deepEqual((await finance(`${invoices}?agency_id=${agency}&currency=USD&from=2031-05-01&to=2031-05-01`)).data.map(row => row.id), [issued.id]);
+  await finance(`${invoices}?status=paid`, 'GET', undefined, 422);
+  await finance(`${invoices}/${missing}`, 'GET', undefined, 404);
+
+  // A branch invoices its own services only, and does not see the invoice of the operator.
+  assert.deepEqual((await branch('/finance/billable-services?fortnight_start=2031-05-16')).data.map(row => row.service_id), [service(ofBranch)]);
+  await branch('/finance/billable-services?fortnight_start=2031-05-16&branch_id=branch-b', 'GET', undefined, 403);
+  await branch(preview, 'POST', { invoice_date: '2031-05-01', service_ids: [service(next)] }, 404);
+  await branch(`${invoices}/${issued.id}`, 'GET', undefined, 404);
+  const own = { invoice_date: '2031-05-01', service_ids: [service(ofBranch)] };
+  const ownIssued = (await branch(invoices, 'POST', cmd({ ...own, fingerprint: (await branch(preview, 'POST', own)).data.fingerprint }))).data;
+  assert.equal(ownIssued.branch_id, 'branch-a');
+  assert.deepEqual((await branch(invoices)).data.map(row => row.id), [ownIssued.id]);
+
+  // Cancelling afterwards leaves the invoice as it was and raises an exception.
+  assert.deepEqual((await finance(exceptions)).data, []);
+  await administrator(`/reservations/${edge.id}/cancel`, 'POST', cmd({ reason: 'Motivo sintético' }, edge.revision));
+  const [raised, ...others] = (await finance(`${exceptions}?page=1`)).data;
+  assert.deepEqual([others, raised.invoice_id, raised.differences, raised.invoiced.amount], [[], issued.id, ['cancelled'], '65.00']);
+  assert.deepEqual((await branch(exceptions)).data, []);
+  assert.deepEqual((await finance(`${invoices}/${issued.id}`)).data, detail);
+
+  const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions];
+  for (const url of reads) await guest.request(url, 'GET', undefined, 401);
+  for (const url of [preview, invoices]) await guest.request(url, 'POST', {}, 419);
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+    for (const url of reads) await requests[role](url, 'GET', undefined, 403);
+    await requests[role](preview, 'POST', fortnight, 403);
+    await requests[role](invoices, 'POST', issue, 403);
+  }
 }

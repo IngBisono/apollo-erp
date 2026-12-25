@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createFinanceApi } from "../../api/finance-api";
 import { ApprovalsView } from "../../features/finance/ApprovalsView";
+import { BillingView } from "../../features/finance/BillingView";
 import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
@@ -78,6 +79,9 @@ function FinanceContent({
           search={view.search}
           onSearchChange={view.onNavigateSearch}
         />
+      )}
+      {view.kind === "billing" && (
+        <BillingView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
       {view.kind === "entries" && (
         <EntriesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />

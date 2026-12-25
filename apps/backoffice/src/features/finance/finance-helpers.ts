@@ -7,7 +7,7 @@ import type {
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { es } from "../../i18n/es";
-import { formatCalendarMonth } from "../../lib/calendar-date";
+import { addCalendarDays, addCalendarMonths, formatCalendarMonth } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance;
@@ -86,8 +86,12 @@ export function formatMoney(amount: string): string {
   return `${units.replace(/\B(?=(?:[0-9]{3})+$)/g, ",")}.${cents}`;
 }
 
-/** Exact sum of non-negative peso amounts with two decimals. */
-export function sumPesos(amounts: readonly string[]): string {
+export function formatAmount(amount: string, currency: string): string {
+  return currency === "DOP" ? `RD$ ${formatMoney(amount)}` : `${formatMoney(amount)} ${currency}`;
+}
+
+/** Exact sum of non-negative amounts of one currency with two decimals. */
+export function sumAmounts(amounts: readonly string[]): string {
   const cents = amounts
     .reduce((total, amount) => total + BigInt(amount.replace(".", "")), 0n)
     .toString()
@@ -105,14 +109,39 @@ export const MAX_PAGES_READ = 20;
 export async function readPages<T>(
   fetchPage: (page: number) => Promise<{ data: readonly T[]; has_more: boolean }>,
   stop: (record: T) => boolean = () => false,
+  maxPages = MAX_PAGES_READ,
 ): Promise<readonly T[]> {
   const records: T[] = [];
-  for (let page = 1; page <= MAX_PAGES_READ; page += 1) {
+  for (let page = 1; page <= maxPages; page += 1) {
     const { data, has_more } = await fetchPage(page);
     records.push(...data);
     if (!has_more || data.some(stop)) return records;
   }
   throw new Error(copy.errors.tooManyPages);
+}
+
+/** Agencies are invoiced from the 1st to the 15th and from the 16th to the end of the month. */
+export function fortnightOf(date: string): string {
+  return `${date.slice(0, 8)}${date.slice(8) <= "15" ? "01" : "16"}`;
+}
+
+export function fortnightEnd(start: string): string {
+  return start.endsWith("-01")
+    ? `${start.slice(0, 8)}15`
+    : addCalendarDays(addCalendarMonths(`${start.slice(0, 8)}01`, 1), -1);
+}
+
+/** Moves a fortnight back (-1) or forward (1). */
+export function nextFortnight(start: string, direction: 1 | -1): string {
+  return fortnightOf(addCalendarDays(direction === 1 ? fortnightEnd(start) : start, direction));
+}
+
+export function formatFortnight(start: string): string {
+  return copy.billing.fortnight(
+    Number(start.slice(8)),
+    Number(fortnightEnd(start).slice(8)),
+    formatCalendarMonth(start.slice(0, 7)),
+  );
 }
 
 export function fieldError(field: string, message: string): ApiRequestError {

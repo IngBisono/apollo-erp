@@ -30,6 +30,15 @@ final class BoundCompanyContext extends CompanyContext
         return false;
     }
 
+    /**
+     * Apollo already authorized the operator. Without this, a user whose AureusERP record does not list the company
+     * cannot read its currency. Records stay limited to the pinned company, because nothing is bypassed.
+     */
+    public function seesAllCompanies(): bool
+    {
+        return true;
+    }
+
     public function allowedCompanies(): Collection
     {
         return Company::query()->whereKey($this->companyId)->get();

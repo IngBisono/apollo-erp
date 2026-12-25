@@ -1,10 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { BookOpenText, CalendarRange, ClipboardCheck, DollarSign } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { BookOpenText, CalendarRange, ClipboardCheck, DollarSign, ReceiptText } from "lucide-react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { Membership } from "../../api/identity-response";
+import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesController } from "../../app/unsaved-changes";
+import { DataTable } from "../../components/DataTable";
 import { Input } from "../../components/Input";
 import { UncertainOperationBanner } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
@@ -19,6 +29,7 @@ const views = [
   { id: "rates", to: "/app/finanzas", icon: DollarSign },
   { id: "periods", to: "/app/finanzas/meses", icon: CalendarRange },
   { id: "approvals", to: "/app/finanzas/aprobaciones", icon: ClipboardCheck },
+  { id: "billing", to: "/app/finanzas/por-facturar", icon: ReceiptText },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 
@@ -27,6 +38,7 @@ export type FinanceViewId = (typeof views)[number]["id"];
 export function FinancePageFrame({
   current,
   title = copy[current].title,
+  subtitle = copy[current].subtitle,
   readOnlyNotice = copy.readOnlyNotice,
   membership,
   /** Capabilities that change something in this view; without them the page says it is read only. */
@@ -36,6 +48,7 @@ export function FinancePageFrame({
 }: {
   current: FinanceViewId;
   title?: string;
+  subtitle?: string;
   readOnlyNotice?: string;
   membership: Membership;
   writeCapabilities?: readonly string[];
@@ -53,7 +66,7 @@ export function FinancePageFrame({
           <h1 ref={headingRef} tabIndex={-1}>
             {title}
           </h1>
-          <p className="muted">{copy[current].subtitle}</p>
+          <p className="muted">{subtitle}</p>
         </div>
       </div>
       <nav className="catalog-subnav" aria-label={copy.viewsLabel}>
@@ -209,13 +222,15 @@ export type FinanceAction<TRecord extends { id: string }> = ReturnType<
   typeof useFinanceAction<TRecord>
 >;
 
-function FinanceDateFilter({
+export function FinanceDateFilter({
   label,
   value,
+  disabled,
   onChange,
 }: {
   label: string;
   value: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -228,6 +243,7 @@ function FinanceDateFilter({
         id={id}
         type="date"
         value={draft}
+        disabled={disabled}
         onChange={(event) => {
           const next = event.target.value;
           setDraft(next);
@@ -260,5 +276,61 @@ export function FinanceDateRange({
         onChange={(value) => onChange({ to: value })}
       />
     </>
+  );
+}
+
+const ROWS_PER_PAGE = 25;
+
+/** A table over rows already read in full, one page at a time. */
+export function PagedTable<T>({
+  rows,
+  page,
+  onPageChange,
+  toolbar,
+  ...table
+}: Omit<ComponentProps<typeof DataTable<T>>, "pagination" | "toolbarActions"> & {
+  /** Kept by the caller when the page must survive leaving the screen. */
+  page?: number;
+  onPageChange?: (page: number) => void;
+  toolbar?: (visible: readonly T[]) => ReactNode;
+}) {
+  const [ownPage, setOwnPage] = useState(1);
+  const last = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+  const current = Math.min(page ?? ownPage, last);
+  const visible = rows.slice((current - 1) * ROWS_PER_PAGE, current * ROWS_PER_PAGE);
+  return (
+    <DataTable
+      {...table}
+      rows={visible}
+      toolbarActions={toolbar?.(visible)}
+      pagination={
+        last > 1
+          ? {
+              page: current,
+              hasMore: current < last,
+              onPageChange: onPageChange ?? setOwnPage,
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+/** The code of a reservation, as a link only for whoever can open it. */
+export function ReservationCode({
+  membership,
+  id,
+  code,
+}: {
+  membership: Membership;
+  id: string;
+  code: string;
+}) {
+  return hasCapability(membership, "reservations.view") ? (
+    <Link to="/app/reservaciones/$reservationId" params={{ reservationId: id }}>
+      {code}
+    </Link>
+  ) : (
+    code
   );
 }

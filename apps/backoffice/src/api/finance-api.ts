@@ -17,11 +17,23 @@ export type FinancePeriodChange = Schemas["FinancePeriodChange"];
 export type FinanceApprovalRequest = Schemas["FinanceApprovalRequest"];
 export type FinanceApprovalListItem = Schemas["FinanceApprovalListItem"];
 export type FinanceEntry = Schemas["FinanceEntry"];
+export type FinanceBillableService = Schemas["FinanceBillableService"];
+export type FinanceExcludedService = Schemas["FinanceExcludedService"];
+export type FinanceInvoiceRequest = Schemas["FinanceInvoicePreviewRequest"];
+export type FinanceInvoicePreview = Schemas["FinanceInvoicePreview"];
+export type FinanceInvoiceLine = Schemas["FinanceInvoiceLine"];
+export type FinanceInvoice = Schemas["FinanceInvoice"];
 
 export type FinanceRateFilter = {
   from?: string;
   to?: string;
   status?: FinanceExchangeRate["status"];
+  page?: number;
+};
+export type FinanceBillableFilter = {
+  fortnight_start: string;
+  agency_id?: string;
+  customer?: "direct";
   page?: number;
 };
 export type FinanceEntryFilter = { from?: string; to?: string; journal?: string; page?: number };
@@ -239,6 +251,49 @@ export function createFinanceApi(
         (signal) =>
           client.POST("/api/apollo/v1/finance/approvals/{id}/decision", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listBillableServices(actor: Membership, filters: FinanceBillableFilter, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceBillableServicePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/billable-services", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** It saves nothing, so it is safe to repeat. */
+    previewInvoice(
+      actor: Membership,
+      csrf: string,
+      body: FinanceInvoiceRequest,
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceInvoicePreview>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/finance/invoices/preview", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    issueInvoice(actor: Membership, csrf: string, body: Schemas["FinanceInvoiceIssue"]) {
+      return data<FinanceInvoice>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/invoices", {
+            params: { header: requireWriteHeaders(actor, csrf) },
             body,
             signal,
           }),
