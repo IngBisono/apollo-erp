@@ -25,7 +25,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - name: Set up PHP
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # v2
+        uses: shivammathur/setup-php@03f1790a3e1665de6b6f61cf3d7c08852bad595a # v2
         with:
           php-version: '8.3.35'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
