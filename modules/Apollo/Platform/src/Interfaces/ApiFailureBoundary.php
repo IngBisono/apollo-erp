@@ -91,6 +91,11 @@ final class ApiFailureBoundary
             && in_array($error['field'] ?? null, ['type', 'email', 'excursion', 'excursion.shift_id', 'excursion.lodging_id', 'excursion.supplier_id', 'excursion.rate.units'], true)) {
             $publicError['field'] = $error['field'];
         }
+        if ($status === 422 && $code === 'validation_failed' && $request->is('api/apollo/v1/reservations/voucher-settings')
+            && is_string($error['field'] ?? null)
+            && preg_match('/^(?:logo|instructions\.(?:transfer|excursion)|company\.(?:trade_name|legal_name|tax_id|address|phone|email|website))$/D', $error['field']) === 1) {
+            $publicError['field'] = $error['field'];
+        }
         if ($status === 403 && $candidate === 'shared_partner_change_denied' &&
             $request->is('api/apollo/v1/parties/suppliers', 'api/apollo/v1/parties/suppliers/*')) {
             $publicError['message'] = 'Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.';

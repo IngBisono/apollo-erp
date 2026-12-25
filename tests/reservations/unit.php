@@ -16,6 +16,8 @@ use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Application\ResolveExcursionRate;
+use Apollo\Reservations\Application\VoucherLogos;
+use Apollo\Reservations\Application\VoucherSettingsCommand;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
@@ -31,9 +33,11 @@ use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
+use Apollo\Reservations\Domain\VoucherBrand;
 use Apollo\Reservations\Domain\VoucherProjection;
-use Apollo\Reservations\Infrastructure\ConfiguredVoucherBranding;
+use Apollo\Reservations\Infrastructure\ConfiguredVoucherDefaults;
 use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
+use Apollo\Reservations\Infrastructure\GdVoucherLogos;
 
 require dirname(__DIR__).'/identity/support.php';
 
@@ -287,31 +291,71 @@ check(array_keys($excursionVoucher['excursion']) === ['excursion_name', 'service
     && ! isset($excursionVoucher['routes']), 'Excursion voucher projects only public service, pickup and seller fields');
 check(! preg_match('/SECRET|50\.00|'.$id.'|'.$otherId.'/', $pages[0].json_encode($excursionVoucher, JSON_THROW_ON_ERROR)), 'An excursion voucher never carries supplier, details, price or IDs');
 
-// The configured logo is optional, trimmed and embedded; the phone of the texts comes from the configuration.
+// The logo is optional, recognized by its content, trimmed and embedded.
 $logoPath = (string) tempnam(sys_get_temp_dir(), 'apollo-logo');
-$image = imagecreatetruecolor(400, 200);
-imagefill($image, 0, 0, (int) imagecolorallocate($image, 255, 255, 255));
-imagefilledrectangle($image, 150, 80, 249, 119, (int) imagecolorallocate($image, 20, 80, 120));
-imagepng($image, $logoPath);
+$image = static function (int $width, int $height, ?Closure $encode = null): string {
+    $image = imagecreate($width, $height);
+    imagecolorallocate($image, 255, 255, 255);
+    imagefilledrectangle($image, intdiv($width, 4), intdiv($height, 4), intdiv($width * 3, 4) - 1, intdiv($height * 3, 4) - 1, (int) imagecolorallocate($image, 20, 80, 120));
+    ob_start();
+    ($encode ?? imagepng(...))($image);
+
+    return (string) ob_get_clean();
+};
+$logos = new GdVoucherLogos;
+$size = static fn (?string $bytes): array => array_slice((array) getimagesizefromstring((string) $bytes), 0, 3);
+$logo = (string) $logos->normalize($image(200, 80));
+check($size($logo) === [100, 40, IMAGETYPE_PNG], 'The logo loses its empty margins');
+check($size($logos->normalize($image(1600, 800)))[0] === 320 && $size($logos->normalize($image(100, 4000))) === [8, 320, IMAGETYPE_PNG], 'The logo is reduced to print size in both directions');
+$jpeg = $image(400, 200, static fn (GdImage $image): bool => imagejpeg($image, null, 95));
+check($size($jpeg)[2] === IMAGETYPE_JPEG && $size($logos->normalize($jpeg.'<?php PRIVATE-PAYLOAD'))[2] === IMAGETYPE_PNG
+    && ! str_contains((string) $logos->normalize($jpeg.'<?php PRIVATE-PAYLOAD'), 'PRIVATE-PAYLOAD'), 'A JPEG is stored as a new PNG, never as the received file');
+$oversized = $image(2001, 2000);
+check($size($oversized) === [2001, 2000, IMAGETYPE_PNG] && $logos->normalize($oversized) === null, 'A logo over four million pixels is not decoded');
+check($logos->normalize($image(200, 80).str_repeat("\0", VoucherLogos::MAX_BYTES)) === null, 'A logo over five megabytes is rejected');
+foreach (['<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>', $image(20, 20, imagegif(...)), $image(20, 20, static fn (GdImage $image): bool => imagepalettetotruecolor($image) && imagewebp($image)), substr($image(200, 80), 0, 40), ''] as $file) {
+    check($logos->normalize($file) === null, 'Only a complete PNG or JPEG is a logo');
+}
+check(str_contains($print([], $logo)[0], '/Subtype /Image') && ! str_contains($pdf, '/Subtype /Image'), 'The logo is embedded only when there is one');
+
 $settings = require $root.'/modules/Apollo/Reservations/config/voucher.php';
-$branding = static fn (?string $path): ConfiguredVoucherBranding => new ConfiguredVoucherBranding([...$settings, 'phone' => '809-555-0142', 'logo_path' => $path]);
+$defaults = static fn (?string $path): ConfiguredVoucherDefaults => new ConfiguredVoucherDefaults([...$settings, 'phone' => '809-555-0142', 'logo_path' => $path], $logos);
 try {
-    $logo = (string) $branding($logoPath)->logo();
-    check(array_slice((array) getimagesizefromstring($logo), 0, 2) === [100, 40], 'The logo loses its empty margins');
-    check(str_contains($print([], $logo)[0], '/Subtype /Image') && ! str_contains($pdf, '/Subtype /Image'), 'The logo is embedded only when configured');
-    $oversized = imagecreate(2001, 2000);
-    imagecolorallocate($oversized, 20, 80, 120);
-    imagepng($oversized, $logoPath);
-    check(array_slice((array) getimagesize($logoPath), 0, 2) === [2001, 2000] && $branding($logoPath)->logo() === null, 'A logo over four million pixels is not decoded');
-    file_put_contents($logoPath, '<svg onload="alert(1)"/>');
-    check($branding($logoPath)->logo() === null && $branding($logoPath.'-missing')->logo() === null && $branding(null)->logo() === null, 'Without a usable image there is no logo');
+    file_put_contents($logoPath, $image(200, 80));
+    check($defaults($logoPath)->logo() === $logo && $defaults($logoPath.'-missing')->logo() === null && $defaults(null)->logo() === null, 'Without a readable file there is no configured logo');
 } finally {
     unlink($logoPath);
 }
+$brand = $defaults(null)->brand();
+check($brand->invalidField() === null, 'The values of the installation can be saved as they are');
 foreach (['transfer', 'excursion'] as $type) {
-    $texts = implode("\n", $branding(null)->instructions($type));
+    $texts = implode("\n", $brand->guidance($type));
     check(substr_count($texts, '809-555-0142') === 2 && ! str_contains($texts, '{') && str_contains($texts, 'aeropuerto') === ($type === 'transfer'), 'Guidance names the configured phone, and the airport only in transfers');
 }
+$changed = static fn (array $company = [], array $instructions = []): VoucherBrand => new VoucherBrand([...$brand->company, ...$company], [...$brand->instructions, ...$instructions]);
+check($changed(['address' => '', 'email' => '', 'website' => ''], ['transfer' => ['{phone} y {phone}']])->invalidField() === null, 'Address, email and website are optional');
+foreach ([
+    [['trade_name' => ''], 'trade_name'], [['legal_name' => ' '], 'legal_name'], [['tax_id' => str_repeat('0', 41)], 'tax_id'], [['phone' => "809\n555"], 'phone'],
+    [['email' => 'sin-arroba'], 'email'], [['website'    => "\t"], 'website'], [['address' => str_repeat('a', 201)], 'address'],
+] as [$company, $field]) {
+    check($changed($company)->invalidField() === 'company.'.$field, 'A company detail is checked: '.$field);
+}
+foreach ([[], array_fill(0, 13, 'Línea'), [''], ["Dos\nlíneas"], [str_repeat('a', 301)], ['Hola {name}'], ['{phone'], ['{{phone}}']] as $lines) {
+    check($changed([], ['excursion' => $lines])->invalidField() === 'instructions.excursion', 'Guidance is a short list of plain lines with {phone} as its only marker');
+}
+$fullest = array_fill(0, VoucherBrand::MAX_LINES, mb_substr(str_repeat('Indicación W ', 30), 0, VoucherBrand::MAX_LINE_LENGTH - 4).' FIN');
+[, $pages] = $print(['instructions' => $changed([], ['transfer' => $fullest])->guidance('transfer')]);
+check(count(array_filter($pages, static fn (string $text): bool => substr_count($text, 'FIN') === VoucherBrand::MAX_LINES)) === 1 && count($pages) <= 2, 'The longest guidance allowed stays in one page');
+
+$settingsCommand = static fn (array $changes = []): VoucherSettingsCommand => new VoucherSettingsCommand(...[
+    'operationId' => $id, 'expectedRevision' => 0, 'brand' => $brand, 'logo' => null, 'removeLogo' => false, ...$changes,
+]);
+$fingerprints = array_map(static fn (array $changes): string => $settingsCommand($changes)->fingerprint(), [
+    [], ['expectedRevision' => 1], ['brand' => $changed(['phone' => '809-555-0100'])], ['logo' => 'A'], ['logo' => 'B'], ['removeLogo' => true],
+]);
+check(count(array_unique($fingerprints)) === 6 && $settingsCommand()->fingerprint() === $fingerprints[0], 'Every part of the intent of a save is compared on replay');
+fails(fn () => $settingsCommand(['logo' => 'A', 'removeLogo' => true]), InvalidArgumentException::class);
+fails(fn () => $settingsCommand(['brand' => $changed(['phone' => ''])]), ReservationFieldInvalid::class);
 
 foreach ([
     ['airport', 'point_of_interest', TransferRouteKind::Arrival],

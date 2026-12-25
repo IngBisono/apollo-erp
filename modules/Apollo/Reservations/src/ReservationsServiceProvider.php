@@ -8,23 +8,28 @@ use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Reservations\Application\ReservationCalendarStore;
 use Apollo\Reservations\Application\ReservationStore;
-use Apollo\Reservations\Application\VoucherBranding;
+use Apollo\Reservations\Application\VoucherDefaults;
 use Apollo\Reservations\Application\VoucherIssueStore;
+use Apollo\Reservations\Application\VoucherLogos;
 use Apollo\Reservations\Application\VoucherRenderer;
+use Apollo\Reservations\Application\VoucherSettingsStore;
 use Apollo\Reservations\Contracts\BillableServices;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationText;
-use Apollo\Reservations\Infrastructure\ConfiguredVoucherBranding;
+use Apollo\Reservations\Infrastructure\ConfiguredVoucherDefaults;
 use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
+use Apollo\Reservations\Infrastructure\GdVoucherLogos;
 use Apollo\Reservations\Infrastructure\PostgresBillableServices;
 use Apollo\Reservations\Infrastructure\PostgresOperationalRouteDirectory;
 use Apollo\Reservations\Infrastructure\PostgresReservationCalendar;
 use Apollo\Reservations\Infrastructure\PostgresReservationStore;
 use Apollo\Reservations\Infrastructure\PostgresVoucherIssueStore;
+use Apollo\Reservations\Infrastructure\PostgresVoucherSettingsStore;
 use Apollo\Reservations\Infrastructure\SystemReservationClock;
 use Apollo\Reservations\Interfaces\ReservationController;
+use Apollo\Reservations\Interfaces\VoucherSettingsController;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -35,7 +40,12 @@ final class ReservationsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(VoucherIssueStore::class, fn (): PostgresVoucherIssueStore => new PostgresVoucherIssueStore(DB::connection()));
-        $this->app->bind(VoucherBranding::class, fn (): ConfiguredVoucherBranding => new ConfiguredVoucherBranding($this->app->make(Repository::class)->get('apollo_voucher')));
+        $this->app->bind(VoucherSettingsStore::class, fn (): PostgresVoucherSettingsStore => new PostgresVoucherSettingsStore(DB::connection()));
+        $this->app->bind(VoucherLogos::class, GdVoucherLogos::class);
+        $this->app->bind(VoucherDefaults::class, fn (): ConfiguredVoucherDefaults => new ConfiguredVoucherDefaults(
+            $this->app->make(Repository::class)->get('apollo_voucher'),
+            $this->app->make(VoucherLogos::class),
+        ));
         $this->app->bind(VoucherRenderer::class, fn (): DompdfVoucherRenderer => new DompdfVoucherRenderer($this->app->storagePath('framework/cache')));
         $this->app->bindIf(ReservationClock::class, SystemReservationClock::class);
         $this->app->bind(ReservationStore::class, fn (): PostgresReservationStore => new PostgresReservationStore(DB::connection()));
@@ -62,6 +72,9 @@ final class ReservationsServiceProvider extends ServiceProvider
             Route::get('/representatives', [ReservationController::class, 'representatives']);
             Route::get('/calendar', [ReservationController::class, 'calendar']);
             Route::get('/calendar/{date}', [ReservationController::class, 'calendarDay'])->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}');
+            Route::get('/voucher-settings', [VoucherSettingsController::class, 'show']);
+            Route::post('/voucher-settings', [VoucherSettingsController::class, 'save'])->middleware('throttle:apollo-business-write');
+            Route::get('/voucher-settings/history', [VoucherSettingsController::class, 'history']);
             Route::get('/{id}', [ReservationController::class, 'show'])->where('id', ReservationText::UUID);
             Route::get('/{id}/operational-status', [ReservationController::class, 'operationalStatus'])->where('id', ReservationText::UUID);
             Route::get('/{id}/voucher', [ReservationController::class, 'voucher'])->where('id', ReservationText::UUID);

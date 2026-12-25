@@ -11,6 +11,7 @@ enum Capability: string
     case ReservationsCancel = 'reservations.cancel';
     case ReservationsSuspend = 'reservations.suspend';
     case ReservationsCollectPayment = 'reservations.collect_payment';
+    case ReservationsVoucherSettings = 'reservations.voucher_settings';
     case OperationsView = 'operations.view';
     case OperationsDispatch = 'operations.dispatch';
     case OperationsTransition = 'operations.transition';
@@ -31,4 +32,10 @@ enum Capability: string
     case AuditView = 'audit.view';
     case ManagerApprove = 'approvals.manager';
     case TechnicalDiagnosticsView = 'technical.diagnostics.view';
+
+    /** Belongs to the whole operator: a branch membership never receives it. */
+    public function isOperatorWide(): bool
+    {
+        return $this === self::ReservationsVoucherSettings;
+    }
 }
