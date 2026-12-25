@@ -16,6 +16,8 @@ return [
     'SELECT ON TABLE public.apollo_finance_box_movements',
     'SELECT, INSERT ON TABLE public.apollo_finance_cash_closings, public.apollo_finance_cash_reopenings, public.apollo_finance_cash_adjustments',
     'SELECT, INSERT ON TABLE public.apollo_finance_deposits, public.apollo_finance_deposit_reversals',
+    'SELECT ON TABLE public.apollo_finance_bank_sheets',
+    'SELECT, INSERT, UPDATE (statement_date, statement_balance, entry_ids, items, status, revision, closed_by_user_id, closed_at, book_balance, transit_ids) ON TABLE public.apollo_finance_bank_reconciliations',
     'SELECT, INSERT, UPDATE (rate, status, revision) ON TABLE public.apollo_finance_exchange_rates',
     'SELECT, INSERT, UPDATE (status, revision) ON TABLE public.apollo_finance_periods',
     'SELECT, INSERT, UPDATE (status, decided_by_user_id, decided_by_membership_id, decided_at, revision) ON TABLE public.apollo_finance_approvals',

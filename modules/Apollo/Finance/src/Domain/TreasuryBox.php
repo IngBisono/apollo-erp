@@ -13,6 +13,9 @@ final readonly class TreasuryBox
 
     public const CASH = ['cash_dop', 'cash_usd'];
 
+    /** Always held in this order. */
+    public const ROLES = ['bank_dop', 'bank_usd', ...self::CASH];
+
     /** Role of its account and of its journal. */
     public string $role;
 
