@@ -118,6 +118,9 @@ jobs:
           # Composer comes only from the SHA-256-verified PHAR downloaded in the next step.
           tools: none
           coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        if: needs.changes.outputs.owner_policy == 'true'
+        run: node scripts/ci/disable-php-jit.mjs
       - name: Materialize the pinned core on Windows
         if: needs.changes.outputs.owner_policy == 'true'
         shell: pwsh
@@ -218,6 +221,8 @@ jobs:
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
           tools: composer:2.10.3
           coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        run: node scripts/ci/disable-php-jit.mjs
       - name: Prepare the approved lock for the Composer cache
         run: node scripts/ci/prepare-core-cache.mjs
       - name: Cache Composer distribution archives
@@ -354,6 +359,8 @@ jobs:
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
           tools: composer:2.10.3
           coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        run: node scripts/ci/disable-php-jit.mjs
       - name: Prepare the approved lock for the Composer cache
         run: node scripts/ci/prepare-core-cache.mjs
       - name: Cache Composer distribution archives
@@ -427,6 +434,8 @@ jobs:
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
           tools: composer:2.10.3
           coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        run: node scripts/ci/disable-php-jit.mjs
       - name: Prepare the approved lock for the Composer cache
         run: node scripts/ci/prepare-core-cache.mjs
       - name: Cache Composer distribution archives
@@ -534,6 +543,8 @@ jobs:
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
           tools: composer:2.10.3
           coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        run: node scripts/ci/disable-php-jit.mjs
       - name: Prepare the approved lock for the Composer cache
         run: node scripts/ci/prepare-core-cache.mjs
       - name: Cache Composer distribution archives
