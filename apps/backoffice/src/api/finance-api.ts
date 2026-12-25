@@ -1,0 +1,251 @@
+import { es } from "../i18n/es";
+import type { Membership } from "./identity-response";
+import {
+  type PlatformFetchResult,
+  requireMembershipHeader,
+  requireWriteHeaders,
+  runPlatformCall,
+} from "./platform-call";
+import { createPlatformClient } from "./platform-client";
+import type { components } from "./platform-v1.generated";
+
+type Schemas = components["schemas"];
+export type FinanceExchangeRate = Schemas["FinanceExchangeRate"];
+export type FinanceExchangeRateChange = Schemas["FinanceExchangeRateChange"];
+export type FinancePeriod = Schemas["FinancePeriod"];
+export type FinancePeriodChange = Schemas["FinancePeriodChange"];
+export type FinanceApprovalRequest = Schemas["FinanceApprovalRequest"];
+export type FinanceApprovalListItem = Schemas["FinanceApprovalListItem"];
+export type FinanceEntry = Schemas["FinanceEntry"];
+
+export type FinanceRateFilter = {
+  from?: string;
+  to?: string;
+  status?: FinanceExchangeRate["status"];
+  page?: number;
+};
+export type FinanceEntryFilter = { from?: string; to?: string; journal?: string; page?: number };
+
+const errors = es.finance.errors;
+
+/** Leaves out empty filters and the first page, which the contract treats as the default. */
+function query<T extends { page?: number }>(filters: T): T {
+  return Object.fromEntries(
+    Object.entries(filters).filter(([key, value]) => value && !(key === "page" && value === 1)),
+  ) as T;
+}
+
+async function data<T>(
+  operation: (signal: AbortSignal) => Promise<PlatformFetchResult>,
+  fallback: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  return (await runPlatformCall<{ readonly data: T }>(operation, fallback, signal)).data;
+}
+
+export function createFinanceApi(
+  origin = typeof window !== "undefined" ? window.location.origin : "http://localhost",
+  transport: typeof fetch = fetch,
+) {
+  const client = createPlatformClient(origin, transport);
+
+  return {
+    listExchangeRates(actor: Membership, filters: FinanceRateFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceExchangeRatePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/exchange-rates", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getExchangeRate(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceExchangeRate>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/exchange-rates/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    proposeExchangeRate(
+      actor: Membership,
+      csrf: string,
+      body: Schemas["FinanceExchangeRateCreate"],
+    ) {
+      return data<FinanceExchangeRate>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/exchange-rates", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    reviseExchangeRate(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceExchangeRateRevision"],
+    ) {
+      return data<FinanceExchangeRate>(
+        (signal) =>
+          client.PATCH("/api/apollo/v1/finance/exchange-rates/{id}", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    approveExchangeRate(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceApproval"],
+    ) {
+      return data<FinanceExchangeRate>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/exchange-rates/{id}/approval", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getExchangeRateHistory(actor: Membership, id: string, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceExchangeRateHistoryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/exchange-rates/{id}/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: query({ page }),
+            },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listPeriods(
+      actor: Membership,
+      filters: { status?: FinancePeriod["status"]; page?: number } = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinancePeriodPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/periods", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    openPeriod(actor: Membership, csrf: string, body: Schemas["FinancePeriodOpen"]) {
+      return data<FinancePeriod>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/periods", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    closePeriod(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinancePeriodClosure"],
+    ) {
+      return data<FinancePeriod>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/periods/{id}/closure", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    requestPeriodReopening(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/periods/{id}/reopening", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getPeriodHistory(actor: Membership, id: string, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinancePeriodHistoryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/periods/{id}/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: query({ page }),
+            },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listApprovals(
+      actor: Membership,
+      filters: { status?: FinanceApprovalRequest["status"]; page?: number } = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceApprovalPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/approvals", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listEntries(actor: Membership, filters: FinanceEntryFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceEntryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/entries", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+  };
+}
+
+export type FinanceApi = ReturnType<typeof createFinanceApi>;
