@@ -954,14 +954,24 @@ async function checkOperationalStatusEndpoint(admin, resActor, branchActor, bran
   const [r1, r2, r3] = multi.routes.map(route => route.id);
   const svc1 = byRoute.get(r1);
   const svc2 = byRoute.get(r2);
+  const registered = async (name = 'Comodín', label = 'Comodín') => {
+    const common = { active: true, unavailability: [] };
+    const driver = (await admin('/operations/drivers', 'POST', cmd({
+      ...common, name, phone: null, languages: [], license_expires_on: null,
+    }))).data;
+    const vehicle = (await admin('/operations/vehicles', 'POST', cmd({
+      ...common, name: label, plate: null, vehicle_type: 'Bus', passenger_capacity: 999, luggage_capacity: null,
+    }))).data;
+    return { kind: 'own', driver_id: driver.id, vehicle_id: vehicle.id };
+  };
   await admin(`/operations/missions/${svc1.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-SECRET', vehicle_label: 'HTTP-VEHICLE-SECRET' },
+    assignment: await registered('HTTP-DRIVER-SECRET', 'HTTP-VEHICLE-SECRET'),
   }, svc1.revision));
   await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, svc1.revision + 1));
   await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, svc1.revision + 2));
 
   await admin(`/operations/missions/${svc2.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-NS', vehicle_label: 'HTTP-VEHICLE-NS' },
+    assignment: await registered('HTTP-DRIVER-NS', 'HTTP-VEHICLE-NS'),
   }, svc2.revision));
   await admin(`/operations/missions/${svc2.mission_id}/no-show`, 'POST', cmd({
     arrived_at: `${nsDate}T15:05:00-04:00`,

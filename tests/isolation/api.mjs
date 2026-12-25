@@ -770,17 +770,28 @@ route('get', operationsPath + '/services/{id}', async local => {
   assert.equal(expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}`), 200).id, local.operations.serviceId);
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
+// A registered pair for each own assignment: typed names are rejected.
+const registeredFleet = async local => {
+  const create = async (kind, fields) => expect(await admin(local, 'post', `${operationsPath}/${kind}`, {
+    operation_id: randomUUID(), expected_revision: 0, active: true, unavailability: [], ...fields,
+  }), 200).id;
+  return {
+    kind: 'own',
+    driver_id: await create('drivers', { name: 'Chofer Sintético', phone: null, languages: [], license_expires_on: null }),
+    vehicle_id: await create('vehicles', { name: 'Van Sintética', plate: null, vehicle_type: 'Van', passenger_capacity: 999, luggage_capacity: null }),
+  };
+};
 route('post', operationsPath + '/missions/{id}/assignment', async local => {
   const updated = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/assignment`, {
     operation_id: randomUUID(), expected_revision: local.operations.revision,
-    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+    assignment: await registeredFleet(local), reason: null,
   }), 200);
   assert.equal(updated.planning_status, 'assigned');
   local.operations.revision = updated.revision;
 }, async (local, other) => {
   await equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/assignment`, {
     operation_id: randomUUID(), expected_revision: 1,
-    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+    assignment: { kind: 'own', driver_id: randomUUID(), vehicle_id: randomUUID() }, reason: null,
   }), other.operations.missionId, absent.membership, 404, 'not_found');
 });
 route('post', operationsPath + '/missions/{id}/route-review', async local => {
@@ -816,7 +827,7 @@ route('post', operationsPath + '/missions/{id}/no-show', async local => {
   const [svc] = expect(await admin(local, 'get', `${operationsPath}/services?date=${yesterday}`), 200);
   const assigned = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/assignment`, {
     operation_id: randomUUID(), expected_revision: svc.revision,
-    assignment: { kind: 'own', driver_name: 'Chofer NS', vehicle_label: 'Van NS' }, reason: null,
+    assignment: await registeredFleet(local), reason: null,
   }), 200);
   const marked = expect(await admin(local, 'post', `${operationsPath}/missions/${svc.mission_id}/no-show`, {
     operation_id: randomUUID(), expected_revision: assigned.revision,
