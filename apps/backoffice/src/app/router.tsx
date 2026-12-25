@@ -27,6 +27,7 @@ import {
   parseCatalogUrlSearch,
   parseFinanceUrlSearch,
   parseFleetUrlSearch,
+  parseInvoiceUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
   parseReservationType,
@@ -603,12 +604,49 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeCreditsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/notas",
+    ...financeSearchOptions("credits"),
+    component: function FinanceCreditsRouteComp() {
+      const search = financeCreditsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "credits",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/notas", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeCreditRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/notas/$noteId",
+    component: function FinanceCreditRouteComp() {
+      const { noteId } = financeCreditRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "credit", noteId }} />;
+    },
+  });
+
   const financeInvoiceRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/facturas/$invoiceId",
+    validateSearch: parseInvoiceUrlSearch,
     component: function FinanceInvoiceRouteComp() {
       const { invoiceId } = financeInvoiceRoute.useParams();
-      return <FinanceRouteView authGateway={authGateway} view={{ kind: "invoice", invoiceId }} />;
+      const { service } = financeInvoiceRoute.useSearch();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "invoice", invoiceId, serviceId: service }}
+        />
+      );
     },
   });
 
@@ -682,6 +720,8 @@ export function createBusinessRouter(options: {
       financeInvoicesRoute,
       financeExceptionsRoute,
       financeInvoiceRoute,
+      financeCreditsRoute,
+      financeCreditRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,

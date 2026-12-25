@@ -47,9 +47,10 @@ final readonly class EntryDraft
     /**
      * Pesos of every line, in order. Each side adds up to the total converted at the given rate.
      *
+     * @param  int  $preceding  Cents of the same document converted before.
      * @return list<int>
      */
-    public function pesos(?ExchangeRate $rate): array
+    public function pesos(?ExchangeRate $rate, int $preceding = 0): array
     {
         if (($rate === null) !== ($this->currency === self::LOCAL_CURRENCY)) {
             throw new InvalidArgumentException('A foreign currency entry needs its rate.');
@@ -58,7 +59,7 @@ final readonly class EntryDraft
         if ($rate !== null) {
             foreach ([true, false] as $debit) {
                 $side = array_keys(array_filter($this->lines, static fn (EntryLine $line): bool => $line->debit === $debit));
-                $converted = $rate->allocate(array_map(fn (int $index): int => $this->lines[$index]->cents, $side));
+                $converted = $rate->allocate(array_map(fn (int $index): int => $this->lines[$index]->cents, $side), $preceding);
                 $pesos = array_replace($pesos, array_combine($side, $converted));
             }
         }

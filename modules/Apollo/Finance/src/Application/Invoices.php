@@ -111,7 +111,8 @@ final readonly class Invoices
         $actor = $this->operations->reader();
         $invoice = $this->store->find($actor->operatorId, $actor->branchId, $id) ?? throw new FinanceNotFound;
 
-        return [...$this->named([$invoice])[0], 'lines' => $this->store->lines($actor->operatorId, $id)];
+        return [...$this->named([$invoice])[0],
+            'lines' => array_map(static fn (array $line): array => array_diff_key($line, ['position' => true, 'credit_note_id' => true]), $this->store->lines($actor->operatorId, $id))];
     }
 
     /** Invoiced services whose reservation says something else today. The invoice stays as it is. */

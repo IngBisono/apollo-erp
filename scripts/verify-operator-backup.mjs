@@ -364,6 +364,18 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_invoice_documents','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_books','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_books','INSERT,UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_requests','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_requests','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_credit_requests','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_credit_requests','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_notes','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_notes','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_credit_notes','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_credit_notes','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_note_lines','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_credit_note_lines','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_credit_note_lines','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_credit_note_lines','DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +

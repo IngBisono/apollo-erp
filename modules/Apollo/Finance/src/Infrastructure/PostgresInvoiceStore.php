@@ -23,8 +23,8 @@ final readonly class PostgresInvoiceStore implements InvoiceStore
 
     public function invoiced(string $operator, array $serviceIds): array
     {
-        return $this->database->table('apollo_finance_invoice_lines')->where('operator_id', $operator)
-            ->whereRaw('service_id = ANY(?::uuid[])', [self::literal($serviceIds)])->pluck('service_id')->all();
+        return self::creditable($this->database, $operator)->whereNull('credit.note_id')
+            ->whereRaw('line.service_id = ANY(?::uuid[])', [self::literal($serviceIds)])->pluck('line.service_id')->all();
     }
 
     public function save(string $operator, array $invoice, array $lines): void
@@ -49,8 +49,25 @@ final readonly class PostgresInvoiceStore implements InvoiceStore
 
     public function lines(string $operator, string $id): array
     {
-        return $this->database->table('apollo_finance_invoice_lines')->where('operator_id', $operator)->where('invoice_id', $id)->orderBy('position')
-            ->get(self::LINE)->map(static fn (stdClass $row): array => (array) $row)->all();
+        return self::creditable($this->database, $operator)->where('line.invoice_id', $id)->orderBy('line.position')
+            ->get()->map(static fn (stdClass $row): array => (array) $row)->all();
+    }
+
+    public function credited(string $operator, array $ids): array
+    {
+        return $this->database->table('apollo_finance_credit_note_lines')->where('operator_id', $operator)->whereIn('invoice_id', $ids)->groupBy('invoice_id')
+            ->selectRaw('invoice_id, sum(total_amount)::text AS credited')->pluck('credited', 'invoice_id')->all();
+    }
+
+    /** Lines next to the credit note that took each one back. */
+    public static function creditable(ConnectionInterface $database, string $operator): Builder
+    {
+        return $database->table('apollo_finance_invoice_lines as line')
+            ->leftJoin('apollo_finance_credit_note_lines as credit', function ($join): void {
+                $join->on('credit.operator_id', '=', 'line.operator_id')->on('credit.invoice_id', '=', 'line.invoice_id')->on('credit.position', '=', 'line.position');
+            })
+            ->where('line.operator_id', $operator)
+            ->select([...array_map(static fn (string $field): string => 'line.'.$field, self::LINE), 'line.position', 'credit.note_id as credit_note_id']);
     }
 
     public function list(string $operator, ?string $branchId, array $filters, int $page): array
@@ -85,18 +102,17 @@ final readonly class PostgresInvoiceStore implements InvoiceStore
                 $join->on('entry.operator_id', '=', 'invoice.operator_id')->on('entry.id', '=', 'invoice.entry_id');
             })
             ->orderByDesc('invoice.invoice_date')->orderByDesc('invoice.issued_at')->orderBy('invoice.id')->orderBy('line.position')
-            ->get([...array_map(static fn (string $field): string => 'line.'.$field, self::LINE), 'invoice.id as invoice_id', 'entry.number as invoice_number',
+            ->select([...array_map(static fn (string $field): string => 'line.'.$field, self::LINE), 'invoice.id as invoice_id', 'entry.number as invoice_number',
                 'invoice.agency_id', 'invoice.customer_name', 'invoice.currency'])
-            ->map(static fn (stdClass $row): array => (array) $row)->all();
+            ->get()->map(static fn (stdClass $row): array => (array) $row)->all();
     }
 
     private function invoicedLines(string $operator, ?string $branchId): Builder
     {
-        return $this->database->table('apollo_finance_invoice_lines as line')
+        return self::creditable($this->database, $operator)->whereNull('credit.note_id')->select([])
             ->join('apollo_finance_invoices as invoice', function ($join): void {
                 $join->on('invoice.operator_id', '=', 'line.operator_id')->on('invoice.id', '=', 'line.invoice_id');
             })
-            ->where('line.operator_id', $operator)
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('invoice.branch_id', $branchId));
     }
 

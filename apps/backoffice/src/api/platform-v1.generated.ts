@@ -276,6 +276,59 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/credit-notes": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the credit notes and their requests
+         * @description Requires finance.view. Newest request first, up to 25 items per page. A member of one branch only sees the ones of the invoices it sees.
+         */
+        readonly get: operations["listFinanceCreditNotes"];
+        readonly put?: never;
+        /**
+         * Ask to credit lines of an invoice or to void it
+         * @description Requires finance.invoice. Nothing changes until a different person approves it through the decision of its approval_id. Then the note is issued with the reverse entry at the rate of the invoice, and its services can be invoiced again. A line already credited is a conflict. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceCreditNote"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/credit-notes/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a credit note or its request
+         * @description Requires finance.view. What the second person reads before deciding. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceCreditNote"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/invoices/{id}/pdf": {
         readonly parameters: {
             readonly query?: never;
@@ -2974,6 +3027,175 @@ export interface components {
         };
         readonly FinanceInvoiceDetailResponse: {
             readonly data: components["schemas"]["FinanceInvoiceDetail"];
+        };
+        readonly FinanceServicesCredit: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            /** @description Services of the invoice whose whole lines are credited. */
+            readonly service_ids: readonly components["schemas"]["Uuid"][];
+            readonly reason: string;
+        };
+        readonly FinanceInvoiceVoid: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            /**
+             * @description Credits every line that is left.
+             * @constant
+             */
+            readonly void: true;
+            readonly reason: string;
+        };
+        readonly FinanceCreditNoteRequest: components["schemas"]["FinanceServicesCredit"] | components["schemas"]["FinanceInvoiceVoid"];
+        readonly FinanceCreditNote: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "pending" | "issued" | "rejected";
+            /** @description Null until it is approved. */
+            readonly number: string | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Day of the approval in America/Santo_Domingo, never earlier than the invoice. */
+            readonly note_date: string | null;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description It takes back every line that was left. */
+            readonly voids_invoice: boolean;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The one of the invoice. */
+            readonly rate: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            readonly reason: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly approval_id: components["schemas"]["Uuid"];
+            /** @description The one that the decision expects. */
+            readonly approval_revision: number;
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+        };
+        readonly FinanceCreditNoteResponse: {
+            readonly data: components["schemas"]["FinanceCreditNote"];
+        };
+        readonly FinanceCreditNoteListItem: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "pending" | "issued" | "rejected";
+            /** @description Null until it is approved. */
+            readonly number: string | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Day of the approval in America/Santo_Domingo, never earlier than the invoice. */
+            readonly note_date: string | null;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description It takes back every line that was left. */
+            readonly voids_invoice: boolean;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The one of the invoice. */
+            readonly rate: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            readonly reason: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly approval_id: components["schemas"]["Uuid"];
+            /** @description The one that the decision expects. */
+            readonly approval_revision: number;
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            readonly requested_by_name: string | null;
+            readonly decided_by_name: string | null;
+        };
+        readonly FinanceCreditNotePage: {
+            readonly data: readonly components["schemas"]["FinanceCreditNoteListItem"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceCreditNoteDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "pending" | "issued" | "rejected";
+            /** @description Null until it is approved. */
+            readonly number: string | null;
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            /** @description Day of the approval in America/Santo_Domingo, never earlier than the invoice. */
+            readonly note_date: string | null;
+            readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description It takes back every line that was left. */
+            readonly voids_invoice: boolean;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly customer: {
+                /** @enum {string} */
+                readonly type: "agency" | "holder";
+                readonly agency_id: components["schemas"]["Uuid"] | null;
+                /** @description Reservation of a direct sale. */
+                readonly reservation_id: components["schemas"]["Uuid"] | null;
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The one of the invoice. */
+            readonly rate: string | null;
+            readonly base_amount: string;
+            readonly tax_amount: string;
+            readonly total_amount: string;
+            readonly reason: string;
+            /** @description States that the document is internal and has no fiscal value. */
+            readonly notice: string;
+            readonly approval_id: components["schemas"]["Uuid"];
+            /** @description The one that the decision expects. */
+            readonly approval_revision: number;
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            readonly requested_by_name: string | null;
+            readonly decided_by_name: string | null;
+            /** @description Why approving a pending request now would be a conflict. */
+            readonly obstacles: readonly ("already_credited" | "period_not_open" | "journal_not_provisioned")[];
+            readonly lines: readonly components["schemas"]["FinanceInvoiceLine"][];
+        };
+        readonly FinanceCreditNoteDetailResponse: {
+            readonly data: components["schemas"]["FinanceCreditNoteDetail"];
         };
         readonly FinanceInvoiceException: {
             readonly invoice_id: components["schemas"]["Uuid"];
@@ -6658,6 +6880,94 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceInvoiceDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceCreditNotes: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Filter by status. */
+                readonly status?: "pending" | "issued" | "rejected";
+                /** @description Only this invoice. */
+                readonly invoice_id?: components["schemas"]["Uuid"];
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Credit notes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCreditNotePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceCreditNote: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceCreditNoteRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCreditNoteResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceCreditNote: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Credit note with its services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCreditNoteDetailResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

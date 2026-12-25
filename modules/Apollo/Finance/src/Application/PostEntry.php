@@ -16,7 +16,7 @@ use Apollo\Identity\Contracts\AuthorizedActor;
  */
 final readonly class PostEntry
 {
-    private const WRITE = ['finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund'];
+    private const WRITE = ['finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund', 'approvals.manager'];
 
     public function __construct(
         private FinanceOperations $operations,
@@ -28,9 +28,25 @@ final readonly class PostEntry
 
     public function post(string $operationId, EntryDraft $draft): array
     {
-        $operation = FinanceOperation::create($operationId, 'entry', 'posted', $draft->fields());
+        return $this->write($operationId, $draft, null, 0);
+    }
 
-        return $this->operations->run($operation, self::WRITE, function (AuthorizedActor $actor) use ($operationId, $draft): array {
+    /**
+     * Takes back all or part of an entry at its own rate, whatever the rate of the new date.
+     *
+     * @param  int  $reversed  Cents taken back before. With them, the pesos of every part add up to the original.
+     */
+    public function reverse(string $operationId, EntryDraft $draft, string $entryId, int $reversed): array
+    {
+        return $this->write($operationId, $draft, $entryId, $reversed);
+    }
+
+    private function write(string $operationId, EntryDraft $draft, ?string $reverses, int $reversed): array
+    {
+        $intent = $reverses === null ? $draft->fields() : [...$draft->fields(), 'reverses' => $reverses, 'reversed' => $reversed];
+        $operation = FinanceOperation::create($operationId, 'entry', 'posted', $intent);
+
+        return $this->operations->run($operation, self::WRITE, function (AuthorizedActor $actor) use ($operationId, $draft, $reverses, $reversed): array {
             if ($actor->branchId !== null && $actor->branchId !== $draft->branchId) {
                 throw new AccessDenied;
             }
@@ -44,9 +60,16 @@ final readonly class PostEntry
                 throw new FinanceConflict('The month is not open.');
             }
             $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, $draft->accounts());
-            $rate = $draft->currency === EntryDraft::LOCAL_CURRENCY ? null
-                : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.');
-            $pesos = $draft->pesos($rate === null ? null : new ExchangeRate($rate['rate']));
+            $original = $reverses === null ? null : $this->entries->find($operator, null, $reverses) ?? throw new FinanceNotFound;
+            if ($original !== null && $original['currency'] !== $draft->currency) {
+                throw new FinanceConflict('A reversal keeps the currency of its entry.');
+            }
+            $rate = match (true) {
+                $draft->currency === EntryDraft::LOCAL_CURRENCY => null,
+                $original !== null                              => ['id' => $original['rate_id'], 'rate' => $original['rate']],
+                default                                         => $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.'),
+            };
+            $pesos = $draft->pesos($rate === null ? null : new ExchangeRate($rate['rate']), $reversed);
             $lines = [];
             foreach ($draft->lines as $index => $line) {
                 $account = $target['accounts'][$line->account] ?? throw new FinanceConflict('Unknown account role.');
@@ -66,6 +89,7 @@ final readonly class PostEntry
                 'id'        => $operationId, 'move_id' => $posted['move_id'], 'number' => $posted['number'], 'journal' => $draft->journal,
                 'branch_id' => $draft->branchId, 'entry_date' => $draft->date->value, 'currency' => $draft->currency,
                 'rate_id'   => $rate['id'] ?? null, 'rate' => $rate['rate'] ?? null,
+                ...($reverses === null ? [] : ['reverses_entry_id' => $reverses]),
             ];
             $this->entries->seal($operator, $entry);
 

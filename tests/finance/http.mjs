@@ -244,7 +244,79 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.deepEqual((await branch(exceptions)).data, []);
   assert.deepEqual((await finance(`${invoices}/${issued.id}`)).data, detail);
 
-  const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions];
+  // Voiding it takes a second person and leaves the invoice as it was.
+  const credits = '/finance/credit-notes';
+  const voiding = cmd({ invoice_id: issued.id, void: true, reason: 'La reserva se canceló' });
+  const asked = (await finance(credits, 'POST', voiding)).data;
+  assert.deepEqual([asked.id, asked.status, asked.number, asked.total_amount, asked.voids_invoice], [voiding.operation_id, 'pending', null, '65.00', true]);
+  assert.deepEqual((await finance(credits, 'POST', voiding)).data, asked);
+  await finance(credits, 'POST', { ...voiding, reason: 'Otro' }, 409);
+  for (const fields of [{ void: undefined }, { service_ids: [service(edge)] }, { void: false }, { void: undefined, service_ids: [] }, { void: undefined, service_ids: ['1'] }, { reason: ' ' }, { reason: undefined }, { amount: '1.00' }]) {
+    await finance(credits, 'POST', cmd({ invoice_id: issued.id, void: true, reason: 'Motivo', ...fields }), 422);
+  }
+  await finance(credits, 'POST', cmd({ invoice_id: missing, void: true, reason: 'Motivo' }), 404);
+  await finance(credits, 'POST', cmd({ invoice_id: issued.id, service_ids: [service(next)], reason: 'Motivo' }), 404);
+  const toDecide = (await administrator(`${credits}/${asked.id}`)).data;
+  assert.deepEqual([toDecide.obstacles, toDecide.lines.map(line => line.service_id), toDecide.customer.name, toDecide.reason, toDecide.requested_by_name],
+    [[], [service(edge)], 'Agencia Facturas', 'La reserva se canceló', 'Synthetic session user']);
+  assert.ok((await finance('/finance/approvals?status=pending')).data.some(row => row.id === asked.approval_id && row.kind === 'credit_note' && row.subject.includes(issued.number)));
+  const verdict = id => `/finance/approvals/${id}/decision`;
+  await finance(verdict(asked.approval_id), 'POST', cmd({ decision: 'approved' }, asked.approval_revision), 403);
+  await administrator(verdict(asked.approval_id), 'POST', cmd({ decision: 'approved' }, asked.approval_revision));
+  const credited = (await finance(`${credits}/${asked.id}`)).data;
+  assert.match(credited.number, /^NCR\/2031\/\d{5}$/);
+  assert.deepEqual([credited.status, credited.rate, credited.note_date], ['issued', '60.50000000', '2031-05-01']);
+  assert.deepEqual((await finance(`${entries}/${credited.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['income', '3932.50', '0.00'], ['receivable', '0.00', '3932.50']]);
+  assert.deepEqual((await finance(`${credits}?invoice_id=${issued.id}&status=issued&page=1`)).data.map(row => row.id), [asked.id]);
+  await finance(`${credits}?status=approved`, 'GET', undefined, 422);
+  await finance(`${credits}/${missing}`, 'GET', undefined, 404);
+  assert.deepEqual((await finance(`${invoices}/${issued.id}`)).data, detail);
+  assert.deepEqual((await finance(exceptions)).data, []);
+  await finance(credits, 'POST', cmd({ invoice_id: issued.id, void: true, reason: 'Motivo' }), 409);
+  assert.doesNotMatch(JSON.stringify([asked, credited]), /supplier|cost|NOTA-INTERNA|555-0177/);
+
+  // A branch only sees and asks for its own.
+  assert.deepEqual((await branch(credits)).data, []);
+  await branch(`${credits}/${asked.id}`, 'GET', undefined, 404);
+  assert.ok((await branch('/finance/approvals')).data.every(row => row.kind !== 'credit_note'));
+  await branch(credits, 'POST', cmd({ invoice_id: issued.id, void: true, reason: 'Motivo' }), 404);
+  const ownAsked = (await branch(credits, 'POST', cmd({ invoice_id: ownIssued.id, service_ids: own.service_ids, reason: 'Motivo' }))).data;
+  await finance(verdict(ownAsked.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
+  assert.deepEqual((await branch(credits)).data.map(row => [row.id, row.status, row.branch_id]), [[ownAsked.id, 'rejected', 'branch-a']]);
+
+  // A credited service is pending again and can be invoiced once more.
+  const waiting = async () => (await finance(`/finance/billable-services?fortnight_start=2031-05-16&agency_id=${agency}`)).data.map(row => [row.service_id, row.reason]);
+  const nextOnly = { invoice_date: '2031-05-01', service_ids: [service(next)] };
+  const invoiceNext = async () => (await finance(invoices, 'POST', cmd({ ...nextOnly, fingerprint: (await finance(preview, 'POST', nextOnly)).data.fingerprint }))).data;
+  const before = await invoiceNext();
+  assert.deepEqual(await waiting(), []);
+  assert.deepEqual((await finance(preview, 'POST', nextOnly)).data.fingerprint, null);
+  const back = (await finance(credits, 'POST', cmd({ invoice_id: before.id, service_ids: nextOnly.service_ids, reason: 'Motivo' }))).data;
+  assert.deepEqual(await waiting(), []);
+  await administrator(verdict(back.approval_id), 'POST', cmd({ decision: 'approved' }, 1));
+  assert.deepEqual(await waiting(), [[service(next), null]]);
+  const again = await invoiceNext();
+  assert.ok(again.id !== before.id && again.number !== before.number && again.total_amount === before.total_amount);
+  assert.deepEqual(await waiting(), []);
+  await guest.request(credits, 'POST', {}, 419);
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) await requests[role](credits, 'POST', voiding, 403);
+
+  // More than a hundred chosen services fit in a request, to preview, invoice and credit them.
+  fixture('clear-limits');
+  const chosen = [];
+  for (let index = 0; index < 6; index++) {
+    const routes = Array.from({ length: 20 }, (_, day) => ({ origin_id: airport, destination_id: lodging, scheduled_at: `2031-06-${String(day + 1).padStart(2, '0')}T14:30:00-04:00`, mode: 'private', rate: { choice: 'authorized', id: rate.id, revision: rate.revision } }));
+    chosen.push(...(await reserve('2031-06-01', { routes })).routes.map(row => row.id));
+  }
+  const many = { invoice_date: '2031-05-01', service_ids: chosen };
+  assert.ok(chosen.length === 120 && JSON.stringify(many).length > 4096);
+  const large = (await finance(preview, 'POST', many)).data;
+  assert.deepEqual([large.lines.length, large.total_amount, large.obstacles], [120, '7800.00', []]);
+  const largeIssued = (await finance(invoices, 'POST', cmd({ ...many, fingerprint: large.fingerprint }))).data;
+  const largeAsked = (await finance(credits, 'POST', cmd({ invoice_id: largeIssued.id, service_ids: chosen, reason: 'Motivo' }))).data;
+  assert.deepEqual([largeIssued.total_amount, largeAsked.total_amount, largeAsked.voids_invoice], ['7800.00', '7800.00', true]);
+
+  const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
   for (const url of [preview, invoices, pdf]) await guest.request(url, 'POST', {}, 419);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {

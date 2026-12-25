@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   DollarSign,
   FileDiff,
+  FileMinus,
   Files,
   ReceiptText,
 } from "lucide-react";
@@ -41,6 +42,7 @@ const views = [
   { id: "approvals", to: "/app/finanzas/aprobaciones", icon: ClipboardCheck },
   { id: "billing", to: "/app/finanzas/por-facturar", icon: ReceiptText },
   { id: "invoices", to: "/app/finanzas/facturas", icon: Files },
+  { id: "credits", to: "/app/finanzas/notas", icon: FileMinus },
   { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
@@ -316,7 +318,7 @@ export function useAgencyOptions(
   };
 }
 
-const ROWS_PER_PAGE = 25;
+export const ROWS_PER_PAGE = 25;
 
 /** A table over rows already read in full, one page at a time. */
 export function PagedTable<T>({
