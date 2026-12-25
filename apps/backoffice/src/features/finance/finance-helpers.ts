@@ -93,13 +93,36 @@ export function formatAmount(amount: string, currency: string): string {
     : `${formatMoney(amount)}\u00a0${currency}`;
 }
 
+/** Checks a typed amount of money without rounding it or converting it to a floating point number. */
+export function readAmount(raw: string): { value: string } | { error: string } {
+  const text = raw.trim();
+  const errors = copy.amount;
+  if (!text) return { error: errors.required };
+  if (text.includes(",")) return { error: errors.comma };
+  const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(text);
+  if (!match) return { error: errors.format };
+  const units = match[1].replace(/^0+(?=[0-9])/, "");
+  const decimals = match[2] ?? "";
+  if (decimals.length > 2) return { error: errors.decimals };
+  if (units.length > 10) return { error: errors.tooLarge };
+  if (/^0*$/.test(units + decimals)) return { error: errors.positive };
+  return { value: `${units}.${decimals.padEnd(2, "0")}` };
+}
+
+const toCents = (amount: string) => BigInt(amount.replace(".", ""));
+const fromCents = (cents: bigint) => {
+  const digits = cents.toString().padStart(3, "0");
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+};
+
 /** Exact sum of non-negative amounts of one currency with two decimals. */
 export function sumAmounts(amounts: readonly string[]): string {
-  const cents = amounts
-    .reduce((total, amount) => total + BigInt(amount.replace(".", "")), 0n)
-    .toString()
-    .padStart(3, "0");
-  return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
+  return fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0n));
+}
+
+/** What is left of an amount once a part that never exceeds it is taken away. */
+export function subtractAmount(amount: string, part: string): string {
+  return fromCents(toCents(amount) - toCents(part));
 }
 
 /** Pages read at most to answer one question; each one has 25 records. */
