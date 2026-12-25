@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-2bmBlO3N2BxAq8CvChpL3DPoqA4OOpup2vsKWbIcBaY='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-sXl1M4RKy884PQjbgUmijPp68FPazekWPtPl8ZkilAo='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1552,6 +1552,33 @@ textarea.input {
 .finance-today-missing svg {
   flex-shrink: 0;
   margin-top: 2px;
+  color: var(--error);
+}
+.finance-count {
+  display: contents;
+}
+.finance-count dd {
+  font-weight: 600;
+}
+.finance-obstacles {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.finance-obstacles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.finance-obstacles li > span {
+  flex: 0 1 auto;
+  max-width: calc(100% - 32px);
+}
+.finance-obstacles svg {
+  flex-shrink: 0;
   color: var(--error);
 }
 .operation-assignee-notes {
