@@ -6,6 +6,7 @@ import type { ReservationsApi, ReservationVoucher } from "../../api/reservations
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { es } from "../../i18n/es";
+import { saveFile } from "../../lib/save-file";
 import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.reservations.voucher;
@@ -72,14 +73,4 @@ export function ReservationVoucherDownload({
       )}
     </>
   );
-}
-
-function saveFile(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Some browsers read the address after the click returns.
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
