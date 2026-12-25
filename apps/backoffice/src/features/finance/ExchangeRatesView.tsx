@@ -272,7 +272,7 @@ export function ExchangeRatesView({
         onChange={(next) =>
           onSearchChange({ ...search, status: next.status as Search["status"], page: next.page })
         }
-        onClearAll={() => onSearchChange({ status: "all", from: "", to: "", page: 1 })}
+        onClearAll={() => onSearchChange({ ...search, status: "all", from: "", to: "", page: 1 })}
       />
 
       <DataTable
