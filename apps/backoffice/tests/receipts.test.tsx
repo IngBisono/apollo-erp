@@ -25,6 +25,7 @@ import { openFinance, press, row, textOf } from "./finance-harness";
 
 const copy = es.finance.receipts;
 const form = copy.form;
+const posting = es.finance.posting;
 const LIST = "/app/finanzas/cobros";
 const DETAIL = `${LIST}/${dollarReceipt.id}`;
 const viewer = financeMembership({ capabilities: ["finance.view"] });
@@ -213,14 +214,14 @@ describe("registering a receipt", () => {
     openFinance(LIST, backend);
     const editor = await openForm();
     await fill(editor, { currency: "USD" });
-    expect(await within(editor).findByText(form.obstacles.rate_missing)).toBeTruthy();
+    expect(await within(editor).findByText(posting.obstacles.rate_missing)).toBeTruthy();
     await press(editor, form.submit);
-    expect(await within(editor).findAllByText(form.obstacles.rate_missing)).toHaveLength(2);
+    expect(await within(editor).findAllByText(posting.obstacles.rate_missing)).toHaveLength(2);
     expect((field(editor, copy.columns.amount) as HTMLInputElement).value).toBe("1500.5");
     backend.state.rates.push(exchangeRate({ status: "approved", revision: 2 }));
-    await press(editor, form.checkAgain);
+    await press(editor, posting.checkAgain);
     await waitFor(() =>
-      expect(within(editor).queryByRole("button", { name: form.checkAgain })).toBeNull(),
+      expect(within(editor).queryByRole("button", { name: posting.checkAgain })).toBeNull(),
     );
     await press(editor, form.submit);
     expect(await screen.findByText(/^Se registró el cobro CJU/)).toBeTruthy();
@@ -233,7 +234,7 @@ describe("registering a receipt", () => {
     await fill(editor);
     backend.state.periods = [{ ...december, status: "closed", revision: 2 }];
     await press(editor, form.submit);
-    expect(await within(editor).findAllByText(form.obstacles.period_not_open)).toHaveLength(2);
+    expect(await within(editor).findAllByText(posting.obstacles.period_not_open)).toHaveLength(2);
     expect((field(editor, copy.columns.amount) as HTMLInputElement).value).toBe("1500.5");
   });
 
@@ -244,7 +245,7 @@ describe("registering a receipt", () => {
     await fill(editor);
     backend.beforeNextWrite(() => financeFailure(409, "period_not_open"));
     await press(editor, form.submit);
-    expect(await within(editor).findByText(form.obstacles.period_not_open)).toBeTruthy();
+    expect(await within(editor).findByText(posting.obstacles.period_not_open)).toBeTruthy();
   });
 
   it("checks a lost answer instead of registering again", async () => {

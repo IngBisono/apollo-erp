@@ -706,6 +706,93 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeTreasuryRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja",
+    component: () => <FinanceRouteView authGateway={authGateway} view={{ kind: "treasury" }} />,
+  });
+
+  const financeMovementsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/movimientos",
+    ...financeSearchOptions("movements"),
+    component: function FinanceMovementsRouteComp() {
+      const search = financeMovementsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "movements",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/movimientos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeDepositsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/depositos",
+    ...financeSearchOptions("deposits"),
+    component: function FinanceDepositsRouteComp() {
+      const search = financeDepositsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "deposits",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/depositos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeDepositRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/depositos/$depositId",
+    component: function FinanceDepositRouteComp() {
+      const { depositId } = financeDepositRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "deposit", depositId }} />;
+    },
+  });
+
+  const financeClosingsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/cierres",
+    ...financeSearchOptions("closings"),
+    component: function FinanceClosingsRouteComp() {
+      const search = financeClosingsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "closings",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/cierres", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeClosingRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/cierres/$closingId",
+    component: function FinanceClosingRouteComp() {
+      const { closingId } = financeClosingRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "closing", closingId }} />;
+    },
+  });
+
   const financeInvoiceRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/facturas/$invoiceId",
@@ -798,6 +885,12 @@ export function createBusinessRouter(options: {
       financeReceiptRoute,
       financeReceivableRoute,
       financeStatementRoute,
+      financeTreasuryRoute,
+      financeMovementsRoute,
+      financeDepositsRoute,
+      financeDepositRoute,
+      financeClosingsRoute,
+      financeClosingRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,

@@ -2,7 +2,9 @@ import type {
   FinanceApplication,
   FinanceApprovalListItem,
   FinanceBillableService,
+  FinanceCashClosing,
   FinanceCreditNoteDetail,
+  FinanceDeposit,
   FinanceEntry,
   FinanceExchangeRate,
   FinanceExchangeRateChange,
@@ -18,6 +20,13 @@ import type {
   FinanceStatementMovement,
 } from "../src/api/finance-api";
 import type { Membership } from "../src/api/identity-response";
+import {
+  type BoxMovement,
+  boxMovements,
+  closing,
+  createTreasury,
+  deposit,
+} from "./treasury-fixture";
 
 /** Synthetic finance server shared by the unit and browser suites. No real data. */
 export const FINANCE_NOW = "2026-12-25T14:00:00Z";
@@ -530,6 +539,9 @@ export function createFinanceBackend({
   receipts = [dollarReceipt, pesoReceipt],
   applications = [],
   branches = BRANCHES,
+  movements = boxMovements,
+  deposits = [deposit],
+  closings = [closing],
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -545,6 +557,9 @@ export function createFinanceBackend({
   receipts?: FinanceReceipt[];
   applications?: FinanceApplication[];
   branches?: string[];
+  movements?: BoxMovement[];
+  deposits?: FinanceDeposit[];
+  closings?: FinanceCashClosing[];
   pageSize?: number;
 } = {}) {
   const state = {
@@ -588,6 +603,16 @@ export function createFinanceBackend({
     day >= (url.searchParams.get("from") ?? "") && day <= (url.searchParams.get("to") ?? "9999");
   const withStatus = (url: URL, status: string) =>
     [null, status].includes(url.searchParams.get("status"));
+  const treasury = createTreasury({
+    boxes: branches,
+    ownBranch: membership.scope.branch_id,
+    userId,
+    movements,
+    deposits,
+    closings,
+    tools: { reply, failure, conflict, page, between, withStatus },
+  });
+  state.approvals.unshift(...treasury.approvals());
   const replace = <T extends { id: string }>(items: T[], next: NoInfer<T>): T => {
     items[items.findIndex((item) => item.id === next.id)] = next;
     return next;
@@ -920,6 +945,11 @@ export function createFinanceBackend({
       return conflict();
     }
     const method = body.method as FinanceReceipt["method"];
+    const cash = { branch_id: branch, type: "cash", currency } as const;
+    if (method === "cash") {
+      if (treasury.isClosed(cash, day)) return failure(409, "cash_day_closed");
+      treasury.post(cash, day, String(body.amount));
+    }
     const code = `${method === "cash" ? "CJ" : "BC"}${currency[0]}`;
     const receipt: FinanceReceipt = {
       ...dollarReceipt,
@@ -1114,6 +1144,8 @@ export function createFinanceBackend({
 
   function read(path: string, url: URL): Reply {
     const [resource, id, action] = path.split("/");
+    const ofTreasury = treasury.read(resource, id, url);
+    if (ofTreasury) return ofTreasury;
     if (resource === "invoices") {
       if (id === "exceptions") return page(url, state.exceptions);
       if (id) {
@@ -1294,6 +1326,22 @@ export function createFinanceBackend({
     const operation_id = String(body.operation_id);
     const log = { operation_id, ...actor, occurred_at };
     const fresh = (revision: number) => revision === body.expected_revision;
+    const ofTreasury = treasury.change(
+      resource,
+      id,
+      action,
+      body,
+      (day, currency) =>
+        !monthIsOpen(day) ||
+        (currency === "USD" &&
+          !state.rates.some((rate) => rate.rate_date === day && rate.status === "approved")),
+    );
+    if (ofTreasury && "kind" in ofTreasury) {
+      state.approvals.unshift(ofTreasury);
+      const { requested_by_name, decided_by_name, ...request } = ofTreasury;
+      return reply({ data: request });
+    }
+    if (ofTreasury) return ofTreasury;
     if (resource === "invoices" && action === "pdf") {
       return state.invoices.some((invoice) => invoice.id === id)
         ? reply("%PDF-1.7\n")
@@ -1391,14 +1439,21 @@ export function createFinanceBackend({
       const note = state.notes.find((item) => item.id === before.subject_id);
       const receipt = state.receipts.find((item) => item.id === before.subject_id);
       const application = state.applications.find((item) => item.id === before.subject_id);
-      const stale = application
-        ? application.revision !== before.subject_revision
-        : receipt
-          ? receipt.revision !== before.subject_revision || !monthIsOpen(TODAY)
-          : note
-            ? obstaclesOf(note).length > 0
-            : period?.status !== "closed" || period.revision !== before.subject_revision;
-      if (!fresh(before.revision) || before.status !== "pending" || (approving && stale)) {
+      const pendingNow = fresh(before.revision) && before.status === "pending";
+      const applies =
+        !pendingNow ||
+        !treasury.handles(before.kind) ||
+        treasury.decide(before, approving, monthIsOpen(TODAY));
+      const stale = treasury.handles(before.kind)
+        ? !applies
+        : application
+          ? application.revision !== before.subject_revision
+          : receipt
+            ? receipt.revision !== before.subject_revision || !monthIsOpen(TODAY)
+            : note
+              ? obstaclesOf(note).length > 0
+              : period?.status !== "closed" || period.revision !== before.subject_revision;
+      if (!pendingNow || (approving && stale)) {
         return conflict();
       }
       if (note) decideNote(note, approving);
@@ -1422,6 +1477,7 @@ export function createFinanceBackend({
 
   return {
     state,
+    treasury: treasury.state,
     requests,
     writes,
     /** The next write meets this first. `lose-reply` applies it and answers with a server failure. */

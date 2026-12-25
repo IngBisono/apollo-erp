@@ -748,6 +748,9 @@ export const FINANCE_STATUSES = {
   receivable: ["all"],
   statement: ["all"],
   exceptions: ["all"],
+  movements: ["all"],
+  deposits: ["all", "registered", "reversed"],
+  closings: ["all", "closed", "reopened"],
   entries: ["all"],
 } as const;
 
@@ -767,6 +770,8 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   branch?: string;
   method?: "cash" | "transfer" | "terminal";
   unapplied?: "true" | "false";
+  /** Whose movements are read: the cash box of the branch or its bank. */
+  box?: "cash" | "bank";
   page: number;
 };
 
@@ -782,8 +787,9 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
+  const ofBoxes = ["movements", "deposits", "closings"].includes(view);
   const text = (value: unknown, pattern: RegExp) =>
-    ["billing", "invoices", "receipts", "receivable", "statement"].includes(view) &&
+    (ofBoxes || ["billing", "invoices", "receipts", "receivable", "statement"].includes(view)) &&
     typeof value === "string" &&
     pattern.test(value)
       ? value
@@ -792,15 +798,19 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     view === "receipts" ? text(value, pattern) : undefined;
   // The list of invoices cannot be asked for the direct sales alone.
   const agency =
-    view === "billing" && search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
+    view === "billing" && search.agency === "direct"
+      ? "direct"
+      : ofBoxes
+        ? undefined
+        : text(search.agency, UUID_RE);
   const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
   const branch =
-    view === "billing" || view === "receipts"
+    ofBoxes || view === "billing" || view === "receipts"
       ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/)
       : undefined;
   // It has one customer: an agency or the reservation of a direct sale.
   const reservation =
-    agency || view === "billing" || view === "invoices"
+    agency || ofBoxes || view === "billing" || view === "invoices"
       ? undefined
       : text(search.reservation, UUID_RE);
   const method = ofReceipts(search.method, /^(?:cash|transfer|terminal)$/) as
@@ -812,7 +822,9 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     | "true"
     | "false"
     | undefined;
+  const box = view === "movements" && text(search.box, /^(?:cash|bank)$/);
   return {
+    ...(box ? { box: box as "cash" | "bank" } : {}),
     ...(agency ? { agency } : {}),
     ...(reservation ? { reservation } : {}),
     ...(method ? { method } : {}),
@@ -855,6 +867,7 @@ export function serializeFinanceUrlSearch(
     ...(search.reservation ? { reservation: search.reservation } : {}),
     ...(search.method ? { method: search.method } : {}),
     ...(search.unapplied ? { unapplied: search.unapplied } : {}),
+    ...(search.box ? { box: search.box } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

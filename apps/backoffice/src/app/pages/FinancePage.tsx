@@ -2,7 +2,9 @@ import { useMemo, useSyncExternalStore } from "react";
 import { createFinanceApi } from "../../api/finance-api";
 import { ApprovalsView } from "../../features/finance/ApprovalsView";
 import { BillingView } from "../../features/finance/BillingView";
+import { ClosingDetailView, ClosingsView } from "../../features/finance/ClosingsView";
 import { CreditNoteDetailView, CreditNotesView } from "../../features/finance/CreditNotesView";
+import { DepositDetailView, DepositsView } from "../../features/finance/DepositsView";
 import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
@@ -10,6 +12,7 @@ import { InvoiceDetailView, InvoicesView } from "../../features/finance/Invoices
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
 import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
+import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
@@ -27,6 +30,9 @@ export type FinancePageView =
   | { kind: "entry"; entryId: string }
   | { kind: "credit"; noteId: string }
   | { kind: "receipt"; receiptId: string }
+  | { kind: "treasury" }
+  | { kind: "deposit"; depositId: string }
+  | { kind: "closing"; closingId: string }
   | { kind: "invoice"; invoiceId: string; serviceId?: string };
 
 export function FinancePage({
@@ -56,6 +62,23 @@ export function FinancePage({
   );
 }
 
+const { treasury } = es.finance;
+const titles = {
+  entry: es.finance.entries.detailFallback,
+  invoice: es.finance.invoices.detailFallback,
+  credit: es.finance.credits.detailFallback,
+  receipt: es.finance.receipts.detailFallback,
+  movements: treasury.movements.tableTitle,
+  deposits: treasury.deposits.title,
+  deposit: treasury.deposits.detailFallback,
+  closings: treasury.closings.title,
+  closing: treasury.closings.detailFallback,
+} as const;
+const titleOf = (kind: FinancePageView["kind"]) =>
+  kind in titles
+    ? titles[kind as keyof typeof titles]
+    : es.finance[kind as Exclude<typeof kind, keyof typeof titles>].title;
+
 function FinanceContent({
   view,
   userId,
@@ -63,17 +86,7 @@ function FinanceContent({
 }: {
   view: FinancePageView;
 } & Pick<Parameters<typeof ApprovalsView>[0], "membership" | "csrfToken" | "userId">) {
-  const headingRef = useRouteMetadata(
-    view.kind === "entry"
-      ? es.finance.entries.detailFallback
-      : view.kind === "invoice"
-        ? es.finance.invoices.detailFallback
-        : view.kind === "credit"
-          ? es.finance.credits.detailFallback
-          : view.kind === "receipt"
-            ? es.finance.receipts.detailFallback
-            : es.finance[view.kind].title,
-  );
+  const headingRef = useRouteMetadata(titleOf(view.kind));
   const financeApi = useMemo(() => createFinanceApi(), []);
   const shared = { ...actor, financeApi, headingRef };
   return (
@@ -122,6 +135,22 @@ function FinanceContent({
       )}
       {view.kind === "statement" && (
         <StatementView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "treasury" && <TreasuryView {...shared} />}
+      {view.kind === "movements" && (
+        <MovementsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "deposits" && (
+        <DepositsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "deposit" && (
+        <DepositDetailView key={view.depositId} {...shared} depositId={view.depositId} />
+      )}
+      {view.kind === "closings" && (
+        <ClosingsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "closing" && (
+        <ClosingDetailView key={view.closingId} {...shared} closingId={view.closingId} />
       )}
       {view.kind === "exceptions" && (
         <InvoiceExceptionsView
