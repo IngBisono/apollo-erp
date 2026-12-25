@@ -15,6 +15,7 @@ use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
 use Apollo\Finance\Infrastructure\Aureus\BoundCompanyContext;
 use Apollo\Identity\Contracts\AccessDenied;
@@ -59,6 +60,16 @@ $member = static fn (string $operator, ?string $branch = null, array $capabiliti
     $membership ?? 'a518f09e-fe26-4bd0-90a9-be1262486371', $operator, $branch, $capabilities);
 $session = new FinanceActor($member(OPERATOR));
 $app->instance(OperatorAccess::class, $session);
+// A day that the test chooses.
+$app->instance(FinanceClock::class, $clock = new class($input['today'] ?? '2031-12-05') implements FinanceClock
+{
+    public function __construct(public string $day) {}
+
+    public function today(): BusinessDate
+    {
+        return BusinessDate::on($this->day);
+    }
+});
 $rates = $app->make(ExchangeRates::class);
 $post = $app->make(PostEntry::class);
 $entries = $app->make(Entries::class);
@@ -157,17 +168,17 @@ check($provision(OPERATOR, $company, ['branch-a']) === 0 && $provision(OTHER_OPE
 $catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('accounts_journals')->count(),
     DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
 $before = $catalog();
-check($before === [18, 16, 9, 8], 'Minimum catalog: '.json_encode($before));
+check($before === [18, 18, 9, 9], 'Minimum catalog: '.json_encode($before));
 $refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
-check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 20, 13, 12], 'A new branch only adds its own');
+check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 22, 13, 13], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
 $provisionings = static fn (): array => DB::table('apollo_finance_provisionings')->where('operator_id', OPERATOR)->orderBy('id')->get()
     ->map(static fn (stdClass $row): array => [...(array) $row, ...array_map(static fn (string $list): array => json_decode($list, true, flags: JSON_THROW_ON_ERROR),
         array_intersect_key((array) $row, array_flip(['branches', 'created_accounts', 'created_journals', 'changed_accounts'])))])->all();
 $log = $provisionings();
 check(array_map(static fn (array $row): array => [$row['branches'], count($row['created_accounts']), count($row['created_journals']), $row['changed_accounts']], $log)
-    === [[['branch-a'], 9, 8, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
+    === [[['branch-a'], 9, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
 check((int) $log[0]['company_id'] === $company && $log[0]['database_role'] === DB::selectOne('SELECT session_user AS role')->role
     && abs(time() - strtotime($log[0]['occurred_at'])) < 300, 'Company, database role and time');
 check(in_array(['role' => 'cash_dop', 'branch_id' => 'branch-b', 'code' => '1101-BRANCH-B', 'name' => 'Caja DOP · branch-b'],
@@ -436,6 +447,7 @@ $frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->upd
 $decide($second, $reopen($january, 4)['id'], true);
 
 require __DIR__.'/invoices.php';
+require __DIR__.'/credit-notes.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -450,13 +462,16 @@ foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as 
 }
 $runtimeSale = $reserve(['agency_id' => $lagoon], ['date' => '2031-01-08', 'currency' => 'USD', 'amount' => '12.00']);
 DB::statement('SET ROLE apollo_finance_runtime');
-check($issue($byHand([$runtimeSale['service']]))['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
+$runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
+check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
+$approve($ask($runtimeInvoice['id']));
+check($credited($runtimeInvoice['id']) === '12.00' && $issue($byHand([$runtimeSale['service']]))['total_amount'] === '12.00', 'The runtime role credits and invoices again');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

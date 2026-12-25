@@ -37,7 +37,8 @@ final readonly class Approvals
 
     public function list(array $filters, int $page): array
     {
-        $result = $this->store->list($this->operations->reader()->operatorId, $filters, $page);
+        $actor = $this->operations->reader();
+        $result = $this->store->list($actor->operatorId, $actor->branchId, $filters, $page);
         $names = $this->actors->lookup(array_values(array_unique(array_filter([
             ...array_column($result['data'], 'requested_by_user_id'), ...array_column($result['data'], 'decided_by_user_id'),
         ]))));
@@ -48,15 +49,20 @@ final readonly class Approvals
         return $result;
     }
 
-    public function request(string $operationId, string $kind, string $subjectId, int $subjectRevision, string $reason): array
+    /**
+     * @param  non-empty-list<string>  $capabilities  Who may ask for it.
+     * @param  bool  $operatorWide  Rejects a member limited to one branch.
+     */
+    public function request(string $operationId, string $kind, string $subjectId, int $subjectRevision, string $reason,
+        array $capabilities = self::REQUEST, bool $operatorWide = true): array
     {
         $action = $this->action($kind);
         $reason = FinanceText::line($reason, 500);
         $operation = FinanceOperation::create($operationId, self::ENTITY, 'requested',
             ['kind' => $kind, 'subject_id' => $subjectId, 'subject_revision' => $subjectRevision, 'reason' => $reason]);
 
-        return $this->operations->run($operation, self::REQUEST, fn (AuthorizedActor $actor): array => [null, $this->store->request($actor,
-            $operationId, $kind, $subjectId, $subjectRevision, $action->describe($actor->operatorId, $subjectId, $subjectRevision), $reason)]);
+        return $this->operations->run($operation, $capabilities, fn (AuthorizedActor $actor): array => [null, $this->store->request($actor,
+            $operationId, $kind, $subjectId, $subjectRevision, $action->describe($actor->operatorId, $subjectId, $subjectRevision), $reason)], $operatorWide);
     }
 
     public function decide(string $operationId, string $id, int $expectedRevision, bool $approve): array

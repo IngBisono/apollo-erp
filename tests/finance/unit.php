@@ -97,7 +97,7 @@ check($derived->operationId !== $id && $derived == FinanceOperation::derived($id
 // The provisional catalog creates cash and banks per branch.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
 $catalog = new LedgerCatalog($chart, ['punta-cana', 'santo-domingo']);
-check(count($catalog->accounts) === 5 + 4 * 2 && count($catalog->journals) === 4 + 4 * 2, 'One cash box per currency and branch');
+check(count($catalog->accounts) === 5 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);
@@ -150,5 +150,20 @@ foreach ([['amount' => '10.11'], ['holder_name' => 'Otro'], ['service_date' => '
     check($print() !== $print($changes), 'The fingerprint notices '.key($changes));
 }
 check($print() !== $print([], '61.00000000'), 'The fingerprint notices the rate');
+
+// Converted in parts, each one with what preceded it, the pesos add up to the whole.
+foreach (['58.98765432', '60.5', '0.33333333', '99.99999999'] as $value) {
+    $partial = new ExchangeRate($value);
+    foreach ([[101, 101, 101], [6500, 3499, 1], [1, 1, 1, 1, 1, 1, 1], [999, 12345, 7, 100_000_000]] as $parts) {
+        $converted = $preceding = 0;
+        foreach ($parts as $part) {
+            [$pesos] = $partial->allocate([$part], $preceding);
+            check(abs($pesos - $part * (float) $value) < 1.0, 'Every part stays within one cent');
+            $converted += $pesos;
+            $preceding += $part;
+        }
+        check($converted === $partial->pesos(array_sum($parts)), 'Parts of '.$value);
+    }
+}
 
 echo "Apollo finance domain verified\n";

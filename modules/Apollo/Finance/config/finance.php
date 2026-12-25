@@ -23,6 +23,7 @@ return [
     ],
     'journals' => [
         'sales'               => ['code' => 'VEN', 'name' => 'Ventas'],
+        'credit_notes'        => ['code' => 'NCR', 'name' => 'Notas de crédito'],
         'purchases'           => ['code' => 'COM', 'name' => 'Compras'],
         'general'             => ['code' => 'DIA', 'name' => 'Diario general'],
         'exchange_difference' => ['code' => 'DIF', 'name' => 'Diferencia de cambio'],

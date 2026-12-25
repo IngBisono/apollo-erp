@@ -106,11 +106,6 @@ final readonly class InvoiceController
         ];
     }
 
-    private function idRules(): array
-    {
-        return ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'];
-    }
-
     private function currencyRules(): array
     {
         return ['required', 'string', 'in:'.implode(',', EntryDraft::CURRENCIES)];
