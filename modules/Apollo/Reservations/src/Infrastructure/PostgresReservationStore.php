@@ -11,6 +11,7 @@ use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Domain\ExcursionPickup;
+use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use Apollo\Reservations\Domain\SearchCriterion;
@@ -270,9 +271,10 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'kind'           => $kind->value,
                 ...$route->overrides(),
                 'mode'                => $route->mode,
-                'scheduled_at'        => $route->scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
+                'scheduled_at'        => ReservationRouteInput::utc($route->scheduledAt),
                 'business_date'       => $route->businessDate,
                 'flight'              => $route->flight,
+                'flight_departure_at' => $route->flightDepartureAt === null ? null : ReservationRouteInput::utc($route->flightDepartureAt),
                 'zone_id'             => $rate->zoneId,
                 'rate_status'         => $rate->rateStatus,
                 'rate_id'             => $rate->rate['id'] ?? null,
@@ -457,23 +459,24 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'max_passengers' => (int) $route->rate_max_passengers,
             ] : null;
             $routesByReservation[$route->reservation_id][] = [
-                'id'             => $route->id,
-                'origin_id'      => $route->origin_id,
-                'destination_id' => $route->destination_id,
-                'kind'           => $route->kind,
-                'lead_name'      => $route->lead_name,
-                'adults'         => $route->adults === null ? null : (int) $route->adults,
-                'children'       => $route->children === null ? null : (int) $route->children,
-                'infants'        => $route->infants === null ? null : (int) $route->infants,
-                'mode'           => $route->mode,
-                'scheduled_at'   => ReservationText::formatBusinessInstant(new DateTimeImmutable($route->scheduled_at)),
-                'business_date'  => $route->business_date,
-                'flight'         => $route->flight,
-                'zone_id'        => $route->zone_id,
-                'rate_status'    => $route->rate_status,
-                'rate'           => $rate,
-                'total'          => $route->total_amount === null ? null : (string) $route->total_amount,
-                'total_status'   => $route->total_status,
+                'id'                  => $route->id,
+                'origin_id'           => $route->origin_id,
+                'destination_id'      => $route->destination_id,
+                'kind'                => $route->kind,
+                'lead_name'           => $route->lead_name,
+                'adults'              => $route->adults === null ? null : (int) $route->adults,
+                'children'            => $route->children === null ? null : (int) $route->children,
+                'infants'             => $route->infants === null ? null : (int) $route->infants,
+                'mode'                => $route->mode,
+                'scheduled_at'        => ReservationText::formatBusinessInstant(new DateTimeImmutable($route->scheduled_at)),
+                'business_date'       => $route->business_date,
+                'flight'              => $route->flight,
+                'flight_departure_at' => $route->flight_departure_at === null ? null : ReservationText::formatBusinessInstant(new DateTimeImmutable($route->flight_departure_at)),
+                'zone_id'             => $route->zone_id,
+                'rate_status'         => $route->rate_status,
+                'rate'                => $rate,
+                'total'               => $route->total_amount === null ? null : (string) $route->total_amount,
+                'total_status'        => $route->total_status,
             ];
         }
 
@@ -591,11 +594,12 @@ final readonly class PostgresReservationStore implements ReservationStore
         foreach ($reservation['routes'] as &$route) {
             // Snapshots predating route overrides are kept intact on disk.
             $route += [
-                'kind'      => ($route['classification'] ?? null) === 'interhotel' ? 'local' : ($route['classification'] ?? 'arrival'),
-                'lead_name' => null,
-                'adults'    => null,
-                'children'  => null,
-                'infants'   => null,
+                'kind'                => ($route['classification'] ?? null) === 'interhotel' ? 'local' : ($route['classification'] ?? 'arrival'),
+                'lead_name'           => null,
+                'adults'              => null,
+                'children'            => null,
+                'infants'             => null,
+                'flight_departure_at' => null,
             ];
             unset($route['classification']);
             if (($route['rate'] ?? null) !== null) {

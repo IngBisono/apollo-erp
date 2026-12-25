@@ -14302,6 +14302,17 @@ pre {
         }
       ]
     },
+    &quot;flight_departure_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it.&quot;
+    },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceCreate&quot;
     },
@@ -14467,6 +14478,17 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;flight_departure_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Flight departure of a departure route, never before scheduled_at, which is its pickup. Other route kinds reject it. Required when the saved route already has one, so it is never dropped silently.&quot;
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceRevision&quot;
@@ -14917,6 +14939,7 @@ pre {
     &quot;scheduled_at&quot;,
     &quot;business_date&quot;,
     &quot;flight&quot;,
+    &quot;flight_departure_at&quot;,
     &quot;zone_id&quot;,
     &quot;rate_status&quot;,
     &quot;rate&quot;,
@@ -14965,6 +14988,17 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;flight_departure_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Flight departure of a departure route. scheduled_at is its pickup.&quot;
     },
     &quot;zone_id&quot;: {
       &quot;anyOf&quot;: [
@@ -15114,6 +15148,7 @@ pre {
     &quot;scheduled_at&quot;,
     &quot;business_date&quot;,
     &quot;flight&quot;,
+    &quot;flight_departure_at&quot;,
     &quot;zone_id&quot;,
     &quot;rate_status&quot;,
     &quot;rate&quot;,
@@ -15182,6 +15217,17 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;flight_departure_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Flight departure of a departure route. scheduled_at is its pickup.&quot;
     },
     &quot;zone_id&quot;: {
       &quot;anyOf&quot;: [

@@ -298,6 +298,7 @@ const sampleReservation: Reservation = {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       business_date: "2026-12-20",
       flight: "AA 1042",
+      flight_departure_at: null,
       zone_id: zoneBavaroId,
       rate_status: "authorized",
       rate: {
@@ -1715,6 +1716,8 @@ describe("F22c fix1 lodging picker, block numbers and combined total", () => {
 });
 
 describe("F22c fix1 transfers with several routes", () => {
+  const { fields, validation } = es.reservations.form;
+
   const conflicts = es.reservations.form.conflicts;
   const routesCopy = es.reservations.routes;
   const [arrival] = sampleReservation.type === "transfer" ? sampleReservation.routes : [];
@@ -1890,6 +1893,58 @@ describe("F22c fix1 transfers with several routes", () => {
     expect(kept(1)).toBeTruthy();
     expect(kept(2)).toBeTruthy();
     expect(rates.getTransferRateOptions).not.toHaveBeenCalled();
+  });
+
+  it("offers the flight departure only on departures and never before the pickup", async () => {
+    const { user, save, revise } = await edit([arrival, departure, local], "conflict");
+    for (const number of [1, 3])
+      expect(within(group(number)).queryByLabelText(fields.flightDepartureDate)).toBeNull();
+    const date = within(group(2)).getByLabelText<HTMLInputElement>(fields.flightDepartureDate);
+    const time = within(group(2)).getByLabelText<HTMLInputElement>(fields.flightDepartureTime);
+    await user.type(date, "2026-12-27");
+    await save();
+    expect(await screen.findAllByText(validation.flightDepartureIncomplete)).not.toHaveLength(0);
+    await user.type(time, "11:14");
+    await save();
+    expect(await screen.findAllByText(validation.flightDepartureBeforePickup)).not.toHaveLength(0);
+    expect(revise).not.toHaveBeenCalled();
+    await user.clear(time);
+    await user.type(time, "14:20");
+    await save();
+    await waitFor(() => expect(revise).toHaveBeenCalledOnce());
+    const { routes } = requireTransferRevision(revise.mock.calls[0][3]);
+    expect(routes.map((route) => [route.flight_departure_at, route.rate.choice])).toEqual([
+      [null, "keep"],
+      ["2026-12-27T14:20:00-04:00", "keep"],
+      [null, "keep"],
+    ]);
+  });
+
+  it("shows the flight departure in the history and in the conflict comparison", () => {
+    const base = { ...sampleReservation, routes: [departure] } as Reservation;
+    const flying = {
+      ...base,
+      routes: [{ ...departure, flight_departure_at: "2026-12-27T14:20:00-04:00" }],
+    } as Reservation;
+    const resolvers = {
+      resolvePlaceName: (id: string) => id,
+      resolveAgencyName: (id: string | null) => id ?? "",
+      resolveRepresentativeName: (id: number | null) => String(id),
+    };
+    const summary = formatReservationChangeSummary(
+      { before: base, after: flying } as unknown as Parameters<
+        typeof formatReservationChangeSummary
+      >[0],
+      resolvers,
+    );
+    expect(JSON.stringify(summary)).toMatch(/Salida del vuelo.*14:20/);
+    const [row] = buildReservationConflictComparison(
+      reservationToFormValues(base),
+      flying,
+      resolvers,
+    ).filter(({ label }) => label === routesCopy.title(1));
+    expect(row.serverValue).toMatch(/Salida del vuelo: .*14:20/);
+    expect(row.draftValue).not.toContain("Salida del vuelo");
   });
 
   it("service_in_progress focuses the notice of a removed route", async () => {
@@ -3175,6 +3230,7 @@ describe("Review points 1 to 10 on #203", () => {
           scheduled_at: "2026-12-20T14:30:00-04:00",
           business_date: "2026-12-20",
           flight: null,
+          flight_departure_at: null,
           zone_id: zoneBavaroId,
           rate_status: "authorized",
           rate: {
@@ -3689,6 +3745,7 @@ describe("Review points 1 to 10 on #203", () => {
           scheduled_at: "2026-12-27T11:15:00-04:00",
           business_date: "2026-12-27",
           flight: "DL 408",
+          flight_departure_at: "2026-12-27T14:00:30-04:00",
           zone_id: zoneBavaroId,
           rate_status: "authorized",
           rate: {
@@ -3762,6 +3819,9 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText("125.00 USD")).toBeTruthy();
     expect(screen.getAllByText("Fecha y hora de llegada")).toHaveLength(2);
     expect(screen.getAllByText("Fecha y hora de recogida")).toHaveLength(2);
+    expect(
+      screen.getByText(es.reservations.routes.flightDeparture).nextElementSibling?.textContent,
+    ).toMatch(/14:00/);
     expect(screen.getByRole("link", { name: es.catalog.actions.edit })).toBeTruthy();
   });
 
@@ -4058,6 +4118,7 @@ describe("Review points 1 to 10 on #203", () => {
           scheduled_at: "2026-12-27T11:15:00-04:00",
           business_date: "2026-12-27",
           flight: "DL 408",
+          flight_departure_at: "2026-12-27T14:00:30-04:00",
           zone_id: zoneBavaroId,
           rate_status: "authorized",
           rate: {
@@ -4124,6 +4185,7 @@ describe("Review points 1 to 10 on #203", () => {
       expect.objectContaining({
         id: multiRouteReservation.routes[1].id,
         flight: "DL 408",
+        flight_departure_at: "2026-12-27T14:00:30-04:00",
         lead_name: null,
         adults: null,
         children: null,
