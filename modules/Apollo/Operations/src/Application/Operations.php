@@ -51,6 +51,7 @@ final readonly class Operations
         private OperationClock $clock,
         private FleetAssignments $fleet,
         private ServicePresenter $services,
+        private CommittedCosts $costs,
     ) {}
 
     /** @return list<array{id: string, name: string}> */
@@ -527,6 +528,9 @@ final readonly class Operations
                 $evidence,
                 $occurredAt,
             );
+            if (in_array($eventType, ['assigned', 'unassigned'], true)) {
+                $this->costs->follow($operator, $missionId, assigned: true);
+            }
 
             return [
                 'service' => $bundle['service'],

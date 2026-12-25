@@ -144,6 +144,23 @@ final readonly class PostgresOperationStore implements OperationStore
         ];
     }
 
+    public function suppliedBetween(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array
+    {
+        return $this->bundles($operator, $this->services($operator, $branchId)
+            ->where('m.closed', false)
+            ->whereNotNull('m.supplier_id')
+            ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('m.supplier_id', $supplierId))
+            ->whereRaw('COALESCE((SELECT cost.service_date FROM apollo_operations_service_costs AS cost
+                WHERE cost.operator_id = svc.operator_id AND cost.service_id = svc.id
+                ORDER BY cost.revision DESC LIMIT 1) BETWEEN ? AND ?, true)', [$from, $to]));
+    }
+
+    public function byServiceIds(string $operator, ?string $branchId, array $serviceIds): array
+    {
+        return $serviceIds === [] ? [] : $this->bundles($operator, $this->services($operator, $branchId)
+            ->whereRaw('svc.id = ANY (?::uuid[])', ['{'.implode(',', $serviceIds).'}']));
+    }
+
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array
     {
         return $this->findOne($operator, $branchId, 'svc.id', $serviceId);
