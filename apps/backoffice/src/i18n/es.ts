@@ -3076,6 +3076,7 @@ export const es = {
     errors: {
       read: "No se pudo consultar la información de finanzas.",
       write: "No se pudo guardar el cambio.",
+      tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
     filters: {
@@ -3119,6 +3120,8 @@ export const es = {
       approvalLostNotice:
         "Esta tasa ya está aprobada. Al guardar la corrección vuelve a quedar propuesta y hay que aprobarla otra vez.",
       checkingUsage: "Comprobando si la tasa ya se usó…",
+      usageUnknown:
+        "No se pudo comprobar si esta tasa ya se usó, así que no se puede corregir ahora",
       usedExplanation:
         "Esta tasa ya se usó en un asiento contable y no se puede cambiar. Los importes en pesos se calcularon con ella, y cambiarla los dejaría sin respaldo.",
       seeEntries: "Ver los asientos de ese día",
@@ -3186,6 +3189,8 @@ export const es = {
         "No se registró la solicitud: el mes cambió o ya hay otra esperando decisión. La lista ya muestra lo último.",
       reopenedNotice: (month: string) =>
         `Se pidió la reapertura de ${month}. Otra persona debe aprobarla.`,
+      awaitingUnknown:
+        "No se pudo comprobar qué meses ya tienen una reapertura pedida, así que no se puede pedir otra ahora",
       awaitingReopening: "Reapertura pedida: otra persona debe decidir",
       history: {
         opened: "Mes abierto",

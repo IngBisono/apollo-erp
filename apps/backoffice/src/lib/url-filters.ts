@@ -755,13 +755,17 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   page: number;
 };
 
+/** Dates the finance contract accepts: the first digits of a year still being typed are not one. */
+export function isFinanceDate(value: string): boolean {
+  return isValidCalendarDate(value) && /^[2-9]/.test(value);
+}
+
 export function parseFinanceUrlSearch<TView extends FinanceListView>(
   view: TView,
   search: Record<string, unknown>,
 ): FinanceUrlSearch<TView> {
   const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
-  const day = (value: unknown) =>
-    typeof value === "string" && isValidCalendarDate(value) && /^[2-9]/.test(value) ? value : "";
+  const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
   return {
     status: statuses.find((status) => status === search.status) ?? statuses[0],

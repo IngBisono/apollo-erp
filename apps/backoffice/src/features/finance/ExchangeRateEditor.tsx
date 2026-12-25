@@ -19,6 +19,7 @@ import {
   fieldError,
   formatExchangeRate,
   readExchangeRate,
+  readPages,
 } from "./finance-helpers";
 
 const copy = es.finance.rates;
@@ -45,23 +46,31 @@ export function ExchangeRateEditor(props: Props) {
   const { financeApi, membership, rate, onCancel } = props;
   const mayBeUsed = rate?.status === "approved";
   // The contract does not mark a used rate. An entry in dollars always carries the rate of its own day, so the
-  // entries of that day answer it before anyone types. Whatever this misses, the server still refuses.
+  // entries of that day answer it before anyone types. Without that answer the correction is not offered.
   const usage = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "rate-usage", rate?.id ?? ""),
     queryFn: async ({ signal }) => {
       const day = rate?.rate_date;
-      const { data } = await financeApi.listEntries(membership, { from: day, to: day }, signal);
-      return data.some((entry) => entry.rate_id === rate?.id);
+      const usesRate = (entry: { rate_id: string | null }) => entry.rate_id === rate?.id;
+      const entries = await readPages(
+        (page) => financeApi.listEntries(membership, { from: day, to: day, page }, signal),
+        usesRate,
+      );
+      return entries.some(usesRate);
     },
     enabled: mayBeUsed,
     staleTime: 0,
   });
 
-  if (rate && mayBeUsed && (usage.isPending || usage.data)) {
+  // Once it is known to be unused, a later failed check does not take away a form being filled in.
+  if (rate && mayBeUsed && usage.data !== false) {
     return (
       <RateNotice
         heading={copy.editHeading(formatCalendarDate(rate.rate_date))}
-        usedOn={usage.data ? rate.rate_date : null}
+        day={rate.rate_date}
+        used={usage.data === true}
+        error={usage.error}
+        onRetry={() => void usage.refetch()}
         onClose={onCancel}
       />
     );
@@ -71,11 +80,17 @@ export function ExchangeRateEditor(props: Props) {
 
 function RateNotice({
   heading,
-  usedOn,
+  day,
+  used,
+  error,
+  onRetry,
   onClose,
 }: {
   heading: string;
-  usedOn: string | null;
+  day: string;
+  used: boolean;
+  error: Error | null;
+  onRetry: () => void;
   onClose: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -87,20 +102,31 @@ function RateNotice({
           {heading}
         </h2>
       </div>
-      {usedOn ? (
-        <>
-          <p role="status">{copy.usedExplanation}</p>
-          <p>
-            <Link
-              to="/app/finanzas/asientos"
-              search={{ status: "all", from: usedOn, to: usedOn, journal: "", page: 1 }}
-            >
-              {copy.seeEntries}
-            </Link>
-          </p>
-        </>
+      {used ? (
+        <p role="status">{copy.usedExplanation}</p>
+      ) : error ? (
+        <StatePanel
+          kind="error"
+          title={copy.usageUnknown}
+          description={error.message}
+          onRetry={() => {
+            // The button goes away while it checks again.
+            headingRef.current?.focus();
+            onRetry();
+          }}
+        />
       ) : (
         <StatePanel kind="loading" title={copy.checkingUsage} />
+      )}
+      {(used || error) && (
+        <p>
+          <Link
+            to="/app/finanzas/asientos"
+            search={{ status: "all", from: day, to: day, journal: "", page: 1 }}
+          >
+            {copy.seeEntries}
+          </Link>
+        </p>
       )}
       <div className="actions catalog-form-actions">
         <Button onClick={onClose}>{es.finance.actions.close}</Button>

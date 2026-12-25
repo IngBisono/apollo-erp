@@ -95,6 +95,26 @@ export function sumPesos(amounts: readonly string[]): string {
   return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
 }
 
+/** Pages read at most to answer one question; each one has 25 records. */
+export const MAX_PAGES_READ = 20;
+
+/**
+ * Records of every page, or of the pages up to the first record that `stop` accepts. It fails when the limit is
+ * reached with pages left, so that a partial answer is never taken for a complete one.
+ */
+export async function readPages<T>(
+  fetchPage: (page: number) => Promise<{ data: readonly T[]; has_more: boolean }>,
+  stop: (record: T) => boolean = () => false,
+): Promise<readonly T[]> {
+  const records: T[] = [];
+  for (let page = 1; page <= MAX_PAGES_READ; page += 1) {
+    const { data, has_more } = await fetchPage(page);
+    records.push(...data);
+    if (!has_more || data.some(stop)) return records;
+  }
+  throw new Error(copy.errors.tooManyPages);
+}
+
 export function fieldError(field: string, message: string): ApiRequestError {
   return new ApiRequestError(422, "validation_failed", message, {
     fieldErrors: { [field]: message },

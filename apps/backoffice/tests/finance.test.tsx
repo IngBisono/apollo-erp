@@ -29,7 +29,9 @@ import {
   describeApproval,
   describeJournal,
   formatMoney,
+  MAX_PAGES_READ,
   readExchangeRate,
+  readPages,
   sumPesos,
 } from "../src/features/finance/finance-helpers";
 import { es } from "../src/i18n/es";
@@ -81,7 +83,7 @@ function open(
   }: {
     membership?: Membership;
     userId?: number;
-    failReads?: (path: string) => boolean;
+    failReads?: (path: string, search: string) => boolean;
   } = {},
 ) {
   vi.stubGlobal(
@@ -91,7 +93,7 @@ function open(
       const url = new URL(request.url);
       const body = request.method === "GET" ? null : JSON.parse(await request.text());
       const reply =
-        request.method === "GET" && failReads(url.pathname)
+        request.method === "GET" && failReads(url.pathname, url.search)
           ? financeFailure(503, "service_unavailable", "Servicio no disponible.")
           : backend.handle(request.method, url, body);
       return new Response(JSON.stringify(reply.body), {
@@ -137,6 +139,13 @@ describe("finance rules", () => {
     ]) {
       expect(readExchangeRate(text)).toEqual({ error });
     }
+  });
+
+  it("never takes a partial reading for a complete one", async () => {
+    const endless = vi.fn(async (page: number) => ({ data: [page], has_more: true }));
+    await expect(readPages(endless)).rejects.toThrow(es.finance.errors.tooManyPages);
+    expect(endless).toHaveBeenCalledTimes(MAX_PAGES_READ);
+    expect(await readPages(endless, (item) => item === 2)).toEqual([1, 2]);
   });
 
   it("offers changes only where the server accepts them", () => {
@@ -276,6 +285,42 @@ describe("daily rate", () => {
     expect(screen.queryByLabelText(rates.columns.rate)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: es.finance.actions.close }));
     await waitFor(() => expect(document.activeElement).toBe(button(used, rates.correct)));
+  });
+
+  it("finds the entry that used the rate on the second page", async () => {
+    const other = { ...pesoEntry, entry_date: usedRate.rate_date };
+    const backend = createFinanceBackend({ entries: [other, dollarEntry], pageSize: 1 });
+    open("/app/finanzas", backend);
+    await press(await row(/24 dic 2026/), rates.correct);
+    expect(await screen.findByText(rates.usedExplanation)).toBeTruthy();
+    expect(
+      backend.requests.filter(({ path }) => path === "entries").map(({ search }) => search),
+    ).toEqual(["?from=2026-12-24&to=2026-12-24", "?from=2026-12-24&to=2026-12-24&page=2"]);
+  });
+
+  it("does not offer the correction until every page could be checked", async () => {
+    let failing = true;
+    const others = [1, 2].map((index) => ({
+      ...pesoEntry,
+      id: `${pesoEntry.id.slice(0, -1)}${index}`,
+      entry_date: unusedRate.rate_date,
+    }));
+    const backend = createFinanceBackend({ entries: others, pageSize: 1 });
+    // The first page answers and says there is another one, which fails.
+    open("/app/finanzas", backend, {
+      failReads: (path, search) =>
+        failing && path.endsWith("/entries") && search.includes("page=2"),
+    });
+    // With one rate per page, the second one is on the next page.
+    await row(/24 dic 2026/);
+    await userEvent.click(screen.getByRole("button", { name: "Página siguiente" }));
+    await press(await row(/23 dic 2026/), rates.correct);
+    expect(await screen.findByText(rates.usageUnknown)).toBeTruthy();
+    expect(screen.queryByLabelText(rates.columns.rate)).toBeNull();
+
+    failing = false;
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByLabelText(rates.columns.rate)).toBeTruthy();
   });
 
   it("tells a rate used meanwhile from a rate changed by someone else", async () => {
@@ -429,7 +474,11 @@ describe("accounting months", () => {
     expect(await within(waiting).findByText(periods.awaitingReopening)).toBeTruthy();
     expect(within(waiting).queryByRole("button", { name: periods.requestReopening })).toBeNull();
 
-    await press(await row(/noviembre de 2026/), periods.requestReopening);
+    await userEvent.click(
+      await within(await row(/noviembre de 2026/)).findByRole("button", {
+        name: periods.requestReopening,
+      }),
+    );
     const dialog = await screen.findByRole("alertdialog");
     await press(dialog, periods.requestReopening);
     expect(await within(dialog).findByText(periods.reasonMissing)).toBeTruthy();
@@ -455,10 +504,37 @@ describe("accounting months", () => {
     );
   });
 
+  it("reads every page of pending requests before offering a reopening", async () => {
+    let failing = true;
+    const other = { ...octoberRequest, id: TODAY, subject_id: TODAY, subject: "2026-01" };
+    const backend = createFinanceBackend({
+      periods: [october],
+      approvals: [other, octoberRequest],
+      pageSize: 1,
+    });
+    open("/app/finanzas/meses", backend, {
+      failReads: (path, search) =>
+        failing && path.endsWith("/approvals") && search.includes("page=2"),
+    });
+    const waiting = await row(/octubre de 2026/);
+    expect(await screen.findByText(periods.awaitingUnknown)).toBeTruthy();
+    expect(within(waiting).queryByRole("button", { name: periods.requestReopening })).toBeNull();
+
+    failing = false;
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await within(waiting).findByText(periods.awaitingReopening)).toBeTruthy();
+    expect(within(waiting).queryByRole("button", { name: periods.requestReopening })).toBeNull();
+    expect(screen.queryByText(periods.awaitingUnknown)).toBeNull();
+  });
+
   it("does not offer again a reopening that someone else already asked for", async () => {
     const backend = createFinanceBackend({ approvals: [] });
     open("/app/finanzas/meses", backend);
-    await press(await row(/noviembre de 2026/), periods.requestReopening);
+    await userEvent.click(
+      await within(await row(/noviembre de 2026/)).findByRole("button", {
+        name: periods.requestReopening,
+      }),
+    );
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.type(within(dialog).getByLabelText(periods.reason), "Falta una factura");
     backend.beforeNextWrite(() => financeFailure(409, "conflict"));

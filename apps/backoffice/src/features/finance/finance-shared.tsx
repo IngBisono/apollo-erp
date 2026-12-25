@@ -8,8 +8,8 @@ import { useUnsavedChangesController } from "../../app/unsaved-changes";
 import { Input } from "../../components/Input";
 import { UncertainOperationBanner } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { isValidCalendarDate } from "../../lib/calendar-date";
 import { isRevisionConflictError } from "../../lib/server-errors";
+import { isFinanceDate } from "../../lib/url-filters";
 import { useCatalogActivationToggle } from "../catalog/catalog-shared";
 import { canChangeFinance, explainedConflict } from "./finance-helpers";
 
@@ -208,9 +208,6 @@ export function useFinanceAction<TRecord extends { id: string }>({
 export type FinanceAction<TRecord extends { id: string }> = ReturnType<
   typeof useFinanceAction<TRecord>
 >;
-
-/** Dates the finance contract accepts; the first digits of a year still being typed are not one. */
-const isFinanceDate = (value: string) => isValidCalendarDate(value) && /^[2-9]/.test(value);
 
 function FinanceDateFilter({
   label,
