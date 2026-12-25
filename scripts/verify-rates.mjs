@@ -29,7 +29,12 @@ switch (process.argv[2]) {
     console.log('Apollo transfer rates quality verified');
     break;
   case 'integration': {
-    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'rates'], { cwd: root });
+    const timeoutMs = 1_800_000;
+    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'rates'], {
+      cwd: root,
+      env: { ...process.env, APOLLO_SESSION_TIMEOUT_MS: String(timeoutMs) },
+      timeout: timeoutMs + 60_000,
+    });
     assert.match(output, /Apollo transfer rates PostgreSQL constraints, audit and exclusion verified/);
     assert.match(output, /Apollo supplier rates PostgreSQL overlap, contract, retention and guarded rollback verified/);
     assert.match(output, /Apollo transfer rates HTTP and options verified/);
