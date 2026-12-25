@@ -385,14 +385,23 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   for (const fields of [{ amount: '0.00' }, { amount: 1 }, { amount: '-1.00' }, { invoice_id: undefined }, { currency: 'USD' }]) await finance(applying, 'POST', cmd({ invoice_id: again.id, amount: '1.00', ...fields }), 422);
   assert.equal((await finance(applying, 'POST', cmd({ invoice_id: again.id, amount: '25.01' }), 409)).error.code, 'conflict');
   // With the month closed only the operations that publish the reason give it.
-  const month = (await finance('/finance/periods')).data.find(row => row.month === today.slice(0, 7));
+  const shut = async day => {
+    const month = (await finance('/finance/periods')).data.find(row => row.month === day.slice(0, 7));
+    await finance(`/finance/periods/${month.id}/closure`, 'POST', cmd({}, month.revision));
+    return async () => {
+      const reopening = (await finance(`/finance/periods/${month.id}/reopening`, 'POST', cmd({ reason: 'Motivo' }, month.revision + 1))).data;
+      await administrator(verdict(reopening.id), 'POST', cmd({ decision: 'approved' }, 1));
+    };
+  };
   const late = (await finance(`${receipts}/${(await finance(receipts, 'POST', cmd(money))).data.id}/reversal`, 'POST', cmd({ reason: 'Motivo' }, 1))).data;
-  await finance(`/finance/periods/${month.id}/closure`, 'POST', cmd({}, month.revision));
+  // The invoice is later than today, and so is what pays it.
+  const reopenInvoice = await shut(again.invoice_date);
   assert.equal((await finance(applying, 'POST', cmd({ invoice_id: again.id, amount: '1.00' }), 409)).error.code, 'period_not_open');
+  await reopenInvoice();
+  const reopenToday = await shut(today);
   assert.equal((await finance(receipts, 'POST', cmd(money), 409)).error.code, 'period_not_open');
   assert.equal((await administrator(verdict(late.id), 'POST', cmd({ decision: 'approved' }, 1), 409)).error.code, 'conflict');
-  const reopening = (await finance(`/finance/periods/${month.id}/reopening`, 'POST', cmd({ reason: 'Motivo' }, month.revision + 1))).data;
-  await administrator(verdict(reopening.id), 'POST', cmd({ decision: 'approved' }, 1));
+  await reopenToday();
   await administrator(verdict(late.id), 'POST', cmd({ decision: 'approved' }, 1));
   await finance(applying, 'POST', cmd({ invoice_id: missing, amount: '1.00' }), 404);
   await finance(`${receipts}/${missing}/applications`, 'POST', cmd({ invoice_id: again.id, amount: '1.00' }), 404);
