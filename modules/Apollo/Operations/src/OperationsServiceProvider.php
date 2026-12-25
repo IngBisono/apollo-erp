@@ -51,6 +51,10 @@ final class OperationsServiceProvider extends ServiceProvider
             Route::get('/services/{id}', [OperationsController::class, 'show'])->where('id', OperationText::UUID);
             Route::get('/services/{id}/events', [OperationsController::class, 'events'])->where('id', OperationText::UUID);
             Route::get('/services/{id}/costs', [OperationsController::class, 'costs'])->where('id', OperationText::UUID);
+            Route::get('/services/{id}/cost-options', [OperationsController::class, 'costOptions'])->where('id', OperationText::UUID);
+            Route::post('/services/{id}/costs', [OperationsController::class, 'chooseCost'])
+                ->where('id', OperationText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::get('/service-costs', [OperationsController::class, 'serviceCosts']);
             Route::get('/unplanned-services', [UnplannedServicesController::class, 'index']);
             Route::post('/unplanned-services', [UnplannedServicesController::class, 'register'])

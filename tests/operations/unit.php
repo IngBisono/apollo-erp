@@ -573,6 +573,9 @@ $agreedCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'agre
 check([$agreedCost['status'], $agreedCost['amount'], $agreedCost['rate_revision'], $agreedCost['candidates']] === ['agreed', '90.00', 3, []], 'An agreed rate commits its total and revision');
 $unpricedCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'agreed', 'rates' => [[...$agreedRate, 'quote' => ['total' => null, 'lines' => []]]]]);
 check([$unpricedCost['status'], $unpricedCost['amount'], $unpricedCost['rate_id']] === ['rule_pending', null, $id], 'A rate without an age amount commits no total');
+$excursionDetail = ['business_date' => '2030-01-15', 'excursion_id' => $id, 'shift_id' => $id, 'adults' => 2, 'children' => 0, 'infants' => 0];
+check(! array_key_exists('units', ServiceCost::basis('excursion', [...$excursionDetail, 'units' => null]))
+    && ServiceCost::basis('excursion', [...$excursionDetail, 'units' => ['name' => 'Buggy', 'count' => 2]])['units']['count'] === 2, 'The units sold are part of what an excursion costs');
 $noCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'none', 'rates' => []]);
 $severalCosts = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'ambiguous', 'rates' => [$agreedRate, [...$agreedRate, 'revision' => 4]]]);
 check([$severalCosts['status'], $severalCosts['amount'], $severalCosts['rate_id'], count($severalCosts['candidates'])] === ['ambiguous', null, null, 2], 'Several rates are listed and none chosen');

@@ -28,10 +28,15 @@ final readonly class ResolveSupplierCosts implements SupplierCosts
     {
         $rates = $this->excursions->agreed($operator, $search->supplierId, $search->service);
 
-        return ['status' => self::status($rates), 'rates' => array_map(static fn (array $rate): array => [
-            ...$rate,
-            'quote' => ExcursionRateQuote::forSearch($rate, $search->service),
-        ], $rates)];
+        return ['status' => self::status($rates), 'rates' => array_map(static function (array $rate) use ($search): array {
+            $service = $search->service;
+            $quote = $search->sells($rate['unit_name'])
+                ? ExcursionRateQuote::forSearch($rate, $service)
+                : ExcursionRateQuote::calculate($rate, $service->adults, $service->children, $service->infants);
+            $sold = $search->sells($rate['unit_name']) && $quote['lines'][0]['quantity'] === $service->units;
+
+            return [...$rate, 'quote' => $quote, 'quantity_source' => $rate['charge_unit'] === 'unit' ? ($sold ? 'sold' : 'minimum') : null];
+        }, $rates)];
     }
 
     /**
