@@ -742,6 +742,8 @@ export const FINANCE_STATUSES = {
   periods: ["all", "open", "closed"],
   approvals: ["pending", "approved", "rejected", "all"],
   billing: ["all", "ready", "no_show", "blocked"],
+  invoices: ["all"],
+  exceptions: ["all"],
   entries: ["all"],
 } as const;
 
@@ -773,12 +775,16 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
   const text = (value: unknown, pattern: RegExp) =>
-    view === "billing" && typeof value === "string" && pattern.test(value) ? value : undefined;
-  const agency = search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
+    (view === "billing" || view === "invoices") && typeof value === "string" && pattern.test(value)
+      ? value
+      : undefined;
+  // The list of invoices cannot be asked for the direct sales alone.
+  const agency =
+    view === "billing" && search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
   const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
-  const branch = text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/);
+  const branch = view === "billing" ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/) : undefined;
   return {
-    ...(view === "billing" && agency ? { agency } : {}),
+    ...(agency ? { agency } : {}),
     ...(currency ? { currency } : {}),
     ...(branch ? { branch } : {}),
     status: statuses.find((status) => status === search.status) ?? statuses[0],
