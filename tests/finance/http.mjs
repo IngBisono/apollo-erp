@@ -430,6 +430,77 @@ async function checkInvoicesHttp(guest, requests, fixture) {
     await requests[role](release, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
   }
 
+  // Cash: to the bank, counted without knowing what is expected, and corrected by another person.
+  fixture('clear-limits');
+  const deposits = '/finance/deposits';
+  const closings = '/finance/cash-closings';
+  const boxes = '/finance/treasury-boxes';
+  const cashBox = async () => (await branch(boxes)).data.find(row => row.type === 'cash' && row.currency === 'DOP');
+  assert.deepEqual((await branch(boxes)).data.map(row => [row.branch_id, row.type, row.currency]), [['branch-a', 'cash', 'DOP'], ['branch-a', 'cash', 'USD'], ['branch-a', 'bank', 'DOP'], ['branch-a', 'bank', 'USD']]);
+  assert.deepEqual([(await cashBox()).balance, (await cashBox()).balance_date, (await finance(boxes)).data.length], [null, null, 8]);
+  const slip = { branch_id: 'branch-a', currency: 'DOP', amount: '30.00', deposit_date: today, reference: 'Volante 12' };
+  const depositing = cmd(slip);
+  const banked = (await branch(deposits, 'POST', depositing)).data;
+  assert.deepEqual([banked.id, banked.status, banked.amount, banked.rate, banked.reference, 'reversal' in banked], [depositing.operation_id, 'registered', '30.00', null, 'Volante 12', false]);
+  assert.deepEqual((await branch(deposits, 'POST', depositing)).data, banked);
+  for (const [fields, code] of [[{ amount: '70.01' }, 'cash_insufficient'], [{ deposit_date: '2025-01-02' }, 'period_not_open'], [{ currency: 'USD', amount: '1.00' }, 'cash_insufficient'], [{ branch_id: 'branch-z' }, 'conflict']]) {
+    assert.equal((await finance(deposits, 'POST', cmd({ ...slip, ...fields }), 409)).error.code, code);
+  }
+  for (const fields of [{ amount: '0.00' }, { amount: 30 }, { reference: undefined }, { reference: ' ' }, { currency: 'EUR' }, { deposit_date: '2031-05-01' }, { method: 'cash' }]) await finance(deposits, 'POST', cmd({ ...slip, ...fields }), 422);
+  const slipped = `${deposits}/${banked.id}`;
+  assert.equal((await finance(slipped)).data.reversal, null);
+  const counting = { branch_id: 'branch-a', currency: 'DOP', closing_date: today, counted_amount: '65.00' };
+  const blind = await finance(closings, 'POST', cmd(counting), 409);
+  assert.equal(blind.error.code, 'reason_required');
+  assert.deepEqual(Object.keys(blind.error).sort(), ['code', 'message']);
+  assert.doesNotMatch(blind.error.message, /[0-9]/);
+  for (const fields of [{ counted_amount: '-1.00' }, { counted_amount: undefined }, { closing_date: '2031-05-01' }, { reason: '' }, { expected_amount: '70.00' }]) await finance(closings, 'POST', cmd({ ...counting, ...fields }), 422);
+  const count = cmd({ ...counting, reason: 'Faltan cinco pesos' });
+  const counted = (await branch(closings, 'POST', count)).data;
+  assert.deepEqual([counted.id, counted.status, counted.expected_amount, counted.difference_amount, 'adjustment' in counted], [count.operation_id, 'closed', '70.00', '-5.00', false]);
+  assert.deepEqual((await branch(closings, 'POST', count)).data, counted);
+  assert.deepEqual([(await cashBox()).balance, (await cashBox()).balance_date], ['70.00', today]);
+  for (const [path, body] of [[receipts, cashing], [deposits, slip], [closings, counting]]) assert.equal((await finance(path, 'POST', cmd(body), 409)).error.code, 'cash_day_closed');
+  const closing = `${closings}/${counted.id}`;
+  const explained = (await finance(closing)).data;
+  assert.deepEqual([explained.adjustment.status, explained.adjustment.reason, explained.reopening, explained.closed_by_name], ['pending', 'Faltan cinco pesos', null, 'Synthetic session user']);
+  await finance(verdict(explained.adjustment.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(explained.adjustment.approval_id), 'POST', cmd({ decision: 'approved' }, 1));
+  const settled = (await finance(closing)).data.adjustment;
+  assert.deepEqual([settled.status, settled.entry_date], ['approved', today]);
+  assert.deepEqual((await finance(`${entries}/${settled.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['cash_difference', '5.00', '0.00'], ['cash_dop', '0.00', '5.00']]);
+  assert.equal((await cashBox()).balance, '65.00');
+  const returning = (await finance(`${slipped}/reversal`, 'POST', cmd({ reason: 'El banco lo rechazó' }, 1))).data;
+  assert.equal(returning.kind, 'deposit_reversal');
+  assert.equal((await administrator(verdict(returning.id), 'POST', cmd({ decision: 'approved' }, 1), 409)).error.code, 'conflict');
+  await finance(`${closing}/reopening`, 'POST', cmd({ reason: ' ' }, 1), 422);
+  const reopenCash = (await finance(`${closing}/reopening`, 'POST', cmd({ reason: 'Faltó un reverso' }, 1))).data;
+  assert.equal(reopenCash.kind, 'cash_reopening');
+  await finance(verdict(reopenCash.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(reopenCash.id), 'POST', cmd({ decision: 'approved' }, 1));
+  await administrator(verdict(returning.id), 'POST', cmd({ decision: 'approved' }, 1));
+  assert.deepEqual([(await finance(closing)).data.status, (await finance(slipped)).data.reversal.status, (await cashBox()).balance], ['reopened', 'approved', null]);
+  const movements = (type, more = '') => `/finance/treasury-movements?branch_id=branch-a&currency=DOP&type=${type}${more}`;
+  assert.deepEqual((await branch(movements('cash', `&from=${today}&to=${today}`))).data.map(row => row.amount), ['30.00', '-5.00', '-30.00', '100.00']);
+  assert.deepEqual((await finance(movements('bank'))).data.map(row => [row.amount, row.label]), [['-30.00', 'Volante 12'], ['30.00', 'Volante 12']]);
+  assert.deepEqual((await finance(`${closings}?status=reopened&branch_id=branch-a&currency=DOP&from=${today}&to=${today}&page=1`)).data.map(row => row.id), [counted.id]);
+  assert.deepEqual((await finance(`${deposits}?status=reversed&branch_id=branch-a&currency=DOP`)).data.map(row => row.id), [banked.id]);
+  for (const url of [`${deposits}?status=pending`, `${closings}?status=open`, `${boxes}?page=1`, movements('safe'), '/finance/treasury-movements?type=cash&currency=DOP']) await finance(url, 'GET', undefined, 422);
+  for (const url of [`${deposits}?branch_id=branch-b`, `${closings}?branch_id=branch-b`, movements('cash').replace('branch-a', 'branch-b')]) await branch(url, 'GET', undefined, 403);
+  for (const [path, body] of [[deposits, slip], [closings, counting]]) await branch(path, 'POST', cmd({ ...body, branch_id: 'branch-b' }), 403);
+  for (const path of [deposits, closings]) await finance(`${path}/${missing}`, 'GET', undefined, 404);
+  const treasuryWrites = [deposits, `${slipped}/reversal`, closings, `${closing}/reopening`];
+  const treasuryReads = [deposits, slipped, closings, closing, boxes, movements('cash')];
+  for (const url of treasuryWrites) await guest.request(url, 'POST', {}, 419);
+  for (const url of treasuryReads) await guest.request(url, 'GET', undefined, 401);
+  fixture('clear-limits');
+  for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+    for (const url of treasuryReads) await requests[role](url, 'GET', undefined, 403);
+    await requests[role](deposits, 'POST', depositing, 403);
+    await requests[role](closings, 'POST', count, 403);
+    for (const url of [treasuryWrites[1], treasuryWrites[3]]) await requests[role](url, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
+  }
+
   // More than a hundred chosen services fit in a request, to preview, invoice and credit them.
   fixture('clear-limits');
   const chosen = [];

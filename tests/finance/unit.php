@@ -7,7 +7,9 @@ use Apollo\Finance\Application\LedgerCatalog;
 use Apollo\Finance\Application\LedgerPosting;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
+use Apollo\Finance\Domain\CashCount;
 use Apollo\Finance\Domain\Cents;
+use Apollo\Finance\Domain\DepositDraft;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
@@ -45,6 +47,19 @@ foreach (['4242424242424241', '20261205000123456', 'Lote 12 · 4242', '001-12345
     check($receipt(['reference' => $reference])->reference === $reference, 'Not a card: '.$reference);
 }
 check(BusinessDate::on('2026-12-05')->orLater('2026-12-06')->value === '2026-12-06' && BusinessDate::on('2026-12-05')->orLater('2026-12-04')->value === '2026-12-05', 'The later day');
+
+// Cash taken to the bank of its branch, and what somebody counts in a box.
+$taken = static fn (array $change = []): DepositDraft => new DepositDraft(...[...['branchId' => 'branch-a', 'currency' => 'USD', 'amount' => '10.00', 'date' => BusinessDate::on('2026-12-05'), 'reference' => ' Volante  7 '], ...$change]);
+check([$taken()->box->role, $taken()->bank->role, $taken()->reference] === ['cash_usd', 'bank_usd', 'Volante 7'], 'From the cash box to the bank of the same currency');
+foreach ([['amount' => '0.00'], ['amount' => '-1.00'], ['currency' => 'EUR'], ['branchId' => 'Sucursal 1'], ['reference' => ' '], ['reference' => str_repeat('1', 121)]] as $change) {
+    fails(fn () => $taken($change), $invalid);
+}
+$counted = static fn (string $amount, ?string $reason = null): CashCount => new CashCount('branch-a', 'DOP', BusinessDate::on('2026-12-05'), $amount, $reason);
+check([$counted('90.00')->difference('100.50'), $counted('100.50')->difference('100.50'), $counted('0.00')->difference('-0.50')] === [-1050, 0, 50], 'Missing, exact and left over');
+fails(fn () => $counted('-1.00'), $invalid);
+fails(fn () => $counted('1.00', ' '), $invalid);
+fails(fn () => Cents::signed('1.5'), $invalid);
+check(Cents::signed('-12345678901.05') === -1_234_567_890_105, 'A balance may be larger than an amount');
 
 // The accounting day is the one of Santo Domingo, also at the end of the year.
 check(BusinessDate::at(new DateTimeImmutable('2027-01-01T03:59:59Z'))->value === '2026-12-31', 'Still the previous year');
@@ -118,7 +133,7 @@ check($derived->operationId !== $id && $derived == FinanceOperation::derived($id
 // The provisional catalog creates cash and banks per branch.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
 $catalog = new LedgerCatalog($chart, ['punta-cana', 'santo-domingo']);
-check(count($catalog->accounts) === 6 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
+check(count($catalog->accounts) === 7 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);
