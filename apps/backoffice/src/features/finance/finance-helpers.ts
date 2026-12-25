@@ -1,4 +1,5 @@
 import type {
+  FinanceApprovalRequest,
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinancePeriodChange,
@@ -6,6 +7,7 @@ import type {
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { es } from "../../i18n/es";
+import { formatCalendarMonth } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance;
@@ -59,6 +61,38 @@ export function formatRateChange(entry: FinanceExchangeRateChange): readonly str
 
 export function formatPeriodChange(entry: FinancePeriodChange): readonly string[] {
   return [copy.periods.history[entry.action]];
+}
+
+/** Kinds added later on the server still read as a request, with the text it gives for them. */
+export function describeApproval(request: Pick<FinanceApprovalRequest, "kind" | "subject">) {
+  return request.kind === "period_reopening"
+    ? copy.approvals.reopening(formatCalendarMonth(request.subject))
+    : request.subject;
+}
+
+export const FINANCE_JOURNALS = Object.keys(
+  copy.entries.journals,
+) as (keyof typeof copy.entries.journals)[];
+
+/** A journal this version does not know shows its own code. */
+export function describeJournal(journal: string): string {
+  const known = FINANCE_JOURNALS.find((item) => item === journal);
+  return known ? copy.entries.journals[known] : journal;
+}
+
+/** Separates the thousands of an exact amount without converting it to a number. */
+export function formatMoney(amount: string): string {
+  const [units, cents] = amount.split(".");
+  return `${units.replace(/\B(?=(?:[0-9]{3})+$)/g, ",")}.${cents}`;
+}
+
+/** Exact sum of non-negative peso amounts with two decimals. */
+export function sumPesos(amounts: readonly string[]): string {
+  const cents = amounts
+    .reduce((total, amount) => total + BigInt(amount.replace(".", "")), 0n)
+    .toString()
+    .padStart(3, "0");
+  return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
 }
 
 export function fieldError(field: string, message: string): ApiRequestError {

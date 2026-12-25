@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { FinanceApi, FinanceExchangeRate } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
@@ -60,7 +61,7 @@ export function ExchangeRateEditor(props: Props) {
     return (
       <RateNotice
         heading={copy.editHeading(formatCalendarDate(rate.rate_date))}
-        used={usage.data === true}
+        usedOn={usage.data ? rate.rate_date : null}
         onClose={onCancel}
       />
     );
@@ -70,11 +71,11 @@ export function ExchangeRateEditor(props: Props) {
 
 function RateNotice({
   heading,
-  used,
+  usedOn,
   onClose,
 }: {
   heading: string;
-  used: boolean;
+  usedOn: string | null;
   onClose: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -86,8 +87,18 @@ function RateNotice({
           {heading}
         </h2>
       </div>
-      {used ? (
-        <p role="status">{copy.usedExplanation}</p>
+      {usedOn ? (
+        <>
+          <p role="status">{copy.usedExplanation}</p>
+          <p>
+            <Link
+              to="/app/finanzas/asientos"
+              search={{ status: "all", from: usedOn, to: usedOn, journal: "", page: 1 }}
+            >
+              {copy.seeEntries}
+            </Link>
+          </p>
+        </>
       ) : (
         <StatePanel kind="loading" title={copy.checkingUsage} />
       )}

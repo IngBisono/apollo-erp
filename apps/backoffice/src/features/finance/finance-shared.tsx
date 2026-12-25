@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { CalendarRange, DollarSign } from "lucide-react";
+import { BookOpenText, CalendarRange, ClipboardCheck, DollarSign } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
@@ -18,12 +18,16 @@ const copy = es.finance;
 const views = [
   { id: "rates", to: "/app/finanzas", icon: DollarSign },
   { id: "periods", to: "/app/finanzas/meses", icon: CalendarRange },
+  { id: "approvals", to: "/app/finanzas/aprobaciones", icon: ClipboardCheck },
+  { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 
 export type FinanceViewId = (typeof views)[number]["id"];
 
 export function FinancePageFrame({
   current,
+  title = copy[current].title,
+  readOnlyNotice = copy.readOnlyNotice,
   membership,
   /** Capabilities that change something in this view; without them the page says it is read only. */
   writeCapabilities,
@@ -31,6 +35,8 @@ export function FinancePageFrame({
   children,
 }: {
   current: FinanceViewId;
+  title?: string;
+  readOnlyNotice?: string;
   membership: Membership;
   writeCapabilities?: readonly string[];
   headingRef?: RefObject<HTMLHeadingElement | null>;
@@ -45,7 +51,7 @@ export function FinancePageFrame({
         <div>
           <p className="eyebrow">{copy.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1}>
-            {copy[current].title}
+            {title}
           </h1>
           <p className="muted">{copy[current].subtitle}</p>
         </div>
@@ -65,9 +71,7 @@ export function FinancePageFrame({
         ))}
       </nav>
       {readOnly && (
-        <p className="status lab-notice">
-          {limitedByBranch ? copy.branchNotice : copy.readOnlyNotice}
-        </p>
+        <p className="status lab-notice">{limitedByBranch ? copy.branchNotice : readOnlyNotice}</p>
       )}
       {children}
     </div>

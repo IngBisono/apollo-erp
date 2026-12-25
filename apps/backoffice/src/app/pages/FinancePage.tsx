@@ -1,20 +1,24 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createFinanceApi } from "../../api/finance-api";
+import { ApprovalsView } from "../../features/finance/ApprovalsView";
+import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { es } from "../../i18n/es";
-import type { FinanceUrlSearch } from "../../lib/url-filters";
+import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasSectionAccess } from "../navigation";
 import { SectionUnavailablePage } from "./SectionUnavailablePage";
 
-type ListView<TView extends "rates" | "periods"> = {
+type ListView<TView extends FinanceListView> = {
   kind: TView;
   search: FinanceUrlSearch<TView>;
   onNavigateSearch: (next: FinanceUrlSearch<TView>) => void;
 };
-export type FinancePageView = ListView<"rates"> | ListView<"periods">;
+export type FinancePageView =
+  | { [TView in FinanceListView]: ListView<TView> }[FinanceListView]
+  | { kind: "entry"; entryId: string };
 
 export function FinancePage({
   authGateway,
@@ -38,17 +42,21 @@ export function FinancePage({
       view={view}
       membership={snapshot.membership}
       csrfToken={snapshot.csrfToken}
+      userId={snapshot.identity.user_id}
     />
   );
 }
 
 function FinanceContent({
   view,
+  userId,
   ...actor
 }: {
   view: FinancePageView;
-} & Pick<Parameters<typeof PeriodsView>[0], "membership" | "csrfToken">) {
-  const headingRef = useRouteMetadata(es.finance[view.kind].title);
+} & Pick<Parameters<typeof ApprovalsView>[0], "membership" | "csrfToken" | "userId">) {
+  const headingRef = useRouteMetadata(
+    view.kind === "entry" ? es.finance.entries.detailFallback : es.finance[view.kind].title,
+  );
   const financeApi = useMemo(() => createFinanceApi(), []);
   const shared = { ...actor, financeApi, headingRef };
   return (
@@ -63,6 +71,18 @@ function FinanceContent({
       {view.kind === "periods" && (
         <PeriodsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
+      {view.kind === "approvals" && (
+        <ApprovalsView
+          {...shared}
+          userId={userId}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+        />
+      )}
+      {view.kind === "entries" && (
+        <EntriesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "entry" && <EntryDetailView {...shared} entryId={view.entryId} />}
     </div>
   );
 }

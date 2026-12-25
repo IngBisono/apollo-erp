@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CalendarRange, History, Lock, Plus, Undo2 } from "lucide-react";
 import { type RefObject, useId, useRef, useState } from "react";
 import type { FinanceApi, FinancePeriod, FinancePeriodChange } from "../../api/finance-api";
@@ -305,7 +306,9 @@ export function PeriodsView({
           >
             {copy.statuses[period.status]}
           </span>
-          {awaiting.has(period.id) && <span className="help">{copy.awaitingReopening}</span>}
+          {awaiting.has(period.id) && (
+            <Link to="/app/finanzas/aprobaciones">{copy.awaitingReopening}</Link>
+          )}
         </div>
       ),
     },

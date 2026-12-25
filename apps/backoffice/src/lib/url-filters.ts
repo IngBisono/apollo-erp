@@ -740,6 +740,8 @@ export function serializeFleetUrlSearch(
 export const FINANCE_STATUSES = {
   rates: ["all", "proposed", "approved"],
   periods: ["all", "open", "closed"],
+  approvals: ["pending", "approved", "rejected", "all"],
+  entries: ["all"],
 } as const;
 
 export type FinanceListView = keyof typeof FINANCE_STATUSES;
@@ -748,6 +750,8 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   status: (typeof FINANCE_STATUSES)[TView][number];
   from: string;
   to: string;
+  /** Only filters the ledger entries. */
+  journal: string;
   page: number;
 };
 
@@ -763,6 +767,12 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     status: statuses.find((status) => status === search.status) ?? statuses[0],
     from: day(search.from),
     to: day(search.to),
+    journal:
+      view === "entries" &&
+      typeof search.journal === "string" &&
+      /^[a-z][a-z0-9_]{1,39}$/.test(search.journal)
+        ? search.journal
+        : "",
     page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
   };
 }
@@ -775,6 +785,7 @@ export function serializeFinanceUrlSearch(
     ...(search.status !== FINANCE_STATUSES[view][0] ? { status: search.status } : {}),
     ...(search.from ? { from: search.from } : {}),
     ...(search.to ? { to: search.to } : {}),
+    ...(search.journal ? { journal: search.journal } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

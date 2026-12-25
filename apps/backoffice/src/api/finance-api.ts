@@ -234,6 +234,30 @@ export function createFinanceApi(
       );
     },
 
+    decideApproval(actor: Membership, csrf: string, id: string, body: Schemas["FinanceDecision"]) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/approvals/{id}/decision", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getEntry(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceEntry>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/entries/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
     listEntries(actor: Membership, filters: FinanceEntryFilter = {}, signal?: AbortSignal) {
       return runPlatformCall<Schemas["FinanceEntryPage"]>(
         (bounded) =>

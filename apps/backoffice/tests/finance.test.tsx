@@ -6,11 +6,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFinanceBackend,
+  dollarEntry,
   exchangeRate,
   FINANCE_NOW,
   type FinanceBackend,
   financeFailure,
   financeMembership,
+  MANAGER_ID,
+  october,
+  octoberRequest,
+  pesoEntry,
   TODAY,
   TREASURER_ID,
   unusedRate,
@@ -19,12 +24,21 @@ import {
 import type { Membership } from "../src/api/identity-response";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { createBusinessRouter } from "../src/app/router";
-import { canChangeFinance, readExchangeRate } from "../src/features/finance/finance-helpers";
+import {
+  canChangeFinance,
+  describeApproval,
+  describeJournal,
+  formatMoney,
+  readExchangeRate,
+  sumPesos,
+} from "../src/features/finance/finance-helpers";
 import { es } from "../src/i18n/es";
 import { parseFinanceUrlSearch, serializeFinanceUrlSearch } from "../src/lib/url-filters";
 
 const rates = es.finance.rates;
 const periods = es.finance.periods;
+const approvals = es.finance.approvals;
+const entries = es.finance.entries;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(FINANCE_NOW) });
@@ -142,8 +156,31 @@ describe("finance rules", () => {
       page: "0",
       note: "privado",
     });
-    expect(parsed).toEqual({ status: "all", from: "2026-12-01", to: "", page: 1 });
+    expect(parsed).toEqual({ status: "all", from: "2026-12-01", to: "", journal: "", page: 1 });
+    expect(parseFinanceUrlSearch("approvals", { journal: "sales" })).toMatchObject({
+      status: "pending",
+      journal: "",
+    });
+    expect(parseFinanceUrlSearch("entries", { journal: "sales" }).journal).toBe("sales");
     expect(serializeFinanceUrlSearch("rates", parsed)).toEqual({ from: "2026-12-01" });
+  });
+});
+
+describe("ledger figures", () => {
+  it("adds and separates amounts without floating point", () => {
+    expect(sumPesos(["0.10", "0.20"])).toBe("0.30");
+    expect(sumPesos([])).toBe("0.00");
+    expect(sumPesos(["99999999999.99", "99999999999.99"])).toBe("199999999999.98");
+    expect(formatMoney("99999999999.99")).toBe("99,999,999,999.99");
+    expect(formatMoney("-20000.00")).toBe("-20,000.00");
+    expect(formatMoney("-850.10")).toBe("-850.10");
+  });
+
+  it("still reads what a newer server adds", () => {
+    expect(describeJournal("payroll")).toBe("payroll");
+    expect(describeApproval({ kind: "invoice_void", subject: "Factura F-10" })).toBe(
+      "Factura F-10",
+    );
   });
 });
 
@@ -430,5 +467,129 @@ describe("accounting months", () => {
     expect(within(dialog).queryByRole("button", { name: periods.requestReopening })).toBeNull();
     await press(dialog, es.finance.actions.close);
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("approvals", () => {
+  const manager = financeMembership({ capabilities: ["finance.view", "approvals.manager"] });
+  const asManager = { membership: manager, userId: MANAGER_ID };
+  const decide = async (decision: "approved" | "rejected") => {
+    await press(await row(/Reabrir octubre de 2026/), approvals.actions[decision]);
+    return screen.findByRole("alertdialog");
+  };
+
+  it("tells whoever asked that someone else decides, without buttons", async () => {
+    const backend = createFinanceBackend();
+    open("/app/finanzas/aprobaciones", backend);
+    const own = await row(/Reabrir octubre de 2026/);
+    expect(within(own).getByText(approvals.ownRequest)).toBeTruthy();
+    expect(within(own).getByText(octoberRequest.reason)).toBeTruthy();
+    expect(within(own).getByText("Teresa Sintética")).toBeTruthy();
+    // 19:30 UTC in Santo Domingo.
+    expect(own.textContent).toMatch(/3:30/);
+    expect(within(own).queryByRole("button")).toBeNull();
+    expect(backend.requests[0].search).toBe("?status=pending");
+  });
+
+  it("does not offer a decision without the capability", async () => {
+    open("/app/finanzas/aprobaciones", createFinanceBackend(), {
+      membership: financeMembership({ capabilities: ["finance.view", "finance.treasury"] }),
+      userId: MANAGER_ID,
+    });
+    const waiting = await row(/Reabrir octubre de 2026/);
+    expect(within(waiting).getByText(approvals.waiting)).toBeTruthy();
+    expect(within(waiting).queryByRole("button")).toBeNull();
+    expect(screen.getByText(approvals.readOnlyNotice)).toBeTruthy();
+  });
+
+  it("approves after a confirmation that repeats who asked and why", async () => {
+    const backend = createFinanceBackend(asManager);
+    const router = open("/app/finanzas/aprobaciones", backend, asManager);
+    const dialog = await decide("approved");
+    expect(
+      within(dialog).getByText(
+        approvals.confirmDescription.approved("Teresa Sintética", octoberRequest.reason),
+      ),
+    ).toBeTruthy();
+    expect(backend.writes).toEqual([]);
+    await press(dialog, approvals.actions.approved);
+    expect(
+      await screen.findByText(approvals.decided.approved("Reabrir octubre de 2026")),
+    ).toBeTruthy();
+    expect(backend.writes[0].body).toMatchObject({ decision: "approved", expected_revision: 1 });
+    expect(await screen.findByText(approvals.empty.pending)).toBeTruthy();
+    expect(backend.state.periods.find((item) => item.id === october.id)?.status).toBe("open");
+
+    await userEvent.click(screen.getByRole("button", { name: approvals.views.approved }));
+    expect(within(await row(/Reabrir octubre/)).getByText("Marta Sintética")).toBeTruthy();
+    expect(router.state.location.searchStr).toBe("?status=approved");
+  });
+
+  it("rejects and retries an unconfirmed decision with the same operation id", async () => {
+    const backend = createFinanceBackend(asManager);
+    open("/app/finanzas/aprobaciones", backend, asManager);
+    backend.beforeNextWrite(() => "lose-reply");
+    await press(await decide("rejected"), approvals.actions.rejected);
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    expect(
+      await screen.findByText(approvals.decided.rejected("Reabrir octubre de 2026")),
+    ).toBeTruthy();
+    expect(backend.writes[1]).toEqual(backend.writes[0]);
+    expect(backend.state.periods.find((item) => item.id === october.id)?.status).toBe("closed");
+  });
+
+  it("explains a request whose month changed and leaves it pending", async () => {
+    const backend = createFinanceBackend({
+      ...asManager,
+      periods: [{ ...october, status: "open", revision: 3 }],
+    });
+    open("/app/finanzas/aprobaciones", backend, asManager);
+    await press(await decide("approved"), approvals.actions.approved);
+    expect(await screen.findByText(approvals.conflict)).toBeTruthy();
+    await press(await decide("rejected"), approvals.actions.rejected);
+    expect(await screen.findByText(/^Se rechazó/)).toBeTruthy();
+  });
+});
+
+describe("ledger entries", () => {
+  it("filters by journal and day, and opens the detail", async () => {
+    const backend = createFinanceBackend();
+    const router = open("/app/finanzas/asientos", backend);
+    expect((await row(/VEN\/2026\/0001/)).textContent).toContain("RD$ 1,219,000.00");
+    await userEvent.selectOptions(screen.getByLabelText(entries.columns.journal), "cash_dop");
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: dollarEntry.number })).toBeNull(),
+    );
+    expect(router.state.location.searchStr).toBe("?journal=cash_dop");
+    expect(backend.requests.at(-1)?.search).toBe("?journal=cash_dop");
+
+    await userEvent.click(await screen.findByRole("link", { name: pesoEntry.number }));
+    expect(
+      await screen.findByRole("heading", { name: entries.detailTitle(pesoEntry.number) }),
+    ).toBeTruthy();
+    expect(screen.getByText(entries.noRate)).toBeTruthy();
+    expect(screen.getByRole("row", { name: /^Cuenta sin código/ })).toBeTruthy();
+  });
+
+  it("shows both sides in pesos, the amount in dollars and the exact rate", async () => {
+    open(`/app/finanzas/asientos/${dollarEntry.id}`, createFinanceBackend());
+    expect(await screen.findByText(entries.rateOf("RD$ 60.95000000"))).toBeTruthy();
+    const credit = await row(/4101 · Ingresos por servicios/);
+    expect(within(credit).getByText("RD$ 1,219,000.00").dataset.label).toBe(entries.lines.credit);
+    expect(within(credit).getByText("—").dataset.label).toBe(entries.lines.debit);
+    expect(within(credit).getByText("-20,000.00 USD")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Importe en USD" })).toBeTruthy();
+  });
+
+  it("explains a missing entry and the limit of a branch", async () => {
+    open("/app/finanzas/asientos/44444444-0000-4000-8000-000000000099", createFinanceBackend(), {
+      membership: financeMembership({
+        scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+      }),
+    });
+    expect(await screen.findByText(entries.missingTitle)).toBeTruthy();
+    expect(screen.getByText(new RegExp(entries.branchNotice))).toBeTruthy();
   });
 });

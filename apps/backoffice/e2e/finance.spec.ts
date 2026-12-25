@@ -5,6 +5,7 @@ import {
   FINANCE_NOW,
   financeFailure,
   financeMembership,
+  MANAGER_ID,
   unusedRate,
   usedRate,
 } from "./finance-fixture";
@@ -158,4 +159,49 @@ test("without finance.view the section is not offered", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Finanzas" })).toHaveCount(0);
   expect(backend.requests).toEqual([]);
   await inspect(page, "sin-permiso", false, WIDTHS);
+});
+
+test("approvals: the requester waits and another person decides", async ({ page }) => {
+  await start(page, createFinanceBackend(), "/app/finanzas/aprobaciones", finance);
+  await expect(page.getByText("La pediste tú: otra persona debe decidirla.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
+  await inspect(page, "aprobaciones-propia", false, WIDTHS);
+});
+
+test("approvals: decide by keyboard and read the decided ones", async ({ page }) => {
+  const backend = createFinanceBackend({ userId: MANAGER_ID });
+  const errors = await start(page, backend, "/app/finanzas/aprobaciones", finance);
+  const row = page.getByRole("row", { name: /Reabrir octubre de 2026/ });
+  await inspect(page, "aprobaciones-pendientes", false, WIDTHS);
+  await row.getByRole("button", { name: "Aprobar" }).focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Falta registrar la factura");
+  await inspect(page, "aprobaciones-confirmar", true, WIDTHS);
+  await dialog.getByRole("button", { name: "Aprobar" }).press("Enter");
+  await expect(page.getByText("Se aprobó: Reabrir octubre de 2026.")).toBeVisible();
+  await expect(page.getByText("No hay solicitudes pendientes")).toBeVisible();
+  await page.getByRole("button", { name: "Aprobadas" }).click();
+  await expect(row.getByText("Marta Sintética")).toBeVisible();
+  await inspect(page, "aprobaciones-decididas", false, WIDTHS);
+  expect(errors).toEqual([]);
+});
+
+test("entries: from a used rate to the entry that used it", async ({ page }) => {
+  const errors = await start(page, createFinanceBackend(), "/app/finanzas", finance);
+  await page
+    .getByRole("row", { name: /24 dic 2026/ })
+    .getByRole("button", { name: "Corregir" })
+    .click();
+  await page.getByRole("link", { name: "Ver los asientos de ese día" }).click();
+  await expect(page).toHaveURL(/asientos\?from=2026-12-24&to=2026-12-24$/);
+  await expect(page.getByRole("heading", { name: "Asientos", exact: true })).toBeFocused();
+  await expect(page.getByRole("link", { name: "CJD/2026/0007" })).toHaveCount(0);
+  await inspect(page, "asientos-filtrados", false, WIDTHS);
+  await page.getByRole("link", { name: "VEN/2026/0001" }).click();
+  await expect(page.getByText("RD$ 60.95000000 por dólar")).toBeVisible();
+  await inspect(page, "asiento-detalle", false, WIDTHS);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "asiento-detalle-oscuro", false, WIDTHS);
+  expect(errors).toEqual([]);
 });

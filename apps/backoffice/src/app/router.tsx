@@ -515,6 +515,57 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeApprovalsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/aprobaciones",
+    ...financeSearchOptions("approvals"),
+    component: function FinanceApprovalsRouteComp() {
+      const search = financeApprovalsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "approvals",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/aprobaciones", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeEntriesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos",
+    ...financeSearchOptions("entries"),
+    component: function FinanceEntriesRouteComp() {
+      const search = financeEntriesRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "entries",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/asientos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeEntryRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos/$entryId",
+    component: function FinanceEntryRouteComp() {
+      const { entryId } = financeEntryRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "entry", entryId }} />;
+    },
+  });
+
   const catchAllRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/$",
@@ -538,6 +589,9 @@ export function createBusinessRouter(options: {
       operationsDetailRoute,
       financeRatesRoute,
       financePeriodsRoute,
+      financeApprovalsRoute,
+      financeEntriesRoute,
+      financeEntryRoute,
       catchAllRoute,
     ]),
   ]);
