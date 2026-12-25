@@ -26,6 +26,7 @@ export async function runPlatformCall<T>(
   operation: (signal: AbortSignal) => Promise<PlatformFetchResult>,
   fallbackMessage: string,
   signal?: AbortSignal,
+  mediaType = "application/json",
 ): Promise<T> {
   let dispatched = false;
   try {
@@ -37,7 +38,9 @@ export async function runPlatformCall<T>(
     const { response, data, error } = await operation(bounded);
 
     const contentType = response.headers.get("Content-Type") ?? "";
-    if (!/^application\/json\s*(?:;|$)/i.test(contentType)) {
+    // Failures are always JSON, also for a request that answers with a file.
+    const expected = response.ok ? mediaType : "application/json";
+    if (contentType.split(";")[0].trim().toLowerCase() !== expected) {
       throw new ApiRequestError(response.status || 502, "protocol_error", fallbackMessage, {
         uncertain: true,
       });

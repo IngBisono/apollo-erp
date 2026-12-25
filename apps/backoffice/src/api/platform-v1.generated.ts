@@ -943,9 +943,62 @@ export interface paths {
         };
         /**
          * Read external allowlisted voucher projection
-         * @description Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist without internal notes, rates, totals, sellers, suppliers, internal IDs or contact details.
+         * @description Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist, with the same content as the PDF. Never includes internal notes, rates, totals, payment terms, suppliers or internal IDs.
          */
         readonly get: operations["getReservationVoucher"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/voucher/issues": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Issue the voucher of the current revision
+         * @description Requires reservations.view and an active reservation. Records actor, instant, revision and printed content in an append-only registry. Unchanged content returns its earlier issue; any change creates another. Replay with identical actor and intent returns the recorded issue.
+         */
+        readonly post: operations["issueReservationVoucher"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/voucher/issues/{issue}/pdf": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                readonly issue: components["schemas"]["Uuid"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Download an issued voucher as PDF
+         * @description Requires reservations.view and an active reservation. Always returns the document recorded when it was issued, even if the reservation changed later. The file name only carries the reservation code.
+         */
+        readonly get: operations["downloadReservationVoucher"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -3740,6 +3793,10 @@ export interface components {
             readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
             readonly flight: string | null;
             readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly origin_zone_name: string | null;
+            readonly destination_zone_name: string | null;
+            /** @description Flight departure of a departure route. scheduled_at is its pickup. */
+            readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
         };
         readonly ReservationVoucher: components["schemas"]["TransferReservationVoucher"] | components["schemas"]["ExcursionReservationVoucher"];
         readonly TransferReservationVoucher: {
@@ -3757,6 +3814,13 @@ export interface components {
             readonly routes: readonly components["schemas"]["ReservationVoucherRoute"][];
             /** @constant */
             readonly type: "transfer";
+            readonly created_by_name: string | null;
+            readonly created_at: components["schemas"]["ReservationBusinessInstant"];
+            readonly holder_phone: string | null;
+            readonly holder_email: string | null;
+            readonly language: string | null;
+            readonly company: components["schemas"]["ReservationVoucherCompany"];
+            readonly instructions: readonly string[];
         };
         readonly ExcursionReservationVoucher: {
             readonly status: components["schemas"]["ReservationStatus"];
@@ -3783,11 +3847,48 @@ export interface components {
                     readonly location: string | null;
                     readonly instructions: string | null;
                     readonly pending: boolean;
+                    readonly zone_name: string | null;
+                };
+                readonly seller: {
+                    readonly representative_name: string | null;
+                    /** @description Always null: Apollo does not record a ticket number yet. */
+                    readonly ticket_number: string | null;
                 };
             };
+            readonly created_by_name: string | null;
+            readonly created_at: components["schemas"]["ReservationBusinessInstant"];
+            readonly holder_phone: string | null;
+            readonly holder_email: string | null;
+            readonly language: string | null;
+            readonly company: components["schemas"]["ReservationVoucherCompany"];
+            readonly instructions: readonly string[];
         };
         readonly ReservationVoucherResponse: {
             readonly data: components["schemas"]["ReservationVoucher"];
+        };
+        /** @description Company details configured on the server. */
+        readonly ReservationVoucherCompany: {
+            readonly trade_name: string;
+            readonly legal_name: string;
+            readonly tax_id: string;
+            readonly address: string;
+            readonly phone: string;
+            readonly email: string;
+            readonly website: string;
+        };
+        readonly ReservationVoucherIssueInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+        };
+        readonly ReservationVoucherIssue: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /** Format: date-time */
+            readonly issued_at: string;
+        };
+        readonly ReservationVoucherIssueResponse: {
+            readonly data: components["schemas"]["ReservationVoucherIssue"];
         };
         /**
          * @description Commercial validity, separate from operational and financial states. Cancelled is final.
@@ -3810,11 +3911,11 @@ export interface components {
             readonly source_revision: number;
             readonly reason?: string | null;
         };
-        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore. */
+        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore. voucher_unavailable rejects issuing or downloading the voucher of a suspended or cancelled reservation. */
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past" | "invalid_restore_source";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past" | "invalid_restore_source" | "voucher_unavailable";
                 readonly message: string;
             };
         };
@@ -6731,6 +6832,95 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationVoucherResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly issueReservationVoucher: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationVoucherIssueInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Recorded issue */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherIssueResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or voucher_unavailable */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly downloadReservationVoucher: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                readonly issue: components["schemas"]["Uuid"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Issued voucher */
+            readonly 200: {
+                headers: {
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/pdf": string;
+                };
+            };
+            /** @description Revision or operation conflict, or voucher_unavailable */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
                 };
             };
             readonly default: components["responses"]["Failure"];

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-cf/vY4XoFs7K0SNZlwdUnUWQ48ZyMslFkFHWlra358Y='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-euSjE1Jfz7DQyQpERcz544ZIgGZgAj0Rs3tgqg9hV8Q='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1098,10 +1098,6 @@ textarea.input {
   overflow-wrap: anywhere;
 }
 
-.reservation-detail-grid .voucher-route-card + .voucher-route-card {
-  margin-block-start: 10px;
-}
-
 .operational-status-cell {
   display: grid;
   gap: 4px;
@@ -1205,6 +1201,9 @@ textarea.input {
 .voucher-routes {
   display: grid;
   gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .voucher-route-card {
   padding: 12px;
@@ -1232,13 +1231,77 @@ textarea.input {
   flex-wrap: wrap;
   gap: 6px;
 }
-.voucher-public-notes {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+.voucher-card p {
+  margin: 0;
 }
-.voucher-public-notes h3 {
-  margin: 0 0 6px;
+.voucher-invalid {
+  padding: 10px;
+  border: 2px solid var(--error);
+  border-radius: 5px;
+  font-weight: 650;
+}
+.voucher-company {
+  display: grid;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-style: normal;
+  text-align: right;
+}
+.voucher-issuer {
+  display: grid;
+  text-align: right;
+}
+.voucher-band {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 650;
+}
+.voucher-block {
+  display: grid;
+  gap: 10px;
+}
+.voucher-block h3 {
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: var(--subtle);
   font-size: 14px;
+  text-align: center;
+}
+.voucher-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.voucher-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.voucher-details dd {
+  margin: 0;
+  font-weight: 650;
+}
+.voucher-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.voucher-notes {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.voucher-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .dialog-content-wide {
   width: min(calc(100vw - 24px), 760px);
@@ -2043,16 +2106,6 @@ textarea.input {
   .print-voucher-only > * + * {
     margin-top: 14px;
   }
-  .print-voucher-only .voucher-details {
-    display: block;
-  }
-  .print-voucher-only .voucher-details dt {
-    margin-top: 8px;
-    break-after: avoid;
-  }
-  .print-voucher-only .voucher-details dd {
-    margin: 2px 0 0;
-  }
   .print-voucher-only .voucher-route-card {
     break-inside: avoid;
   }
@@ -2353,6 +2406,8 @@ pre {
 <li><a href="#cancelReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/cancel</a></li>
 <li><a href="#restoreReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/restore</a></li>
 <li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
+<li><a href="#issueReservationVoucher"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/voucher/issues</a></li>
+<li><a href="#downloadReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher/issues/{issue}/pdf</a></li>
 <li><a href="#getReservationOperationalStatus"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/operational-status</a></li>
 <li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
 <li><a href="#listExcursionRates"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions</a></li>
@@ -5114,7 +5169,7 @@ pre {
 <section class="api-operation" aria-labelledby="getReservationVoucher">
 <h2 id="getReservationVoucher" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</h2>
 <p><code>getReservationVoucher</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist without internal notes, rates, totals, sellers, suppliers, internal IDs or contact details.</p>
+<p lang="en">Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist, with the same content as the PDF. Never includes internal notes, rates, totals, payment terms, suppliers or internal IDs.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -5138,6 +5193,140 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="issueReservationVoucher">
+<h2 id="issueReservationVoucher" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/voucher/issues</h2>
+<p><code>issueReservationVoucher</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view and an active reservation. Records actor, instant, revision and printed content in an append-only registry. Unchanged content returns its earlier issue; any change creates another. Replay with identical actor and intent returns the recorded issue.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationVoucherIssueInput">ReservationVoucherIssueInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherIssueInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationVoucherIssueResponse">ReservationVoucherIssueResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Recorded issue&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherIssueResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict, or voucher_unavailable&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
+<pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Invalid input&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationValidationError&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="downloadReservationVoucher">
+<h2 id="downloadReservationVoucher" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher/issues/{issue}/pdf</h2>
+<p><code>downloadReservationVoucher</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view and an active reservation. Always returns the document recorded when it was issued, even if the reservation changed later. The file name only carries the reservation code.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;name&quot;: &quot;issue&quot;,
+    &quot;in&quot;: &quot;path&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Issued voucher&quot;,
+  &quot;headers&quot;: {
+    &quot;Content-Disposition&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    }
+  },
+  &quot;content&quot;: {
+    &quot;application/pdf&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;binary&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict, or voucher_unavailable&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
       }
     }
   }
@@ -18665,7 +18854,10 @@ pre {
     &quot;destination_name&quot;,
     &quot;scheduled_at&quot;,
     &quot;flight&quot;,
-    &quot;kind&quot;
+    &quot;kind&quot;,
+    &quot;origin_zone_name&quot;,
+    &quot;destination_zone_name&quot;,
+    &quot;flight_departure_at&quot;
   ],
   &quot;properties&quot;: {
     &quot;mode&quot;: {
@@ -18712,6 +18904,37 @@ pre {
     },
     &quot;kind&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/TransferRouteKind&quot;
+    },
+    &quot;origin_zone_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;destination_zone_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;flight_departure_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Flight departure of a departure route. scheduled_at is its pickup.&quot;
     }
   }
 }</code></pre></details></div>
@@ -18726,7 +18949,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-TransferReservationVoucher" tabindex="-1"><details><summary>TransferReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ReservationVoucherRoute">ReservationVoucherRoute</a></p>
+<div id="schemas-TransferReservationVoucher" tabindex="-1"><details><summary>TransferReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ReservationVoucherCompany">ReservationVoucherCompany</a> · <a href="#schemas-ReservationVoucherRoute">ReservationVoucherRoute</a></p>
 <pre tabindex="0" aria-label="TransferReservationVoucher: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -18743,7 +18966,14 @@ pre {
     &quot;agency_reference&quot;,
     &quot;type&quot;,
     &quot;status&quot;,
-    &quot;routes&quot;
+    &quot;routes&quot;,
+    &quot;created_by_name&quot;,
+    &quot;created_at&quot;,
+    &quot;holder_phone&quot;,
+    &quot;holder_email&quot;,
+    &quot;language&quot;,
+    &quot;company&quot;,
+    &quot;instructions&quot;
   ],
   &quot;properties&quot;: {
     &quot;status&quot;: {
@@ -18830,10 +19060,66 @@ pre {
     &quot;type&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;const&quot;: &quot;transfer&quot;
+    },
+    &quot;created_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;created_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+    },
+    &quot;holder_phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;holder_email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;language&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;company&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherCompany&quot;
+    },
+    &quot;instructions&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ExcursionReservationVoucher" tabindex="-1"><details><summary>ExcursionReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationStatus">ReservationStatus</a></p>
+<div id="schemas-ExcursionReservationVoucher" tabindex="-1"><details><summary>ExcursionReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ReservationVoucherCompany">ReservationVoucherCompany</a></p>
 <pre tabindex="0" aria-label="ExcursionReservationVoucher: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -18850,7 +19136,14 @@ pre {
     &quot;agency_reference&quot;,
     &quot;type&quot;,
     &quot;status&quot;,
-    &quot;excursion&quot;
+    &quot;excursion&quot;,
+    &quot;created_by_name&quot;,
+    &quot;created_at&quot;,
+    &quot;holder_phone&quot;,
+    &quot;holder_email&quot;,
+    &quot;language&quot;,
+    &quot;company&quot;,
+    &quot;instructions&quot;
   ],
   &quot;properties&quot;: {
     &quot;status&quot;: {
@@ -18939,7 +19232,8 @@ pre {
         &quot;service_date&quot;,
         &quot;shift_name&quot;,
         &quot;shift_time&quot;,
-        &quot;pickup&quot;
+        &quot;pickup&quot;,
+        &quot;seller&quot;
       ],
       &quot;properties&quot;: {
         &quot;excursion_name&quot;: {
@@ -18966,7 +19260,8 @@ pre {
             &quot;time&quot;,
             &quot;location&quot;,
             &quot;instructions&quot;,
-            &quot;pending&quot;
+            &quot;pending&quot;,
+            &quot;zone_name&quot;
           ],
           &quot;properties&quot;: {
             &quot;time&quot;: {
@@ -19004,9 +19299,106 @@ pre {
             },
             &quot;pending&quot;: {
               &quot;type&quot;: &quot;boolean&quot;
+            },
+            &quot;zone_name&quot;: {
+              &quot;anyOf&quot;: [
+                {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                {
+                  &quot;type&quot;: &quot;null&quot;
+                }
+              ]
+            }
+          }
+        },
+        &quot;seller&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;representative_name&quot;,
+            &quot;ticket_number&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;representative_name&quot;: {
+              &quot;anyOf&quot;: [
+                {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                {
+                  &quot;type&quot;: &quot;null&quot;
+                }
+              ]
+            },
+            &quot;ticket_number&quot;: {
+              &quot;anyOf&quot;: [
+                {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                {
+                  &quot;type&quot;: &quot;null&quot;
+                }
+              ],
+              &quot;description&quot;: &quot;Always null: Apollo does not record a ticket number yet.&quot;
             }
           }
         }
+      }
+    },
+    &quot;created_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;created_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+    },
+    &quot;holder_phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;holder_email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;language&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;company&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherCompany&quot;
+    },
+    &quot;instructions&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
       }
     }
   }
@@ -19021,6 +19413,104 @@ pre {
   &quot;properties&quot;: {
     &quot;data&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucher&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherCompany" tabindex="-1"><details><summary>ReservationVoucherCompany</summary>
+<pre tabindex="0" aria-label="ReservationVoucherCompany: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;trade_name&quot;,
+    &quot;legal_name&quot;,
+    &quot;tax_id&quot;,
+    &quot;address&quot;,
+    &quot;phone&quot;,
+    &quot;email&quot;,
+    &quot;website&quot;
+  ],
+  &quot;description&quot;: &quot;Company details configured on the server.&quot;,
+  &quot;properties&quot;: {
+    &quot;trade_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;legal_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;tax_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;address&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;phone&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;email&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;website&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherIssueInput" tabindex="-1"><details><summary>ReservationVoucherIssueInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationVoucherIssueInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherIssue" tabindex="-1"><details><summary>ReservationVoucherIssue</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationVoucherIssue: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;reservation_id&quot;,
+    &quot;revision&quot;,
+    &quot;issued_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;reservation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;issued_at&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date-time&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherIssueResponse" tabindex="-1"><details><summary>ReservationVoucherIssueResponse</summary><p>Referencias: <a href="#schemas-ReservationVoucherIssue">ReservationVoucherIssue</a></p>
+<pre tabindex="0" aria-label="ReservationVoucherIssueResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherIssue&quot;
     }
   }
 }</code></pre></details></div>
@@ -19137,7 +19627,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore.&quot;,
+  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore. voucher_unavailable rejects issuing or downloading the voucher of a suspended or cancelled reservation.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -19160,7 +19650,8 @@ pre {
             &quot;invalid_status_change&quot;,
             &quot;reschedule_required&quot;,
             &quot;service_date_past&quot;,
-            &quot;invalid_restore_source&quot;
+            &quot;invalid_restore_source&quot;,
+            &quot;voucher_unavailable&quot;
           ]
         },
         &quot;message&quot;: {

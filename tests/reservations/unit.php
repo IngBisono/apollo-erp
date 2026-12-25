@@ -32,8 +32,31 @@ use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\SearchCriterion;
 use Apollo\Reservations\Domain\VoucherProjection;
+use Apollo\Reservations\Infrastructure\ConfiguredVoucherBranding;
+use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
 
 require dirname(__DIR__).'/identity/support.php';
+
+/** @return list<string> The text of every page, from the UTF-16 strings that dompdf writes. */
+function pdfPages(string $pdf): array
+{
+    check(str_starts_with($pdf, '%PDF-'), 'A PDF is expected');
+    preg_match_all('~<<([^\n]*(?:\n(?!stream)[^\n]*)*)\nstream\r?\n(.*?)\nendstream~s', $pdf, $streams, PREG_SET_ORDER);
+    $pages = [];
+    foreach ($streams as [, $header, $stream]) {
+        $content = str_contains($header, '/FlateDecode') ? (string) @gzuncompress($stream) : $stream;
+        if (preg_match_all('/\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ/s', $content, $texts) > 0) {
+            $pages[] = implode(' ', array_map(static fn (string $text): string => mb_convert_encoding(
+                strtr($text, ['\\\\' => '\\', '\\(' => '(', '\\)' => ')', '\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\\b' => "\x08", '\\f' => "\f"]),
+                'UTF-8',
+                'UTF-16BE',
+            ), $texts[1]));
+        }
+    }
+
+    return $pages;
+}
+
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
 $loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
 $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
@@ -149,6 +172,16 @@ check($aged('20.50', '0.00', 2, 2, 1)->total === '141.00' && $aged('20.50', '0.0
 check($aged('20.50', '0.00', 0, 0, 1)->total === '0.00' && $aged('20.50', '0.00', 0, 0, 1)->totalStatus === 'calculated', 'A free total is a calculated amount');
 check($aged(null, '0.00', 2, 1, 0)->total === null && $aged(null, '0.00', 2, 1, 0)->totalStatus === 'rule_pending', 'An undeclared child amount is never estimated');
 
+$voucherCompany = [
+    'trade_name' => 'Agencia de Ejemplo', 'legal_name' => 'Agencia de Ejemplo, S.R.L.', 'tax_id' => '000-00000-0',
+    'address'    => 'Calle de Ejemplo 1', 'phone' => '809-555-0100', 'email' => 'reservas@example.invalid', 'website' => 'www.example.invalid',
+];
+$voucherContext = [
+    'created_by_name'     => 'Usuaria Sintética',
+    'created_at'          => '2026-12-01T09:15:00-04:00',
+    'representative_name' => 'Representante Sintético',
+    'zones'               => ['0.destination' => 'Zona Costa'],
+];
 $voucher = VoucherProjection::fromReservation([
     'id'                     => $id,
     'code'                   => 'R-000001',
@@ -157,6 +190,7 @@ $voucher = VoucherProjection::fromReservation([
     'holder_name'            => 'Ana María Pérez',
     'email'                  => 'private-email@example.invalid',
     'phone'                  => '809-555-0199',
+    'language'               => 'es',
     'members'                => [],
     'adults'                 => 2,
     'children'               => 0,
@@ -181,23 +215,103 @@ $voucher = VoucherProjection::fromReservation([
         'rate'             => ['amount' => '50.00'],
         'total'            => '50.00',
     ]],
-]);
-$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes', 'status', 'type'];
+], $voucherContext, $voucherCompany, ['Synthetic guidance']);
+$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'company', 'created_at', 'created_by_name', 'holder_email', 'holder_name', 'holder_phone', 'infants', 'instructions', 'language', 'members', 'public_notes', 'revision', 'routes', 'status', 'type'];
 $voucherKeys = array_keys($voucher);
 sort($voucherKeys);
 check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
 $routeKeys = array_keys($voucher['routes'][0]);
 sort($routeKeys);
-check($routeKeys === ['destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
+check($routeKeys === ['destination_name', 'destination_zone_name', 'flight', 'flight_departure_at', 'kind', 'mode', 'origin_name', 'origin_zone_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
 $encodedVoucher = json_encode($voucher, JSON_THROW_ON_ERROR);
 check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
-    && ! str_contains($encodedVoucher, 'private-email@example.invalid')
-    && ! str_contains($encodedVoucher, '809-555-0199')
     && ! str_contains($encodedVoucher, '50.00')
     && ! str_contains($encodedVoucher, 'Ignored Agency')
     && ! str_contains($encodedVoucher, 'IGNORED-REF')
     && ! str_contains($encodedVoucher, $id)
     && ! str_contains($encodedVoucher, $otherId), 'Voucher leaks no private, commercial or internal values');
+
+// The PDF prints exactly the projection, escaped, in the declared language and without splitting cards.
+$renderer = new DompdfVoucherRenderer(sys_get_temp_dir());
+$print = static function (array $changes = [], ?string $logo = null) use ($renderer, $voucher): array {
+    $pdf = $renderer->render([...$voucher, ...$changes], $logo);
+
+    return [$pdf, pdfPages($pdf)];
+};
+[$pdf, $pages] = $print(['holder_name' => 'Íñigo Muñoz <script>alert(1)</script> &amp; "Cía"', 'public_notes' => "Línea uno\nLínea <b>dos</b> <img src=\"file:///etc/passwd\">"]);
+check(count($pages) === 1 && str_contains($pdf, '/Lang (es-DO)') && str_contains($pdf, '/DisplayDocTitle true')
+    && ! preg_match('~/JavaScript|/OpenAction|/URI|/EmbeddedFile~', $pdf), 'A short voucher is one page with a title, a language and nothing active');
+$plain = static fn (string $text): string => (string) preg_replace('/\\s+/u', '', $text);
+foreach (['Reserva de Traslado', 'R-000001', 'Por: Usuaria Sintética', '1 dic 2026 · 09:15', 'Íñigo Muñoz <script>alert(1)</script> &amp; "Cía"',
+    '809-555-0199', 'private-email@example.invalid', '2 Adulto · 0 Niño · 0 Infante', 'Español', 'Rutas (1)', '✈ Llegada', 'Privado', 'PUJ Airport',
+    'Synthetic Lodging', 'Zona Costa', '19 dic 2026 · 23:59', 'AA100', 'Synthetic guidance', 'Línea <b>dos</b> <img src="file:///etc/passwd">',
+    'RNC: 000-00000-0', 'www.example.invalid'] as $text) {
+    check(str_contains($plain($pages[0]), $plain($text)), 'The PDF prints: '.$text);
+}
+check(! str_contains($pages[0], '50.00') && ! str_contains($pages[0], 'INTERNAL') && ! str_contains($pages[0], 'Ignored Agency'), 'The PDF prints nothing outside the allowlist');
+
+$route = $voucher['routes'][0];
+$departure = [...$route, 'kind' => 'departure', 'flight' => 'AA101', 'flight_departure_at' => '2026-12-20T18:05:00-04:00'];
+[, $pages] = $print(['routes' => array_map(static fn (int $i): array => [...($i % 2 ? $departure : $route), 'origin_name' => "Inicio $i", 'destination_name' => "Final $i"], range(1, 20))]);
+foreach (range(1, 20) as $i) {
+    $page = array_values(array_filter($pages, static fn (string $text): bool => (bool) preg_match("/Inicio $i\\b/", $text)));
+    check(count($page) === 1 && preg_match("/Inicio $i\\b.*?Final $i\\b.*?AA10[01]/s", $page[0]) === 1, 'A route card is never split: '.$i);
+}
+check(str_contains(implode($pages), 'Rutas (20)') && str_contains($plain($pages[0]), $plain('20 dic 2026 · 18:05')) && str_contains($pages[1], 'R-000001 · Página 2 de '.count($pages)), 'Long vouchers number their pages');
+
+$names = array_map(static fn (int $i): string => "Miembro $i Ñáñez", range(1, 200));
+[, $pages] = $print(['members' => $names]);
+check(array_filter($names, static fn (string $name): bool => ! str_contains(implode(' ', $pages), $name)) === [], 'All 200 members are printed');
+$note = mb_substr(str_repeat('Nota pública con eñes y tildes. ', 70), 0, 1996).' FIN';
+[, $pages] = $print(['public_notes' => $note]);
+check(substr_count($plain(implode($pages)), $plain('Nota pública con eñes y tildes.')) === 62 && str_contains(implode($pages), 'FIN')
+    && count(array_filter($pages, static fn (string $text): bool => str_contains($text, 'Nota pública'))) === 1, 'A note of 2000 characters stays whole');
+[, $pages] = $print(['members' => [], 'holder_phone' => null, 'holder_email' => null, 'language' => null, 'created_by_name' => null]);
+check(substr_count($pages[0], '—') >= 7, 'Empty details are printed as a dash');
+
+$excursionVoucher = VoucherProjection::fromReservation([
+    'type'      => 'excursion', 'code' => 'R-000002', 'status' => 'active', 'revision' => 1, 'holder_name' => 'Ana Sintética', 'email' => null, 'phone' => '809-555-0198',
+    'language'  => null, 'members' => [], 'adults' => 1, 'children' => 0, 'infants' => 0, 'public_notes' => null, 'internal_notes' => 'INTERNAL-SENTINEL-SECRET', 'source' => 'office',
+    'excursion' => [
+        'excursion_name' => 'Isla Sintética', 'service_date' => '2027-02-10', 'shift_name' => 'Mañana', 'shift_time' => '08:00', 'supplier_id' => $otherId,
+        'supplier_name'  => 'PROVEEDOR-SECRETO', 'details' => 'DETALLES-SECRETOS', 'total' => '50.00',
+        'pickup'         => ['time' => null, 'location' => 'Recepción', 'instructions' => null, 'pending' => true, 'configuration_id' => $id],
+    ],
+], [...$voucherContext, 'zones' => ['pickup' => 'Zona Norte']], $voucherCompany, ['Synthetic guidance']);
+$pages = pdfPages($renderer->render($excursionVoucher, null));
+foreach (['Reserva de Excursión', 'Isla Sintética', '10 feb 2027', 'Mañana · 08:00', 'Recepción', 'Zona Norte', 'Datos del vendedor', 'Representante Sintético', 'N.º de ticket'] as $text) {
+    check(str_contains($plain($pages[0]), $plain($text)), 'The excursion PDF prints: '.$text);
+}
+check(array_keys($excursionVoucher['excursion']) === ['excursion_name', 'service_date', 'shift_name', 'shift_time', 'pickup', 'seller']
+    && array_keys($excursionVoucher['excursion']['pickup']) === ['time', 'location', 'zone_name', 'instructions', 'pending']
+    && ! isset($excursionVoucher['routes']), 'Excursion voucher projects only public service, pickup and seller fields');
+check(! preg_match('/SECRET|50\.00|'.$id.'|'.$otherId.'/', $pages[0].json_encode($excursionVoucher, JSON_THROW_ON_ERROR)), 'An excursion voucher never carries supplier, details, price or IDs');
+
+// The configured logo is optional, trimmed and embedded; the phone of the texts comes from the configuration.
+$logoPath = (string) tempnam(sys_get_temp_dir(), 'apollo-logo');
+$image = imagecreatetruecolor(400, 200);
+imagefill($image, 0, 0, (int) imagecolorallocate($image, 255, 255, 255));
+imagefilledrectangle($image, 150, 80, 249, 119, (int) imagecolorallocate($image, 20, 80, 120));
+imagepng($image, $logoPath);
+$settings = require $root.'/modules/Apollo/Reservations/config/voucher.php';
+$branding = static fn (?string $path): ConfiguredVoucherBranding => new ConfiguredVoucherBranding([...$settings, 'phone' => '809-555-0142', 'logo_path' => $path]);
+try {
+    $logo = (string) $branding($logoPath)->logo();
+    check(array_slice((array) getimagesizefromstring($logo), 0, 2) === [100, 40], 'The logo loses its empty margins');
+    check(str_contains($print([], $logo)[0], '/Subtype /Image') && ! str_contains($pdf, '/Subtype /Image'), 'The logo is embedded only when configured');
+    $oversized = imagecreate(2001, 2000);
+    imagecolorallocate($oversized, 20, 80, 120);
+    imagepng($oversized, $logoPath);
+    check(array_slice((array) getimagesize($logoPath), 0, 2) === [2001, 2000] && $branding($logoPath)->logo() === null, 'A logo over four million pixels is not decoded');
+    file_put_contents($logoPath, '<svg onload="alert(1)"/>');
+    check($branding($logoPath)->logo() === null && $branding($logoPath.'-missing')->logo() === null && $branding(null)->logo() === null, 'Without a usable image there is no logo');
+} finally {
+    unlink($logoPath);
+}
+foreach (['transfer', 'excursion'] as $type) {
+    $texts = implode("\n", $branding(null)->instructions($type));
+    check(substr_count($texts, '809-555-0142') === 2 && ! str_contains($texts, '{') && str_contains($texts, 'aeropuerto') === ($type === 'transfer'), 'Guidance names the configured phone, and the airport only in transfers');
+}
 
 foreach ([
     ['airport', 'point_of_interest', TransferRouteKind::Arrival],
@@ -411,25 +525,13 @@ check(! $supplierRead->allowed(), 'Supplier permission fails closed');
 $access->showSuppliers = true;
 check($supplierRead->allowed(), 'Supplier permission respects the authorizer');
 
-$excursionVoucher = VoucherProjection::fromReservation([
-    ...$voucher,
-    'type'      => 'excursion',
-    'excursion' => [
-        'excursion_name' => 'Synthetic excursion', 'service_date' => '2031-01-01', 'shift_name' => 'Morning', 'shift_time' => '08:00',
-        'supplier_id'    => $id, 'details' => 'Internal fixture details',
-        'pickup'         => ['time' => '07:30', 'location' => 'Lobby', 'instructions' => 'Wait by the sign', 'pending' => false, 'configuration_id' => $otherId],
-    ],
-]);
-check(array_keys($excursionVoucher['excursion']) === ['excursion_name', 'service_date', 'shift_name', 'shift_time', 'pickup']
-    && array_keys($excursionVoucher['excursion']['pickup']) === ['time', 'location', 'instructions', 'pending']
-    && ! isset($excursionVoucher['routes']), 'Excursion voucher projects only public service and pickup fields');
-
+$statusReservation = [...$voucher, 'email' => null, 'phone' => null];
 foreach (['active', 'suspended', 'cancelled'] as $status) {
-    $statusVoucher = VoucherProjection::fromReservation([...$voucher, 'status' => $status, 'status_reason' => 'Private status reason']);
+    $statusVoucher = VoucherProjection::fromReservation([...$statusReservation, 'status' => $status, 'status_reason' => 'Private status reason'], $voucherContext, $voucherCompany, []);
     check($statusVoucher['status'] === $status && ! str_contains(json_encode($statusVoucher, JSON_THROW_ON_ERROR), 'Private status reason'),
         'Voucher exposes the status without its internal reason');
 }
-check(VoucherProjection::fromReservation(array_diff_key($voucher, ['status' => null]))['status'] === 'active', 'Voucher defaults earlier reservations to active');
+check(VoucherProjection::fromReservation(array_diff_key($statusReservation, ['status' => null]), $voucherContext, $voucherCompany, [])['status'] === 'active', 'Voucher defaults earlier reservations to active');
 
 // Restore command invariants and fingerprint isolation.
 check(['reservations.write'] === Reservations::RESTORE_CAPABILITIES, 'Restore capability is isolated in one policy constant');

@@ -31,6 +31,7 @@ final class ApiFailureBoundary
         'reschedule_required'     => 'Cambia la fecha, la hora, la ruta, la excursión o el turno antes de reactivar la reserva.',
         'service_date_past'       => 'Ninguna fecha de servicio puede quedar en el pasado al reactivar la reserva.',
         'invalid_restore_source'  => 'La versión elegida no se puede restaurar: debe ser una revisión anterior de esta reservación.',
+        'voucher_unavailable'     => 'La reserva no está vigente y no tiene un voucher válido.',
         'invalid_transition'      => 'La acción operativa no es válida para el estado actual de la misión.',
         'resource_inactive'       => 'El chofer o el vehículo está inactivo.',
         'resource_unavailable'    => 'El chofer o el vehículo no está disponible a la hora del servicio.',

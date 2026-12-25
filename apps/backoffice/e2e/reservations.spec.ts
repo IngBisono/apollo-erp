@@ -240,7 +240,13 @@ test("chooses a unit rate with the keyboard and asks again when the edit or the 
   await expect(page.getByText(/360\.00 USD → 475\.00 USD/)).toBeVisible();
   await inspectRates(page, "historial");
   const stored = await page.evaluate(() =>
-    JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }]),
+    // Without the host: its random port may contain the same digits as a price.
+    JSON.stringify([
+      location.pathname + location.search + location.hash,
+      history.state,
+      { ...localStorage },
+      { ...sessionStorage },
+    ]),
   );
   expect(stored).not.toMatch(/475|360\.00|Pasajera/);
 });
@@ -327,6 +333,11 @@ function parseToUnicodeCMap(cmapText: string): Map<string, string> {
     }
   }
   return map;
+}
+
+/** Where a printed line breaks depends on the fonts of each system. */
+function withoutSpaces(text: string) {
+  return text.replace(/\s/g, "");
 }
 
 function inspectGeneratedPdf(pdfBuffer: Buffer): { pageCount: number; text: string } {
@@ -514,7 +525,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await expect(page.getByRole("navigation", { name: "Navegación de negocio" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
   await expect(page.getByText("55.00 USD", { exact: true })).toBeVisible();
-  await expect(page.getByText("carlos@example.com", { exact: true })).toBeVisible();
+  await expect(voucherArticle.getByText("carlos@example.com", { exact: true })).toBeVisible();
 
   await page.emulateMedia({ media: "print" });
   await expect(voucherArticle).toBeVisible();
@@ -526,7 +537,10 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await expect(page.getByRole("contentinfo")).not.toBeVisible();
   await expect(page.locator("footer")).not.toBeVisible();
   await expect(page.getByText("55.00 USD", { exact: true })).not.toBeVisible();
-  await expect(page.getByText("carlos@example.com", { exact: true })).not.toBeVisible();
+  // The holder's contact belongs to the voucher; the copy in the internal detail stays hidden.
+  await expect(
+    page.getByText("carlos@example.com", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(page.getByText("NOTA SECRETA E2E")).not.toBeVisible();
   await expect(historyPanel).not.toBeVisible();
   const printScreenshot = await page.screenshot({
@@ -556,11 +570,11 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   });
   const pdfReport = inspectGeneratedPdf(pdfBuffer);
   expect(pdfReport.pageCount).toBeGreaterThan(1);
-  expect(pdfReport.text).toContain(LAST_LONG_VOUCHER_MEMBER);
-  expect(pdfReport.text).toContain("Indicacion operativa 16:");
-  expect(pdfReport.text).not.toContain("NOTA SECRETA R0003");
-  expect(pdfReport.text).not.toContain("Cerrar sesión");
-  expect(pdfReport.text).not.toContain("85.00 USD");
+  expect(withoutSpaces(pdfReport.text)).toContain(withoutSpaces(LAST_LONG_VOUCHER_MEMBER));
+  expect(withoutSpaces(pdfReport.text)).toContain(withoutSpaces("Indicacion operativa 16:"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("NOTA SECRETA R0003"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("Cerrar sesión"));
+  expect(withoutSpaces(pdfReport.text)).not.toContain(withoutSpaces("85.00 USD"));
 
   // Accessibility + 320px dark mode check
   await page.getByRole("link", { name: "Volver al listado" }).click();
@@ -616,6 +630,10 @@ test("creates inbound and outbound routes and replaces a saved route at 360px", 
   await expect(arrival.getByText("Tipo de ruta · Llegada")).toBeVisible();
   await expect(departure.getByText("Tipo de ruta · Salida")).toBeVisible();
   expect(backend.directions).toEqual(expect.arrayContaining(["arrival", "departure"]));
+  await expect(arrival.getByLabel(/salida del vuelo/)).toHaveCount(0);
+  const pickupDate = await departure.getByLabel("Fecha de recogida", { exact: true }).inputValue();
+  await departure.getByLabel("Fecha de salida del vuelo (opcional)").fill(pickupDate);
+  await departure.getByLabel("Hora de salida del vuelo (opcional)").fill("23:55");
   const verifyResponsive = async () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -631,6 +649,9 @@ test("creates inbound and outbound routes and replaces a saved route at 360px", 
   await expect(
     page.getByRole("article", { name: "R-0099" }).locator(".voucher-route-card"),
   ).toHaveCount(2);
+  await expect(page.getByRole("article", { name: "R-0099" })).toContainText(
+    /Fecha y hora de salida del vuelo.*23:55/,
+  );
 
   await page.getByRole("link", { name: "Volver al listado" }).click();
   await page
@@ -957,11 +978,57 @@ test.describe("calendar and search", () => {
     await expect(page.getByRole("heading", { name: "Reservaciones" })).not.toBeVisible();
     const report = inspectGeneratedPdf(await page.pdf({ format: "A4" }));
     expect(report.pageCount).toBeGreaterThan(1);
-    expect(report.text).toContain(LAST_LONG_VOUCHER_MEMBER);
-    expect(report.text).toContain("Indicacion operativa 16:");
-    expect(report.text).not.toContain("NOTA SECRETA R0003");
-    expect(report.text).not.toContain("Datos para el equipo");
+    expect(withoutSpaces(report.text)).toContain(withoutSpaces(LAST_LONG_VOUCHER_MEMBER));
+    expect(withoutSpaces(report.text)).toContain(withoutSpaces("Indicacion operativa 16:"));
+    expect(withoutSpaces(report.text)).not.toContain(withoutSpaces("NOTA SECRETA R0003"));
+    expect(withoutSpaces(report.text)).not.toContain(withoutSpaces("Datos para el equipo"));
   });
+});
+
+test("downloads the voucher PDF from the detail and the quick detail, and retries after a failure", async ({
+  page,
+}) => {
+  const backend = await installMockReservationsBackend(page);
+  await page.goto("/app/reservaciones?all_dates=1");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page
+    .getByRole("row", { name: /R-0001/ })
+    .getByRole("link", { name: "Ver", exact: true })
+    .click();
+  const button = page.getByRole("button", { name: "Descargar PDF" });
+  backend.failNextVoucherIssue(503, {
+    code: "unavailable",
+    message: "Servicio de prueba no disponible.",
+  });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Servicio de prueba no disponible.");
+  await expect(button).toBeEnabled();
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(axe.violations).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("voucher-error.png"), fullPage: true });
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  expect(download.suggestedFilename()).toBe("voucher-R-0001.pdf");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(backend.voucherIssues[1]).toEqual(backend.voucherIssues[0]);
+  await page.screenshot({ path: test.info().outputPath("voucher-detail.png"), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/app/reservaciones?day=2026-12-22");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page.getByRole("button", { name: /R-0003/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("article")).toBeVisible();
+  const [quick] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Descargar PDF" }).click(),
+  ]);
+  expect(quick.suggestedFilename()).toBe("voucher-R-0003.pdf");
+  await page.screenshot({ path: test.info().outputPath("voucher-quick-detail.png") });
 });
 
 test("keeps the names of people out of the address, the history, next and storage", async ({

@@ -350,6 +350,16 @@ final readonly class PostgresReservationStore implements ReservationStore
         return $row === null ? null : $this->event($row)['after'];
     }
 
+    public function creation(string $operator, string $id): array
+    {
+        $row = $this->changes($operator)->where('entity_id', $id)->orderBy('revision')->firstOrFail(['actor_user_id', 'occurred_at']);
+
+        return [
+            'actor_user_id' => (int) $row->actor_user_id,
+            'occurred_at'   => ReservationText::formatBusinessInstant(new DateTimeImmutable($row->occurred_at)),
+        ];
+    }
+
     public function history(string $operator, string $id, int $page): array
     {
         $rows = $this->changes($operator)->where('entity_id', $id)->orderByDesc('revision')
