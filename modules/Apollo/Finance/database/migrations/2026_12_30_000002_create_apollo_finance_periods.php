@@ -103,6 +103,12 @@ return new class extends Migration
     public function down(): void
     {
         DB::unprepared(<<<'SQL'
+            LOCK TABLE apollo_finance_periods, apollo_finance_approvals IN ACCESS EXCLUSIVE MODE;
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM apollo_finance_periods) OR EXISTS (SELECT 1 FROM apollo_finance_approvals) THEN
+                    RAISE EXCEPTION 'Cannot roll back accounting periods: periods or approvals exist';
+                END IF;
+            END $$;
             DROP TRIGGER apollo_finance_entries_period ON apollo_finance_entries;
             DROP TABLE apollo_finance_approvals, apollo_finance_periods;
             DROP FUNCTION apollo_finance_require_open_period(), apollo_finance_guard_period(), apollo_finance_guard_approval();
