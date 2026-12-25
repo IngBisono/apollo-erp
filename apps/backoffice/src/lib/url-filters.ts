@@ -743,6 +743,7 @@ export const FINANCE_STATUSES = {
   approvals: ["pending", "approved", "rejected", "all"],
   billing: ["all", "ready", "no_show", "blocked"],
   invoices: ["all"],
+  credits: ["all", "pending", "issued", "rejected"],
   exceptions: ["all"],
   entries: ["all"],
 } as const;
@@ -799,6 +800,13 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
         : "",
     page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
   };
+}
+
+/** The service that arrives chosen to credit it. */
+export function parseInvoiceUrlSearch(search: Record<string, unknown>): { service?: string } {
+  return typeof search.service === "string" && UUID_RE.test(search.service)
+    ? { service: search.service }
+    : {};
 }
 
 export function serializeFinanceUrlSearch(

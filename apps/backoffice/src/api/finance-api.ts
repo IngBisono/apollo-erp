@@ -26,6 +26,9 @@ export type FinanceInvoice = Schemas["FinanceInvoice"];
 export type FinanceInvoiceListItem = Schemas["FinanceInvoiceListItem"];
 export type FinanceInvoiceDetail = Schemas["FinanceInvoiceDetail"];
 export type FinanceInvoiceException = Schemas["FinanceInvoiceException"];
+export type FinanceCreditNote = Schemas["FinanceCreditNote"];
+export type FinanceCreditNoteListItem = Schemas["FinanceCreditNoteListItem"];
+export type FinanceCreditNoteDetail = Schemas["FinanceCreditNoteDetail"];
 
 export type FinanceRateFilter = {
   from?: string;
@@ -345,6 +348,47 @@ export function createFinanceApi(
           }),
         errors.read,
         signal,
+      );
+    },
+
+    listCreditNotes(
+      actor: Membership,
+      filters: { status?: FinanceCreditNote["status"]; invoice_id?: string; page?: number } = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceCreditNotePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/credit-notes", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getCreditNote(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceCreditNoteDetail>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/credit-notes/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestCreditNote(actor: Membership, csrf: string, body: Schemas["FinanceCreditNoteRequest"]) {
+      return data<FinanceCreditNote>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/credit-notes", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
       );
     },
 
