@@ -27,7 +27,7 @@ const routes = [
   [/^(?:scripts\/platform\/backup\/|tests\/platform\/backup\/|tests\/isolation\/custody-(?:journal\.mjs|linux\.test\.mjs)$)/, ['core']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
-  [/^(?:apps\/apollo\/|modules\/|tests\/(?:catalog|core|excursions|identity|lab|maintenance|observability|operations|parties|rates|reservations|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:catalog|core|excursions|operations|parties|rates|reservations|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|operator-backup|symfony-security)\.mjs$))/, ['core']],
+  [/^(?:apps\/apollo\/|modules\/|tests\/(?:catalog|core|excursions|finance|identity|lab|maintenance|observability|operations|parties|rates|reservations|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:catalog|core|excursions|finance|operations|parties|rates|reservations|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|operator-backup|symfony-security)\.mjs$))/, ['core']],
 ];
 
 export function classifyPaths(paths, { full = false } = {}) {

@@ -301,6 +301,10 @@ jobs:
         run: |
           node scripts/verify-operations.mjs unit
           node scripts/verify-operations.mjs quality
+      - name: Verify Apollo finance domain and architecture
+        run: |
+          node scripts/verify-finance.mjs unit
+          node scripts/verify-finance.mjs quality
       - name: Verify bounded MFA challenge maintenance
         run: |
           node scripts/verify-identity-maintenance.mjs unit

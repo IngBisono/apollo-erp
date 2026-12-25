@@ -1,5 +1,163 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/finance/exchange-rates": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the daily dollar rates
+         * @description Requires finance.view. Rates of the operator, newest day first, up to 25 items per page.
+         */
+        readonly get: operations["listFinanceExchangeRates"];
+        readonly put?: never;
+        /**
+         * Propose the dollar rate of a day
+         * @description Requires finance.treasury in a membership without branch. There is one rate per day; another proposal for the same day is a conflict. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["proposeFinanceExchangeRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/exchange-rates/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read the dollar rate of a day
+         * @description Requires finance.view. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceExchangeRate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Correct a rate that no entry has used
+         * @description Requires finance.treasury in a membership without branch. The rate returns to proposed and needs approval again. A rate already used by an entry is a conflict. An identical retry returns the original result.
+         */
+        readonly patch: operations["reviseFinanceExchangeRate"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/exchange-rates/{id}/approval": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Approve the dollar rate of a day
+         * @description Requires finance.treasury in a membership without branch. Only an approved rate can value an entry of its day. An identical retry returns the original result.
+         */
+        readonly post: operations["approveFinanceExchangeRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/exchange-rates/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the changes of a daily rate
+         * @description Requires finance.view. Append-only changes, newest first, up to 25 items per page.
+         */
+        readonly get: operations["getFinanceExchangeRateHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/entries": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the posted ledger entries
+         * @description Requires finance.view. Entries posted by Apollo in the AureusERP ledger, newest first, up to 25 items per page. A membership with a branch only reads the entries of that branch. Internal record without fiscal value.
+         */
+        readonly get: operations["listFinanceEntries"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/entries/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a posted ledger entry
+         * @description Requires finance.view. An entry of another operator, or of another branch for a membership with a branch, returns the same 404 as a missing one. Posted entries never change.
+         */
+        readonly get: operations["getFinanceEntry"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/excursions": {
         readonly parameters: {
             readonly query?: never;
@@ -2173,6 +2331,100 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly FinanceExchangeRate: {
+            readonly id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly rate_date: string;
+            /** @constant */
+            readonly currency: "USD";
+            /** @description Pesos per dollar with eight exact decimals. */
+            readonly rate: string;
+            /** @enum {string} */
+            readonly status: "proposed" | "approved";
+            readonly revision: number;
+        };
+        readonly FinanceExchangeRateResponse: {
+            readonly data: components["schemas"]["FinanceExchangeRate"];
+        };
+        readonly FinanceExchangeRatePage: {
+            readonly data: readonly components["schemas"]["FinanceExchangeRate"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceExchangeRateCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /**
+             * Format: date
+             * @description Accounting day in America/Santo_Domingo.
+             */
+            readonly rate_date: string;
+            /** @description Pesos per dollar, above zero and with up to eight decimals. A number is rejected. */
+            readonly rate: string;
+        };
+        readonly FinanceExchangeRateRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @description Pesos per dollar, above zero and with up to eight decimals. A number is rejected. */
+            readonly rate: string;
+        };
+        readonly FinanceApproval: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+        };
+        readonly FinanceExchangeRateChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly action: "proposed" | "revised" | "approved";
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["FinanceExchangeRate"] | null;
+            readonly after: components["schemas"]["FinanceExchangeRate"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceExchangeRateHistoryPage: {
+            readonly data: readonly components["schemas"]["FinanceExchangeRateChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceEntryLine: {
+            readonly account: {
+                readonly role: string | null;
+                readonly code: string | null;
+                readonly name: string;
+            };
+            readonly label: string;
+            /** @description Pesos. */
+            readonly debit: string;
+            /** @description Pesos. */
+            readonly credit: string;
+            /** @description Currency of the entry. Negative on the credit side. */
+            readonly amount: string;
+        };
+        readonly FinanceEntry: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            readonly journal: string;
+            readonly branch_id: string | null;
+            /** Format: date */
+            readonly entry_date: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Approved rate of the entry date. Null for an entry in pesos. */
+            readonly rate_id: components["schemas"]["Uuid"] | null;
+            readonly rate: string | null;
+            readonly description: string;
+            readonly lines: readonly components["schemas"]["FinanceEntryLine"][];
+        };
+        readonly FinanceEntryResponse: {
+            readonly data: components["schemas"]["FinanceEntry"];
+        };
+        readonly FinanceEntryPage: {
+            readonly data: readonly components["schemas"]["FinanceEntry"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
         readonly ExcursionSeasonInput: {
             /**
              * Format: date
@@ -5143,6 +5395,252 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listFinanceExchangeRates: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day included. */
+                readonly from?: string;
+                /** @description Last day included. */
+                readonly to?: string;
+                /** @description Filter by status. */
+                readonly status?: "proposed" | "approved";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Daily rates */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRatePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly proposeFinanceExchangeRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceExchangeRateCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Proposed rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceExchangeRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Daily rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseFinanceExchangeRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceExchangeRateRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Corrected rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly approveFinanceExchangeRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceApproval"];
+            };
+        };
+        readonly responses: {
+            /** @description Approved rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceExchangeRateHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Rate changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExchangeRateHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceEntries: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day included. */
+                readonly from?: string;
+                /** @description Last day included. */
+                readonly to?: string;
+                /** @description Filter by journal role. */
+                readonly journal?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Posted entries */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceEntryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceEntry: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Posted entry */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceEntryResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listExcursions: {
         readonly parameters: {
             readonly query?: {

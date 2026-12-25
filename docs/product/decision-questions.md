@@ -87,12 +87,12 @@ No queda una decisión P0 abierta. El inicio de funcionalidad continúa condicio
 Estas preguntas complementan las decisiones P0 sobre alcance contable, e-CF, roles y monedas; no las sustituyen.
 
 - **F1.** ¿Qué tipos de comprobante utiliza Alcega hoy y quién determina cuál corresponde en cada caso?
-- **F2.** ¿Las agencias se facturan por reserva, por corte quincenal/mensual o mediante varias políticas configurables?
-- **F3.** ¿Cada contrato factura al confirmar, antes del servicio, al completar o en una fecha de corte?
-- **F4.** ¿Cómo se fija, aprueba y congela la tasa DOP/USD para facturas, pagos y costos?
+- **F2. Resuelta.** Cada agencia se factura por quincena, con una sola factura que agrupa sus servicios: del 1 al 15 y del 16 al último día del mes. Un servicio entra por la fecha en que se presta, en `America/Santo_Domingo`. Además, si la agencia lo pide, se facturan servicios elegidos a mano. Un servicio nunca se factura dos veces.
+- **F3. Resuelta.** Una reserva se puede facturar desde que está confirmada. Siempre emite una persona; nada se emite solo.
+- **F4. Resuelta.** Finanzas aprueba una tasa DOP/USD por día. La factura conserva la de su fecha.
 - **F5.** ¿Qué términos, límites, exposición y bloqueos de crédito existen por agencia?
-- **F6.** ¿Qué bancos, cajas, sucursales, pasarelas y medios de pago deben entrar al MVP?
-- **F7.** ¿Qué operaciones y montos requieren segunda aprobación para facturas, notas, pagos, reembolsos, gastos y reaperturas?
+- **F6. Resuelta.** Por sucursal, una caja en pesos y otra en dólares, más los bancos. El registro es manual y sin pasarela.
+- **F7. Resuelta.** Las notas de crédito, las anulaciones (reversos) y la reapertura de un mes cerrado necesitan la aprobación de una segunda persona, distinta de quien las solicita.
 - **F8.** ¿Qué documentos y evidencias exige Alcega para aprobar el costo y pago de un proveedor?
 - **F9.** ¿Qué parte de la nómina debe calcular Apollo y qué parte llega desde RR. HH., TSS u otro sistema?
 - **F10.** ¿Cómo se reparte el costo real de una misión compartida entre las reservas que la componen?
@@ -102,8 +102,12 @@ Estas preguntas complementan las decisiones P0 sobre alcance contable, e-CF, rol
 - **F14.** ¿Qué frecuencia, horizonte y escenarios necesita Gerencia para el pronóstico de caja?
 - **F15.** ¿Qué reportes financieros se entregan hoy, a quién, con qué frecuencia y en qué formato?
 - **F16.** ¿Qué saldos, facturas abiertas, pagos no aplicados, créditos, proveedores y bancos deben migrarse?
-- **F17.** ¿Cómo se operará el paralelo con Travel Easy sin emitir, cobrar o pagar dos veces?
+- **F17. Resuelta.** Travel Easy sigue siendo el sistema oficial. Lo que emite Apollo es interno, sin valor fiscal, y se compara a diario con Travel Easy.
 - **F18.** ¿Qué proveedor/modalidad de e-CF utiliza Alcega y cuál es su estado actual de certificación como emisor electrónico?
+
+Las respuestas marcadas como resueltas son decisiones del propietario del 2026-12-24.
+
+**ITBIS (provisional).** Por ahora todos los servicios se registran como exentos. El contador no lo ha confirmado y se podrá aplicar ITBIS más adelante: ningún modelo debe suponer que la base y el total son iguales ni fijar un porcentaje en el código.
 
 ## P2 — Producto comercial
 

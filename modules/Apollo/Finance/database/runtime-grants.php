@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Privileges of the runtime role over the ledger. Nothing here can delete, and the records that prove an operation
+ * are append-only. `apollo:finance:provision` needs the owner of the schema.
+ */
+return [
+    'SELECT ON TABLE public.apollo_finance_books, public.apollo_finance_accounts, public.apollo_finance_journals',
+    'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries',
+    'SELECT, INSERT, UPDATE (rate, status, revision) ON TABLE public.apollo_finance_exchange_rates',
+    'SELECT ON TABLE public.accounts_accounts, public.accounts_account_companies, public.accounts_journals, public.accounts_partial_reconciles, public.accounts_account_payments, public.settings',
+    'SELECT, INSERT, UPDATE ON TABLE public.accounts_account_moves, public.accounts_account_move_lines, public.sequences',
+    'USAGE, SELECT ON SEQUENCE public.accounts_account_moves_id_seq, public.accounts_account_move_lines_id_seq, public.sequences_id_seq',
+    // AureusERP writes its own activity note on every entry, and a denied read there aborts the whole transaction.
+    'SELECT ON TABLE public.accounts_fiscal_positions, public.accounts_payment_terms, public.accounts_cash_roundings, public.accounts_taxes, public.accounts_accounts_move_line_taxes, public.partners_bank_accounts',
+    'SELECT, INSERT ON TABLE public.chatter_messages',
+    'USAGE, SELECT ON SEQUENCE public.chatter_messages_id_seq',
+];

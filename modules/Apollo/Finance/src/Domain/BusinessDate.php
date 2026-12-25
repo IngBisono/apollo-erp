@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Finance\Domain;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+
+/** The accounting day in America/Santo_Domingo, whatever the zone of the original instant. */
+final readonly class BusinessDate
+{
+    public const TIMEZONE = 'America/Santo_Domingo';
+
+    private function __construct(public string $value) {}
+
+    public static function on(string $date): self
+    {
+        $parsed = preg_match('/^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$/D', $date) === 1
+            ? DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC')) : false;
+        if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+            throw new InvalidArgumentException('Invalid business date.');
+        }
+
+        return new self($date);
+    }
+
+    public static function at(DateTimeImmutable $instant): self
+    {
+        return self::on($instant->setTimezone(new DateTimeZone(self::TIMEZONE))->format('Y-m-d'));
+    }
+
+    public function year(): string
+    {
+        return substr($this->value, 0, 4);
+    }
+}

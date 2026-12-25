@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Finance\Interfaces;
+
+use Apollo\Finance\Application\FinanceConflict;
+use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\FinanceOperation;
+use Apollo\Finance\Application\OperationLog;
+use Apollo\Finance\Domain\FinanceText;
+use Apollo\Identity\Contracts\AccessDenied;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use InvalidArgumentException;
+use JsonException;
+use stdClass;
+
+trait HandlesFinanceRequests
+{
+    /** @param bool $creates A new record has no revision yet. */
+    private function command(Request $request, array $rules, bool $creates = false): array
+    {
+        if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > 4096) {
+            throw new InvalidArgumentException('A JSON command is required.');
+        }
+        $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
+        if (! $body instanceof stdClass) {
+            throw new InvalidArgumentException('Invalid command body.');
+        }
+
+        return $this->validate((array) $body, [
+            'operation_id'      => ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'],
+            'expected_revision' => ['required', 'integer:strict', $creates ? 'in:0' : 'between:1,'.FinanceOperation::MAX_REVISION],
+            ...$rules,
+        ]);
+    }
+
+    private function query(Request $request, array $rules): array
+    {
+        if ($request->getContent() !== '') {
+            throw new InvalidArgumentException('A read request cannot contain a body.');
+        }
+
+        return $this->validate($request->query(), $rules);
+    }
+
+    private function validate(array $input, array $rules): array
+    {
+        if (array_diff_key($input, $rules) !== []) {
+            throw new InvalidArgumentException('Unknown fields.');
+        }
+
+        return Validator::make($input, $rules)->validate();
+    }
+
+    private function pageRules(): array
+    {
+        return ['page' => ['sometimes', 'required', 'string', 'regex:/^[1-9][0-9]{0,3}$/D', 'numeric', 'max:'.OperationLog::MAX_PAGE]];
+    }
+
+    private function dateRangeRules(): array
+    {
+        return array_fill_keys(['from', 'to'], ['sometimes', ...$this->dateRules()]);
+    }
+
+    private function dateRules(): array
+    {
+        return ['required', 'string', 'date_format:Y-m-d', 'regex:/^[2-9]/'];
+    }
+
+    private function respond(callable $operation): JsonResponse
+    {
+        try {
+            return response()->json($operation());
+        } catch (AccessDenied) {
+            return response()->json(['error' => ['code' => 'access_denied']], 403);
+        } catch (FinanceNotFound) {
+            return response()->json(['error' => ['code' => 'not_found']], 404);
+        } catch (FinanceConflict) {
+            return response()->json(['error' => ['code' => 'conflict']], 409);
+        } catch (InvalidArgumentException|JsonException) {
+            return response()->json(['error' => ['code' => 'validation_failed']], 422);
+        }
+    }
+}
