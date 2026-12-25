@@ -237,6 +237,8 @@ export function sampleVoucher(
           scheduled_at: "2027-01-15T14:30:00-04:00",
           flight: "XX 100",
           flight_departure_at: null,
+          lead_name: null,
+          passengers: null,
         },
       ],
     };

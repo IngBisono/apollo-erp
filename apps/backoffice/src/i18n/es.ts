@@ -183,6 +183,7 @@ export const es = {
     eyebrow: "CONFIGURACIÓN / CATÁLOGO",
     heading: "Catálogo operativo",
     subtitle: "Zonas, lugares, agencias y proveedores operativos para traslados y excursiones.",
+    subtitleWithoutSuppliers: "Zonas, lugares y agencias para traslados y excursiones.",
     tabsLabel: "Apartados del catálogo",
     readOnlyNotice:
       "Tu perfil tiene acceso de solo lectura al catálogo. Para crear o modificar registros se requiere el permiso de gestión de configuración.",
@@ -2021,8 +2022,19 @@ export const es = {
       phone: "Teléfono",
       email: "Correo",
       passengers: "Pasajeros",
+      /** Without zeros: «2 adultos · 1 niño». */
       passengersSummary: (adults: number, children: number, infants: number) =>
-        `${adults} Adulto · ${children} Niño · ${infants} Infante`,
+        (
+          [
+            [adults, "adulto"],
+            [children, "niño"],
+            [infants, "infante"],
+          ] as const
+        )
+          .filter(([count]) => count > 0)
+          .map(([count, name]) => `${count} ${name}${count === 1 ? "" : "s"}`)
+          .join(" · "),
+      lead: "Encargado",
       languages: "Idiomas",
       members: "Miembros",
       bookedThrough: "Reserva vía",

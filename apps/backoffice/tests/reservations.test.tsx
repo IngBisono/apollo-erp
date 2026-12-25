@@ -348,6 +348,8 @@ const sampleVoucher: ReservationVoucher = {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
       flight_departure_at: null,
+      lead_name: null,
+      passengers: null,
     },
   ],
 };
@@ -2656,7 +2658,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
       [es.reservations.voucher.email, "elena@example.invalid"],
       [es.reservations.voucher.languages, "Español"],
       [es.reservations.voucher.members, "Marco Navarro, Lucas Navarro"],
-      [es.reservations.voucher.passengers, "2 Adulto · 1 Niño · 0 Infante"],
+      [es.reservations.voucher.passengers, "2 adultos · 1 niño"],
     ])
       expect(within(voucherSection).getByText(label).nextElementSibling?.textContent).toBe(value);
     expect(within(voucherSection).getByText(/Por: Usuario Sintético/)).toBeTruthy();
@@ -3652,7 +3654,9 @@ describe("Review points 1 to 10 on #203", () => {
     await queryClient.refetchQueries({
       queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
     });
-    expect(await screen.findByText(es.reservations.notFoundTitle)).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: es.reservations.notFoundTitle }),
+    ).toBeTruthy();
   });
 
   it("shows single-field 409 conflict diffs for phone-only change, contact-only change, and full comparison fields", async () => {
@@ -3934,6 +3938,8 @@ describe("Review points 1 to 10 on #203", () => {
         scheduled_at: routeItem.scheduled_at,
         flight: routeItem.flight,
         flight_departure_at: routeItem.flight_departure_at,
+        lead_name: null,
+        passengers: null,
       })),
     };
 
@@ -4406,6 +4412,66 @@ describe("Review points 1 to 10 on #203", () => {
     }
   });
 
+  it("names the page when the reservation to edit does not exist", async () => {
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi
+          .fn()
+          .mockRejectedValue(new ApiRequestError(404, "not_found", "Recurso no encontrado.")),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: es.reservations.notFoundTitle }),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ["nothing", null, null, []],
+    ["the person in charge", "Luis Ruta", null, ["Encargado: Luis Ruta"]],
+    [
+      "the passengers",
+      null,
+      { adults: 1, children: 2, infants: 1 },
+      ["Pasajeros: 1 adulto · 2 niños · 1 infante"],
+    ],
+    [
+      "both",
+      "Luis Ruta",
+      { adults: 3, children: 0, infants: 0 },
+      ["Encargado: Luis Ruta", "Pasajeros: 3 adultos"],
+    ],
+  ] as const)(
+    "prints on a voucher route what it changes: %s",
+    (_case, lead_name, passengers, expected) => {
+      render(
+        <ReservationVoucherPreview
+          voucher={{
+            ...sampleVoucher,
+            routes: [{ ...sampleVoucher.routes[0], lead_name, passengers }],
+          }}
+        />,
+      );
+      const rows = [...document.querySelectorAll(".voucher-route-card dl > div")].map(
+        (row) => `${row.querySelector("dt")?.textContent}: ${row.querySelector("dd")?.textContent}`,
+      );
+      expect(rows.slice(2)).toEqual(expected);
+    },
+  );
+
   it("renders both route cards cleanly in ReservationVoucherPreview when two routes share identical time, mode and places", () => {
     const identicalRoute = {
       kind: "arrival" as const,
@@ -4417,6 +4483,8 @@ describe("Review points 1 to 10 on #203", () => {
       scheduled_at: "2026-12-20T14:30:00-04:00",
       flight: "AA 1042",
       flight_departure_at: null,
+      lead_name: null,
+      passengers: null,
     };
     const errorSpy = vi.spyOn(console, "error");
     try {
