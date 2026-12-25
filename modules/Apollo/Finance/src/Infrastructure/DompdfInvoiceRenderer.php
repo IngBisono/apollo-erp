@@ -36,6 +36,10 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
         .totals { width: 46%; margin: 10pt 0 0 54%; page-break-inside: avoid; }
         .totals td { padding: 0 0 4pt; }
         .totals .total td { padding-top: 5pt; border-top: 1pt solid #9aa5b1; font-size: 11pt; font-weight: bold; }
+        .corrects { margin-top: 5pt; }
+        .credit { margin-top: 10pt; page-break-inside: avoid; }
+        .voided { position: fixed; top: -21pt; left: 0; right: 0; color: #9b1c1c; font-size: 9.5pt; font-weight: bold; text-align: center; }
+        .stamp { position: fixed; top: 270pt; left: 0; right: 0; color: #f7dcdc; font-size: 92pt; font-weight: bold; line-height: 1; text-align: center; transform: rotate(-35deg); z-index: -1; }
         .notice { margin-top: 14pt; padding: 6pt 8pt; border: 0.75pt solid #9aa5b1; text-align: center; font-weight: bold; page-break-inside: avoid; }
         .foot { position: fixed; bottom: -34pt; left: 0; right: 0; border-top: 0.75pt solid #cbd2d9; padding-top: 4pt; color: #52606d; font-size: 7pt; text-align: center; }
         CSS;
@@ -49,7 +53,7 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
 
     public function render(array $document, ?string $logo): string
     {
-        return $this->printer->print($this->html($document, $logo), 'Factura '.$document['number']);
+        return $this->printer->print($this->html($document, $logo), $document['title'].' '.$document['number']);
     }
 
     /** @param array<string, mixed> $document */
@@ -57,22 +61,46 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
     {
         $company = $document['company'];
         $fortnight = $document['fortnight'];
+        $corrects = $document['corrects'];
+        $credit = $document['credit'];
 
         $header = '<table class="head"><tr><td>'
             .($logo === null ? '' : '<img alt="'.self::e($company['trade_name']).'" src="data:image/png;base64,'.base64_encode($logo).'">')
             .'</td><td class="right text"><div class="trade">'.self::e($company['trade_name']).'</div><div>'.self::e($company['legal_name'])
             .'</div><div>RNC: '.self::e($company['tax_id']).'</div></td></tr></table>'
-            .'<table><tr><td><h1>Factura</h1><div class="number">'.self::e($document['number']).'</div></td><td class="right"><div>Fecha: '
-            .PdfPrinter::date($document['invoice_date']).'</div>'
+            .'<table><tr><td><h1>'.self::e($document['title']).'</h1><div class="number">'.self::e($document['number']).'</div></td><td class="right"><div>Fecha: '
+            .PdfPrinter::date($document['date']).'</div>'
             .($fortnight === null ? '' : '<div>Quincena: '.PdfPrinter::date($fortnight['from']).' al '.PdfPrinter::date($fortnight['to']).'</div>')
             .'<div>Moneda: '.self::e($document['currency']).'</div></td></tr></table>'
-            .'<div class="customer text"><span class="label">Cliente</span><span class="value">'.self::e($document['customer_name']).'</span></div>';
+            .'<div class="customer text"><span class="label">Cliente</span><span class="value">'.self::e($document['customer_name']).'</span>'
+            .($corrects === null ? '' : '<span class="label corrects">Factura que corrige</span><span class="value">'.self::e($corrects['number']).' del '.PdfPrinter::date($corrects['date']).'</span>')
+            .'</div>';
 
-        return '<!DOCTYPE html><html lang="'.PdfPrinter::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e('Factura '.$document['number'])
+        return '<!DOCTYPE html><html lang="'.PdfPrinter::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e($document['title'].' '.$document['number'])
             .'</title><style>'.self::CSS.'</style></head><body><div class="foot text">'
             .self::e(implode(' · ', array_filter([$company['address'], $company['phone'], $company['email'], $company['website']])))
-            .'</div>'.$header.$this->lines($document['lines']).$this->totals($document)
+            .'</div>'.($credit !== null && $credit['voided'] ? $this->voided($credit['notes']) : '')
+            .$header.$this->lines($document['lines']).$this->totals($document).($credit === null ? '' : $this->credit($credit, $document['currency']))
             .'<div class="notice text">'.self::e($document['notice']).'</div></body></html>';
+    }
+
+    /** On every page. The last note is the one that left nothing to charge. @param non-empty-list<array{number: string, date: string}> $notes */
+    private function voided(array $notes): string
+    {
+        return '<div class="stamp">ANULADA</div><div class="voided">ANULADA por la nota de crédito '.self::note($notes[array_key_last($notes)]).'</div>';
+    }
+
+    /** @param array{notes: list<array{number: string, date: string}>, amount: string} $credit */
+    private function credit(array $credit, string $currency): string
+    {
+        return '<div class="credit text">'.(count($credit['notes']) === 1 ? 'Nota de crédito: ' : 'Notas de crédito: ').implode('; ', array_map(self::note(...), $credit['notes']))
+            .'. Importe acreditado: '.self::e(self::money($credit['amount'], $currency)).'.</div>';
+    }
+
+    /** @param array{number: string, date: string} $note */
+    private static function note(array $note): string
+    {
+        return self::e($note['number']).' del '.PdfPrinter::date($note['date']);
     }
 
     /** @param list<array<string, mixed>> $lines */

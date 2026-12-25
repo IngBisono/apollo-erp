@@ -1061,6 +1061,9 @@ route('get', creditPath + '/{id}', async local => {
 route('get', invoicePath + '/{id}', async local => {
   expect(await admin(local, 'get', `${invoicePath}/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${invoicePath}/${absent.membership}`));
+route('post', creditPath + '/{id}/pdf', async local => {
+  expect(await admin(local, 'post', `${creditPath}/${absent.membership}/pdf`, { operation_id: randomUUID() }), 404, 'not_found');
+}, foreignActor('post', `${creditPath}/${absent.membership}/pdf`, () => ({ operation_id: randomUUID() })), { changesState: false });
 route('post', invoicePath + '/{id}/pdf', async local => {
   expect(await admin(local, 'post', `${invoicePath}/${absent.membership}/pdf`, { operation_id: randomUUID() }), 404, 'not_found');
 }, foreignActor('post', `${invoicePath}/${absent.membership}/pdf`, () => ({ operation_id: randomUUID() })), { changesState: false });

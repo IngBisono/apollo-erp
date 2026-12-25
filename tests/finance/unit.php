@@ -182,12 +182,12 @@ $invoice = static fn (array $changes = []): array => [
     'currency'  => 'USD', 'rate' => '60.50000000', 'invoice_date' => '2026-02-28', 'fortnight_start' => '2026-02-16', 'base_amount' => '1234.50', 'tax_amount' => '0.00', 'total_amount' => '1234.50',
     'notice'    => InvoiceDraft::NOTICE, 'issued_by_user_id' => 1, 'issued_by_name' => 'SECRETO-EMISOR', 'lines' => [$line(1, ['agency_reference' => 'AG-77'])], ...$changes];
 $document = InvoiceDocument::of($invoice(), $company);
-check(array_keys($document) === ['company', 'number', 'invoice_date', 'fortnight', 'customer_name', 'currency', 'lines', 'base_amount', 'tax_amount', 'total_amount', 'rate', 'total_pesos', 'notice']
+check(array_keys($document) === ['title', 'company', 'number', 'date', 'corrects', 'fortnight', 'customer_name', 'currency', 'lines', 'base_amount', 'tax_amount', 'total_amount', 'rate', 'total_pesos', 'credit', 'notice']
     && array_keys($document['lines'][0]) === ['reservation_code', 'agency_reference', 'holder_name', 'service_date', 'description', 'quantity', 'amount'], 'Exact fields of the document');
 check($document['fortnight'] === ['from' => '2026-02-16', 'to' => '2026-02-28'] && $document['tax_amount'] === null && $document['total_pesos'] === '74687.25', 'Fortnight, exempt tax and pesos at the saved rate');
 $renderer = new DompdfInvoiceRenderer(new PdfPrinter(sys_get_temp_dir()));
 $plain = static fn (string $text): string => (string) preg_replace('/\s+/u', '', $text);
-$print = static fn (array $changes = []): array => pdfPages($renderer->render(InvoiceDocument::of($invoice($changes), $company), null));
+$print = static fn (array $changes = [], array $notes = []): array => pdfPages($renderer->render(InvoiceDocument::of($invoice($changes), $company, $notes), null));
 $pages = $print();
 check(count($pages) === 1, 'A short invoice is one page');
 foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-0100', 'VEN/2026/00007', 'Fecha: 28 feb 2026', 'Quincena: 16 feb 2026 al 28 feb 2026', 'Moneda: USD', 'Agencia & Cía', 'R-000001', 'AG-77',
@@ -195,6 +195,7 @@ foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-01
     check(str_contains($plain($pages[0]), $plain($text)), 'The invoice prints: '.$text);
 }
 check(! str_contains($pages[0], 'SECRETO'), 'Neither supplier, cost, internal notes, branch nor ids');
+check(preg_match('/ANULADA|crédito|corrige/ui', $pages[0]) === 0, 'An invoice without notes says nothing about them');
 $local = $plain($print(['currency' => 'DOP', 'rate' => null, 'fortnight_start' => null, 'total_amount' => '9999999999.99', 'lines' => [$line(1)]])[0]);
 check(str_contains($local, $plain('Total RD$ 9,999,999,999.99')) && ! preg_match('/Quincena|Tasa|Equivalente/', $local), 'Pesos have no rate and a direct sale has no fortnight');
 check(str_contains($plain($print(['rate' => '58.98765432'])[0]), $plain('RD$ 58.98765432 por USD')), 'The rate keeps its decimals');
@@ -212,5 +213,40 @@ foreach ($pages as $index => $page) {
     check($starts[1] === $ends[1], 'No row is split');
 }
 check(preg_match_all('/R-\d{6}/', implode($pages)) === 60, 'Every line once');
+
+// Credited in part: one line with the notes and their amount. The total of the invoice stays.
+$credit = static fn (string $number, string $date, string $amount): array => ['number' => $number, 'note_date' => $date, 'total_amount' => $amount];
+$partly = [$credit('NCR/2026/00001', '2026-03-01', '200.00'), $credit('NCR/2026/00002', '2026-03-02', '34.50')];
+$text = $plain(implode($print([], $partly)));
+foreach (['Notas de crédito: NCR/2026/00001 del 1 mar 2026; NCR/2026/00002 del 2 mar 2026. Importe acreditado: 234.50 USD.', 'Total 1,234.50 USD', 'Equivalente en pesos RD$ 74,687.25'] as $expected) {
+    check(str_contains($text, $plain($expected)), 'A credited invoice prints: '.$expected);
+}
+check(! str_contains($text, 'ANULADA'), 'Credited in part is not voided');
+
+// Voided: every page says it, with the note that left nothing to charge.
+$voided = [...$partly, $credit('NCR/2026/00003', '2026-03-05', '1000.00')];
+$long = ['lines' => array_map(static fn (int $n): array => $line($n), range(1, 60))];
+$pages = $print($long, $voided);
+check(count($pages) >= 2, 'Several voided pages');
+foreach ($pages as $index => $page) {
+    check(str_contains($plain($page), $plain('ANULADA por la nota de crédito NCR/2026/00003 del 5 mar 2026')) && substr_count($page, 'ANULADA') === 2, 'Voided page '.($index + 1));
+}
+check(str_contains($plain((string) end($pages)), $plain('Total 1,234.50 USD')) && str_contains($plain(implode($pages)), $plain('Importe acreditado: 1,234.50 USD.')), 'The original total stays');
+
+// A credit note takes the same drawing. The reason and whoever asked or decided stay out.
+$note = static fn (array $changes = []): array => [...array_diff_key($invoice(), ['fortnight_start' => true]), 'number' => 'NCR/2026/00001', 'note_date' => '2026-03-01',
+    'invoice_number'                                                                                                    => 'VEN/2026/00007', 'invoice_date' => '2026-02-28', 'reason' => 'SECRETO-MOTIVO', 'requested_by_name' => 'SECRETO-SOLICITANTE', 'decided_by_name' => 'SECRETO-APROBADOR', 'obstacles' => [], ...$changes];
+$document = InvoiceDocument::ofNote($note(), $company);
+check(array_keys($document) === array_keys(InvoiceDocument::of($invoice(), $company)) && $document['credit'] === null && $document['corrects'] === ['number' => 'VEN/2026/00007', 'date' => '2026-02-28'], 'Exact fields of the note');
+$pages = pdfPages($renderer->render($document, null));
+$text = $plain(implode($pages));
+foreach (['Nota de crédito NCR/2026/00001', 'Fecha: 1 mar 2026', 'Factura que corrige VEN/2026/00007 del 28 feb 2026', 'Agencia & Cía', 'R-000001', 'AG-77', 'Íñigo Muñoz <script>', 'Traslado: Aeropuerto → Hotel',
+    'Base 1,234.50 USD', 'Impuesto Exento', 'Total 1,234.50 USD', 'RD$ 60.50 por USD', 'Equivalente en pesos RD$ 74,687.25', InvoiceDraft::NOTICE] as $expected) {
+    check(str_contains($text, $plain($expected)), 'The note prints: '.$expected);
+}
+check(count($pages) === 1 && preg_match('/SECRETO|Quincena|ANULADA/', $text) === 0, 'Neither supplier, cost, reason, people nor ids');
+$local = $plain(implode(pdfPages($renderer->render(InvoiceDocument::ofNote($note(['currency' => 'DOP', 'rate' => null]), $company), null))));
+check(str_contains($local, $plain('Total RD$ 1,234.50')) && ! preg_match('/Tasa|Equivalente/', $local), 'A note in pesos has no rate');
+check(InvoiceDocument::filename('nota-de-credito', 'NCR/2026/00001') === 'nota-de-credito-NCR-2026-00001.pdf', 'File name of the note');
 
 echo "Apollo finance domain verified\n";
