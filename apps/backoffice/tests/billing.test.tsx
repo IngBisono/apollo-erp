@@ -315,7 +315,11 @@ describe("preview and issue", () => {
       no_show_ids: [fortnightServices[2].service_id],
       expected_revision: 0,
     });
-    expect(backend.state.invoices).toHaveLength(1);
+    expect(backend.state.invoices).toHaveLength(3);
+
+    expect(within(done).getByRole("link", { name: copy.issued.see }).getAttribute("href")).toBe(
+      `/app/finanzas/facturas/${backend.state.invoices[0].id}`,
+    );
 
     await press(done, copy.issued.more);
     await within(await services()).findByText("R-0005");
@@ -336,7 +340,7 @@ describe("preview and issue", () => {
     expect(
       await screen.findByText(copy.preview.totalChanged("175.40 USD", "195.40 USD")),
     ).toBeTruthy();
-    expect(backend.state.invoices).toHaveLength(0);
+    expect(backend.state.invoices).toHaveLength(2);
     await confirm();
     expect(await region(copy.issued.title)).toBeTruthy();
   });

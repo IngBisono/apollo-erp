@@ -1,16 +1,26 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { BookOpenText, CalendarRange, ClipboardCheck, DollarSign, ReceiptText } from "lucide-react";
+import {
+  BookOpenText,
+  CalendarRange,
+  ClipboardCheck,
+  DollarSign,
+  FileDiff,
+  Files,
+  ReceiptText,
+} from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
   type RefObject,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { Membership } from "../../api/identity-response";
+import { createPartiesApi, loadAgenciesDirectory } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesController } from "../../app/unsaved-changes";
@@ -30,6 +40,8 @@ const views = [
   { id: "periods", to: "/app/finanzas/meses", icon: CalendarRange },
   { id: "approvals", to: "/app/finanzas/aprobaciones", icon: ClipboardCheck },
   { id: "billing", to: "/app/finanzas/por-facturar", icon: ReceiptText },
+  { id: "invoices", to: "/app/finanzas/facturas", icon: Files },
+  { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 
@@ -277,6 +289,31 @@ export function FinanceDateRange({
       />
     </>
   );
+}
+
+/** Every agency as options of a filter, with the selected one even when it could not be read. */
+export function useAgencyOptions(
+  membership: Membership,
+  selected: string | undefined,
+  { selectedName, enabled = true }: { selectedName?: string | null; enabled?: boolean } = {},
+) {
+  const partiesApi = useMemo(() => createPartiesApi(), []);
+  const { data, isError } = useQuery({
+    queryKey: scopedQueryKey(membership, "finance-agencies"),
+    enabled,
+    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
+  });
+  const agencies = (data?.agencies ?? []).map((agency) => ({
+    value: agency.id,
+    label: agency.name ?? es.catalog.rates.directoryUnavailableName,
+  }));
+  const known = !selected || agencies.some((agency) => agency.value === selected);
+  return {
+    options: known
+      ? agencies
+      : [{ value: selected, label: selectedName ?? copy.filters.selectedAgency }, ...agencies],
+    notice: isError && <p className="help">{copy.filters.agenciesError}</p>,
+  };
 }
 
 const ROWS_PER_PAGE = 25;

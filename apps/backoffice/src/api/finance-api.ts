@@ -23,6 +23,9 @@ export type FinanceInvoiceRequest = Schemas["FinanceInvoicePreviewRequest"];
 export type FinanceInvoicePreview = Schemas["FinanceInvoicePreview"];
 export type FinanceInvoiceLine = Schemas["FinanceInvoiceLine"];
 export type FinanceInvoice = Schemas["FinanceInvoice"];
+export type FinanceInvoiceListItem = Schemas["FinanceInvoiceListItem"];
+export type FinanceInvoiceDetail = Schemas["FinanceInvoiceDetail"];
+export type FinanceInvoiceException = Schemas["FinanceInvoiceException"];
 
 export type FinanceRateFilter = {
   from?: string;
@@ -34,6 +37,13 @@ export type FinanceBillableFilter = {
   fortnight_start: string;
   agency_id?: string;
   customer?: "direct";
+  page?: number;
+};
+export type FinanceInvoiceFilter = {
+  from?: string;
+  to?: string;
+  agency_id?: string;
+  currency?: FinanceInvoice["currency"];
   page?: number;
 };
 export type FinanceEntryFilter = { from?: string; to?: string; journal?: string; page?: number };
@@ -298,6 +308,43 @@ export function createFinanceApi(
             signal,
           }),
         errors.write,
+      );
+    },
+
+    listInvoices(actor: Membership, filters: FinanceInvoiceFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceInvoicePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/invoices", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getInvoice(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceInvoiceDetail>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/invoices/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** Invoiced services whose reservation says something else today. */
+    listInvoiceExceptions(actor: Membership, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceInvoiceExceptionPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/invoices/exceptions", {
+            params: { header: requireMembershipHeader(actor), query: query({ page }) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
       );
     },
 
