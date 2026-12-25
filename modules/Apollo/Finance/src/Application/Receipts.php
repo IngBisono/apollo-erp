@@ -11,6 +11,7 @@ use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Reservations\Contracts\BillableServices;
 use InvalidArgumentException;
 
 /** Money received from customers. It waits as an advance until somebody applies it: nothing is applied on its own. */
@@ -24,6 +25,7 @@ final readonly class Receipts
         private PostEntry $ledger,
         private Approvals $approvals,
         private CustomerNames $customers,
+        private BillableServices $services,
         private ActorNames $actors,
         private FinanceClock $clock,
     ) {}
@@ -48,8 +50,27 @@ final readonly class Receipts
                 $this->store->save($actor->operatorId, ['id' => $operationId, 'entry_id' => $entry['id'], ...$draft->fields(), 'customer_name' => $name,
                     'registered_by_user_id'                  => $actor->userId, 'registered_at' => gmdate('c')]);
 
-                return [null, $this->store->find($actor->operatorId, null, $operationId) ?? throw new FinanceConflict];
+                $receipt = $this->store->find($actor->operatorId, null, $operationId) ?? throw new FinanceConflict;
+
+                // A new receipt has no reversal: only the detail talks about it.
+                return [null, array_diff_key($receipt, ['reversal' => true])];
             }, operatorWide: false);
+    }
+
+    /** @return list<array{branch_id: string}> Where the money can enter. */
+    public function branches(): array
+    {
+        $actor = $this->operations->reader();
+
+        return array_map(static fn (string $branch): array => ['branch_id' => $branch], $this->store->branches($actor->operatorId, $actor->branchId));
+    }
+
+    /** @return array{reservation_id: string, reservation_code: string, holder_name: string, branch_id: ?string} */
+    public function directSale(string $code): array
+    {
+        $actor = $this->operations->reader(self::WRITE);
+
+        return $this->services->directSale($actor->operatorId, $actor->branchId, $code) ?? throw new FinanceNotFound;
     }
 
     /** Only asks for it: another person decides. */

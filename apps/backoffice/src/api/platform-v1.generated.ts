@@ -355,6 +355,52 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/receipt-branches": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the branches that can receive money
+         * @description Requires finance.view. The ones with a cash box and a bank in every currency, by identifier. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceReceiptBranches"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/direct-sales": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Find the direct sale that a customer pays
+         * @description Requires finance.treasury. Exact reservation code, in any status: whatever it finds is accepted when registering a receipt. A missing code, one of an agency, of another branch or of another operator return the same 404. It never returns contact details.
+         */
+        readonly get: operations["findFinanceDirectSale"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/receipts": {
         readonly parameters: {
             readonly query?: never;
@@ -3562,6 +3608,36 @@ export interface components {
             readonly reference?: string;
         };
         readonly FinanceReceiptRequest: components["schemas"]["FinanceAgencyReceipt"] | components["schemas"]["FinanceHolderReceipt"];
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else. */
+        readonly FinanceReceiptConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_missing" | "period_not_open";
+                readonly message: string;
+            };
+        };
+        /** @description period_not_open: the month of the application is closed or was never opened. conflict: anything else. No rate is needed: the receipt and the invoice keep theirs. */
+        readonly FinanceApplicationConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "period_not_open";
+                readonly message: string;
+            };
+        };
+        readonly FinanceReceiptBranchesResponse: {
+            readonly data: readonly {
+                readonly branch_id: string;
+            }[];
+        };
+        readonly FinanceDirectSaleResponse: {
+            readonly data: {
+                readonly reservation_id: components["schemas"]["Uuid"];
+                readonly reservation_code: string;
+                readonly holder_name: string;
+                /** @description Branch of the reservation. Null when it has none. */
+                readonly branch_id: string | null;
+            };
+        };
         readonly FinanceReceipt: {
             readonly id: components["schemas"]["Uuid"];
             readonly number: string;
@@ -3593,7 +3669,6 @@ export interface components {
             readonly reference: string | null;
             readonly registered_by_user_id: number;
             readonly registered_at: components["schemas"]["UtcInstant"];
-            readonly reversal: null;
         };
         readonly FinanceReceiptResponse: {
             readonly data: components["schemas"]["FinanceReceipt"];
@@ -5642,6 +5717,14 @@ export interface components {
             readonly destination_zone_name: string | null;
             /** @description Flight departure of a departure route. scheduled_at is its pickup. */
             readonly flight_departure_at: components["schemas"]["ReservationBusinessInstant"] | null;
+            /** @description Person in charge of this route, only when different from the holder. */
+            readonly lead_name: string | null;
+            /** @description Passengers of this route, only when different from the reservation. */
+            readonly passengers: {
+                readonly adults: number;
+                readonly children: number;
+                readonly infants: number;
+            } | null;
         };
         readonly ReservationVoucher: components["schemas"]["TransferReservationVoucher"] | components["schemas"]["ExcursionReservationVoucher"];
         readonly TransferReservationVoucher: {
@@ -7588,6 +7671,57 @@ export interface operations {
             readonly default: components["responses"]["Failure"];
         };
     };
+    readonly listFinanceReceiptBranches: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Branches */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptBranchesResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly findFinanceDirectSale: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Reservation code. */
+                readonly code: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Direct sale */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDirectSaleResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listFinanceReceipts: {
         readonly parameters: {
             readonly query?: {
@@ -7658,6 +7792,15 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceReceiptResponse"];
+                };
+            };
+            /** @description Operation conflict, or a day that cannot be posted */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceReceiptConflict"];
                 };
             };
             readonly default: components["responses"]["Failure"];
@@ -7751,6 +7894,15 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceReceiptApplicationResponse"];
+                };
+            };
+            /** @description Operation conflict, or a month that cannot be posted */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApplicationConflict"];
                 };
             };
             readonly default: components["responses"]["Failure"];

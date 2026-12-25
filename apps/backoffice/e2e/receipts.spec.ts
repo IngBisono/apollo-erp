@@ -59,13 +59,13 @@ test("receipts: a direct sale by its code, and a lost answer that is checked", a
   await page.getByRole("button", { name: "Registrar cobro" }).click();
   const form = page.getByRole("region", { name: "Registrar un cobro" });
   await form.getByLabel("Quién paga").selectOption("holder");
-  await form.getByLabel("Código de la reserva").fill("R-999");
+  await form.getByLabel("Código de la reserva").fill("R-000999");
   await form.getByLabel("Código de la reserva").press("Enter");
   await expect(form.getByText(/^No encontramos una venta directa/)).toBeVisible();
   await inspect(page, "cobro-reserva-no-encontrada", false, WIDTHS);
-  await form.getByLabel("Código de la reserva").fill("R-103");
+  await form.getByLabel("Código de la reserva").fill("r-000103");
   await form.getByRole("button", { name: "Buscar reserva" }).press("Enter");
-  await expect(form.getByText(/^Reserva R-103, a nombre de/)).toBeVisible();
+  await expect(form.getByText(/^Reserva R-000103, a nombre de/)).toBeVisible();
   await form.getByLabel("Sucursal").selectOption("bav-02");
   await form.getByLabel("Medio").selectOption("cash");
   await form.getByLabel("Moneda").selectOption("DOP");

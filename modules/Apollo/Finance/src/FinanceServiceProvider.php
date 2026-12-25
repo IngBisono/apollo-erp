@@ -121,6 +121,8 @@ final class FinanceServiceProvider extends ServiceProvider
                 ->middleware('throttle:apollo-business-write');
             Route::post('/invoices/{id}/pdf', [InvoiceDocumentController::class, 'download'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
+            Route::get('/receipt-branches', [ReceiptController::class, 'branches']);
+            Route::get('/direct-sales', [ReceiptController::class, 'directSale']);
             Route::get('/receipts', [ReceiptController::class, 'index']);
             Route::post('/receipts', [ReceiptController::class, 'register'])->middleware('throttle:apollo-business-write');
             Route::get('/receipts/{id}', [ReceiptController::class, 'show'])->where('id', FinanceText::UUID);

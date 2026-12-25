@@ -178,7 +178,10 @@ describe("registering a receipt", () => {
     await press(editor, form.search);
     expect(await within(editor).findByText(form.saleNotFound)).toBeTruthy();
     await userEvent.clear(field(editor, form.code));
-    await userEvent.type(field(editor, form.code), `${directSale.reservation_code}{Enter}`);
+    await userEvent.type(
+      field(editor, form.code),
+      `${directSale.reservation_code.toLowerCase()}{Enter}`,
+    );
     expect(
       await within(editor).findByText(
         form.saleFound(directSale.reservation_code, directSale.holder_name),

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-Dz6ITluLnYuS6dMQ9dXLK9d3WbkfkiNulnpb/MJmPc0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-EIFbalYiUCtd+bKC2oDtGcrRGhZXpvlG5g9yy4wCPJo='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -394,6 +394,10 @@ form .actions {
 .state-title {
   font-weight: 600;
   margin-bottom: 4px;
+}
+h1.state-title {
+  margin-top: 0;
+  font-size: 22px;
 }
 .state-panel > button,
 .state-panel > .actions {
@@ -2487,6 +2491,8 @@ pre {
 <li><a href="#requestFinanceCreditNote"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes</a></li>
 <li><a href="#getFinanceCreditNote"><span class="api-method">GET</span> /api/apollo/v1/finance/credit-notes/{id}</a></li>
 <li><a href="#downloadFinanceCreditNote"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes/{id}/pdf</a></li>
+<li><a href="#listFinanceReceiptBranches"><span class="api-method">GET</span> /api/apollo/v1/finance/receipt-branches</a></li>
+<li><a href="#findFinanceDirectSale"><span class="api-method">GET</span> /api/apollo/v1/finance/direct-sales</a></li>
 <li><a href="#listFinanceReceipts"><span class="api-method">GET</span> /api/apollo/v1/finance/receipts</a></li>
 <li><a href="#registerFinanceReceipt"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts</a></li>
 <li><a href="#getFinanceReceipt"><span class="api-method">GET</span> /api/apollo/v1/finance/receipts/{id}</a></li>
@@ -3489,6 +3495,82 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="listFinanceReceiptBranches">
+<h2 id="listFinanceReceiptBranches" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/receipt-branches</h2>
+<p><code>listFinanceReceiptBranches</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. The ones with a cash box and a bank in every currency, by identifier. A member of one branch only sees its own.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceReceiptBranchesResponse">FinanceReceiptBranchesResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Branches&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReceiptBranchesResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="findFinanceDirectSale">
+<h2 id="findFinanceDirectSale" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/direct-sales</h2>
+<p><code>findFinanceDirectSale</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. Exact reservation code, in any status: whatever it finds is accepted when registering a receipt. A missing code, one of an agency, of another branch or of another operator return the same 404. It never returns contact details.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;code&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,14}$&quot;
+    },
+    &quot;description&quot;: &quot;Reservation code.&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceDirectSaleResponse">FinanceDirectSaleResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Direct sale&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDirectSaleResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listFinanceReceipts">
 <h2 id="listFinanceReceipts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/receipts</h2>
 <p><code>listFinanceReceipts</code> · Sesión autenticada</p>
@@ -3669,6 +3751,17 @@ pre {
     }
   }
 }</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-FinanceReceiptConflict">FinanceReceiptConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operation conflict, or a day that cannot be posted&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReceiptConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
 <details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
 <pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
@@ -3799,6 +3892,17 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceReceiptApplicationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-FinanceApplicationConflict">FinanceApplicationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operation conflict, or a month that cannot be posted&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApplicationConflict&quot;
       }
     }
   }
@@ -13941,6 +14045,145 @@ pre {
     }
   ]
 }</code></pre></details></div>
+<div id="schemas-FinanceReceiptConflict" tabindex="-1"><details><summary>FinanceReceiptConflict</summary>
+<pre tabindex="0" aria-label="FinanceReceiptConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;rate_missing&quot;,
+            &quot;period_not_open&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceApplicationConflict" tabindex="-1"><details><summary>FinanceApplicationConflict</summary>
+<pre tabindex="0" aria-label="FinanceApplicationConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;period_not_open: the month of the application is closed or was never opened. conflict: anything else. No rate is needed: the receipt and the invoice keep theirs.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;period_not_open&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceReceiptBranchesResponse" tabindex="-1"><details><summary>FinanceReceiptBranchesResponse</summary>
+<pre tabindex="0" aria-label="FinanceReceiptBranchesResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;branch_id&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;branch_id&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDirectSaleResponse" tabindex="-1"><details><summary>FinanceDirectSaleResponse</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceDirectSaleResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;reservation_id&quot;,
+        &quot;reservation_code&quot;,
+        &quot;holder_name&quot;,
+        &quot;branch_id&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;reservation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;reservation_code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        &quot;branch_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ],
+          &quot;description&quot;: &quot;Branch of the reservation. Null when it has none.&quot;
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-FinanceReceipt" tabindex="-1"><details><summary>FinanceReceipt</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="FinanceReceipt: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -13961,8 +14204,7 @@ pre {
     &quot;receipt_date&quot;,
     &quot;reference&quot;,
     &quot;registered_by_user_id&quot;,
-    &quot;registered_at&quot;,
-    &quot;reversal&quot;
+    &quot;registered_at&quot;
   ],
   &quot;properties&quot;: {
     &quot;id&quot;: {
@@ -14097,9 +14339,6 @@ pre {
     },
     &quot;registered_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
-    },
-    &quot;reversal&quot;: {
-      &quot;type&quot;: &quot;null&quot;
     }
   }
 }</code></pre></details></div>
@@ -26190,7 +26429,9 @@ pre {
     &quot;kind&quot;,
     &quot;origin_zone_name&quot;,
     &quot;destination_zone_name&quot;,
-    &quot;flight_departure_at&quot;
+    &quot;flight_departure_at&quot;,
+    &quot;lead_name&quot;,
+    &quot;passengers&quot;
   ],
   &quot;properties&quot;: {
     &quot;mode&quot;: {
@@ -26268,6 +26509,53 @@ pre {
         }
       ],
       &quot;description&quot;: &quot;Flight departure of a departure route. scheduled_at is its pickup.&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Person in charge of this route, only when different from the holder.&quot;
+    },
+    &quot;passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;adults&quot;,
+            &quot;children&quot;,
+            &quot;infants&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;adults&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            },
+            &quot;children&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            },
+            &quot;infants&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0,
+              &quot;maximum&quot;: 999
+            }
+          }
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers of this route, only when different from the reservation.&quot;
     }
   }
 }</code></pre></details></div>

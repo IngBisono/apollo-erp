@@ -318,7 +318,7 @@ export const pesoReceipt: FinanceReceipt = {
 /** The direct sale of `directInvoice`, found by its code. */
 export const directSale = {
   reservation_id: uuid("77777777", 103),
-  reservation_code: "R-103",
+  reservation_code: "R-000103",
   holder_name: "Clara Directa Sintética",
   branch_id: "puj-01",
 };
@@ -866,6 +866,9 @@ export function createFinanceBackend({
       });
     }
     if (resource === "direct-sales") {
+      if (!/^R-[0-9]{6,14}$/.test(url.searchParams.get("code") ?? "")) {
+        return failure(422, "validation_failed");
+      }
       return url.searchParams.get("code") === directSale.reservation_code
         ? reply({ data: directSale })
         : failure(404, "not_found");

@@ -24,12 +24,15 @@ import {
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
 import { createZoneDuplicateVerifier } from "./import/duplicate-verifiers";
+import { ZONE_CODE_RE } from "./import/import-schemas";
 
 type ZoneFormValues = {
   code: string;
   name: string;
   active: boolean;
 };
+
+const normalizeCode = (code: string) => code.trim().toUpperCase();
 
 const allowedZoneFields = new Set<keyof ZoneFormValues>(["code", "name", "active"]);
 
@@ -60,7 +63,7 @@ function ZoneEditorForm({
         return catalogApi.reviseZone(membership, csrfToken, editingZone.id, {
           operation_id: vars.operationId,
           expected_revision: editingZone.revision,
-          code: vars.values.code.trim(),
+          code: normalizeCode(vars.values.code),
           name: vars.values.name.trim(),
           active: vars.values.active,
         });
@@ -68,7 +71,7 @@ function ZoneEditorForm({
       return catalogApi.createZone(membership, csrfToken, {
         operation_id: vars.operationId,
         expected_revision: 0,
-        code: vars.values.code.trim(),
+        code: normalizeCode(vars.values.code),
         name: vars.values.name.trim(),
         active: vars.values.active,
       });
@@ -152,7 +155,13 @@ function ZoneEditorForm({
                 error={errors.code?.message}
                 maxLength={32}
                 autoCapitalize="characters"
-                {...register("code")}
+                {...register("code", {
+                  validate: (code) => {
+                    const { zoneCodeRequired, zoneCodeInvalid } = es.catalog.import.validation;
+                    if (!code.trim()) return zoneCodeRequired;
+                    return ZONE_CODE_RE.test(normalizeCode(code)) || zoneCodeInvalid;
+                  },
+                })}
               />
             </div>
             <div>
@@ -161,7 +170,9 @@ function ZoneEditorForm({
                 hint={es.catalog.zones.nameHint}
                 error={errors.name?.message}
                 maxLength={160}
-                {...register("name")}
+                {...register("name", {
+                  validate: (name) => name.trim() !== "" || es.catalog.parties.nameRequired,
+                })}
               />
             </div>
           </div>

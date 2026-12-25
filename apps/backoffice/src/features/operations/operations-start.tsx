@@ -150,37 +150,25 @@ export function useOperationStartCommand(options: {
           return;
         }
 
-        if (fresh.revision !== service.revision) {
-          void queryClient.invalidateQueries({
-            queryKey: scopedQueryKey(membership, "operations"),
-          });
-          setAlert({
-            kind: "invalid_transition",
-            serviceCode: formatOperationServiceCode(fresh),
-            message: es.operations.startServiceChangedNotice,
-            reloadedService: fresh,
-          });
-          return;
-        }
-
-        if (
-          fresh.execution_status !== "pending" ||
-          fresh.planning_status !== "assigned" ||
-          fresh.route_changed
-        ) {
-          void queryClient.invalidateQueries({
-            queryKey: scopedQueryKey(membership, "operations"),
-          });
-          setAlert({
-            kind: "invalid_transition",
-            serviceCode: formatOperationServiceCode(fresh),
-            message: fresh.route_changed
+        const blocked = fresh.closed
+          ? es.operations.startWithdrawn
+          : fresh.execution_status !== "pending"
+            ? es.operations.startNotPending
+            : fresh.route_changed
               ? es.operations.startBlockedRouteChanged
               : fresh.planning_status !== "assigned"
                 ? fresh.type === "excursion"
                   ? es.operations.startBlockedUnassignedExcursion
                   : es.operations.startBlockedUnassigned
-                : es.operations.dialogs.invalidTransitionDescription,
+                : null;
+        if (blocked || fresh.revision !== service.revision) {
+          void queryClient.invalidateQueries({
+            queryKey: scopedQueryKey(membership, "operations"),
+          });
+          setAlert({
+            kind: "invalid_transition",
+            serviceCode: formatOperationServiceCode(fresh),
+            message: blocked ?? es.operations.startServiceChangedNotice,
             reloadedService: fresh,
           });
           return;

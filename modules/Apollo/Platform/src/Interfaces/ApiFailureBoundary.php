@@ -40,6 +40,8 @@ final class ApiFailureBoundary
         'resource_overlap'        => 'El chofer o el vehículo tiene otro servicio cercano. Para continuar, acepta el solape e indica un motivo.',
         'route_not_linkable'      => 'La ruta no admite el enlace: su servicio ya está asignado, iniciado, retirado o enlazado.',
         'route_date_mismatch'     => 'La ruta y el servicio no previsto deben tener la misma fecha.',
+        'rate_missing'            => 'Ese día no tiene una tasa de cambio aprobada.',
+        'period_not_open'         => 'El mes contable de esa fecha no está abierto.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',

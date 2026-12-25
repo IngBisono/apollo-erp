@@ -89,7 +89,7 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
             ['Titular', $voucher['holder_name']],
             ['Teléfono', $voucher['holder_phone']],
             ['Correo', $voucher['holder_email']],
-            ['Pasajeros', "{$voucher['adults']} Adulto · {$voucher['children']} Niño · {$voucher['infants']} Infante"],
+            ['Pasajeros', self::passengers($voucher)],
             ['Idiomas', $voucher['language'] === null ? null : self::language($voucher['language'])],
             ['Miembros', $listed ? count($voucher['members']).' nombres, en la lista al final' : implode(', ', $voucher['members'])],
             ['Reserva vía', $voucher['agency_name']],
@@ -114,6 +114,12 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
                 $details[] = ['Fecha y hora de salida del vuelo', $route['flight_departure_at'] === null ? null : self::instant($route['flight_departure_at'])];
             }
             $details[] = ['Vuelo', $route['flight']];
+            if ($route['lead_name'] !== null) {
+                $details[] = ['Encargado', $route['lead_name']];
+            }
+            if ($route['passengers'] !== null) {
+                $details[] = ['Pasajeros', self::passengers($route['passengers'])];
+            }
             $place = static fn (string $end): string => '<td class="end text"><div class="place">'.self::e($route[$end.'_name'] ?? '—')
                 .'</div><div class="zone">'.self::e($route[$end.'_zone_name'] ?? '—').'</div></td>';
 
@@ -124,6 +130,19 @@ final readonly class DompdfVoucherRenderer implements VoucherRenderer
 
         // The heading travels with the first card so it is never left alone at the bottom of a page.
         return '<div class="section"><div class="whole"><h2>Rutas ('.count($routes).')</h2>'.array_shift($cards).'</div>'.implode('', $cards).'</div>';
+    }
+
+    /** @param array<string, mixed> $counts */
+    private static function passengers(array $counts): string
+    {
+        $parts = [];
+        foreach (['adults' => 'adulto', 'children' => 'niño', 'infants' => 'infante'] as $key => $name) {
+            if ($counts[$key] > 0) {
+                $parts[] = $counts[$key].' '.$name.($counts[$key] === 1 ? '' : 's');
+            }
+        }
+
+        return implode(' · ', $parts);
     }
 
     /** @param array<string, mixed> $excursion */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Finance\Interfaces;
 
 use Apollo\Finance\Application\Applications;
+use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\Receivables;
 use Apollo\Finance\Domain\EntryDraft;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,7 @@ final readonly class ReceivableController
             $input = $this->command($request, ['invoice_id' => $this->idRules(), 'amount' => ['required', 'string', 'max:20', 'not_in:0.00']], creates: true);
 
             return ['data' => $this->applications->apply($input['operation_id'], $id, $input['invoice_id'], $input['amount'])];
-        });
+        }, [FinanceConflict::PERIOD_NOT_OPEN]);
     }
 
     public function applications(Request $request): JsonResponse

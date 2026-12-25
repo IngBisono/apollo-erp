@@ -322,6 +322,33 @@ describe("ZonesSection", () => {
     expect(screen.getByText("Registro inicial creado")).toBeTruthy();
   });
 
+  it("points at the field that is wrong and accepts a code typed in lower case", async () => {
+    const api = makeMockCatalogApi();
+    renderWithRouterAndQuery(({ search, setSearch }) => (
+      <ZonesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await userEvent.click(await screen.findByRole("button", { name: "Nueva zona" }));
+    const code = screen.getByLabelText("Código");
+    await userEvent.type(code, "-puj");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(code.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByLabelText("Nombre").getAttribute("aria-invalid")).toBe("true");
+    expect(api.createZone).not.toHaveBeenCalled();
+
+    await userEvent.clear(code);
+    await userEvent.type(code, "puj-sur");
+    await userEvent.type(screen.getByLabelText("Nombre"), "Punta Cana Sur");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(api.createZone).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.createZone).mock.calls[0][2].code).toBe("PUJ-SUR");
+  });
+
   it("preserves typed changes on 409 conflict and reloads latest version on demand", async () => {
     const revisedOnServer: CatalogZone = { ...sampleZone, name: "Bávaro Norte v3", revision: 3 };
     const api = makeMockCatalogApi({
@@ -467,11 +494,11 @@ describe("ZonesSection", () => {
     ).toBeTruthy();
   });
 
-  function setupRealCatalogApp() {
+  function setupRealCatalogApp(other = readerMembership) {
     const identity: Identity = {
       user_id: 7,
       operator_id: "alcega-rd",
-      memberships: [adminMembership, readerMembership],
+      memberships: [adminMembership, other],
     };
     const sessionApi: SessionClient = {
       read: vi.fn().mockResolvedValue({ authenticated: true, csrf_token: "csrf-1" }),
@@ -485,9 +512,7 @@ describe("ZonesSection", () => {
         identity: vi.fn().mockResolvedValue(identity),
         context: vi
           .fn()
-          .mockImplementation(async (_id, id) =>
-            id === readerMembership.id ? readerMembership : adminMembership,
-          ),
+          .mockImplementation(async (_id, id) => (id === other.id ? other : adminMembership)),
         area: vi.fn(),
       },
       navigate,
@@ -497,10 +522,11 @@ describe("ZonesSection", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ data: [sampleZone], page: 1, has_more: false }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
+      vi.fn(async (input: RequestInfo | URL) =>
+        Response.json({
+          data: new Request(input).url.includes("/zones") ? [sampleZone] : [],
+          page: 1,
+          has_more: false,
         }),
       ),
     );
@@ -520,6 +546,21 @@ describe("ZonesSection", () => {
 
     return { authGateway, history, sessionApi, navigate };
   }
+
+  it("mentions suppliers only to a profile that can open them", async () => {
+    const { history } = setupRealCatalogApp({
+      ...readerMembership,
+      profile: "sales",
+      capabilities: ["sales.view"],
+    });
+    expect(await screen.findByText(/agencias y proveedores operativos/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Perfil"), readerMembership.id);
+    expect(
+      await screen.findByText("Zonas, lugares y agencias para traslados y excursiones."),
+    ).toBeTruthy();
+    expect(document.querySelector("main")?.textContent).not.toMatch(/proveedor/i);
+    history.destroy();
+  });
 
   it("Point 1: prompts ONCE and only once across section switch, sidebar link, history back, profile switch, and logout", async () => {
     const { history, sessionApi } = setupRealCatalogApp();

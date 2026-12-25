@@ -219,7 +219,8 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
   const obstacles = obstaclesQuery.data ?? [];
 
   const amount = readAmount(values.amount);
-  const code = values.code.trim();
+  // The server only knows the code as it is printed.
+  const code = values.code.trim().toUpperCase();
 
   async function searchSale() {
     clearErrors("code");

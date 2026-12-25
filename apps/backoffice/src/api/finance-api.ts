@@ -33,7 +33,7 @@ export type FinanceCreditNoteDetail = Schemas["FinanceCreditNoteDetail"];
 export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 
 export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
-export type FinanceDirectSale = Schemas["FinanceDirectSale"];
+export type FinanceDirectSale = Schemas["FinanceDirectSaleResponse"]["data"];
 
 export type FinanceReceiptFilter = {
   from?: string;
@@ -475,7 +475,7 @@ export function createFinanceApi(
 
     /** Branches with a cash box and a bank where this person may register. */
     listReceiptBranches(actor: Membership, signal?: AbortSignal) {
-      return data<readonly Schemas["FinanceReceiptBranch"][]>(
+      return data<Schemas["FinanceReceiptBranchesResponse"]["data"]>(
         (bounded) =>
           client.GET("/api/apollo/v1/finance/receipt-branches", {
             params: { header: requireMembershipHeader(actor) },

@@ -46,8 +46,10 @@ final class VoucherProjection
         ];
 
         if ($type === 'transfer') {
+            $header = RouteTravelers::effective([], $reservation);
             $routes = [];
             foreach ($reservation['routes'] ?? [] as $index => $route) {
+                $travelers = RouteTravelers::effective($route, $reservation);
                 $routes[] = [
                     'kind'                  => $route['kind'],
                     'mode'                  => $route['mode'],
@@ -58,6 +60,9 @@ final class VoucherProjection
                     'scheduled_at'          => $route['scheduled_at'],
                     'flight'                => $route['flight'],
                     'flight_departure_at'   => $route['flight_departure_at'] ?? null,
+                    // Only what differs from the header is printed on the route.
+                    'lead_name'  => $travelers['lead_name'] === $header['lead_name'] ? null : $travelers['lead_name'],
+                    'passengers' => self::passengers($travelers) === self::passengers($header) ? null : self::passengers($travelers),
                 ];
             }
 
@@ -84,5 +89,14 @@ final class VoucherProjection
                 'ticket_number' => null,
             ],
         ]];
+    }
+
+    /**
+     * @param  array{lead_name: string, adults: int, children: int, infants: int}  $travelers
+     * @return array{adults: int, children: int, infants: int}
+     */
+    private static function passengers(array $travelers): array
+    {
+        return ['adults' => $travelers['adults'], 'children' => $travelers['children'], 'infants' => $travelers['infants']];
     }
 }

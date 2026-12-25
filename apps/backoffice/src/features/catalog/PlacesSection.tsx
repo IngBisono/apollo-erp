@@ -723,7 +723,6 @@ export function PlacesSection({
   const zonesDirectoryQuery = useQuery({
     queryKey: scopedQueryKey(membership, "catalog", "zones-directory"),
     queryFn: ({ signal }) => loadZonesDirectory(catalogApi, membership, signal),
-    staleTime: 60_000,
   });
 
   const placesQuery = useQuery({
