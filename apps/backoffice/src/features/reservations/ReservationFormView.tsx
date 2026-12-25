@@ -673,6 +673,8 @@ function ReservationFormInner({
     }
     return selectedAgencyPolicy;
   }, [agencyDetailQuery.data, draftValues.agency_id, draftValues.source, selectedAgencyPolicy]);
+  // A save sent before the policy arrives would be refused, and its notice cleared on arrival.
+  const agencyPolicyLoading = resolvedAgencyPolicy === null && agencyDetailQuery.isFetching;
 
   useEffect(() => {
     if (resolvedAgencyPolicy !== null) {
@@ -1574,8 +1576,8 @@ function ReservationFormInner({
               <Button
                 type="submit"
                 variant="primary"
-                pending={pending}
-                pendingLabel={es.patterns.form.submitting}
+                pending={pending || agencyPolicyLoading}
+                pendingLabel={pending ? es.patterns.form.submitting : undefined}
               >
                 {reactivate ? es.reservations.lifecycle.reactivateSubmit : es.catalog.actions.save}
               </Button>
