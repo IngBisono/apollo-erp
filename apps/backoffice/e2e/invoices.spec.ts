@@ -34,6 +34,34 @@ test("invoices: from the list to the detail and its entry", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test("invoice download: file, loading and error", async ({ page }) => {
+  const backend = createFinanceBackend({ membership });
+  await start(page, backend, "/app/finanzas/facturas", finance);
+  await page.getByRole("link", { name: "VEN/2026/0001" }).click();
+  const button = page.getByRole("button", { name: "Descargar PDF" });
+  await expect(button).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await button.press("Enter");
+  expect((await saved).suggestedFilename()).toBe("factura-VEN-2026-0001.pdf");
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/finance/invoices/*/pdf", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  backend.beforeNextWrite(() => "lose-reply");
+  await button.click();
+  await expect(page.getByRole("button", { name: "Preparando PDF…" })).toBeDisabled();
+  await inspect(page, "factura-pdf-preparando", false, WIDTHS);
+  release();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await inspect(page, "factura-pdf-error", false, WIDTHS);
+  await expect(button).toBeEnabled();
+});
+
 test("changes after invoicing", async ({ page }) => {
   await start(page, createFinanceBackend({ membership }), "/app/finanzas/facturas", finance);
   await page.getByRole("link", { name: "Cambios tras facturar" }).click();

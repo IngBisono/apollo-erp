@@ -22,6 +22,7 @@ import {
   ReservationCode,
   useAgencyOptions,
 } from "./finance-shared";
+import { InvoiceDownload } from "./InvoiceDownload";
 import { invoiceLineColumns } from "./InvoicePreview";
 
 const copy = es.finance.invoices;
@@ -174,8 +175,9 @@ export function InvoiceDetailView({
   financeApi,
   membership,
   headingRef,
+  csrfToken,
   invoiceId,
-}: ViewProps & { invoiceId: string }) {
+}: ViewProps & { csrfToken: string; invoiceId: string }) {
   const invoiceQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "invoice", invoiceId),
     queryFn: ({ signal }) => financeApi.getInvoice(membership, invoiceId, signal),
@@ -199,6 +201,14 @@ export function InvoiceDetailView({
           <ArrowLeft aria-hidden="true" />
           {copy.back}
         </Link>
+        {invoice && (
+          <InvoiceDownload
+            financeApi={financeApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            invoice={invoice}
+          />
+        )}
       </div>
       {invoiceQuery.isPending ? (
         <StatePanel kind="loading" title={copy.loadingDetail} />

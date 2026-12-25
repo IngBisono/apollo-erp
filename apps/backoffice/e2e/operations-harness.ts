@@ -37,8 +37,10 @@ export async function start(
     );
     await route.fulfill({
       status: reply.status,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(reply.body),
+      headers: {
+        "Content-Type": typeof reply.body === "string" ? "application/pdf" : "application/json",
+      },
+      body: typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body),
     });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
