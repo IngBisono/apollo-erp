@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Finance\Application;
 
+use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\FinanceClock;
@@ -21,6 +22,9 @@ final readonly class ReceiptReversal implements ApprovedAction
         private FinanceOperations $operations,
         private ReceiptStore $store,
         private PostEntry $ledger,
+        private ApplicationStore $applications,
+        private CreditNoteStore $notes,
+        private Settlement $settlement,
         private FinanceClock $clock,
     ) {}
 
@@ -31,19 +35,32 @@ final readonly class ReceiptReversal implements ApprovedAction
 
     public function describe(string $operator, string $subjectId, int $subjectRevision): string
     {
+        // Nothing else is applied while somebody decides.
+        $this->store->hold($operator, $subjectId);
         $receipt = $this->current($operator, $subjectId, $subjectRevision);
+        $applied = Cents::parse($receipt['amount']) - Cents::parse($receipt['unapplied_amount']);
 
-        return sprintf('Reversar el cobro %s · %s %s · %s', $receipt['number'], $receipt['currency'], $receipt['amount'], mb_substr($receipt['customer']['name'], 0, 80));
+        return sprintf('Reversar el cobro %s · %s %s · %s%s', $receipt['number'], $receipt['currency'], $receipt['amount'], mb_substr($receipt['customer']['name'], 0, 80),
+            $applied === 0 ? '' : ' · retira '.Cents::format($applied).' aplicado a facturas');
     }
 
     public function execute(AuthorizedActor $actor, string $operationId, array $approval): void
     {
         $operator = $actor->operatorId;
         $id = $approval['subject_id'];
+        // The invoices first, as everywhere else. Nothing new was applied since it was asked, but a part may have been released.
+        $invoices = array_unique(array_column($this->applications->applied($operator, $id, null), 'invoice_id'));
+        sort($invoices);
+        foreach ($invoices as $invoice) {
+            $this->notes->hold($operator, $invoice);
+        }
         $this->store->hold($operator, $id);
         $receipt = $this->current($operator, $id, $approval['subject_revision']);
         // As in a credit note, the day of the approval in America/Santo_Domingo, never earlier than the receipt.
         $date = $this->clock->today()->orLater($receipt['receipt_date']);
+        foreach ($this->applications->applied($operator, $id, null) as $application) {
+            $this->settlement->release($actor, $operationId, $application, Cents::parse($application['applied_amount']), $date, $approval);
+        }
         $box = ReceiptDraft::box($receipt['method'], $receipt['currency']);
         $name = mb_substr($receipt['customer']['name'], 0, 200);
         $entry = $this->ledger->reverse(FinanceOperation::derived($operationId, 'entry', 'posted', $id, 1, [])->operationId,

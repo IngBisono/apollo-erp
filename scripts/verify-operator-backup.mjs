@@ -388,6 +388,14 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_finance_receipt_reversals','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_receipt_reversals','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_receipt_reversals','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_receipt_applications','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_receipt_applications','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_receipt_applications','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_receipt_applications','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_receipt_releases','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_receipt_releases','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_receipt_releases','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_receipt_releases','DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +

@@ -11,7 +11,6 @@ use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
-use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Reservations\Contracts\BillableServices;
 use InvalidArgumentException;
 
@@ -25,7 +24,7 @@ final readonly class Receipts
         private ReceiptStore $store,
         private PostEntry $ledger,
         private Approvals $approvals,
-        private AgencyDirectory $agencies,
+        private CustomerNames $customers,
         private BillableServices $services,
         private ActorNames $actors,
         private FinanceClock $clock,
@@ -41,7 +40,7 @@ final readonly class Receipts
                 if ($draft->date->value > $this->clock->today()->value) {
                     throw new InvalidArgumentException('Money cannot be received in the future.');
                 }
-                $name = $this->customer($actor, $draft);
+                $name = $this->customers->of($actor, $draft->agencyId, $draft->reservationId);
                 $box = ReceiptDraft::box($draft->method, $draft->currency);
                 $entry = $this->ledger->post(FinanceOperation::derived($operationId, 'entry', 'posted', $operationId, 1, [])->operationId,
                     new EntryDraft($box, $draft->date, $draft->currency, mb_substr('Cobro de '.$name, 0, 200), [
@@ -102,19 +101,6 @@ final readonly class Receipts
         $actor = $this->operations->reader();
 
         return $this->named([$this->store->find($actor->operatorId, $actor->branchId, $id) ?? throw new FinanceNotFound])[0];
-    }
-
-    private function customer(AuthorizedActor $actor, ReceiptDraft $draft): string
-    {
-        if ($draft->agencyId !== null) {
-            // Money owed by an agency that is no longer active is still received.
-            $name = ($this->agencies->agency($actor->operatorId, $draft->agencyId) ?? throw new FinanceNotFound)['name'] ?? '';
-
-            return trim($name) !== '' ? $name : throw new FinanceConflict('The agency has no name.');
-        }
-        $owner = $this->services->customer($actor->operatorId, $actor->branchId, (string) $draft->reservationId) ?? throw new FinanceNotFound;
-
-        return $owner['agency_id'] === null ? $owner['holder_name'] : throw new FinanceConflict('The reservation belongs to an agency.');
     }
 
     /** @param list<array<string, mixed>> $receipts @return list<array<string, mixed>> */

@@ -25,7 +25,7 @@ $receiptState = fn (): array => [$ledgerState(), DB::table('apollo_finance_recei
 $linesOf = static fn (string $entry): array => array_map(static fn (array $line): array => [$line['account']['role'], $line['debit'], $line['credit'], $line['amount']], $entries->find($entry)['lines']);
 /** Balance of one account, in pesos and in its currency. */
 $balance = static fn (string $role, ?string $branch = null): array => (array) DB::selectOne(<<<'SQL'
-    SELECT coalesce(round(sum(l.balance), 2), 0)::text AS pesos, coalesce(round(sum(l.amount_currency), 2), 0)::text AS amount FROM apollo_finance_entries e
+    SELECT round(coalesce(sum(l.balance), 0), 2)::text AS pesos, round(coalesce(sum(l.amount_currency), 0), 2)::text AS amount FROM apollo_finance_entries e
         JOIN accounts_account_move_lines l ON l.move_id = e.move_id
         JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = l.account_id AND a.role = ? AND (?::text IS NULL OR a.branch_id = ?)
         WHERE e.operator_id = ?

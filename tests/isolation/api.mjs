@@ -1079,6 +1079,27 @@ const receiptReversal = `${receiptPath}/${absent.membership}/reversal`;
 route('post', receiptPath + '/{id}/reversal', async local => {
   expect(await admin(local, 'post', receiptReversal, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', receiptReversal, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+const applicationPath = financePath + '/receipt-applications';
+const applying = `${receiptPath}/${absent.membership}/applications`;
+const applyingBody = () => exchangeRateBody({ invoice_id: absent.membership, amount: '1.00' });
+route('post', receiptPath + '/{id}/applications', async local => {
+  expect(await admin(local, 'post', applying, applyingBody()), 404, 'not_found');
+}, foreignActor('post', applying, applyingBody), { changesState: false });
+route('get', applicationPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', `${applicationPath}?receipt_id=${absent.membership}`), 200), []);
+}, foreignActor('get', `${applicationPath}?receipt_id=${absent.membership}`));
+const releasing = `${applicationPath}/${absent.membership}/release`;
+route('post', applicationPath + '/{id}/release', async local => {
+  expect(await admin(local, 'post', releasing, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+}, foreignActor('post', releasing, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+for (const path of ['/invoice-balances', '/receivables-aging'].map(tail => financePath + tail)) {
+  route('get', path, async local => assert.deepEqual(expect(await admin(local, 'get', path), 200), []), foreignActor('get', path));
+}
+const statementPath = financePath + '/customer-statement';
+const statementOf = id => `${statementPath}?agency_id=${id}&currency=DOP`;
+route('get', statementPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', statementOf(local.parties.agencies)), 200), []);
+}, (local, other) => equivalent(id => admin(local, 'get', statementOf(id)), other.parties.agencies, absent.membership, 404, 'not_found'));
 route('get', invoicePath + '/{id}', async local => {
   expect(await admin(local, 'get', `${invoicePath}/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${invoicePath}/${absent.membership}`));

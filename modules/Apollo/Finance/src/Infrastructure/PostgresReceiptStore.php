@@ -17,6 +17,13 @@ use stdClass;
 
 final readonly class PostgresReceiptStore implements ReceiptStore
 {
+    /** What is owed to the customer: nothing once it is reversed. */
+    public const UNAPPLIED = <<<'SQL'
+        CASE WHEN EXISTS (SELECT 1 FROM apollo_finance_receipt_reversals v WHERE v.operator_id = receipt.operator_id AND v.receipt_id = receipt.id) THEN 0.00
+            ELSE receipt.amount - (SELECT coalesce(sum(a.amount), 0) FROM apollo_finance_receipt_applications a WHERE a.operator_id = receipt.operator_id AND a.receipt_id = receipt.id)
+                + (SELECT coalesce(sum(r.amount), 0) FROM apollo_finance_receipt_releases r WHERE r.operator_id = receipt.operator_id AND r.receipt_id = receipt.id) END
+        SQL;
+
     public function __construct(private ConnectionInterface $database) {}
 
     public function save(string $operator, array $receipt): void
@@ -47,9 +54,8 @@ final readonly class PostgresReceiptStore implements ReceiptStore
         if (isset($filters['status'])) {
             $filters['status'] === 'reversed' ? $query->whereNotNull('reversal.receipt_id') : $query->whereNull('reversal.receipt_id');
         }
-        // No invoice takes any of it yet, so everything received and not reversed is left.
         if (isset($filters['unapplied'])) {
-            $filters['unapplied'] === 'true' ? $query->whereNull('reversal.receipt_id') : $query->whereNotNull('reversal.receipt_id');
+            $query->whereRaw('('.self::UNAPPLIED.') '.($filters['unapplied'] === 'true' ? '>' : '=').' 0');
         }
         $rows = $query->orderByDesc('receipt.receipt_date')->orderByDesc('receipt.registered_at')->orderBy('receipt.id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
@@ -100,7 +106,8 @@ final readonly class PostgresReceiptStore implements ReceiptStore
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('receipt.branch_id', $branchId))
             ->select(['receipt.*', 'entry.number', 'entry.rate', 'approval.id as approval_id', 'approval.revision as approval_revision', 'approval.reason',
                 'approval.requested_by_user_id', 'approval.requested_at', 'approval.decided_by_user_id', 'approval.decided_at',
-                'reversal.receipt_id as reversed', 'reversal.entry_id as reversal_entry_id', 'reversal.reversal_date', 'reversal_entry.number as reversal_number']);
+                'reversal.receipt_id as reversed', 'reversal.entry_id as reversal_entry_id', 'reversal.reversal_date', 'reversal_entry.number as reversal_number'])
+            ->selectRaw('('.self::UNAPPLIED.')::text AS unapplied_amount');
     }
 
     private function snapshot(stdClass $row): array
@@ -111,7 +118,7 @@ final readonly class PostgresReceiptStore implements ReceiptStore
             'id'                    => $row->id, 'number' => $row->number, 'status' => $reversed ? 'reversed' : 'registered', 'revision' => $reversed ? 2 : 1,
             'entry_id'              => $row->entry_id, 'branch_id' => $row->branch_id,
             'customer'              => ['type' => $row->agency_id === null ? 'holder' : 'agency', 'agency_id' => $row->agency_id, 'reservation_id' => $row->reservation_id, 'name' => $row->customer_name],
-            'method'                => $row->method, 'currency' => $row->currency, 'rate' => $row->rate, 'amount' => $row->amount, 'unapplied_amount' => $reversed ? '0.00' : $row->amount, 'receipt_date' => $row->receipt_date, 'reference' => $row->reference,
+            'method'                => $row->method, 'currency' => $row->currency, 'rate' => $row->rate, 'amount' => $row->amount, 'unapplied_amount' => $row->unapplied_amount, 'receipt_date' => $row->receipt_date, 'reference' => $row->reference,
             'registered_by_user_id' => (int) $row->registered_by_user_id, 'registered_at' => self::utc($row->registered_at),
             'reversal'              => $row->approval_id === null ? null : [
                 'status'               => $reversed ? 'issued' : 'pending', 'number' => $row->reversal_number, 'entry_id' => $row->reversal_entry_id, 'reversal_date' => $row->reversal_date,
