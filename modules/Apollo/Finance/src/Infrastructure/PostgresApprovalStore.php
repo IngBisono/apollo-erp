@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Finance\Infrastructure;
+
+use Apollo\Finance\Application\ApprovalStore;
+use Apollo\Finance\Application\FinanceConflict;
+use Apollo\Finance\Application\OperationLog;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
+use stdClass;
+
+final readonly class PostgresApprovalStore implements ApprovalStore
+{
+    public function __construct(private ConnectionInterface $database) {}
+
+    public function find(string $operator, string $id): ?array
+    {
+        $row = $this->approvals($operator)->where('id', $id)->first();
+
+        return $row === null ? null : $this->snapshot($row);
+    }
+
+    public function list(string $operator, array $filters, int $page): array
+    {
+        $rows = $this->approvals($operator)->where(array_intersect_key($filters, ['status' => true]))->orderByDesc('requested_at')->orderBy('id')
+            ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
+
+        return PostgresOperationLog::page($rows->map($this->snapshot(...))->all(), $page);
+    }
+
+    public function request(AuthorizedActor $actor, string $id, string $kind, string $subjectId, int $subjectRevision, string $subject, string $reason): array
+    {
+        if ($this->database->table('apollo_finance_approvals')->insertOrIgnore([
+            'operator_id'                => $actor->operatorId, 'id' => $id, 'kind' => $kind, 'subject_id' => $subjectId,
+            'subject_revision'           => $subjectRevision, 'subject' => $subject, 'reason' => $reason, 'status' => 'pending',
+            'requested_by_user_id'       => $actor->userId, 'requested_by_membership_id' => $actor->membershipId,
+            'requested_at'               => gmdate('c'), 'revision' => 1,
+        ]) !== 1) {
+            throw new FinanceConflict;
+        }
+
+        return $this->find($actor->operatorId, $id) ?? throw new FinanceConflict;
+    }
+
+    public function decide(AuthorizedActor $actor, string $id, int $expectedRevision, string $status): array
+    {
+        if ($this->approvals($actor->operatorId)->where('id', $id)->where('revision', $expectedRevision)->where('status', 'pending')->update([
+            'status'                   => $status, 'decided_by_user_id' => $actor->userId,
+            'decided_by_membership_id' => $actor->membershipId, 'decided_at' => gmdate('c'), 'revision' => $expectedRevision + 1,
+        ]) !== 1) {
+            throw new FinanceConflict;
+        }
+
+        return $this->find($actor->operatorId, $id) ?? throw new FinanceConflict;
+    }
+
+    private function snapshot(stdClass $row): array
+    {
+        return [
+            'id'                   => $row->id, 'kind' => $row->kind, 'subject_id' => $row->subject_id,
+            'subject_revision'     => (int) $row->subject_revision, 'subject' => $row->subject, 'reason' => $row->reason, 'status' => $row->status,
+            'requested_by_user_id' => (int) $row->requested_by_user_id, 'requested_at' => self::utc($row->requested_at),
+            'decided_by_user_id'   => $row->decided_by_user_id === null ? null : (int) $row->decided_by_user_id,
+            'decided_at'           => $row->decided_at === null ? null : self::utc($row->decided_at), 'revision' => (int) $row->revision,
+        ];
+    }
+
+    private static function utc(string $instant): string
+    {
+        return (new DateTimeImmutable($instant))->setTimezone(new DateTimeZone('UTC'))->format('c');
+    }
+
+    private function approvals(string $operator): Builder
+    {
+        return $this->database->table('apollo_finance_approvals')->where('operator_id', $operator);
+    }
+}

@@ -2,7 +2,7 @@ import type { Membership } from "../api/identity-response";
 import { es } from "../i18n/es";
 import type { CatalogTab } from "../lib/url-filters";
 
-export type BusinessSectionId = "home" | "catalog" | "reservations" | "operations";
+export type BusinessSectionId = "home" | "catalog" | "reservations" | "operations" | "finance";
 
 const CATALOG_ALL_CAPABILITIES = [
   "reservations.view",
@@ -39,6 +39,13 @@ export const businessSections = [
     to: "/app/operaciones" as const,
     label: es.routes.operations.title,
     requiredCapabilities: ["operations.view"] as readonly string[],
+    hasScreen: true,
+  },
+  {
+    id: "finance" as const,
+    to: "/app/finanzas" as const,
+    label: es.routes.finance.title,
+    requiredCapabilities: ["finance.view"] as readonly string[],
     hasScreen: true,
   },
 ] as const;

@@ -735,3 +735,61 @@ export function serializeFleetUrlSearch(
   }
   return out;
 }
+
+/** Filters of each finance list. The first status is the one of an address without filters. */
+export const FINANCE_STATUSES = {
+  rates: ["all", "proposed", "approved"],
+  periods: ["all", "open", "closed"],
+  approvals: ["pending", "approved", "rejected", "all"],
+  entries: ["all"],
+} as const;
+
+export type FinanceListView = keyof typeof FINANCE_STATUSES;
+
+export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = {
+  status: (typeof FINANCE_STATUSES)[TView][number];
+  from: string;
+  to: string;
+  /** Only filters the ledger entries. */
+  journal: string;
+  page: number;
+};
+
+/** Dates the finance contract accepts: the first digits of a year still being typed are not one. */
+export function isFinanceDate(value: string): boolean {
+  return isValidCalendarDate(value) && /^[2-9]/.test(value);
+}
+
+export function parseFinanceUrlSearch<TView extends FinanceListView>(
+  view: TView,
+  search: Record<string, unknown>,
+): FinanceUrlSearch<TView> {
+  const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
+  const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
+  const page = Number(search.page ?? 1);
+  return {
+    status: statuses.find((status) => status === search.status) ?? statuses[0],
+    from: day(search.from),
+    to: day(search.to),
+    journal:
+      view === "entries" &&
+      typeof search.journal === "string" &&
+      /^[a-z][a-z0-9_]{1,39}$/.test(search.journal)
+        ? search.journal
+        : "",
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
+  };
+}
+
+export function serializeFinanceUrlSearch(
+  view: FinanceListView,
+  search: FinanceUrlSearch,
+): Record<string, string | number> {
+  return {
+    ...(search.status !== FINANCE_STATUSES[view][0] ? { status: search.status } : {}),
+    ...(search.from ? { from: search.from } : {}),
+    ...(search.to ? { to: search.to } : {}),
+    ...(search.journal ? { journal: search.journal } : {}),
+    ...(search.page > 1 ? { page: search.page } : {}),
+  };
+}

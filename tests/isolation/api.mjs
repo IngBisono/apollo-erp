@@ -976,6 +976,66 @@ route('get', unplannedPath + '/{id}/regularization-events', async local => {
   assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
 }, (local, other) => equivalent(id => admin(local, 'get', `${unplannedPath}/${id}/regularization-events`), other.unplanned, absent.membership, 404, 'not_found'));
 
+const financePath = '/finance';
+const exchangeRatePath = financePath + '/exchange-rates';
+const exchangeRateBody = (fields, revision = 0) => ({ operation_id: randomUUID(), expected_revision: revision, ...fields });
+route('post', exchangeRatePath, async local => {
+  local.exchangeRate = expect(await admin(local, 'post', exchangeRatePath, exchangeRateBody({ rate_date: '2031-01-01', rate: '60.5' })), 200).id;
+}, foreignActor('post', exchangeRatePath, () => exchangeRateBody({ rate_date: '2031-01-02', rate: '60.5' })));
+route('get', exchangeRatePath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', exchangeRatePath), 200).map(row => row.id), [local.exchangeRate]);
+}, foreignActor('get', exchangeRatePath));
+route('get', exchangeRatePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', `${exchangeRatePath}/${local.exchangeRate}`), 200).rate, '60.50000000');
+}, (local, other) => equivalent(id => admin(local, 'get', `${exchangeRatePath}/${id}`), other.exchangeRate, absent.membership, 404, 'not_found'));
+route('patch', exchangeRatePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'patch', `${exchangeRatePath}/${local.exchangeRate}`, exchangeRateBody({ rate: '61' }, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', `${exchangeRatePath}/${id}`, exchangeRateBody({ rate: '62' }, 1)),
+  other.exchangeRate, absent.membership, 404, 'not_found'));
+route('post', exchangeRatePath + '/{id}/approval', async local => {
+  assert.equal(expect(await admin(local, 'post', `${exchangeRatePath}/${local.exchangeRate}/approval`, exchangeRateBody({}, 2)), 200).status, 'approved');
+}, (local, other) => equivalent(id => admin(local, 'post', `${exchangeRatePath}/${id}/approval`, exchangeRateBody({}, 2)),
+  other.exchangeRate, absent.membership, 404, 'not_found'));
+route('get', exchangeRatePath + '/{id}/history', async local => {
+  const events = expect(await admin(local, 'get', `${exchangeRatePath}/${local.exchangeRate}/history`), 200);
+  assert.deepEqual(events.map(event => event.action), ['approved', 'revised', 'proposed']);
+  assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
+}, (local, other) => equivalent(id => admin(local, 'get', `${exchangeRatePath}/${id}/history`), other.exchangeRate, absent.membership, 404, 'not_found'));
+const periodPath = financePath + '/periods';
+route('post', periodPath, async local => {
+  local.period = expect(await admin(local, 'post', periodPath, exchangeRateBody({ month: '2031-01' })), 200).id;
+}, foreignActor('post', periodPath, () => exchangeRateBody({ month: '2031-02' })));
+route('get', periodPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', periodPath), 200).map(row => row.id), [local.period]);
+}, foreignActor('get', periodPath));
+route('post', periodPath + '/{id}/closure', async local => {
+  assert.equal(expect(await admin(local, 'post', `${periodPath}/${local.period}/closure`, exchangeRateBody({}, 1)), 200).status, 'closed');
+}, (local, other) => equivalent(id => admin(local, 'post', `${periodPath}/${id}/closure`, exchangeRateBody({}, 1)),
+  other.period, absent.membership, 404, 'not_found'));
+route('get', periodPath + '/{id}/history', async local => {
+  const events = expect(await admin(local, 'get', `${periodPath}/${local.period}/history`), 200);
+  assert.deepEqual(events.map(event => event.action), ['closed', 'opened']);
+}, (local, other) => equivalent(id => admin(local, 'get', `${periodPath}/${id}/history`), other.period, absent.membership, 404, 'not_found'));
+route('post', periodPath + '/{id}/reopening', async local => {
+  local.approval = expect(await admin(local, 'post', `${periodPath}/${local.period}/reopening`, exchangeRateBody({ reason: 'Aislamiento' }, 2)), 200).id;
+}, (local, other) => equivalent(id => admin(local, 'post', `${periodPath}/${id}/reopening`, exchangeRateBody({ reason: 'Aislamiento' }, 2)),
+  other.period, absent.membership, 404, 'not_found'));
+route('get', financePath + '/approvals', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', financePath + '/approvals'), 200).map(row => row.id), [local.approval]);
+}, foreignActor('get', financePath + '/approvals'));
+route('post', financePath + '/approvals/{id}/decision', async local => {
+  // The requester cannot decide it, even as administrator.
+  expect(await admin(local, 'post', `${financePath}/approvals/${local.approval}/decision`, exchangeRateBody({ decision: 'approved' }, 1)), 403, 'access_denied');
+}, (local, other) => equivalent(id => admin(local, 'post', `${financePath}/approvals/${id}/decision`, exchangeRateBody({ decision: 'approved' }, 1)),
+  other.approval, absent.membership, 404, 'not_found'), { changesState: false });
+// No API posts entries yet. The finance integration covers the isolation of existing ones.
+route('get', financePath + '/entries', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', financePath + '/entries'), 200), []);
+}, foreignActor('get', financePath + '/entries'));
+route('get', financePath + '/entries/{id}', async local => {
+  expect(await admin(local, 'get', `${financePath}/entries/${absent.membership}`), 404, 'not_found');
+}, foreignActor('get', `${financePath}/entries/${absent.membership}`));
+
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);
 const statusBody = (revision, reason) => ({ operation_id: randomUUID(), expected_revision: revision, ...(reason ? { reason } : {}) });
