@@ -136,8 +136,10 @@ test("empty, failing, read only, denied and dark", async ({ page }) => {
   await expect(page.getByText("No se pudo consultar la tasa de hoy")).toBeVisible();
   await inspect(page, "tasas-error", false, WIDTHS);
   failing = false;
-  await page.getByRole("button", { name: "Reintentar" }).first().click();
-  await page.getByRole("button", { name: "Reintentar" }).click();
+  // Each panel recovers on its own, and the first button stays until its answer arrives.
+  for (const name of [/^Hoy,/, "Tasas por día"]) {
+    await page.getByRole("region", { name }).getByRole("button", { name: "Reintentar" }).click();
+  }
   await expect(page.getByText("Todavía no hay tasas")).toBeVisible();
   await expect(page.getByRole("button", { name: /Proponer/ })).toHaveCount(0);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
