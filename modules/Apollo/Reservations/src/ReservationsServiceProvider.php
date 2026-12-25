@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Apollo\Reservations;
 
 use Apollo\Catalog\Contracts\CatalogDirectory;
+use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Reservations\Application\ReservationCalendarStore;
 use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Application\VoucherBranding;
 use Apollo\Reservations\Application\VoucherIssueStore;
 use Apollo\Reservations\Application\VoucherRenderer;
+use Apollo\Reservations\Contracts\BillableServices;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
+use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Infrastructure\ConfiguredVoucherBranding;
 use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
+use Apollo\Reservations\Infrastructure\PostgresBillableServices;
 use Apollo\Reservations\Infrastructure\PostgresOperationalRouteDirectory;
 use Apollo\Reservations\Infrastructure\PostgresReservationCalendar;
 use Apollo\Reservations\Infrastructure\PostgresReservationStore;
@@ -39,6 +43,12 @@ final class ReservationsServiceProvider extends ServiceProvider
         $this->app->bind(OperationalRouteDirectory::class, fn (): PostgresOperationalRouteDirectory => new PostgresOperationalRouteDirectory(
             DB::connection(),
             $this->app->make(CatalogDirectory::class),
+        ));
+        $this->app->bind(BillableServices::class, fn (): PostgresBillableServices => new PostgresBillableServices(
+            DB::connection(),
+            $this->app->make(CatalogDirectory::class),
+            $this->app->make(AgencyDirectory::class),
+            $this->app->make(OperationalStatusDirectory::class),
         ));
     }
 

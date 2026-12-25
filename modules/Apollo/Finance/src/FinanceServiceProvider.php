@@ -8,6 +8,7 @@ use Apollo\Finance\Application\Approvals;
 use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
+use Apollo\Finance\Application\InvoiceStore;
 use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\Periods;
@@ -20,11 +21,13 @@ use Apollo\Finance\Infrastructure\Aureus\AureusMigrations;
 use Apollo\Finance\Infrastructure\PostgresApprovalStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
+use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
 use Apollo\Finance\Interfaces\ApprovalController;
 use Apollo\Finance\Interfaces\EntryController;
 use Apollo\Finance\Interfaces\ExchangeRateController;
+use Apollo\Finance\Interfaces\InvoiceController;
 use Apollo\Finance\Interfaces\PeriodController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +42,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(ExchangeRateStore::class, fn () => new PostgresExchangeRateStore(DB::connection()));
         $this->app->bind(EntryStore::class, fn () => new PostgresEntryStore(DB::connection()));
         $this->app->bind(PeriodStore::class, fn () => new PostgresPeriodStore(DB::connection()));
+        $this->app->bind(InvoiceStore::class, fn () => new PostgresInvoiceStore(DB::connection()));
         $this->app->bind(ApprovalStore::class, fn () => new PostgresApprovalStore(DB::connection()));
         // Every action that needs a second person registers here.
         $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class)]);
@@ -71,6 +75,12 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/approvals', [ApprovalController::class, 'index']);
             Route::post('/approvals/{id}/decision', [ApprovalController::class, 'decide'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
+            Route::get('/billable-services', [InvoiceController::class, 'pending']);
+            Route::post('/invoices/preview', [InvoiceController::class, 'preview'])->middleware('throttle:apollo-business-write');
+            Route::get('/invoices', [InvoiceController::class, 'index']);
+            Route::post('/invoices', [InvoiceController::class, 'issue'])->middleware('throttle:apollo-business-write');
+            Route::get('/invoices/exceptions', [InvoiceController::class, 'exceptions']);
+            Route::get('/invoices/{id}', [InvoiceController::class, 'show'])->where('id', FinanceText::UUID);
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
         });

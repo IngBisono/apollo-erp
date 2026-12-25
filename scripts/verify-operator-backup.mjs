@@ -342,8 +342,17 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_finance_entries','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_entries','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_entries','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoices','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoices','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_invoices','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_invoices','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoice_lines','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_invoice_lines','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_finance_invoice_lines','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_invoice_lines','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_books','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_books','INSERT,UPDATE,DELETE,TRUNCATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_journals','SELECT') " +

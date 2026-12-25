@@ -11,6 +11,9 @@ use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\Fortnight;
+use Apollo\Finance\Domain\InvoiceDraft;
+use Apollo\Finance\Domain\InvoiceRequest;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Finance\\', $root.'/modules/Apollo/Finance/src');
@@ -98,5 +101,54 @@ check(count($catalog->accounts) === 5 + 4 * 2 && count($catalog->journals) === 4
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);
+
+// Fortnights: the 15th and the 16th, the end of each month and midnight in Santo Domingo.
+foreach (['2026-01-01' => ['2026-01-01', '2026-01-15'], '2026-01-15' => ['2026-01-01', '2026-01-15'], '2026-01-16' => ['2026-01-16', '2026-01-31'], '2026-01-31' => ['2026-01-16', '2026-01-31'],
+    '2026-04-30'       => ['2026-04-16', '2026-04-30'], '2026-02-28' => ['2026-02-16', '2026-02-28'], '2028-02-29' => ['2028-02-16', '2028-02-29'], '2100-02-20' => ['2100-02-16', '2100-02-28']] as $day => $bounds) {
+    $fortnight = Fortnight::of(BusinessDate::on($day));
+    check([$fortnight->from, $fortnight->to] === $bounds, 'Fortnight of '.$day);
+}
+check(Fortnight::of(BusinessDate::at(new DateTimeImmutable('2026-01-16T03:59:59Z')))->from === '2026-01-01', 'Still the 15th in Santo Domingo');
+check(Fortnight::of(BusinessDate::at(new DateTimeImmutable('2026-01-16T04:00:00Z')))->from === '2026-01-16', 'Already the 16th');
+check(Fortnight::of(BusinessDate::at(new DateTimeImmutable('2026-03-01T03:59:59Z')))->to === '2026-02-28', 'Still February');
+foreach (['2026-01-15', '2026-01-02', '2026-13-01', '1999-01-01', "2026-01-16\n", ''] as $start) {
+    fails(fn () => new Fortnight($start), $invalid);
+}
+
+// Invoice drafts: what enters, what stays out and what the fingerprint notices.
+$agencyId = '00000000-0000-4000-8000-0000000000a1';
+$serviceIds = array_map(static fn (int $n): string => sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 9));
+$service = static fn (int $n, array $changes = []): array => [...[
+    'service_id'  => $serviceIds[$n], 'type' => 'transfer', 'reservation_id' => $serviceIds[$n], 'reservation_revision' => 1, 'reservation_code' => 'R-00000'.$n, 'branch_id' => 'branch-a',
+    'agency_id'   => $agencyId, 'agency_name' => 'Agencia', 'agency_reference' => null, 'holder_name' => 'Titular', 'service_date' => '2026-01-10', 'description' => 'Traslado',
+    'charge_unit' => 'service', 'quantity' => 1, 'currency' => 'USD', 'amount' => '10.10', 'status' => 'active', 'removed' => false, 'no_show' => false,
+], ...$changes];
+$ofFortnight = static fn (array $noShows = []): InvoiceRequest => InvoiceRequest::ofFortnight($date, $agencyId, 'USD', new Fortnight('2026-01-01'), null, $noShows);
+$byHand = InvoiceRequest::ofServices($date, [$serviceIds[1], $serviceIds[0]]);
+check($byHand->serviceIds === [$serviceIds[0], $serviceIds[1]], 'The order of a selection does not matter');
+fails(fn () => InvoiceRequest::ofServices($date, []), $invalid);
+fails(fn () => InvoiceRequest::ofServices($date, [$serviceIds[0], $serviceIds[0]]), $invalid);
+fails(fn () => InvoiceRequest::ofServices($date, ['1']), $invalid);
+fails(fn () => InvoiceRequest::ofFortnight($date, $agencyId, 'EUR', new Fortnight('2026-01-01'), null, []), $invalid);
+foreach (['price_pending' => ['amount' => null, 'currency' => null], 'currency_unsupported' => ['currency' => 'EUR'], 'no_charge' => ['amount' => '0.00'], 'amount_out_of_range' => ['amount' => '10000000000.00'],
+    'suspended'           => ['status' => 'suspended'], 'cancelled' => ['status' => 'cancelled', 'amount' => null], 'removed' => ['removed' => true]] as $reason => $changes) {
+    check(InvoiceDraft::obstacle($service(0, $changes)) === $reason, 'Reason '.$reason);
+}
+$mixed = [$service(0), $service(1), $service(2, ['no_show' => true]), $service(3, ['currency' => 'DOP']), $service(4)];
+$drafted = new InvoiceDraft($ofFortnight(), $mixed, [$serviceIds[4]]);
+check($drafted->base === 2020 && $drafted->tax === 0 && $drafted->branchId === 'branch-a' && array_column($drafted->excluded, 'reason') === ['no_show', 'other_currency'], 'Fortnight without the no-show nor what was invoiced');
+check(count((new InvoiceDraft($ofFortnight([$serviceIds[2]]), $mixed, []))->lines) === 4, 'A person includes the no-show');
+check(count((new InvoiceDraft($byHand, [$service(0), $service(1, ['no_show' => true])], []))->lines) === 2, 'Choosing a no-show by hand is including it');
+check((new InvoiceDraft($byHand, [$service(0), $service(1, ['branch_id' => 'branch-b'])], []))->branchId === null, 'Several branches');
+fails(fn () => new InvoiceDraft($byHand, [$service(0), $service(1, ['currency' => 'DOP'])], []), $invalid);
+fails(fn () => new InvoiceDraft($byHand, [$service(0), $service(1, ['agency_id' => null])], []), $invalid);
+fails(fn () => new InvoiceDraft($byHand, [$service(0, ['agency_id' => null]), $service(1, ['agency_id' => null])], []), $invalid);
+fails(fn () => new InvoiceDraft($byHand, [$service(0, ['amount' => '9999999999.99']), $service(1)], []), $invalid);
+$print = static fn (array $changes = [], ?string $rate = '60.00000000'): string => (new InvoiceDraft($byHand, [$service(0, $changes)], []))->fingerprint($date, $rate);
+check($print() === $print(['reservation_revision' => 7]), 'A revision that changes nothing visible keeps the fingerprint');
+foreach ([['amount' => '10.11'], ['holder_name' => 'Otro'], ['service_date' => '2026-01-11'], ['agency_name' => 'Otra'], ['quantity' => 2], ['description' => 'Otro']] as $changes) {
+    check($print() !== $print($changes), 'The fingerprint notices '.key($changes));
+}
+check($print() !== $print([], '61.00000000'), 'The fingerprint notices the rate');
 
 echo "Apollo finance domain verified\n";

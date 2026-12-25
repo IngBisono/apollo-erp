@@ -1015,6 +1015,29 @@ route('post', financePath + '/approvals/{id}/decision', async local => {
 }, (local, other) => equivalent(id => admin(local, 'post', `${financePath}/approvals/${id}/decision`, exchangeRateBody({ decision: 'approved' }, 1)),
   other.approval, absent.membership, 404, 'not_found'), { changesState: false });
 // No API posts entries yet. The finance integration covers the isolation of existing ones.
+// The ledger of this installation is not provisioned, so nothing can be invoiced, but every reservation is already visible.
+const pendingPath = financePath + '/billable-services';
+route('get', pendingPath, async local => {
+  const rows = expect(await admin(local, 'get', pendingPath + '?fortnight_start=2031-01-01'), 200);
+  assert.ok(rows.every(row => row.reservation_id === local.reservations.id));
+}, foreignActor('get', pendingPath + '?fortnight_start=2031-01-01'));
+const invoicePath = financePath + '/invoices';
+route('post', invoicePath + '/preview', async local => {
+  const preview = expect(await admin(local, 'post', invoicePath + '/preview', { invoice_date: '2031-01-31', service_ids: [local.reservations.routeId] }), 200);
+  assert.ok(preview.obstacles.includes('ledger_not_provisioned') && preview.fingerprint === null);
+}, (local, other) => equivalent(id => admin(local, 'post', invoicePath + '/preview', { invoice_date: '2031-01-31', service_ids: [id] }),
+  other.reservations.routeId, absent.membership, 404, 'not_found'), { changesState: false });
+const invoiceBody = id => exchangeRateBody({ invoice_date: '2031-01-31', service_ids: [id], fingerprint: '0'.repeat(64) });
+route('post', invoicePath, async local => {
+  expect(await admin(local, 'post', invoicePath, invoiceBody(local.reservations.routeId)), 409, 'conflict');
+}, (local, other) => equivalent(id => admin(local, 'post', invoicePath, invoiceBody(id)), other.reservations.routeId, absent.membership, 404, 'not_found'),
+{ changesState: false });
+for (const path of [invoicePath, invoicePath + '/exceptions']) {
+  route('get', path, async local => assert.deepEqual(expect(await admin(local, 'get', path), 200), []), foreignActor('get', path));
+}
+route('get', invoicePath + '/{id}', async local => {
+  expect(await admin(local, 'get', `${invoicePath}/${absent.membership}`), 404, 'not_found');
+}, foreignActor('get', `${invoicePath}/${absent.membership}`));
 route('get', financePath + '/entries', async local => {
   assert.deepEqual(expect(await admin(local, 'get', financePath + '/entries'), 200), []);
 }, foreignActor('get', financePath + '/entries'));
