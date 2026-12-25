@@ -12,7 +12,7 @@ import {
 } from "../e2e/finance-fixture";
 import { es } from "../src/i18n/es";
 import { parseFinanceUrlSearch } from "../src/lib/url-filters";
-import { openFinance, row } from "./finance-harness";
+import { openFinance, row, textOf } from "./finance-harness";
 
 const copy = es.finance.invoices;
 const changes = es.finance.exceptions;
@@ -35,9 +35,9 @@ describe("issued invoices", () => {
   it("filters by agency, currency and day", async () => {
     const backend = createFinanceBackend();
     const router = openFinance(LIST, backend);
-    expect((await row(/VEN\/2026\/0001/)).textContent).toContain("20,000.00 USD");
+    expect(textOf(await row(/VEN\/2026\/0001/))).toContain("20,000.00 USD");
     expect(screen.getByText(copy.internalNotice)).toBeTruthy();
-    expect((await row(/VEN\/2026\/0000/)).textContent).toContain(copy.chosen);
+    expect(textOf(await row(/VEN\/2026\/0000/))).toContain(copy.chosen);
 
     await screen.findByRole("option", { name: SOL.agency_name });
     await userEvent.selectOptions(screen.getByLabelText(copy.agency), SOL.agency_id);
@@ -68,7 +68,7 @@ describe("issued invoices", () => {
     expect(within(summary).getByRole("link", { name: "VEN/2026/0001" }).getAttribute("href")).toBe(
       `/app/finanzas/asientos/${agencyInvoice.entry_id}`,
     );
-    expect((await row(/R-101/)).textContent).toContain("12,000.00 USD");
+    expect(textOf(await row(/R-101/))).toContain("12,000.00 USD");
     expect(screen.queryByRole("link", { name: "R-101" })).toBeNull();
     cleanup();
 
@@ -150,16 +150,14 @@ describe("changes after invoicing", () => {
     openFinance(`${LIST}/cambios`, createFinanceBackend(), { membership: withReservations });
     const changed = await row(/R-101/);
     const cells = within(changed).getAllByRole("cell");
-    expect(cells[0].textContent).toBe(
-      changes.differences.service_date + changes.differences.amount,
-    );
-    expect(cells[1].textContent).toContain("Importe: 12,000.00 USD");
-    expect(cells[1].textContent).not.toContain("cambió");
-    expect(cells[2].textContent).toContain("Importe: 12,500.00 USD (cambió)");
-    expect(cells[2].textContent).toContain("Fecha: 22 nov 2026 (cambió)");
-    expect(cells[2].textContent).toContain("Cliente: Agencia Sol Sintética");
+    expect(textOf(cells[0])).toBe(changes.differences.service_date + changes.differences.amount);
+    expect(textOf(cells[1])).toContain("Importe: 12,000.00 USD");
+    expect(textOf(cells[1])).not.toContain("cambió");
+    expect(textOf(cells[2])).toContain("Importe: 12,500.00 USD (cambió)");
+    expect(textOf(cells[2])).toContain("Fecha: 22 nov 2026 (cambió)");
+    expect(textOf(cells[2])).toContain("Cliente: Agencia Sol Sintética");
     expect(within(changed).getByRole("link", { name: "R-101" })).toBeTruthy();
-    expect((await row(/R-102/)).textContent).toContain(changes.removedNow);
+    expect(textOf(await row(/R-102/))).toContain(changes.removedNow);
   });
 
   it("recovers from a failure and says when nothing changed", async () => {

@@ -24,7 +24,7 @@ import {
 } from "../src/features/finance/finance-helpers";
 import { es } from "../src/i18n/es";
 import { parseFinanceUrlSearch, serializeFinanceUrlSearch } from "../src/lib/url-filters";
-import { button, openFinance, press, row } from "./finance-harness";
+import { button, openFinance, press, row, textOf } from "./finance-harness";
 
 const copy = es.finance.billing;
 const PATH = "/app/finanzas/por-facturar";
@@ -109,17 +109,17 @@ describe("what can be invoiced", () => {
     const backend = createFinanceBackend();
     openFinance(PATH, backend);
     const summary = await region(copy.summaryLabel);
-    expect(summary.textContent).toContain(`${copy.situations.ready}4 servicios`);
-    expect(summary.textContent).toContain(`${copy.situations.no_show}1 servicio`);
-    expect(summary.textContent).toContain(`${copy.situations.blocked}2 servicios`);
+    expect(textOf(summary)).toContain(`${copy.situations.ready}4 servicios`);
+    expect(textOf(summary)).toContain(`${copy.situations.no_show}1 servicio`);
+    expect(textOf(summary)).toContain(`${copy.situations.blocked}2 servicios`);
     // The last fortnight that already ended.
     expect(backend.requests.find(({ path }) => path === "billable-services")?.search).toBe(
       `?fortnight_start=${FORTNIGHT}`,
     );
 
     const sol = within(await groups()).getAllByRole("row", { name: /Agencia Sol/ });
-    expect(sol.map((item) => item.textContent).join()).toContain("175.40 USD");
-    expect(sol.map((item) => item.textContent).join()).toContain("RD$ 3,500.00");
+    expect(sol.map(textOf).join()).toContain("175.40 USD");
+    expect(sol.map(textOf).join()).toContain("RD$ 3,500.00");
     const mar = within(await groups()).getByRole("row", { name: /Agencia Mar/ });
     expect(within(mar).queryByRole("button", { name: /Preparar/ })).toBeNull();
 
@@ -207,7 +207,7 @@ describe("services chosen by hand", () => {
     await userEvent.click(await within(list).findByRole("checkbox", { name: /R-0026/ }));
     await press(await services(), copy.list.choosePage);
     const chosen = await region(copy.selection.label);
-    expect(chosen.textContent).toContain(copy.selection.chosen(26, SOL.agency_name, "260.26 USD"));
+    expect(textOf(chosen)).toContain(copy.selection.chosen(26, SOL.agency_name, "260.26 USD"));
     await userEvent.click(
       within(await services()).getByRole("button", { name: "Página anterior" }),
     );
@@ -216,7 +216,7 @@ describe("services chosen by hand", () => {
     await press(chosen, copy.selection.prepare);
     expect(await screen.findByText("260.26 USD", { selector: "strong" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: copy.preview.back }));
-    expect((await region(copy.selection.label)).textContent).toContain("26 servicios elegidos");
+    expect(textOf(await region(copy.selection.label))).toContain("26 servicios elegidos");
   });
 
   it("does not mix customers or currencies, nor add no-shows in bulk", async () => {
@@ -302,7 +302,7 @@ describe("preview and issue", () => {
       screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
     );
     const done = await region(copy.issued.title);
-    expect(done.textContent).toContain(
+    expect(textOf(done)).toContain(
       copy.issued.text("VEN/2026/0002", SOL.agency_name, "225.40 USD"),
     );
     expect(document.activeElement?.textContent).toBe(copy.issued.title);

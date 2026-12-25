@@ -2837,6 +2837,46 @@ describe("Review points 1 to 10 on #203", () => {
     );
   });
 
+  it("does not take a save before the agency policy arrives, so none is silently lost", async () => {
+    let answer: (agency: PartyAgencyRead) => void = () => {};
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockResolvedValue(sampleReservation);
+    const mocks = buildMockApis({
+      parties: {
+        getAgency: vi.fn(() => new Promise<PartyAgencyRead>((resolve) => (answer = resolve))),
+      },
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(sampleReservation),
+        reviseReservation,
+      },
+    });
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+    await user.type(await screen.findByLabelText(es.reservations.form.fields.holder_name), " Gil");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: es.catalog.actions.save });
+    expect(save.disabled).toBe(true);
+    expect(save.getAttribute("aria-busy")).toBe("true");
+    answer(agencyRequired);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    await user.click(save);
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(reviseReservation.mock.calls[0][3].holder_name).toBe("Elena Navarro Gil");
+  });
+
   it("Point 2: background detail refetch with revision +1 preserves typed draft and sends pinned base expected_revision", async () => {
     const getReservation = vi
       .fn<ReservationsApi["getReservation"]>()
