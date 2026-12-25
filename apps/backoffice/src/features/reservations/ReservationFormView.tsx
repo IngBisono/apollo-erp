@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import {
@@ -75,6 +75,12 @@ type PreparedReservationCommand =
 type EditIntent = { reactivate?: boolean };
 
 const maxRoutes = 20;
+/** Answers a save depends on; without them it would be refused with a notice that says "loading". */
+const saveChecks = new Set<unknown>([
+  "rate-options",
+  "excursion-rate-options",
+  "excursion-availability",
+]);
 const routeFields = [
   "origin_id",
   "destination_id",
@@ -675,6 +681,11 @@ function ReservationFormInner({
   }, [agencyDetailQuery.data, draftValues.agency_id, draftValues.source, selectedAgencyPolicy]);
   // A save sent before the policy arrives would be refused, and its notice cleared on arrival.
   const agencyPolicyLoading = resolvedAgencyPolicy === null && agencyDetailQuery.isFetching;
+  const checking =
+    useIsFetching({
+      queryKey: scopedQueryKey(membership, "reservations"),
+      predicate: ({ queryKey }) => saveChecks.has(queryKey[4]),
+    }) > 0;
 
   useEffect(() => {
     if (resolvedAgencyPolicy !== null) {
@@ -1576,7 +1587,7 @@ function ReservationFormInner({
               <Button
                 type="submit"
                 variant="primary"
-                pending={pending || agencyPolicyLoading}
+                pending={pending || agencyPolicyLoading || checking}
                 pendingLabel={pending ? es.patterns.form.submitting : undefined}
               >
                 {reactivate ? es.reservations.lifecycle.reactivateSubmit : es.catalog.actions.save}
@@ -1769,8 +1780,15 @@ export function ReservationFormView({
   );
 
   if (mode === "create" && createdReservation) {
-    const createdRoute =
-      createdReservation.type === "transfer" ? createdReservation.routes[0] : undefined;
+    const services =
+      createdReservation.type === "excursion"
+        ? [createdReservation.excursion]
+        : createdReservation.routes;
+    // One service without a price is enough for the whole reservation to be waiting for it.
+    const undecided =
+      services.find(({ rate_status }) => rate_status === "pending") ??
+      services.find(({ total_status }) => total_status !== "calculated") ??
+      services[0];
     return (
       <div className="business-page">
         <section className="editor home-card" role="status" aria-live="polite">
@@ -1783,12 +1801,8 @@ export function ReservationFormView({
               </h1>
               <p className="muted">
                 {es.reservations.form.createdDescriptionFor(
-                  createdReservation.type === "excursion"
-                    ? createdReservation.excursion.rate_status
-                    : createdRoute?.rate_status,
-                  createdReservation.type === "excursion"
-                    ? createdReservation.excursion.total_status
-                    : createdRoute?.total_status,
+                  undecided?.rate_status,
+                  undecided?.total_status,
                 )}
               </p>
             </div>
@@ -1826,9 +1840,10 @@ export function ReservationFormView({
   if (mode === "edit") {
     // Keep ReservationEditHost mounted once an initial record has loaded: background refetch
     // failures (including 404) must never wipe the user's draft or in-flight save state.
-    const initialRecord = existingQuery.data;
+    // A copy read by an earlier screen may already be old, and the form keeps the one it opens with.
+    const initialRecord = existingQuery.isFetchedAfterMount ? existingQuery.data : undefined;
     if (!initialRecord) {
-      if (existingQuery.isPending) {
+      if (!existingQuery.isFetchedAfterMount) {
         return (
           <div className="business-page">
             <StatePanel kind="loading" title={es.reservations.loadingTitle} />
