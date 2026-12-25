@@ -145,6 +145,20 @@ $frozen(fn () => DB::table('apollo_finance_invoice_lines')->delete());
 $copy = (array) DB::table('apollo_finance_invoice_lines')->where('invoice_id', $invoiceId)->where('position', 1)->first();
 $frozen(fn () => DB::table('apollo_finance_invoice_lines')->insert([...$copy, 'position' => 9, 'service_id' => $pesos['service']]));
 
+// An invoice without lines never reaches the commit, not even with a valid entry.
+$state = [$ledgerState(), DB::table('apollo_finance_invoices')->count()];
+$refused = null;
+try {
+    DB::transaction(function () use ($post, $sale, $uuid, $invoiceId): void {
+        $bare = $post->post($uuid(), $sale('2031-01-15', 'USD', '99.99', 'branch-a'));
+        DB::table('apollo_finance_invoices')->insert([...(array) DB::table('apollo_finance_invoices')->where('id', $invoiceId)->first(), 'id' => $uuid(), 'entry_id' => $bare['id']]);
+    });
+} catch (PDOException $error) {
+    $refused = $error->getCode().' '.$error->getMessage();
+}
+check(str_starts_with((string) $refused, '23514') && str_contains((string) $refused, 'An invoice needs its lines'), 'Invoice without lines: '.$refused);
+check([$ledgerState(), DB::table('apollo_finance_invoices')->count()] === $state, 'Nor does its entry');
+
 // The no-show enters when a person decides it. Pesos go in another invoice of the same fortnight.
 $charged = $issue($fortnightOf($horizon, 'USD', [$noShow['service']]));
 check($charged['total_amount'] === '40.00', 'The no-show was included by a person');
