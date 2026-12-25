@@ -29,26 +29,34 @@ final readonly class ServiceCosts
         private OperationStore $missions,
         private ServiceCostStore $costs,
         private SupplierServices $services,
+        private ServicePresenter $presenter,
         private SupplierDirectory $suppliers,
         private CommittedCosts $committed,
         private UnplannedServiceStore $locks,
         private OperationClock $clock,
     ) {}
 
-    /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
-    public function list(string $from, string $to, ?string $supplierId, ?string $status, int $page): array
+    /**
+     * Only the services of the returned page are named.
+     *
+     * @param  list<string>  $statuses
+     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool}
+     */
+    public function list(string $from, string $to, ?string $supplierId, array $statuses, int $page): array
     {
         $actor = $this->access->authorizeAny(self::COSTS);
         if (! OperationText::isDate($from) || ! OperationText::isDate($to) || $from > $to
             || (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days >= self::MAX_DAYS) {
             throw new InvalidArgumentException('Invalid service cost period.');
         }
-        $services = $this->services->inPeriod($actor->operatorId, $actor->branchId, $from, $to, $supplierId);
-        if ($status !== null) {
-            $services = array_values(array_filter($services, static fn (array $service): bool => $service['cost'] !== null && $service['cost']['status'] === $status));
-        }
+        $services = array_values(array_filter(
+            $this->services->inPeriod($actor->operatorId, $actor->branchId, $from, $to, $supplierId),
+            static fn (array $service): bool => $service['cost'] !== null && in_array($service['cost']['status'], $statuses, true),
+        ));
         $window = array_slice($services, ($page - 1) * Operations::PAGE_SIZE, Operations::PAGE_SIZE + 1);
         $data = array_slice($window, 0, Operations::PAGE_SIZE);
+        $labels = $this->presenter->labels($actor->operatorId, $this->missions->byServiceIds($actor->operatorId, $actor->branchId, array_column($data, 'service_id')));
+        $data = array_map(static fn (array $service): array => [...$service, ...($labels[$service['service_id']] ?? ServicePresenter::UNLABELLED)], $data);
 
         return [
             'data'     => $this->named($actor->operatorId, $data),

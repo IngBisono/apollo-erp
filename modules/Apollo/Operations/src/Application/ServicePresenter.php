@@ -22,6 +22,8 @@ use DateTimeZone;
  */
 final readonly class ServicePresenter
 {
+    public const UNLABELLED = ['code' => null, 'origin_name' => null, 'destination_name' => null, 'excursion_name' => null, 'shift_name' => null];
+
     public function __construct(
         private OperationalRouteDirectory $routes,
         private CatalogDirectory $catalog,
@@ -58,6 +60,33 @@ final readonly class ServicePresenter
         }
 
         return $items;
+    }
+
+    /**
+     * What identifies each service without saying who travels, by service id and with a fixed number of queries. The
+     * names are those of the projection, also for places and excursions that are no longer active.
+     *
+     * @param  list<array<string, mixed>>  $bundles
+     * @return array<string, array{code: ?string, origin_name: ?string, destination_name: ?string, excursion_name: ?string, shift_name: ?string}>
+     */
+    public function labels(string $operator, array $bundles): array
+    {
+        $details = [];
+        foreach ($this->withDetails($operator, null, $bundles) as $item) {
+            $details[$item['service']['id']] = $item['detail'];
+        }
+        $declared = array_filter($details, static fn (array $detail): bool => isset($detail['origin_id']) && $detail['code'] === null);
+        $places = $declared === [] ? [] : $this->catalog->placeNames($operator, array_values(array_unique([
+            ...array_column($declared, 'origin_id'), ...array_column($declared, 'destination_id'),
+        ])));
+
+        return array_map(static fn (array $detail): array => [
+            'code'             => $detail['code'],
+            'origin_name'      => $detail['origin_name'] ?? $places[$detail['origin_id'] ?? ''] ?? null,
+            'destination_name' => $detail['destination_name'] ?? $places[$detail['destination_id'] ?? ''] ?? null,
+            'excursion_name'   => $detail['excursion_name'] ?? null,
+            'shift_name'       => $detail['shift_name'] ?? null,
+        ], $details);
     }
 
     /**

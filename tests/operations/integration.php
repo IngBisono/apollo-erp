@@ -2365,4 +2365,5 @@ check([count($ofBranch['data']), $ofBranch['indicators']['unplanned'], $ofBranch
 check($operations->listServices('2032-01-31', ['indicator' => 'no_show'], 1)['data'] !== [], 'No-show is an indicator');
 require __DIR__.'/costs.php';
 require __DIR__.'/cost-choice.php';
+require __DIR__.'/cost-list.php';
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

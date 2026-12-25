@@ -4936,7 +4936,7 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationServiceCosts">
 <h2 id="listOperationServiceCosts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/service-costs</h2>
 <p><code>listOperationServiceCosts</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.</p>
+<p lang="en">Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate; status=unresolved returns rule_pending, ambiguous and none together. Rows never carry the holder, travelers, contact, flight or notes.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4984,7 +4984,8 @@ pre {
         &quot;agreed&quot;,
         &quot;rule_pending&quot;,
         &quot;ambiguous&quot;,
-        &quot;none&quot;
+        &quot;none&quot;,
+        &quot;unresolved&quot;
       ]
     }
   },
@@ -19696,6 +19697,11 @@ pre {
     &quot;branch_id&quot;,
     &quot;supplier_id&quot;,
     &quot;supplier_name&quot;,
+    &quot;code&quot;,
+    &quot;origin_name&quot;,
+    &quot;destination_name&quot;,
+    &quot;excursion_name&quot;,
+    &quot;shift_name&quot;,
     &quot;service_date&quot;,
     &quot;execution_status&quot;,
     &quot;withdrawn&quot;,
@@ -19754,6 +19760,66 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;code&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null without a reservation.&quot;
+    },
+    &quot;origin_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in an excursion.&quot;
+    },
+    &quot;destination_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in an excursion.&quot;
+    },
+    &quot;excursion_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in a transfer.&quot;
+    },
+    &quot;shift_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in a transfer.&quot;
     },
     &quot;service_date&quot;: {
       &quot;type&quot;: &quot;string&quot;,

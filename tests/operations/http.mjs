@@ -647,9 +647,12 @@ export async function checkOperationsHttp(client, users, fixture) {
   const costList = query => `${base}/service-costs?from=2033-02-02&to=2033-02-02${query}`;
   const listed = await ops(costList(`&supplier_id=${excursionSupplier.id}&status=agreed`));
   assert.deepEqual(listed.data.map(row => row.service_id).sort(), [excAssignedRow.id, excUnassignedRow.id].sort());
-  assert.deepEqual(Object.keys(listed.data[0]).sort(), ['branch_id', 'cost', 'execution_status', 'reservation_id', 'route_id', 'service_date', 'service_id', 'supplier_id',
-    'supplier_name', 'type', 'withdrawn']);
-  assert.deepEqual((await ops(costList('&status=none'))).data, []);
+  assert.deepEqual(Object.keys(listed.data[0]).sort(), ['branch_id', 'code', 'cost', 'destination_name', 'excursion_name', 'execution_status', 'origin_name', 'reservation_id',
+    'route_id', 'service_date', 'service_id', 'shift_name', 'supplier_id', 'supplier_name', 'type', 'withdrawn']);
+  const labels = ({ code, origin_name = null, destination_name = null, excursion_name = null, shift_name = null }) => ({ code, origin_name, destination_name, excursion_name, shift_name });
+  for (const row of listed.data) assert.deepEqual(labels(row), labels((await ops(`${base}/services/${row.service_id}`)).data), 'Costs name a service as its detail does');
+  assert.ok(!JSON.stringify(listed).includes(excAssignedRow.holder_name));
+  for (const status of ['none', 'unresolved']) assert.deepEqual((await ops(costList('&status=' + status))).data, []);
   for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
     for (const path of [costPath, costList('')]) assert.equal((await actors[role](path, 'GET', undefined, 403)).error.code, 'access_denied');
   }
@@ -690,6 +693,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   }, excAssignedRow.revision))).data;
   assert.equal(excReassigned.assignment.supplier_id, otherExcursionSupplier.id);
   assert.deepEqual((await ops(costPath)).data.map(entry => [entry.status, entry.amount]), [['none', null], ['agreed', committed.amount], ['agreed', committed.amount]]);
+  assert.deepEqual((await ops(costList('&status=unresolved'))).data.map(row => [row.service_id, row.cost.status]), [[excAssignedRow.id, 'none']]);
 
   // Changing supplier/excursion on Reservations preserves Operations assignment & flags route_changed with supplier/excursion/shift fields.
   excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
