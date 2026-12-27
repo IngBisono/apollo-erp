@@ -14,6 +14,7 @@ import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
+import { InvoiceBalance } from "./Applications";
 import { DocumentDownload } from "./DocumentDownload";
 import { formatAmount, formatExchangeRate, formatFortnight } from "./finance-helpers";
 import {
@@ -271,6 +272,12 @@ export function InvoiceDetailView({
               )}
             </dl>
           </section>
+          <InvoiceBalance
+            financeApi={financeApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            invoice={invoice}
+          />
           <InvoiceServices
             key={invoice.id}
             financeApi={financeApi}

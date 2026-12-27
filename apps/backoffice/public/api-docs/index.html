@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-EIFbalYiUCtd+bKC2oDtGcrRGhZXpvlG5g9yy4wCPJo='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-TLlQAiALdrHPPVHtjFKxrTNyjeD6qY7/FEGhytq4xCY='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -235,6 +235,10 @@ main {
 }
 .context-details .badge {
   white-space: normal;
+}
+/* The amounts never break, so the labels give way. */
+.context-details.amounts {
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
 }
 .context-details dt {
   color: var(--muted);
@@ -1614,6 +1618,23 @@ textarea.input {
 }
 .finance-changed {
   font-weight: 600;
+}
+.application-left {
+  justify-items: end;
+  text-align: right;
+}
+.application-balance {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.application-balance dt {
+  color: var(--muted);
+}
+.application-balance dd {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0;
 }
 .finance-obstacles {
   display: grid;

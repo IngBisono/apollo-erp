@@ -634,6 +634,78 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeReceiptsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/cobros",
+    ...financeSearchOptions("receipts"),
+    component: function FinanceReceiptsRouteComp() {
+      const search = financeReceiptsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "receipts",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/cobros", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReceivableRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar",
+    ...financeSearchOptions("receivable"),
+    component: function FinanceReceivableRouteComp() {
+      const search = financeReceivableRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "receivable",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeStatementRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar/estado",
+    ...financeSearchOptions("statement"),
+    component: function FinanceStatementRouteComp() {
+      const search = financeStatementRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "statement",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar/estado", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReceiptRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/cobros/$receiptId",
+    component: function FinanceReceiptRouteComp() {
+      const { receiptId } = financeReceiptRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "receipt", receiptId }} />;
+    },
+  });
+
   const financeInvoiceRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/facturas/$invoiceId",
@@ -722,6 +794,10 @@ export function createBusinessRouter(options: {
       financeInvoiceRoute,
       financeCreditsRoute,
       financeCreditRoute,
+      financeReceiptsRoute,
+      financeReceiptRoute,
+      financeReceivableRoute,
+      financeStatementRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,
