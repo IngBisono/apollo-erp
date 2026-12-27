@@ -759,6 +759,236 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/deposits": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the cash taken to the bank
+         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceDeposits"];
+        readonly put?: never;
+        /**
+         * Take cash to the bank
+         * @description Requires finance.treasury. One entry moves the amount from the cash box to the bank of the same branch and currency. It cannot exceed what the box had on that day, nor what was left on any later day. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["registerFinanceDeposit"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/deposits/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a deposit
+         * @description Requires finance.view. Includes the last request to reverse it. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceDeposit"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/deposits/{id}/reversal": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to reverse a deposit
+         * @description Requires finance.treasury. Nothing changes until a different person approves it through the decision of the returned request. Then another entry of that day returns the money to the cash box; the deposit is never deleted. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceDepositReversal"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/cash-closings": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the cash closings
+         * @description Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees its own. A reopened closing stays in the list.
+         */
+        readonly get: operations["listFinanceCashClosings"];
+        readonly put?: never;
+        /**
+         * Close a day of a cash box with what was counted
+         * @description Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A valid count is always saved, whether it matches or not, and counting again needs a reopening that a different person approves. A difference is not posted on its own: it stays unexplained until somebody gives its reason. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["closeFinanceCashBox"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/cash-closings/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a cash closing
+         * @description Requires finance.view. Includes the entry of its difference and the last request to reopen it. Another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceCashClosing"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/cash-closings/{id}/difference": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Explain the difference of a cash closing
+         * @description Requires finance.treasury. The reason goes to a different person, who decides whether the entry of the difference is posted on the counted day. Only the last closing of the box admits it, with one request at a time; after a rejection it can be explained again. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceCashAdjustment"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/cash-closings/{id}/reopening": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to reopen a closed day of a cash box
+         * @description Requires finance.treasury. Only the last closing of the box admits it. The day stays closed until a different person approves the request. The closing is kept, and the day is counted again in another one. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceCashReopening"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/treasury-boxes": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Balance of every cash box and bank
+         * @description Requires finance.view. By branch, cash boxes first. A cash box only tells the balance of its last closed day, so whoever counts it does not know what is expected. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceTreasuryBoxes"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/treasury-movements": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * What moved a cash box or a bank
+         * @description Requires finance.view. Newest first, up to 25 items per page. A cash box only tells its movements until its last closed day that has not been reopened, and none when it has no closed day, so whoever counts it does not know what is expected. The date filters never go beyond that day. A bank tells all of them. A member of one branch asking for another gets 403.
+         */
+        readonly get: operations["listFinanceTreasuryMovements"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/entries": {
         readonly parameters: {
             readonly query?: never;
@@ -4112,6 +4342,227 @@ export interface components {
         };
         readonly FinancePeriodHistoryPage: {
             readonly data: readonly components["schemas"]["FinancePeriodChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        /** @description Last request about the record that a second person decides. */
+        readonly FinanceTreasuryRequest: {
+            /** @enum {string} */
+            readonly status: "pending" | "approved" | "rejected";
+            readonly reason: string;
+            readonly approval_id: components["schemas"]["Uuid"];
+            readonly approval_revision: number;
+            readonly requested_by_user_id: number;
+            readonly requested_at: components["schemas"]["UtcInstant"];
+            readonly decided_by_user_id: number | null;
+            readonly decided_at: components["schemas"]["UtcInstant"] | null;
+            /** @description Entry that it posted. Always null in a reopening. */
+            readonly entry_id: components["schemas"]["Uuid"] | null;
+            readonly number: string | null;
+            readonly entry_date: string | null;
+            readonly requested_by_name: string | null;
+            readonly decided_by_name: string | null;
+        };
+        readonly FinanceDepositCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @description Branch of the cash box and of the bank. */
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Greater than zero. */
+            readonly amount: string;
+            /**
+             * Format: date
+             * @description Day of the deposit, not in the future. Its month must be open and, for dollars, the day needs an approved rate.
+             */
+            readonly deposit_date: string;
+            /** @description Number of the deposit slip. */
+            readonly reference: string;
+        };
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. cash_day_closed: the cash box was already counted on that day or later. cash_insufficient: the box did not have that amount. conflict: anything else. */
+        readonly FinanceDepositConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed" | "cash_insufficient";
+                readonly message: string;
+            };
+        };
+        readonly FinanceDeposit: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "reversed";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day. Null in pesos. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** Format: date */
+            readonly deposit_date: string;
+            readonly reference: string;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceDepositResponse: {
+            readonly data: components["schemas"]["FinanceDeposit"];
+        };
+        readonly FinanceDepositDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "reversed";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day. Null in pesos. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** Format: date */
+            readonly deposit_date: string;
+            readonly reference: string;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+            /** @description Null when nobody asked for it. */
+            readonly reversal: components["schemas"]["FinanceTreasuryRequest"] | null;
+            readonly registered_by_name: string | null;
+        };
+        readonly FinanceDepositDetailResponse: {
+            readonly data: components["schemas"]["FinanceDepositDetail"];
+        };
+        readonly FinanceDepositPage: {
+            readonly data: readonly components["schemas"]["FinanceDepositDetail"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceCashClosingCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /**
+             * Format: date
+             * @description Day that is closed: today or an earlier one.
+             */
+            readonly closing_date: string;
+            /** @description Everything that is in the box at the end of the day. */
+            readonly counted_amount: string;
+        };
+        /** @description cash_day_closed: that day or a later one is already closed, whatever was counted. conflict: anything else. */
+        readonly FinanceCashClosingConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "cash_day_closed";
+                readonly message: string;
+            };
+        };
+        readonly FinanceCashClosing: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "closed" | "reopened";
+            readonly revision: number;
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /**
+             * Format: date
+             * @description Day that was counted in America/Santo_Domingo.
+             */
+            readonly closing_date: string;
+            /** @description What the person counted. */
+            readonly counted_amount: string;
+            /** @description Balance of the box in the ledger at the end of that day, when it was closed. */
+            readonly expected_amount: string;
+            /** @description Counted less expected: positive when money is left over and negative when it is missing. */
+            readonly difference_amount: string;
+            /**
+             * @description none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.
+             * @enum {string}
+             */
+            readonly difference_status: "none" | "unexplained" | "pending" | "approved" | "rejected";
+            readonly closed_by_user_id: number;
+            readonly closed_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceCashClosingResponse: {
+            readonly data: components["schemas"]["FinanceCashClosing"];
+        };
+        readonly FinanceCashClosingDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly status: "closed" | "reopened";
+            readonly revision: number;
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /**
+             * Format: date
+             * @description Day that was counted in America/Santo_Domingo.
+             */
+            readonly closing_date: string;
+            /** @description What the person counted. */
+            readonly counted_amount: string;
+            /** @description Balance of the box in the ledger at the end of that day, when it was closed. */
+            readonly expected_amount: string;
+            /** @description Counted less expected: positive when money is left over and negative when it is missing. */
+            readonly difference_amount: string;
+            /**
+             * @description none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.
+             * @enum {string}
+             */
+            readonly difference_status: "none" | "unexplained" | "pending" | "approved" | "rejected";
+            readonly closed_by_user_id: number;
+            readonly closed_at: components["schemas"]["UtcInstant"];
+            /** @description Last explanation of the difference. Null when nobody gave one. */
+            readonly adjustment: components["schemas"]["FinanceTreasuryRequest"] | null;
+            /** @description Null when nobody asked for it. */
+            readonly reopening: components["schemas"]["FinanceTreasuryRequest"] | null;
+            readonly closed_by_name: string | null;
+        };
+        readonly FinanceCashClosingDetailResponse: {
+            readonly data: components["schemas"]["FinanceCashClosingDetail"];
+        };
+        readonly FinanceCashClosingPage: {
+            readonly data: readonly components["schemas"]["FinanceCashClosingDetail"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceTreasuryBox: {
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly type: "cash" | "bank";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Today for a bank. For a cash box, its last closed day, or null when it was never closed. */
+            readonly balance_date: string | null;
+            /** @description Balance in the ledger at the end of balance_date. */
+            readonly balance: string | null;
+        };
+        readonly FinanceTreasuryBoxesResponse: {
+            readonly data: readonly components["schemas"]["FinanceTreasuryBox"][];
+        };
+        readonly FinanceTreasuryMovement: {
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** Format: date */
+            readonly entry_date: string;
+            readonly description: string;
+            /** @description Reference or name written on the line. */
+            readonly label: string;
+            /** @description Positive when it enters. */
+            readonly amount: string;
+            /** @description Entry that it takes back. */
+            readonly reverses_entry_id: components["schemas"]["Uuid"] | null;
+        };
+        readonly FinanceTreasuryMovementPage: {
+            readonly data: readonly components["schemas"]["FinanceTreasuryMovement"][];
             readonly page: number;
             readonly has_more: boolean;
         };
@@ -8745,6 +9196,372 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceExchangeRateHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceDeposits: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Only this branch. */
+                readonly branch_id?: string;
+                /** @description Only this currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Filter by status. */
+                readonly status?: "registered" | "reversed";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Deposits */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDepositPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly registerFinanceDeposit: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceDepositCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Registered deposit */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDepositResponse"];
+                };
+            };
+            /** @description Operation conflict, with what can be done about it */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDepositConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceDeposit: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Deposit */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDepositDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceDepositReversal: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceCashClosings: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Only this branch. */
+                readonly branch_id?: string;
+                /** @description Only this currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Filter by status. */
+                readonly status?: "closed" | "reopened";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Cash closings */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCashClosingPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly closeFinanceCashBox: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceCashClosingCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Closed day */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCashClosingResponse"];
+                };
+            };
+            /** @description Operation conflict, with what can be done about it */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCashClosingConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceCashClosing: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Cash closing */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCashClosingDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceCashAdjustment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceCashReopening: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceTreasuryBoxes: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Cash boxes and banks */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceTreasuryBoxesResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceTreasuryMovements: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Branch of the box. */
+                readonly branch_id: string;
+                /** @description Cash box or bank. */
+                readonly type: "cash" | "bank";
+                /** @description Currency of the box. */
+                readonly currency: "DOP" | "USD";
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Movements */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceTreasuryMovementPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

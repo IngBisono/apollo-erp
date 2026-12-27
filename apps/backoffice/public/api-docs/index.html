@@ -2531,6 +2531,17 @@ pre {
 <li><a href="#reviseFinanceExchangeRate"><span class="api-method">PATCH</span> /api/apollo/v1/finance/exchange-rates/{id}</a></li>
 <li><a href="#approveFinanceExchangeRate"><span class="api-method">POST</span> /api/apollo/v1/finance/exchange-rates/{id}/approval</a></li>
 <li><a href="#getFinanceExchangeRateHistory"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates/{id}/history</a></li>
+<li><a href="#listFinanceDeposits"><span class="api-method">GET</span> /api/apollo/v1/finance/deposits</a></li>
+<li><a href="#registerFinanceDeposit"><span class="api-method">POST</span> /api/apollo/v1/finance/deposits</a></li>
+<li><a href="#getFinanceDeposit"><span class="api-method">GET</span> /api/apollo/v1/finance/deposits/{id}</a></li>
+<li><a href="#requestFinanceDepositReversal"><span class="api-method">POST</span> /api/apollo/v1/finance/deposits/{id}/reversal</a></li>
+<li><a href="#listFinanceCashClosings"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings</a></li>
+<li><a href="#closeFinanceCashBox"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings</a></li>
+<li><a href="#getFinanceCashClosing"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings/{id}</a></li>
+<li><a href="#requestFinanceCashAdjustment"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/difference</a></li>
+<li><a href="#requestFinanceCashReopening"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/reopening</a></li>
+<li><a href="#listFinanceTreasuryBoxes"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-boxes</a></li>
+<li><a href="#listFinanceTreasuryMovements"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-movements</a></li>
 <li><a href="#listFinanceEntries"><span class="api-method">GET</span> /api/apollo/v1/finance/entries</a></li>
 <li><a href="#getFinanceEntry"><span class="api-method">GET</span> /api/apollo/v1/finance/entries/{id}</a></li>
 <li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
@@ -4651,6 +4662,654 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceExchangeRateHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceDeposits">
+<h2 id="listFinanceDeposits" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/deposits</h2>
+<p><code>listFinanceDeposits</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees its own.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;branch_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;description&quot;: &quot;Only this branch.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;currency&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Only this currency.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;registered&quot;,
+        &quot;reversed&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Filter by status.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceDepositPage">FinanceDepositPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Deposits&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="registerFinanceDeposit">
+<h2 id="registerFinanceDeposit" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/deposits</h2>
+<p><code>registerFinanceDeposit</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. One entry moves the amount from the cash box to the bank of the same branch and currency. It cannot exceed what the box had on that day, nor what was left on any later day. The operation id becomes the record id. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceDepositCreate">FinanceDepositCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceDepositResponse">FinanceDepositResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Registered deposit&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-FinanceDepositConflict">FinanceDepositConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operation conflict, with what can be done about it&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceDeposit">
+<h2 id="getFinanceDeposit" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/deposits/{id}</h2>
+<p><code>getFinanceDeposit</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Includes the last request to reverse it. Another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceDepositDetailResponse">FinanceDepositDetailResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Deposit&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositDetailResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestFinanceDepositReversal">
+<h2 id="requestFinanceDepositReversal" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/deposits/{id}/reversal</h2>
+<p><code>requestFinanceDepositReversal</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. Nothing changes until a different person approves it through the decision of the returned request. Then another entry of that day returns the money to the cash box; the deposit is never deleted. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceReopeningRequest">FinanceReopeningRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReopeningRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceApprovalRequestResponse">FinanceApprovalRequestResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending request&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApprovalRequestResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceCashClosings">
+<h2 id="listFinanceCashClosings" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings</h2>
+<p><code>listFinanceCashClosings</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Newest first, up to 25 items per page. A member of one branch only sees its own. A reopened closing stays in the list.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;branch_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;description&quot;: &quot;Only this branch.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;currency&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Only this currency.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;closed&quot;,
+        &quot;reopened&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Filter by status.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCashClosingPage">FinanceCashClosingPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Cash closings&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="closeFinanceCashBox">
+<h2 id="closeFinanceCashBox" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings</h2>
+<p><code>closeFinanceCashBox</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. The answer is the first time that the expected amount is told. The count covers everything up to that day, so no entry reaches that day or an earlier one afterwards. A valid count is always saved, whether it matches or not, and counting again needs a reopening that a different person approves. A difference is not posted on its own: it stays unexplained until somebody gives its reason. The operation id becomes the record id. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceCashClosingCreate">FinanceCashClosingCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCashClosingResponse">FinanceCashClosingResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Closed day&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-FinanceCashClosingConflict">FinanceCashClosingConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operation conflict, with what can be done about it&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceCashClosing">
+<h2 id="getFinanceCashClosing" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-closings/{id}</h2>
+<p><code>getFinanceCashClosing</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Includes the entry of its difference and the last request to reopen it. Another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCashClosingDetailResponse">FinanceCashClosingDetailResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Cash closing&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingDetailResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestFinanceCashAdjustment">
+<h2 id="requestFinanceCashAdjustment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/difference</h2>
+<p><code>requestFinanceCashAdjustment</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. The reason goes to a different person, who decides whether the entry of the difference is posted on the counted day. Only the last closing of the box admits it, with one request at a time; after a rejection it can be explained again. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceReopeningRequest">FinanceReopeningRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReopeningRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceApprovalRequestResponse">FinanceApprovalRequestResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending request&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApprovalRequestResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestFinanceCashReopening">
+<h2 id="requestFinanceCashReopening" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/cash-closings/{id}/reopening</h2>
+<p><code>requestFinanceCashReopening</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.treasury. Only the last closing of the box admits it. The day stays closed until a different person approves the request. The closing is kept, and the day is counted again in another one. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceReopeningRequest">FinanceReopeningRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceReopeningRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceApprovalRequestResponse">FinanceApprovalRequestResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending request&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceApprovalRequestResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceTreasuryBoxes">
+<h2 id="listFinanceTreasuryBoxes" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-boxes</h2>
+<p><code>listFinanceTreasuryBoxes</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. By branch, cash boxes first. A cash box only tells the balance of its last closed day, so whoever counts it does not know what is expected. A member of one branch only sees its own.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceTreasuryBoxesResponse">FinanceTreasuryBoxesResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Cash boxes and banks&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryBoxesResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceTreasuryMovements">
+<h2 id="listFinanceTreasuryMovements" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/treasury-movements</h2>
+<p><code>listFinanceTreasuryMovements</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Newest first, up to 25 items per page. A cash box only tells its movements until its last closed day that has not been reopened, and none when it has no closed day, so whoever counts it does not know what is expected. The date filters never go beyond that day. A bank tells all of them. A member of one branch asking for another gets 403.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;branch_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;description&quot;: &quot;Branch of the box.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;type&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;cash&quot;,
+        &quot;bank&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Cash box or bank.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;currency&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Currency of the box.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day, included.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceTreasuryMovementPage">FinanceTreasuryMovementPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Movements&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryMovementPage&quot;
       }
     }
   }
@@ -16272,6 +16931,962 @@ pre {
       &quot;maxItems&quot;: 25,
       &quot;items&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinancePeriodChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTreasuryRequest" tabindex="-1"><details><summary>FinanceTreasuryRequest</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceTreasuryRequest: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;status&quot;,
+    &quot;reason&quot;,
+    &quot;approval_id&quot;,
+    &quot;approval_revision&quot;,
+    &quot;requested_by_user_id&quot;,
+    &quot;requested_at&quot;,
+    &quot;decided_by_user_id&quot;,
+    &quot;decided_at&quot;,
+    &quot;entry_id&quot;,
+    &quot;number&quot;,
+    &quot;entry_date&quot;,
+    &quot;requested_by_name&quot;,
+    &quot;decided_by_name&quot;
+  ],
+  &quot;description&quot;: &quot;Last request about the record that a second person decides.&quot;,
+  &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;approved&quot;,
+        &quot;rejected&quot;
+      ]
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;approval_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;approval_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;requested_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;requested_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;decided_by_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;entry_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Entry that it posted. Always null in a reopening.&quot;
+    },
+    &quot;number&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;entry_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;requested_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;decided_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositCreate" tabindex="-1"><details><summary>FinanceDepositCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceDepositCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;deposit_date&quot;,
+    &quot;reference&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;,
+      &quot;description&quot;: &quot;Branch of the cash box and of the bank.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Greater than zero.&quot;
+    },
+    &quot;deposit_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Day of the deposit, not in the future. Its month must be open and, for dollars, the day needs an approved rate.&quot;
+    },
+    &quot;reference&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120,
+      &quot;description&quot;: &quot;Number of the deposit slip.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositConflict" tabindex="-1"><details><summary>FinanceDepositConflict</summary>
+<pre tabindex="0" aria-label="FinanceDepositConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. cash_day_closed: the cash box was already counted on that day or later. cash_insufficient: the box did not have that amount. conflict: anything else.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;rate_missing&quot;,
+            &quot;period_not_open&quot;,
+            &quot;cash_day_closed&quot;,
+            &quot;cash_insufficient&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDeposit" tabindex="-1"><details><summary>FinanceDeposit</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceDeposit: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;number&quot;,
+    &quot;status&quot;,
+    &quot;revision&quot;,
+    &quot;entry_id&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;amount&quot;,
+    &quot;deposit_date&quot;,
+    &quot;reference&quot;,
+    &quot;registered_by_user_id&quot;,
+    &quot;registered_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;registered&quot;,
+        &quot;reversed&quot;
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;entry_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The approved one of the day. Null in pesos.&quot;
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;deposit_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;reference&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;registered_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;registered_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositResponse" tabindex="-1"><details><summary>FinanceDepositResponse</summary><p>Referencias: <a href="#schemas-FinanceDeposit">FinanceDeposit</a></p>
+<pre tabindex="0" aria-label="FinanceDepositResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceDeposit&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositDetail" tabindex="-1"><details><summary>FinanceDepositDetail</summary><p>Referencias: <a href="#schemas-FinanceTreasuryRequest">FinanceTreasuryRequest</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceDepositDetail: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;number&quot;,
+    &quot;status&quot;,
+    &quot;revision&quot;,
+    &quot;entry_id&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;rate&quot;,
+    &quot;amount&quot;,
+    &quot;deposit_date&quot;,
+    &quot;reference&quot;,
+    &quot;registered_by_user_id&quot;,
+    &quot;registered_at&quot;,
+    &quot;reversal&quot;,
+    &quot;registered_by_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;registered&quot;,
+        &quot;reversed&quot;
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;entry_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{8}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The approved one of the day. Null in pesos.&quot;
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;deposit_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;reference&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;registered_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;registered_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;reversal&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryRequest&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when nobody asked for it.&quot;
+    },
+    &quot;registered_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositDetailResponse" tabindex="-1"><details><summary>FinanceDepositDetailResponse</summary><p>Referencias: <a href="#schemas-FinanceDepositDetail">FinanceDepositDetail</a></p>
+<pre tabindex="0" aria-label="FinanceDepositDetailResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositDetail&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceDepositPage" tabindex="-1"><details><summary>FinanceDepositPage</summary><p>Referencias: <a href="#schemas-FinanceDepositDetail">FinanceDepositDetail</a></p>
+<pre tabindex="0" aria-label="FinanceDepositPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceDepositDetail&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingCreate" tabindex="-1"><details><summary>FinanceCashClosingCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosingCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;closing_date&quot;,
+    &quot;counted_amount&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;closing_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Day that is closed: today or an earlier one.&quot;
+    },
+    &quot;counted_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Everything that is in the box at the end of the day.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingConflict" tabindex="-1"><details><summary>FinanceCashClosingConflict</summary>
+<pre tabindex="0" aria-label="FinanceCashClosingConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;cash_day_closed: that day or a later one is already closed, whatever was counted. conflict: anything else.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;cash_day_closed&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosing" tabindex="-1"><details><summary>FinanceCashClosing</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosing: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;status&quot;,
+    &quot;revision&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;closing_date&quot;,
+    &quot;counted_amount&quot;,
+    &quot;expected_amount&quot;,
+    &quot;difference_amount&quot;,
+    &quot;difference_status&quot;,
+    &quot;closed_by_user_id&quot;,
+    &quot;closed_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;closed&quot;,
+        &quot;reopened&quot;
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;closing_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Day that was counted in America/Santo_Domingo.&quot;
+    },
+    &quot;counted_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;What the person counted.&quot;
+    },
+    &quot;expected_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Balance of the box in the ledger at the end of that day, when it was closed.&quot;
+    },
+    &quot;difference_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Counted less expected: positive when money is left over and negative when it is missing.&quot;
+    },
+    &quot;difference_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;none&quot;,
+        &quot;unexplained&quot;,
+        &quot;pending&quot;,
+        &quot;approved&quot;,
+        &quot;rejected&quot;
+      ],
+      &quot;description&quot;: &quot;none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.&quot;
+    },
+    &quot;closed_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;closed_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingResponse" tabindex="-1"><details><summary>FinanceCashClosingResponse</summary><p>Referencias: <a href="#schemas-FinanceCashClosing">FinanceCashClosing</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosingResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosing&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingDetail" tabindex="-1"><details><summary>FinanceCashClosingDetail</summary><p>Referencias: <a href="#schemas-FinanceTreasuryRequest">FinanceTreasuryRequest</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosingDetail: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;status&quot;,
+    &quot;revision&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;closing_date&quot;,
+    &quot;counted_amount&quot;,
+    &quot;expected_amount&quot;,
+    &quot;difference_amount&quot;,
+    &quot;difference_status&quot;,
+    &quot;closed_by_user_id&quot;,
+    &quot;closed_at&quot;,
+    &quot;adjustment&quot;,
+    &quot;reopening&quot;,
+    &quot;closed_by_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;closed&quot;,
+        &quot;reopened&quot;
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;closing_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Day that was counted in America/Santo_Domingo.&quot;
+    },
+    &quot;counted_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;What the person counted.&quot;
+    },
+    &quot;expected_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Balance of the box in the ledger at the end of that day, when it was closed.&quot;
+    },
+    &quot;difference_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Counted less expected: positive when money is left over and negative when it is missing.&quot;
+    },
+    &quot;difference_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;none&quot;,
+        &quot;unexplained&quot;,
+        &quot;pending&quot;,
+        &quot;approved&quot;,
+        &quot;rejected&quot;
+      ],
+      &quot;description&quot;: &quot;none: the count matched. unexplained: nobody has said why it does not match. pending: a second person must decide. approved: its entry is posted. rejected: it can be explained again.&quot;
+    },
+    &quot;closed_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;closed_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;adjustment&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryRequest&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Last explanation of the difference. Null when nobody gave one.&quot;
+    },
+    &quot;reopening&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryRequest&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when nobody asked for it.&quot;
+    },
+    &quot;closed_by_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingDetailResponse" tabindex="-1"><details><summary>FinanceCashClosingDetailResponse</summary><p>Referencias: <a href="#schemas-FinanceCashClosingDetail">FinanceCashClosingDetail</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosingDetailResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingDetail&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashClosingPage" tabindex="-1"><details><summary>FinanceCashClosingPage</summary><p>Referencias: <a href="#schemas-FinanceCashClosingDetail">FinanceCashClosingDetail</a></p>
+<pre tabindex="0" aria-label="FinanceCashClosingPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashClosingDetail&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTreasuryBox" tabindex="-1"><details><summary>FinanceTreasuryBox</summary>
+<pre tabindex="0" aria-label="FinanceTreasuryBox: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;branch_id&quot;,
+    &quot;type&quot;,
+    &quot;currency&quot;,
+    &quot;balance_date&quot;,
+    &quot;balance&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;cash&quot;,
+        &quot;bank&quot;
+      ]
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;balance_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Today for a bank. For a cash box, its last closed day, or null when it was never closed.&quot;
+    },
+    &quot;balance&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Balance in the ledger at the end of balance_date.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTreasuryBoxesResponse" tabindex="-1"><details><summary>FinanceTreasuryBoxesResponse</summary><p>Referencias: <a href="#schemas-FinanceTreasuryBox">FinanceTreasuryBox</a></p>
+<pre tabindex="0" aria-label="FinanceTreasuryBoxesResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryBox&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTreasuryMovement" tabindex="-1"><details><summary>FinanceTreasuryMovement</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceTreasuryMovement: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;entry_id&quot;,
+    &quot;number&quot;,
+    &quot;entry_date&quot;,
+    &quot;description&quot;,
+    &quot;label&quot;,
+    &quot;amount&quot;,
+    &quot;reverses_entry_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;entry_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120
+    },
+    &quot;entry_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;label&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;description&quot;: &quot;Reference or name written on the line.&quot;
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Positive when it enters.&quot;
+    },
+    &quot;reverses_entry_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Entry that it takes back.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTreasuryMovementPage" tabindex="-1"><details><summary>FinanceTreasuryMovementPage</summary><p>Referencias: <a href="#schemas-FinanceTreasuryMovement">FinanceTreasuryMovement</a></p>
+<pre tabindex="0" aria-label="FinanceTreasuryMovementPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTreasuryMovement&quot;
       }
     },
     &quot;page&quot;: {
