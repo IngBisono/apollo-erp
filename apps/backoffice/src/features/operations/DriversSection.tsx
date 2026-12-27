@@ -611,7 +611,7 @@ export function DriversSection({
         </div>
       </div>
 
-      <OperationsViewNav current="drivers" />
+      <OperationsViewNav current="drivers" membership={membership} />
 
       {!canDispatch && (
         <p className="status lab-notice" role="status">
