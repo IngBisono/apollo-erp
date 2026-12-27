@@ -714,8 +714,8 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
   const own = (await branch(bills, 'POST', cmd({ supplier_id: supplier.id, without_document: true, invoice_date: today, currency: 'USD', total_amount: '41.37', lines: [line(ofBranch)], reason: 'No entrega factura' }))).data;
   assert.deepEqual([own.status, own.number, own.branch_id], ['pending', null, 'branch-a']);
   assert.deepEqual(await listed(), []);
-  await finance(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1), 403);
-  await administrator(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
+  await branch(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1), 403);
+  await finance(verdict(own.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
   assert.deepEqual((await listed()).map(row => row.service_id), [ofBranch]);
 
   // A branch neither sees nor takes what is of others.
