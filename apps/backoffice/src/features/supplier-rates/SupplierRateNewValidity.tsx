@@ -67,9 +67,10 @@ export function SupplierRateNewValidity({
   const saved = supplierRateDraft(rate.kind, rate);
 
   const [source, setSource] = useState(rate);
-  const [startsOn, setStartsOn] = useState(
+  const [initialStart] = useState(
     today > rate.starts_on ? today : addCalendarDays(rate.starts_on, 1),
   );
+  const [startsOn, setStartsOn] = useState(initialStart);
   const [amount, setAmount] = useState("");
   const [age, setAge] = useState({
     child_amount: saved.child_amount,
@@ -85,6 +86,7 @@ export function SupplierRateNewValidity({
   const operations = useRef({ close: crypto.randomUUID(), create: crypto.randomUUID() });
 
   const dirty =
+    startsOn !== initialStart ||
     amount.trim() !== "" ||
     age.child_amount !== saved.child_amount ||
     age.infant_amount !== saved.infant_amount ||
@@ -203,6 +205,10 @@ export function SupplierRateNewValidity({
 
   async function run() {
     if (pending) return;
+    if (phase === "draft" && !source.active) {
+      setMessage(copy.newValidity.inactive);
+      return;
+    }
     const next = validate();
     if (!next) return;
     setMessage("");
@@ -291,6 +297,7 @@ export function SupplierRateNewValidity({
       )}
       {overlapId && (
         <RateOverlapBanner
+          resource="supplier-rates"
           membership={membership}
           existingId={overlapId}
           fetchExisting={(id, signal) => ratesApi.get(membership, rate.kind, id, signal)}

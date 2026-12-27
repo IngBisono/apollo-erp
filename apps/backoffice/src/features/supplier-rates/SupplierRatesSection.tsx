@@ -534,6 +534,7 @@ export function SupplierRatesSection({
       )}
       {toggleOverlapId && (
         <RateOverlapBanner
+          resource="supplier-rates"
           membership={membership}
           existingId={toggleOverlapId}
           initialRate={rows.find((item) => item.id === toggleOverlapId) ?? null}

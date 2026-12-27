@@ -579,6 +579,20 @@ describe("new validity", () => {
     expect(ratesApi.revise.mock.calls[1]?.[2]).toMatchObject({ revision: 3 });
   });
 
+  it("does not renew a rate withdrawn by somebody else while the form was open", async () => {
+    const { ratesApi } = setup();
+    ratesApi.revise.mockRejectedValueOnce(conflict("conflict"));
+    ratesApi.get.mockResolvedValue({ ...vanRate, active: false, revision: 3 });
+    const panel = await openPanel("30.00 USD por vehículo");
+    await userEvent.type(panel.getByLabelText("Cobra por vehículo (USD)"), "35");
+    await apply();
+    await panel.findByText(copy.newValidity.conflictTitle);
+    await apply();
+    expect(await panel.findByText(copy.newValidity.inactive)).toBeTruthy();
+    expect(ratesApi.revise).toHaveBeenCalledTimes(1);
+    expect(ratesApi.create).not.toHaveBeenCalled();
+  });
+
   it("does not close anything when the supplier is no longer available", async () => {
     const { ratesApi } = setup({ rates: [retiredSupplierRate] });
     const panel = await openPanel("28.00 USD por vehículo");

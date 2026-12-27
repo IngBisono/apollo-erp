@@ -1348,7 +1348,9 @@ export const es = {
       },
       newValidity: {
         summary: (oldAmount: string, lastDay: string, start: string, end: string) =>
-          `Lo que cobra hoy (${oldAmount}) valdrá hasta el ${lastDay}. El importe nuevo empezará el ${start} (${end}).`,
+          `El importe anterior (${oldAmount}) valdrá hasta el ${lastDay}. El importe nuevo empezará el ${start} (${end}).`,
+        inactive:
+          "Otra persona desactivó la tarifa. Para abrir una nueva vigencia, comprueba primero si corresponde reactivarla.",
         until: (day: string) => `hasta el ${day}`,
         startsOn: "Primer día del importe nuevo",
         apply: "Guardar nueva vigencia",

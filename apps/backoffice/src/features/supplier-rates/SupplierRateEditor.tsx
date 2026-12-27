@@ -173,6 +173,7 @@ export function SupplierRateEditor({
       extraFeedback={
         controller.rateOverlapExistingId ? (
           <RateOverlapBanner
+            resource="supplier-rates"
             membership={membership}
             existingId={controller.rateOverlapExistingId}
             fetchExisting={(id, signal) => ratesApi.get(membership, kind, id, signal)}
