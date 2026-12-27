@@ -33,6 +33,23 @@ export type FinanceCreditNoteDetail = Schemas["FinanceCreditNoteDetail"];
 export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 
 export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
+export type FinanceDeposit = Schemas["FinanceDepositDetail"];
+export type FinanceDepositRequest = Schemas["FinanceDepositCreate"];
+export type FinanceCashClosing = Schemas["FinanceCashClosingDetail"];
+export type FinanceCashClosingRequest = Schemas["FinanceCashClosingCreate"];
+export type FinanceTreasuryBox = Schemas["FinanceTreasuryBox"];
+export type FinanceTreasuryMovement = Schemas["FinanceTreasuryMovement"];
+export type FinanceTreasuryRequest = Schemas["FinanceTreasuryRequest"];
+/** One cash box or one bank: each branch has both in each currency. */
+export type FinanceBoxId = Pick<FinanceTreasuryBox, "branch_id" | "type" | "currency">;
+export type FinanceTreasuryFilter<TStatus extends string> = {
+  from?: string;
+  to?: string;
+  branch_id?: string;
+  currency?: FinanceTreasuryBox["currency"];
+  status?: TStatus;
+  page?: number;
+};
 export type FinanceDirectSale = Schemas["FinanceDirectSaleResponse"]["data"];
 
 export type FinanceApplication = Schemas["FinanceReceiptApplicationItem"];
@@ -579,6 +596,169 @@ export function createFinanceApi(
       return data<FinanceApprovalRequest>(
         (signal) =>
           client.POST("/api/apollo/v1/finance/receipt-applications/{id}/release", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** The balance of a cash box is the one of its last closed day: whoever counts it must not know more. */
+    listTreasuryBoxes(actor: Membership, signal?: AbortSignal) {
+      return data<readonly FinanceTreasuryBox[]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/treasury-boxes", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listTreasuryMovements(
+      actor: Membership,
+      filters: FinanceBoxId & { from?: string; to?: string; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceTreasuryMovementPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/treasury-movements", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listDeposits(
+      actor: Membership,
+      filters: FinanceTreasuryFilter<FinanceDeposit["status"]> = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceDepositPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/deposits", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getDeposit(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceDeposit>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/deposits/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerDeposit(actor: Membership, csrf: string, body: FinanceDepositRequest) {
+      return data<Schemas["FinanceDeposit"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/deposits", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestDepositReversal(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/deposits/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listCashClosings(
+      actor: Membership,
+      filters: FinanceTreasuryFilter<FinanceCashClosing["status"]> = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceCashClosingPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/cash-closings", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getCashClosing(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceCashClosing>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/cash-closings/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    closeCashBox(actor: Membership, csrf: string, body: FinanceCashClosingRequest) {
+      return data<Schemas["FinanceCashClosing"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/cash-closings", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** Why the count did not match. Another person decides through its approval if it is posted. */
+    explainCashDifference(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/cash-closings/{id}/difference", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestCashReopening(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/cash-closings/{id}/reopening", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,

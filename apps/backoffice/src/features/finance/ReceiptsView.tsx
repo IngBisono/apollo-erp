@@ -28,6 +28,7 @@ import {
 } from "./finance-shared";
 import { ReasonDialog } from "./ReasonDialog";
 import { ReceiptForm } from "./ReceiptForm";
+import { RequestDetails } from "./RequestDetails";
 import { receiptBox, receiptState } from "./receipt-helpers";
 
 const copy = es.finance.receipts;
@@ -462,49 +463,10 @@ export function ReceiptDetailView({
                       <Link to="/app/finanzas/aprobaciones">{copy.reversal.seeApprovals}</Link>
                     </p>
                   )}
-                  <dl className="context-details">
-                    <dt>{es.finance.reason.label}</dt>
-                    <dd>{reversal.reason}</dd>
-                    <dt>{copy.reversal.requestedBy}</dt>
-                    <dd>
-                      {formatCatalogActorLabel(
-                        reversal.requested_by_user_id,
-                        reversal.requested_by_name,
-                      )}
-                      , {formatCatalogInstant(reversal.requested_at)}
-                    </dd>
-                    {reversal.decided_by_user_id !== null && reversal.decided_at !== null && (
-                      <>
-                        <dt>{copy.reversal.decidedBy}</dt>
-                        <dd>
-                          {formatCatalogActorLabel(
-                            reversal.decided_by_user_id,
-                            reversal.decided_by_name,
-                          )}
-                          , {formatCatalogInstant(reversal.decided_at)}
-                        </dd>
-                      </>
-                    )}
-                    {reversal.reversal_date && (
-                      <>
-                        <dt>{copy.reversal.date}</dt>
-                        <dd>{formatCalendarDate(reversal.reversal_date)}</dd>
-                      </>
-                    )}
-                    {reversal.entry_id && (
-                      <>
-                        <dt>{copy.reversal.entry}</dt>
-                        <dd>
-                          <Link
-                            to="/app/finanzas/asientos/$entryId"
-                            params={{ entryId: reversal.entry_id }}
-                          >
-                            {reversal.number}
-                          </Link>
-                        </dd>
-                      </>
-                    )}
-                  </dl>
+                  <RequestDetails
+                    request={{ ...reversal, entry_date: reversal.reversal_date }}
+                    entryLabel={copy.reversal.entry}
+                  />
                 </>
               ) : (
                 <>

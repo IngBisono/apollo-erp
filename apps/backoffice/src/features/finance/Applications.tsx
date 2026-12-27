@@ -35,8 +35,8 @@ import {
   sumAmounts,
 } from "./finance-helpers";
 import { StatementLink } from "./finance-shared";
+import { readObstacles } from "./posting-obstacles";
 import { ReasonDialog } from "./ReasonDialog";
-import { readObstacles } from "./receipt-helpers";
 
 const copy = es.finance.applications;
 
@@ -456,7 +456,8 @@ function ApplyDialog({
         const day = [todayInSantoDomingo(), receipt.date, invoice.date].sort().at(-1) ?? "";
         const closed =
           error.code === "period_not_open" ||
-          (await readObstacles(financeApi, membership, day, "DOP").catch(() => [])).length > 0;
+          (await readObstacles(financeApi, membership, { day, currency: "DOP" }).catch(() => []))
+            .length > 0;
         if (closed) throw explainedConflict(text.periodClosed);
         setRejected(true);
         onStale();

@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { CircleAlert, RefreshCw, Search } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Search } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import type {
   FinanceApi,
   FinanceDirectSale,
@@ -16,19 +15,19 @@ import { FormField } from "../../components/FormField";
 import { StatePanel } from "../../components/StatePanel";
 import { useServerValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import { isFinanceDate } from "../../lib/url-filters";
 import { CatalogEditorSection } from "../catalog/catalog-shared";
 import { useBusinessToday } from "../reservations/useBusinessToday";
-import { explainedConflict, fieldError, formatAmount, readAmount } from "./finance-helpers";
+import { useAttemptCheck } from "./attempt-check";
+import { fieldError, formatAmount, readAmount } from "./finance-helpers";
 import { useAgencyOptions } from "./finance-shared";
-import { hasCardNumber, readObstacles, receiptBox } from "./receipt-helpers";
+import { usePostingObstacles } from "./posting-obstacles";
+import { hasCardNumber, receiptBox } from "./receipt-helpers";
 import { SelectField } from "./SelectField";
 
 const copy = es.finance.receipts.form;
 const receipts = es.finance.receipts;
-const steps = es.finance.billing.preview.steps;
 
 type Values = {
   customer: "agency" | "holder";
@@ -67,8 +66,6 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
   const [today] = useBusinessToday();
   const customerId = useId();
   const [sale, setSale] = useState<FinanceDirectSale | null>(null);
-  /** Id of the last attempt, which is also the id of its receipt if it was registered. */
-  const attemptRef = useRef("");
   const branchesQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "receipt-branches"),
     queryFn: ({ signal }) => financeApi.listReceiptBranches(membership, signal),
@@ -83,8 +80,10 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
   const search = useMutation({
     mutationFn: (code: string) => financeApi.findDirectSale(membership, code),
   });
-  const check = useMutation({
-    mutationFn: (id: string) => financeApi.getReceipt(membership, id),
+  const check = useAttemptCheck({
+    read: (id) => financeApi.getReceipt(membership, id),
+    onFound: onSaved,
+    copy: copy.check,
   });
 
   const controller = useServerValidatedForm<Values, Parameters<typeof onSaved>[0], Body>({
@@ -133,26 +132,20 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
         : { ...body, agency_id: values.agency_id };
     },
     onSubmitCommand: async (body, operationId) => {
-      attemptRef.current = operationId;
-      check.reset();
+      check.begin(operationId);
       try {
         return await mutation.mutateAsync({ ...body, operation_id: operationId });
       } catch (error) {
-        if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
-        // A general conflict does not say why, so the usual reasons are read again.
-        const known = (["rate_missing", "period_not_open"] as const).filter(
-          (code) => code === error.code,
+        throw await obstacles.explain(
+          error,
+          {
+            day: body.receipt_date,
+            currency: body.currency,
+            ...(body.method === "cash" ? { cashBranch: body.branch_id } : {}),
+          },
+          "receipt_date",
+          copy.conflict,
         );
-        const found =
-          known.length > 0
-            ? known
-            : await readObstacles(financeApi, membership, body.receipt_date, body.currency).catch(
-                () => [],
-              );
-        void obstaclesQuery.refetch();
-        throw found.length > 0
-          ? fieldError("receipt_date", found.map((item) => copy.obstacles[item]).join(" "))
-          : explainedConflict(copy.conflict);
       }
     },
     onSuccess: onSaved,
@@ -175,15 +168,16 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
   }, [onlyBranch, setValue]);
 
   const day = isFinanceDate(values.receipt_date) ? values.receipt_date : "";
-  const obstaclesQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "finance", "receipt-obstacles", day, values.currency),
-    queryFn: ({ signal }) => readObstacles(financeApi, membership, day, values.currency, signal),
+  const obstacles = usePostingObstacles({
+    financeApi,
+    membership,
+    posting: {
+      day,
+      currency: values.currency,
+      ...(values.method === "cash" && branch ? { cashBranch: branch } : {}),
+    },
     enabled: day !== "" && day <= today,
-    // Another person may approve the rate or open the month while the form waits.
-    staleTime: 0,
-    refetchOnWindowFocus: true,
   });
-  const obstacles = obstaclesQuery.data ?? [];
 
   const amount = readAmount(values.amount);
   // The server only knows the code as it is printed.
@@ -224,10 +218,6 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
     );
   }
 
-  const verified =
-    check.error instanceof ApiRequestError && check.error.status === 404
-      ? copy.check.missing
-      : check.error?.message;
   return (
     <CatalogEditorSection
       heading={copy.heading}
@@ -239,27 +229,7 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
       buildConflictComparison={() => []}
       onReloadRecord={() => {}}
       focusHeadingOnMount
-      extraFeedback={
-        controller.uncertain && (
-          <div className="status lab-notice">
-            <p>{copy.check.hint}</p>
-            <div className="actions">
-              <Button
-                pending={check.isPending}
-                pendingLabel={copy.check.pending}
-                disabled={controller.pending}
-                onClick={() =>
-                  check.mutate(attemptRef.current, { onSuccess: (receipt) => onSaved(receipt) })
-                }
-              >
-                <Search aria-hidden="true" />
-                {copy.check.action}
-              </Button>
-            </div>
-            {verified && <p role="status">{verified}</p>}
-          </div>
-        )
-      }
+      extraFeedback={check.feedback(controller)}
     >
       {({ disabling }) => (
         <fieldset disabled={disabling}>
@@ -397,42 +367,7 @@ export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCanc
               />
             </div>
           </div>
-          {obstacles.length > 0 && (
-            <div role="status">
-              <p>{copy.obstaclesTitle(formatCalendarDate(day))}</p>
-              <ul className="finance-obstacles">
-                {obstacles.map((obstacle) => (
-                  <li key={obstacle}>
-                    <CircleAlert aria-hidden="true" />
-                    <span>{copy.obstacles[obstacle]}</span>
-                    {obstacle === "rate_missing" ? (
-                      <Link
-                        to="/app/finanzas"
-                        search={{ status: "all", from: day, to: day, journal: "", page: 1 }}
-                        target="_blank"
-                      >
-                        {steps.rate_missing} {copy.newTab}
-                      </Link>
-                    ) : (
-                      <Link to="/app/finanzas/meses" target="_blank">
-                        {steps.period_not_open} {copy.newTab}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <p className="help">{copy.keeps}</p>
-              <div className="actions">
-                <Button
-                  disabled={obstaclesQuery.isFetching}
-                  onClick={() => void obstaclesQuery.refetch()}
-                >
-                  <RefreshCw aria-hidden="true" />
-                  {copy.checkAgain}
-                </Button>
-              </div>
-            </div>
-          )}
+          {obstacles.notice}
           <p role="status">
             {branch && values.method && values.currency
               ? copy.goesTo(

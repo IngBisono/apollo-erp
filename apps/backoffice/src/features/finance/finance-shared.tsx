@@ -10,6 +10,7 @@ import {
   Files,
   HandCoins,
   Hourglass,
+  Landmark,
   ReceiptText,
 } from "lucide-react";
 import {
@@ -48,6 +49,7 @@ const views = [
   { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
   { id: "receipts", to: "/app/finanzas/cobros", icon: HandCoins },
   { id: "receivable", to: "/app/finanzas/por-cobrar", icon: Hourglass },
+  { id: "treasury", to: "/app/finanzas/caja", icon: Landmark },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 

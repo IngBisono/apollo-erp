@@ -7,7 +7,12 @@ import type {
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { es } from "../../i18n/es";
-import { addCalendarDays, addCalendarMonths, formatCalendarMonth } from "../../lib/calendar-date";
+import {
+  addCalendarDays,
+  addCalendarMonths,
+  formatCalendarDate,
+  formatCalendarMonth,
+} from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance;
@@ -67,7 +72,7 @@ export function formatPeriodChange(entry: FinancePeriodChange): readonly string[
 export function describeApproval(request: Pick<FinanceApprovalRequest, "kind" | "subject">) {
   return request.kind === "period_reopening"
     ? copy.approvals.reopening(formatCalendarMonth(request.subject))
-    : request.subject;
+    : request.subject.replace(/\d{4}-\d{2}-\d{2}$/, formatCalendarDate);
 }
 
 export const FINANCE_JOURNALS = Object.keys(
@@ -94,7 +99,10 @@ export function formatAmount(amount: string, currency: string): string {
 }
 
 /** Checks a typed amount of money without rounding it or converting it to a floating point number. */
-export function readAmount(raw: string): { value: string } | { error: string } {
+export function readAmount(
+  raw: string,
+  { allowZero = false } = {},
+): { value: string } | { error: string } {
   const text = raw.trim();
   const errors = copy.amount;
   if (!text) return { error: errors.required };
@@ -105,7 +113,7 @@ export function readAmount(raw: string): { value: string } | { error: string } {
   const decimals = match[2] ?? "";
   if (decimals.length > 2) return { error: errors.decimals };
   if (units.length > 10) return { error: errors.tooLarge };
-  if (/^0*$/.test(units + decimals)) return { error: errors.positive };
+  if (!allowZero && /^0*$/.test(units + decimals)) return { error: errors.positive };
   return { value: `${units}.${decimals.padEnd(2, "0")}` };
 }
 
@@ -118,6 +126,11 @@ const fromCents = (cents: bigint) => {
 /** Exact sum of non-negative amounts of one currency with two decimals. */
 export function sumAmounts(amounts: readonly string[]): string {
   return fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0n));
+}
+
+/** What enters or leaves, without its sign. */
+export function unsignedAmount(amount: string): string {
+  return amount.replace("-", "");
 }
 
 /** What is left of an amount once a part that never exceeds it is taken away. */

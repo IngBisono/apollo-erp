@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import { ClipboardCheck } from "lucide-react";
 import type { RefObject } from "react";
 import type { FinanceApi, FinanceApprovalListItem } from "../../api/finance-api";
@@ -17,8 +17,18 @@ import { FinancePageFrame } from "./finance-shared";
 const copy = es.finance.approvals;
 /** Its subject is the note itself. */
 const CREDIT_NOTE = "credit_note";
-/** Its subject is the receipt itself. */
-const RECEIPT_REVERSAL = "receipt_reversal";
+/** Those over one document, which is also where the request is seen whole. */
+const sources = {
+  receipt_reversal: (receiptId: string) =>
+    linkOptions({ to: "/app/finanzas/cobros/$receiptId", params: { receiptId } }),
+  deposit_reversal: (depositId: string) =>
+    linkOptions({ to: "/app/finanzas/caja/depositos/$depositId", params: { depositId } }),
+  cash_difference: (closingId: string) =>
+    linkOptions({ to: "/app/finanzas/caja/cierres/$closingId", params: { closingId } }),
+  cash_reopening: (closingId: string) =>
+    linkOptions({ to: "/app/finanzas/caja/cierres/$closingId", params: { closingId } }),
+};
+const hasSource = (kind: string): kind is keyof typeof sources => Object.hasOwn(sources, kind);
 
 type Search = FinanceUrlSearch<"approvals">;
 
@@ -57,16 +67,14 @@ export function ApprovalsView({
   });
 
   const actionCell = (request: FinanceApprovalListItem) => {
-    if (request.kind === RECEIPT_REVERSAL) {
+    if (hasSource(request.kind)) {
+      const what = describeApproval(request);
+      const label = copy.seeSource[request.kind];
       return (
         <div className="catalog-row-actions">
-          {decision.controls({ ...request, what: request.subject })}
-          <Link
-            to="/app/finanzas/cobros/$receiptId"
-            params={{ receiptId: request.subject_id }}
-            aria-label={`${copy.seeReceipt}: ${request.subject}`}
-          >
-            {copy.seeReceipt}
+          {decision.controls({ ...request, what })}
+          <Link {...sources[request.kind](request.subject_id)} aria-label={`${label}: ${what}`}>
+            {label}
           </Link>
         </div>
       );
