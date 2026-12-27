@@ -54,8 +54,7 @@ final readonly class ExcursionRates
         $terms = $command->terms;
         // A rate can still be withdrawn after its references have been deactivated.
         $validateAll = $terms->active || $before === null;
-        if ((($validateAll || $before['excursion_id'] !== $terms->excursionId || $before['shift_id'] !== $terms->shiftId)
-                && ! $this->resolver->activeExcursion($operator, $terms->excursionId, $terms->shiftId))
+        if (! $this->resolver->acceptsService($operator, $terms, $before)
             || ($terms->agencyId !== null && ($validateAll || $before['agency_id'] !== $terms->agencyId)
                 && ! $this->resolver->activeAgency($operator, $terms->agencyId))) {
             throw new InvalidArgumentException('Invalid excursion rate references.');

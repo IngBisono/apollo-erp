@@ -15,6 +15,8 @@ use Apollo\Rates\Application\ExcursionRateCommand;
 use Apollo\Rates\Application\ExcursionRates;
 use Apollo\Rates\Application\RateConflict;
 use Apollo\Rates\Application\RateNotFound;
+use Apollo\Rates\Application\SupplierRateCommand;
+use Apollo\Rates\Application\SupplierTransferRates;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Contracts\ExcursionRateOptions;
@@ -22,6 +24,7 @@ use Apollo\Rates\Contracts\ExcursionRateSearch;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\ExcursionTerms;
+use Apollo\Rates\Domain\SupplierTerms;
 use Apollo\Rates\Domain\TransferTerms;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
@@ -75,7 +78,30 @@ function excursionTerms(array $changes = []): ExcursionTerms
     ], ...$changes]));
 }
 
+function supplierTransferCommand(string $id, string $supplier, array $changes = [], int $revision = 0): SupplierRateCommand
+{
+    $terms = [...['vehicle' => 'Autobús', 'currency' => 'DOP', 'amount' => '25.00', 'starts' => '2031-01-01', 'ends' => '2031-06-01', 'active' => true, 'both' => false], ...$changes];
+
+    return new SupplierRateCommand($id, $revision === 0 ? $id : (string) Str::uuid(), $revision, new SupplierTerms($supplier, new TransferTerms(
+        ORIGIN, ZONE, 'shared', $terms['vehicle'], 10, 'person', $terms['currency'], $terms['amount'], $terms['starts'], $terms['ends'], null, $terms['active'],
+        $terms['both'], '12.50', null,
+    )));
+}
+
 $excursionRates = $app->make(ExcursionRates::class);
+if (($argv[1] ?? '') === 'supplier-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $app->make(SupplierTransferRates::class)->apply(supplierTransferCommand($input['id'], $input['supplier'],
+            ['vehicle' => '  AUTOBUS  ', 'currency' => 'USD', 'starts' => '2031-05-31', 'ends' => null]));
+        check(false, 'Competing active supplier rate must lose');
+    } catch (RateConflict $conflict) {
+        echo json_encode(['existing_id' => $conflict->existingId], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
 if (($argv[1] ?? '') === 'excursion-contender') {
     $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
     DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
@@ -426,5 +452,6 @@ $migrations[0]->up();
 $migrations[1]->up();
 check(Schema::hasTable('apollo_rates_excursion_changes') && Schema::hasColumn('apollo_rates_transfers', 'infant_amount'), 'Rolled back migrations apply again');
 DB::rollBack();
+require __DIR__.'/suppliers.php';
 echo "Apollo excursion rates PostgreSQL constraints, precedence, audit and guarded rollback verified\n";
 echo "Apollo transfer rates PostgreSQL constraints, audit and exclusion verified\n";

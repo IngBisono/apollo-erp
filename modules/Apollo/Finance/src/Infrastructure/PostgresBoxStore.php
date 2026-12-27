@@ -12,6 +12,8 @@ use stdClass;
 /** The database functions are the ones that verify closings and deposits, so both sides always read the same balance. */
 final readonly class PostgresBoxStore implements BoxStore
 {
+    public const MOVEMENT = ['entry_id', 'number', 'entry_date', 'description', 'label', 'amount', 'reverses_entry_id'];
+
     public function __construct(private ConnectionInterface $database) {}
 
     public function hold(string $operator, string $branchId, string $role): void
@@ -56,7 +58,7 @@ final readonly class PostgresBoxStore implements BoxStore
             }
         }
         $rows = $query->orderByDesc('entry_date')->orderByDesc('line_id')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)
-            ->get(['entry_id', 'number', 'entry_date', 'description', 'label', 'amount', 'reverses_entry_id']);
+            ->get(self::MOVEMENT);
 
         return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => (array) $row)->all(), $page);
     }

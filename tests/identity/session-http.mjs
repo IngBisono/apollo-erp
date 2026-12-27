@@ -43,7 +43,7 @@ function sessionClient(base, password, initialCookies = []) {
           assert.deepEqual(Object.keys(value), ['error']);
           const duplicate = path.startsWith('/catalog/') && status === 409 && value.error.code === 'catalog_duplicate';
           const partyDuplicate = path.startsWith('/parties/') && status === 409 && value.error.code === 'party_duplicate';
-          const rateOverlap = /^\/rates\/(?:transfers|excursions)/.test(path) && status === 409 && value.error.code === 'rate_overlap';
+          const rateOverlap = /^\/rates\/(?:supplier-)?(?:transfers|excursions)/.test(path) && status === 409 && value.error.code === 'rate_overlap';
           const reservationField = /^\/reservations(?:\/[^/?]+)?$/.test(path) && ['POST', 'PATCH'].includes(method)
             && status === 422 && value.error.code === 'validation_failed' && Object.hasOwn(value.error, 'field');
           assert.deepEqual(Object.keys(value.error), ['code', 'message',
@@ -58,7 +58,7 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/(?:(?:exchange-rates|periods)\/[^/]+\/history|approvals|(?:invoices|credit-notes|receipts|receipt-applications|deposits|cash-closings)(?:\/[^/]+)?)|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:supplier-)?(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/(?:(?:exchange-rates|periods)\/[^/]+\/history|approvals|(?:invoices|credit-notes|receipts|receipt-applications|deposits|cash-closings|bank-reconciliations)(?:\/[^/]+)?)|operations\/(?:services\/[^/]+\/events|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
         if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');

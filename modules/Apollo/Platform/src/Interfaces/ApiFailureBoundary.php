@@ -44,6 +44,7 @@ final class ApiFailureBoundary
         'period_not_open'         => 'El mes contable de esa fecha no está abierto.',
         'cash_day_closed'         => 'La caja ya está cerrada en esa fecha.',
         'cash_insufficient'       => 'La caja no tenía ese importe en esa fecha.',
+        'not_reconciled'          => 'Queda una diferencia sin explicar entre el extracto y el libro.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
@@ -105,7 +106,7 @@ final class ApiFailureBoundary
             $publicError['message'] = 'Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.';
         }
         $showsExistingId = ($code === 'catalog_duplicate' && $request->is('api/apollo/v1/catalog/*'))
-            || ($code === 'rate_overlap' && $request->is('api/apollo/v1/rates/transfers', 'api/apollo/v1/rates/transfers/*', 'api/apollo/v1/rates/excursions', 'api/apollo/v1/rates/excursions/*'));
+            || ($code === 'rate_overlap' && $request->is('api/apollo/v1/rates/*'));
         if ($status === 409 && $showsExistingId &&
             is_string($error['existing_id'] ?? null) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $error['existing_id'])) {
             $publicError['existing_id'] = $error['existing_id'];

@@ -781,6 +781,50 @@ route('get', excursionRatePath + '/{id}/history', async local => {
 }, (local, other) => equivalent(id => admin(local, 'get', excursionRatePath + '/' + id + '/history'),
   other.excursions.rateId, absent.membership, 404, 'not_found'));
 
+for (const kind of ['transfers', 'excursions']) {
+  const path = '/rates/supplier-' + kind;
+  const key = 'supplier-' + kind;
+  const service = local => kind === 'transfers'
+    ? { ...rateBody(local.rates), child_amount: null, infant_amount: null }
+    : (({ agency_id: _agency, ...body }) => body)(excursionRateBody(local.excursions));
+  const body = (local, supplier, revision = 0) => ({
+    ...service(local), operation_id: randomUUID(), expected_revision: revision, supplier_id: supplier, amount: revision === 0 ? '30.00' : '35.00',
+  });
+  const supplier = installation => installation.supplierRates[kind];
+  const entry = installation => path + '/' + installation.supplierRates[key];
+  const rejectTarget = (local, other, method, tail = '') => equivalent(
+    id => admin(local, method, path + '/' + id + tail, method === 'patch' ? body(local, supplier(local), 1) : undefined),
+    other.supplierRates[key], absent.membership, 404, 'not_found',
+  );
+  route('post', path, async local => {
+    local.supplierRates ??= {};
+    local.supplierRates[kind] = expect(await admin(local, 'post', '/parties/suppliers', {
+      operation_id: randomUUID(), expected_revision: 0, active: true, partner: { name: 'Synthetic isolation rated supplier ' + kind },
+      services: [kind === 'transfers' ? 'transport' : 'excursion'],
+    }), 200).id;
+    const input = body(local, supplier(local));
+    assert.equal(expect(await admin(local, 'post', path, input), 200).id, input.operation_id);
+    local.supplierRates[key] = input.operation_id;
+  }, async (local, other) => {
+    await foreignActor('post', path, () => body(local, supplier(local)))(local, other);
+    await equivalent(id => admin(local, 'post', path, body(local, id)), supplier(other), absent.membership, 422, 'validation_failed');
+  });
+  route('get', path, async local => {
+    assert.deepEqual(expect(await admin(local, 'get', path), 200).map(row => row.id), [local.supplierRates[key]]);
+  }, foreignActor('get', path));
+  route('get', path + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'get', entry(local)), 200).amount, '30.00');
+  }, (local, other) => rejectTarget(local, other, 'get'));
+  route('patch', path + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'patch', entry(local), body(local, supplier(local), 1)), 200).revision, 2);
+  }, (local, other) => rejectTarget(local, other, 'patch'));
+  route('get', path + '/{id}/history', async local => {
+    const history = expect(await admin(local, 'get', entry(local) + '/history'), 200);
+    assert.deepEqual(history.map(change => change.after.amount), ['35.00', '30.00']);
+    assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+  }, (local, other) => rejectTarget(local, other, 'get', '/history'));
+}
+
 const operationsPath = '/operations';
 route('get', operationsPath + '/services', async local => {
   const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);
@@ -1119,6 +1163,19 @@ for (const [path, ...tails] of [[depositPath, 'reversal'], [closingPath, 'differ
 route('get', financePath + '/treasury-boxes', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/treasury-boxes'), 200), []), foreignActor('get', financePath + '/treasury-boxes'));
 const movementsOf = `${financePath}/treasury-movements?branch_id=branch-a&type=cash&currency=DOP`;
 route('get', financePath + '/treasury-movements', async local => assert.deepEqual(expect(await admin(local, 'get', movementsOf), 200), []), foreignActor('get', movementsOf));
+const sheetPath = financePath + '/bank-reconciliations';
+const sheetBody = () => exchangeRateBody({ branch_id: 'branch-a', currency: 'DOP', statement_date: '2026-01-02', statement_balance: '0.00' });
+route('get', sheetPath, async local => assert.deepEqual(expect(await admin(local, 'get', sheetPath), 200), []), foreignActor('get', sheetPath));
+route('post', sheetPath, async local => {
+  expect(await admin(local, 'post', sheetPath, sheetBody()), 409, 'conflict');
+}, foreignActor('post', sheetPath, sheetBody), { changesState: false });
+for (const [method, tail, body, query = ''] of [['get', ''], ['patch', '', () => exchangeRateBody({ statement_balance: '1.00' }, 1)], ['get', '/movements', undefined, '?state=marked'],
+  ['post', '/closure', () => exchangeRateBody({}, 1)], ['post', '/discard', () => exchangeRateBody({}, 1)], ['post', '/reopening', () => exchangeRateBody({ reason: 'Motivo' }, 1)]]) {
+  const path = `${sheetPath}/${absent.membership}${tail}${query}`;
+  route(method, `${sheetPath}/{id}${tail}`, async local => {
+    expect(await admin(local, method, path, body?.()), 404, 'not_found');
+  }, foreignActor(method, path, body), { changesState: false });
+}
 const statementPath = financePath + '/customer-statement';
 const statementOf = id => `${statementPath}?agency_id=${id}&currency=DOP`;
 route('get', statementPath, async local => {

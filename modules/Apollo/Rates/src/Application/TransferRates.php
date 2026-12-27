@@ -55,9 +55,7 @@ final readonly class TransferRates
         $terms = $command->terms;
         // A rate can still be withdrawn after its references have been deactivated.
         $validateAll = $terms->active || $before === null;
-        if ((($validateAll || $before['origin_id'] !== $terms->originId)
-                && ! $this->resolver->activeHub($operator, $terms->originId, $terms->startsOn))
-            || (($validateAll || $before['zone_id'] !== $terms->zoneId) && ! $this->catalog->zoneActive($operator, $terms->zoneId))
+        if (! $this->resolver->acceptsService($operator, $terms, $before)
             || ($terms->agencyId !== null && ($validateAll || $before['agency_id'] !== $terms->agencyId)
                 && ! $this->resolver->activeAgency($operator, $terms->agencyId))) {
             throw new InvalidArgumentException('Invalid transfer rate references.');

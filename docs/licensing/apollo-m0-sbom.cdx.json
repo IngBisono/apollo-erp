@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "8a71479326541d5d22ab9ddf2190bbada854bf404b5c3384ebc4add5f8027e60"
+        "value": "5bb803a6f37de3439e5c9f57b4759776828a099f30d03ae9cbfd18d4e578456a"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "8cab38c8cb7badbfd4bd6c9f91b5b12c1ee423e77acf9ed360030b9c5999eb76"
+        "value": "8b8de9e89bf42559a8034f98d4eae21a170b6614736e828414715fe1213dfaae"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -5292,8 +5292,8 @@
     {
       "type": "library",
       "name": "nesbot/carbon",
-      "version": "3.15.2",
-      "bom-ref": "composer:nesbot/carbon@3.15.2",
+      "version": "3.17.0",
+      "bom-ref": "composer:nesbot/carbon@3.17.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -5302,7 +5302,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1"
+          "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057"
         },
         {
           "type": "vcs",

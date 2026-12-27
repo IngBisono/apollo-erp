@@ -103,6 +103,15 @@ try {
     "INSERT INTO apollo_rates_excursion_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
     "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
     "to_jsonb(r) - 'operator_id' - 'normalized_unit_name',now() FROM apollo_rates_excursions r;");
+  source.sql("INSERT INTO apollo_rates_supplier_transfers (operator_id,id,supplier_id,origin_id,zone_id,mode,vehicle,max_passengers,charge_unit,currency,amount,child_amount,infant_amount,starts_on,applies_both_directions,active,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000070','10000000-0000-4000-a000-000000000072','10000000-0000-4000-a000-000000000004'," +
+    "'10000000-0000-4000-a000-000000000001','shared','Synthetic bus',40,'person','DOP',900.00,450.00,0.00,'2031-01-01',true,true,1);" +
+    "INSERT INTO apollo_rates_supplier_excursions (operator_id,id,supplier_id,excursion_id,shift_id,charge_unit,currency,amount,unit_name,unit_capacity,starts_on,active,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000071','10000000-0000-4000-a000-000000000072','10000000-0000-4000-a000-000000000009',null,'unit','USD',40.00,'Synthetic buggy',2,'2031-01-01',true,1);" +
+    [['transfer', 'vehicle'], ['excursion', 'unit_name']].map(([kind, name]) =>
+      "INSERT INTO apollo_rates_supplier_" + kind + "_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
+      "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
+      "to_jsonb(r) - 'operator_id' - 'normalized_" + name + "',now() FROM apollo_rates_supplier_" + kind + "s r;").join(''));
   source.sql(
     "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,status,status_reason,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office','cancelled','Synthetic cancellation reason',2);" +
@@ -281,6 +290,14 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_rates_excursion_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_excursion_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_excursion_changes','DELETE,TRUNCATE') " +
+    ['transfer', 'excursion'].map(kind => "AND has_column_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "s','amount','UPDATE') " +
+      "AND has_column_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "s','supplier_id','UPDATE') " +
+      "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "s','operator_id','UPDATE') " +
+      "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "s','id','UPDATE') " +
+      "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "s','DELETE,TRUNCATE') " +
+      "AND has_table_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "_changes','INSERT') " +
+      "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "_changes','UPDATE') " +
+      "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_supplier_" + kind + "_changes','DELETE,TRUNCATE') ").join('') +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','holder_name','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','status','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','status_reason','UPDATE') " +
@@ -418,6 +435,13 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_deposit_reversals','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_box_movements','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_box_movements','INSERT,UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','INSERT') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','status','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','branch_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','SELECT') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +
