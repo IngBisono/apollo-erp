@@ -1163,6 +1163,19 @@ for (const [path, ...tails] of [[depositPath, 'reversal'], [closingPath, 'differ
 route('get', financePath + '/treasury-boxes', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/treasury-boxes'), 200), []), foreignActor('get', financePath + '/treasury-boxes'));
 const movementsOf = `${financePath}/treasury-movements?branch_id=branch-a&type=cash&currency=DOP`;
 route('get', financePath + '/treasury-movements', async local => assert.deepEqual(expect(await admin(local, 'get', movementsOf), 200), []), foreignActor('get', movementsOf));
+const sheetPath = financePath + '/bank-reconciliations';
+const sheetBody = () => exchangeRateBody({ branch_id: 'branch-a', currency: 'DOP', statement_date: '2026-01-02', statement_balance: '0.00' });
+route('get', sheetPath, async local => assert.deepEqual(expect(await admin(local, 'get', sheetPath), 200), []), foreignActor('get', sheetPath));
+route('post', sheetPath, async local => {
+  expect(await admin(local, 'post', sheetPath, sheetBody()), 409, 'conflict');
+}, foreignActor('post', sheetPath, sheetBody), { changesState: false });
+for (const [method, tail, body, query = ''] of [['get', ''], ['patch', '', () => exchangeRateBody({ statement_balance: '1.00' }, 1)], ['get', '/movements', undefined, '?state=marked'],
+  ['post', '/closure', () => exchangeRateBody({}, 1)], ['post', '/discard', () => exchangeRateBody({}, 1)], ['post', '/reopening', () => exchangeRateBody({ reason: 'Motivo' }, 1)]]) {
+  const path = `${sheetPath}/${absent.membership}${tail}${query}`;
+  route(method, `${sheetPath}/{id}${tail}`, async local => {
+    expect(await admin(local, method, path, body?.()), 404, 'not_found');
+  }, foreignActor(method, path, body), { changesState: false });
+}
 const statementPath = financePath + '/customer-statement';
 const statementOf = id => `${statementPath}?agency_id=${id}&currency=DOP`;
 route('get', statementPath, async local => {

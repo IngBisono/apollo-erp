@@ -113,7 +113,7 @@ final readonly class PostEntry
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
                 throw new FinanceConflict('The month is not open.', FinanceConflict::PERIOD_NOT_OPEN);
             }
-            foreach (array_intersect(TreasuryBox::CASH, $draft->accounts()) as $box) {
+            foreach (array_intersect(TreasuryBox::ROLES, $draft->accounts()) as $box) {
                 $this->boxes->hold($operator, (string) $draft->branchId, $box);
                 if (! isset($links['cash_closing_id']) && $draft->date->value <= $this->boxes->closedThrough($operator, (string) $draft->branchId, $box)) {
                     throw new FinanceConflict('The cash box is already closed on that day.', FinanceConflict::CASH_DAY_CLOSED);

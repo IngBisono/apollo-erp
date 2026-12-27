@@ -435,6 +435,13 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_deposit_reversals','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_box_movements','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_box_movements','INSERT,UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','INSERT') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','status','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','branch_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_reconciliations','UPDATE,DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','SELECT') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_bank_sheets','INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_provisionings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_finance_accounts','SELECT') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_finance_accounts','INSERT,UPDATE,DELETE,TRUNCATE') " +
