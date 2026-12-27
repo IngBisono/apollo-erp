@@ -24,10 +24,11 @@ const previousPatchHashes = {
   '7f45b2c': '06ae2574369ef8b8770d962e7fe2765aff312a1f80470db5a06fc8b97c46acf2',
   a9983e2: '566a60744d29d78cdd02f955e392f3722efc434aa219736153c3a6fa44a2ca9b',
   bafaf44: 'ac416efe00e3dad6d8d0148c2fef18c491473d22c3652a8c85ca2e8713ae5819',
+  '1c2b9fa': 'd58d71dbca7c2b6468f17869fbdb8beafc3a52536da1f2d6408f3d16cce35b8a',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -125,7 +126,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -519,7 +520,6 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
     packages: {
       'guzzlehttp/promises': '2.6.2',
       'laravel/framework': 'v13.46.0',
-      'nesbot/carbon': '3.15.2',
       'symfony/polyfill-time': 'v1.42.0',
     },
     'packages-dev': {
@@ -543,6 +543,11 @@ test('pins the CommonMark release that fixes GHSA-3jp3-hwvj-8g9p', () => {
 test('pins the Eloquent Power Joins release that fixes GHSA-x2qr-f49m-x39g', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(packages.find(item => item.name === 'kirschbaum-development/eloquent-power-joins')?.version, '4.4.1');
+});
+
+test('pins the Carbon release that fixes GHSA-5cvh-686p-h46c and GHSA-3hfg-7jjg-93f8', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(packages.find(item => item.name === 'nesbot/carbon')?.version, '3.17.0');
 });
 
 test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
