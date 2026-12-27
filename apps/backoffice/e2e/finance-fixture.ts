@@ -951,7 +951,7 @@ export function createFinanceBackend({
     const method = body.method as FinanceReceipt["method"];
     const cash = { branch_id: branch, type: "cash", currency } as const;
     if (method === "cash") {
-      if (treasury.isClosed(cash, day)) return failure(409, "cash_day_closed");
+      if (treasury.isClosed(cash, day)) return conflict();
       treasury.post(cash, day, String(body.amount));
     }
     const code = `${method === "cash" ? "CJ" : "BC"}${currency[0]}`;

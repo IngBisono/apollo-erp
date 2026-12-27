@@ -10,6 +10,6 @@ final class RateConflict extends RuntimeException
 {
     public function __construct(public readonly ?string $existingId = null)
     {
-        parent::__construct('Transfer rate conflict.');
+        parent::__construct('Rate conflict.');
     }
 }

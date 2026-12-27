@@ -495,7 +495,15 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   assert.deepEqual([counted.id, counted.status, counted.expected_amount, counted.difference_amount, counted.difference_status, 'adjustment' in counted], [count.operation_id, 'closed', '70.00', '-5.00', 'unexplained', false]);
   assert.deepEqual((await branch(closings, 'POST', count)).data, counted);
   assert.deepEqual([(await cashBox()).balance, (await cashBox()).balance_date], ['70.00', today]);
-  for (const [path, body] of [[receipts, cashing], [deposits, slip], [closings, counting]]) assert.equal((await finance(path, 'POST', cmd(body), 409)).error.code, 'cash_day_closed');
+  for (const [path, body] of [[deposits, slip], [closings, counting]]) assert.equal((await finance(path, 'POST', cmd(body), 409)).error.code, 'cash_day_closed');
+  // A receipt says it with the code it already published: the last closed day of the box tells why.
+  const posted = async () => [(await finance(receipts)).data, (await finance(entries)).data];
+  const beforeRefusal = await posted();
+  const tooLate = cmd(cashing);
+  assert.equal((await finance(receipts, 'POST', tooLate, 409)).error.code, 'conflict');
+  assert.ok((await cashBox()).balance_date >= tooLate.receipt_date);
+  assert.deepEqual(await posted(), beforeRefusal);
+  await finance(`${receipts}/${tooLate.operation_id}`, 'GET', undefined, 404);
   const closing = `${closings}/${counted.id}`;
   for (const amount of ['70.00', '65.00']) {
     const { error } = await finance(closings, 'POST', cmd({ ...counting, counted_amount: amount }), 409);

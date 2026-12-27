@@ -2520,6 +2520,172 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/rates/supplier-transfers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier transfer rates
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Sorted by canonical origin and zone names, then mode, normalized vehicle, start date and ID. Up to 25 per page. valid_on filters the date interval; active filters the stored state.
+         */
+        readonly get: operations["listSupplierTransferRates"];
+        readonly put?: never;
+        /**
+         * Create supplier transfer rate
+         * @description Requires operations.costs; finance.payable can read rates but never agree them. A new or active rate needs an available supplier of the service. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share supplier, origin, zone, mode, normalized vehicle and any date, whatever their currency.
+         */
+        readonly post: operations["createSupplierTransferRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/supplier-transfers/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read supplier transfer rate
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Rates remain readable after their supplier is deactivated.
+         */
+        readonly get: operations["getSupplierTransferRate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise supplier transfer rate
+         * @description Requires operations.costs; finance.payable can read rates but never agree them. A new or active rate needs an available supplier of the service. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share supplier, origin, zone, mode, normalized vehicle and any date, whatever their currency. A rate can still be withdrawn once its supplier or service is inactive.
+         */
+        readonly patch: operations["reviseSupplierTransferRate"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/supplier-transfers/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier transfer rate changes
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Returns recorded before and after snapshots and the visible actor name.
+         */
+        readonly get: operations["getSupplierTransferRateHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/supplier-excursions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier excursion rates
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Sorted by canonical excursion name, then shift, charge unit, normalized unit name, currency, start date and ID. Up to 25 per page. valid_on filters the date interval; active filters the stored state.
+         */
+        readonly get: operations["listSupplierExcursionRates"];
+        readonly put?: never;
+        /**
+         * Create supplier excursion rate
+         * @description Requires operations.costs; finance.payable can read rates but never agree them. A new or active rate needs an available supplier of the service. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share supplier, excursion, shift, charge unit, normalized unit name and any date, whatever their currency.
+         */
+        readonly post: operations["createSupplierExcursionRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/supplier-excursions/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read supplier excursion rate
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Rates remain readable after their supplier is deactivated.
+         */
+        readonly get: operations["getSupplierExcursionRate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise supplier excursion rate
+         * @description Requires operations.costs; finance.payable can read rates but never agree them. A new or active rate needs an available supplier of the service. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share supplier, excursion, shift, charge unit, normalized unit name and any date, whatever their currency. A rate can still be withdrawn once its supplier or service is inactive.
+         */
+        readonly patch: operations["reviseSupplierExcursionRate"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/supplier-excursions/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier excursion rate changes
+         * @description Requires a current operator membership with operations.costs or finance.payable. Reservations, Sales and other profiles never read what a supplier charges. Returns recorded before and after snapshots and the visible actor name.
+         */
+        readonly get: operations["getSupplierExcursionRateHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/parties/agencies": {
         readonly parameters: {
             readonly query?: never;
@@ -3999,11 +4165,11 @@ export interface components {
             readonly reference?: string;
         };
         readonly FinanceReceiptRequest: components["schemas"]["FinanceAgencyReceipt"] | components["schemas"]["FinanceHolderReceipt"];
-        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. cash_day_closed: the cash box was already counted on that day or later. conflict: anything else. */
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. conflict: anything else. */
         readonly FinanceReceiptConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed";
+                readonly code: "conflict" | "rate_missing" | "period_not_open";
                 readonly message: string;
             };
         };
@@ -6954,6 +7120,287 @@ export interface components {
             readonly data: readonly components["schemas"]["ExcursionRateOption"][];
         };
         readonly ExcursionRateConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            };
+        } | {
+            readonly error: {
+                /** @constant */
+                readonly code: "rate_overlap";
+                readonly message: string;
+                readonly existing_id: components["schemas"]["Uuid"];
+            };
+        };
+        readonly SupplierTransferRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly applies_both_directions: boolean;
+            readonly revision: number;
+        };
+        readonly SupplierTransferRateCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly applies_both_directions: boolean;
+            /** @constant */
+            readonly expected_revision: 0;
+        };
+        readonly SupplierTransferRateRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly applies_both_directions: boolean;
+            readonly expected_revision: number;
+        };
+        readonly SupplierTransferRateResponse: {
+            readonly data: components["schemas"]["SupplierTransferRate"];
+        };
+        readonly SupplierTransferRatePage: {
+            readonly data: readonly components["schemas"]["SupplierTransferRate"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SupplierTransferRateChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["SupplierTransferRate"] | null;
+            readonly after: components["schemas"]["SupplierTransferRate"];
+            readonly occurred_at: components["schemas"]["Instant"];
+        };
+        readonly SupplierTransferRateHistoryPage: {
+            readonly data: readonly components["schemas"]["SupplierTransferRateChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SupplierTransferRateConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            };
+        } | {
+            readonly error: {
+                /** @constant */
+                readonly code: "rate_overlap";
+                readonly message: string;
+                readonly existing_id: components["schemas"]["Uuid"];
+            };
+        };
+        readonly SupplierExcursionRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly revision: number;
+        };
+        readonly SupplierExcursionRateCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            /** @constant */
+            readonly expected_revision: 0;
+        };
+        readonly SupplierExcursionRateRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** @description Null applies to every shift. */
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            /**
+             * @description person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.
+             * @enum {string}
+             */
+            readonly charge_unit: "person" | "group" | "unit";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP";
+            /**
+             * @description Amount per adult, per group or per unit, depending on charge_unit.
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** @description Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending. */
+            readonly child_amount: string | null;
+            /** @description Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending. */
+            readonly infant_amount: string | null;
+            /** @description Required for group rates and null otherwise. */
+            readonly max_passengers: number | null;
+            /** @description Required for unit rates and null otherwise, for example a vehicle or a buggy. */
+            readonly unit_name: string | null;
+            /** @description Passengers carried by each unit. Required for unit rates and null otherwise. */
+            readonly unit_capacity: number | null;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly active: boolean;
+            readonly expected_revision: number;
+        };
+        readonly SupplierExcursionRateResponse: {
+            readonly data: components["schemas"]["SupplierExcursionRate"];
+        };
+        readonly SupplierExcursionRatePage: {
+            readonly data: readonly components["schemas"]["SupplierExcursionRate"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SupplierExcursionRateChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["SupplierExcursionRate"] | null;
+            readonly after: components["schemas"]["SupplierExcursionRate"];
+            readonly occurred_at: components["schemas"]["Instant"];
+        };
+        readonly SupplierExcursionRateHistoryPage: {
+            readonly data: readonly components["schemas"]["SupplierExcursionRateChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SupplierExcursionRateConflict: {
             readonly error: {
                 /** @constant */
                 readonly code: "conflict";
@@ -12083,6 +12530,351 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["TransferRateHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listSupplierTransferRates: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly origin_id?: components["schemas"]["Uuid"];
+                readonly zone_id?: components["schemas"]["Uuid"];
+                readonly mode?: "private" | "shared";
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                readonly valid_on?: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List supplier transfer rates */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRatePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createSupplierTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupplierTransferRateCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Create supplier transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getSupplierTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read supplier transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseSupplierTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupplierTransferRateRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise supplier transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getSupplierTransferRateHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List supplier transfer rate changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierTransferRateHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listSupplierExcursionRates: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly excursion_id?: components["schemas"]["Uuid"];
+                readonly shift_id?: components["schemas"]["Uuid"];
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                readonly charge_unit?: "person" | "group" | "unit";
+                readonly currency?: "USD" | "DOP";
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                readonly valid_on?: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List supplier excursion rates */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRatePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createSupplierExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupplierExcursionRateCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Create supplier excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getSupplierExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read supplier excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseSupplierExcursionRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupplierExcursionRateRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise supplier excursion rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getSupplierExcursionRateHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List supplier excursion rate changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupplierExcursionRateHistoryPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];
