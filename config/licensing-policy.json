@@ -162,7 +162,7 @@
   ],
   "exceptions": [
     {
-      "id": "npm:caniuse-lite@1.0.30001829",
+      "id": "npm:caniuse-lite@1.0.30001835",
       "scope": "tooling",
       "license": "CC-BY-4.0",
       "reason": "Unmodified browser compatibility data used by Storybook build tooling. Exact artifact/notice retained; preserve author attribution and license link. No runtime use or general version approval."
@@ -192,7 +192,7 @@
       "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
     },
     {
-      "id": "npm:minimatch@11.0.10",
+      "id": "npm:minimatch@11.0.22",
       "scope": "tooling",
       "license": "BlueOak-1.0.0",
       "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
@@ -216,7 +216,7 @@
       "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
     },
     {
-      "id": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "id": "npm:@isaacs/nonrecursive-glob-match@1.1.10",
       "scope": "tooling",
       "license": "BlueOak-1.0.0",
       "reason": "Unmodified helper required by the Storybook docgen glob override. Exact artifact/notice retained; no runtime or general version approval."

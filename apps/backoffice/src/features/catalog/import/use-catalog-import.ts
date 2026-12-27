@@ -40,8 +40,7 @@ export type ExecuteImportCreate<K extends CatalogImportKind> = (
 ) => Promise<unknown>;
 
 export type DuplicateVerificationResult =
-  | { outcome: "existing" }
-  | { outcome: "needs_review"; reason: string };
+  { outcome: "existing" } | { outcome: "needs_review"; reason: string };
 
 export type VerifyImportDuplicate<K extends CatalogImportKind> = (
   payload: CatalogImportPayloadByKind[K],

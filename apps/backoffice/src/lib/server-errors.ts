@@ -133,10 +133,7 @@ export function isRateOverlapError(
 }
 
 export type ReservationRateConflictCode =
-  | "rate_changed"
-  | "rate_available"
-  | "rate_selection_required"
-  | "service_in_progress";
+  "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress";
 
 export function isReservationRateConflictError(
   error: unknown,

@@ -100,8 +100,7 @@ function VehicleEditorForm({
   onReloadVehicle: (vehicle: OperationVehicle) => void;
 }) {
   type VehicleCommandBody =
-    | Omit<OperationVehicleCreate, "operation_id">
-    | Omit<OperationVehicleRevision, "operation_id">;
+    Omit<OperationVehicleCreate, "operation_id"> | Omit<OperationVehicleRevision, "operation_id">;
 
   const writeMutation = useMutation({
     mutationFn: async (vars: {

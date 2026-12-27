@@ -70,8 +70,8 @@ para dependencias transitivas del frontend bajo `apps/backoffice` (`ADR-0029`):
 - `npm:tslib@2.8.1`, licencia `0BSD`, ámbitos `tooling` y `runtime`: excepción aprobada
   por el propietario el 2026-12-17 por paquete y versión exacta (`npm:tslib@2.8.1`,
   `0BSD`) en los ámbitos `tooling` y `runtime`. Descripción técnica de los consumidores
-  en el lock: en runtime por `@radix-ui/react-alert-dialog@1.2.5` ->
-  `@radix-ui/react-dialog@1.3.5` -> `react-remove-scroll@2.7.2` (directamente y
+  en el lock: en runtime por `@radix-ui/react-alert-dialog@1.2.6` ->
+  `@radix-ui/react-dialog@1.3.6` -> `react-remove-scroll@2.7.2` (directamente y
   vía `react-remove-scroll-bar@2.3.9`, `react-style-singleton@2.2.3`,
   `use-callback-ref@1.3.3` y `use-sidecar@1.1.3`), y en ámbito `tooling` (`dev`)
   por `@emnapi/*`, `@tybys/wasm-util` y `recast`/`ast-types` en
@@ -80,3 +80,11 @@ para dependencias transitivas del frontend bajo `apps/backoffice` (`ADR-0029`):
   acotada a la versión exacta `2.8.1` en `config/licensing-policy.json`, sigue cubierto
   tanto si convive con runtime como si queda únicamente en tooling. Sus avisos íntegros se
   retienen en `docs/licensing/` y `dist/licenses/dependencies.md`.
+
+## Renovación de excepciones de `tooling` (2026-12-24)
+
+El propietario aprobó el 2026-12-24 renovar, para las nuevas versiones exactas del
+lock de `apps/backoffice`, las excepciones de `npm:caniuse-lite@1.0.30001835`
+(`CC-BY-4.0`), `npm:minimatch@11.0.22` y
+`npm:@isaacs/nonrecursive-glob-match@1.1.10` (ambas `BlueOak-1.0.0`). Se mantienen
+el ámbito `tooling` y sus condiciones; no amplía el alcance.

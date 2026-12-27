@@ -15,7 +15,7 @@ test('Vite embedded wasm-feature-detect has versioned provenance and retained Ap
   assert.equal(component.id, 'embedded:wasm-feature-detect@1.10.1');
   assert.equal(component.declaredLicense, 'Apache-2.0');
   assert.equal(component.sourceReference, 'v1.10.1');
-  assert.equal(component.embeddedIn, 'npm:vite@8.4.1');
+  assert.equal(component.embeddedIn, 'npm:vite@8.4.4');
   assert.equal(component.distribution, evidence.distribution);
   assert.equal(component.integrity, evidence.integrity);
   assert.equal(evidence.sourceUrl,
@@ -38,7 +38,7 @@ test('embedded component is blocked when its locked host is absent or differs', 
     const noticeText = readFileSync(resolve(process.cwd(), evidence.notices[0].file), 'utf8');
     mkdirSync(resolve(root, 'docs/licensing/texts'), { recursive: true });
     writeFileSync(resolve(root, evidence.notices[0].file), noticeText);
-    const host = { version: '8.4.1', resolved: component.distribution, integrity: component.integrity };
+    const host = { version: '8.4.4', resolved: component.distribution, integrity: component.integrity };
     const verify = value => {
       writeFileSync(lockPath, JSON.stringify({ packages: value ? { 'node_modules/vite': value } : {} }));
       const record = structuredClone(evidence);
@@ -95,7 +95,7 @@ test('the inventory gate blocks a missing or altered source reference even for a
     const { component, evidence } = embeddedComponents[0];
     mkdirSync(resolve(root, 'apps/backoffice'), { recursive: true });
     writeFileSync(resolve(root, 'apps/backoffice/package-lock.json'), JSON.stringify({ packages: {
-      'node_modules/vite': { version: '8.4.1', resolved: component.distribution, integrity: component.integrity },
+      'node_modules/vite': { version: '8.4.4', resolved: component.distribution, integrity: component.integrity },
     } }));
     mkdirSync(resolve(root, 'docs/licensing/texts'), { recursive: true });
     writeFileSync(resolve(root, evidence.notices[0].file), readFileSync(resolve(process.cwd(), evidence.notices[0].file)));
