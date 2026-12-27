@@ -29,7 +29,7 @@ $payables = $app->make(PayableServices::class);
 $bills = $app->make(SupplierInvoices::class);
 $supplierOf = static function (string $name, string $operator = OPERATOR) use ($app, $user, $uuid): string {
     $partner = $app->make(PartnerDirectory::class)->create(PartyKind::Supplier, null, new PartnerDetails($name, null, null, null), $user);
-    $app->make(PartyStore::class)->save($operator, new PartyProfile(PartyKind::Supplier, $id = $uuid(), $partner->id, null, true, 1, 'optional', ['transport', 'excursion']));
+    $app->make(PartyStore::class)->save($operator, new PartyProfile(PartyKind::Supplier, $id = $uuid(), $partner->id, null, true, 1, null, ['excursion', 'transport']));
 
     return $id;
 };
