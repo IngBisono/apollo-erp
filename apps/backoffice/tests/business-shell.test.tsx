@@ -265,7 +265,9 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     });
     vi.stubGlobal("fetch", transport);
     vi.stubGlobal("scrollTo", vi.fn());
-    onTestFinished(() => vi.unstubAllGlobals());
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
