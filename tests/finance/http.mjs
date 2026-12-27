@@ -740,7 +740,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
 
   // Voiding it needs another person, and with the month closed it waits.
   const voiding = `${bills}/${owed.id}/void`;
-  for (const reason of [undefined, ' ']) await finance(voiding, 'POST', cmd({ reason }, 1), 422);
+  for (const reason of [undefined, ' ', '\u200b']) await finance(voiding, 'POST', cmd({ reason }, 1), 422);
   await finance(voiding, 'POST', cmd({ reason: 'Motivo' }, 2), 409);
   const asking = cmd({ reason: 'El proveedor la rehace' }, 1);
   const asked = (await finance(voiding, 'POST', asking)).data;
@@ -771,6 +771,19 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
   }
   assert.equal((await operations(`/operations/services/${one}/costs`)).data[0].amount, '50.00');
   for (const role of ['reservations', 'sales']) await requests[role](`/operations/services/${one}/costs`, 'GET', undefined, 403);
-  assert.doesNotMatch(JSON.stringify(await requests.reservations(`/reservations/${sold.id}`)), /Por Pagar|41\.37|50\.00|supplier_invoice/);
-  assert.doesNotMatch(JSON.stringify(await finance('/finance/billable-services?fortnight_start=2031-07-01')), /Por Pagar|41\.37|50\.00/);
+  // The customer voucher and the agency invoice cover the very service that has both an old and a new supplier cost.
+  const reservation = `/reservations/${sold.id}`;
+  const voucher = (await requests.reservations(`${reservation}/voucher`)).data;
+  const issued = (await requests.reservations(`${reservation}/voucher/issues`, 'POST', cmd({}, voucher.revision))).data;
+  const printed = pdfText((await requests.reservations(`${reservation}/voucher/issues/${issued.id}/pdf`)).pdf);
+  assert.ok(printed.includes(sold.code));
+  const selection = { invoice_date: '2031-05-01', service_ids: [sold.routes[0].id] };
+  const preview = (await finance('/finance/invoices/preview', 'POST', selection)).data;
+  const sale = (await finance('/finance/invoices', 'POST', cmd({ ...selection, fingerprint: preview.fingerprint }))).data;
+  const invoice = pdfText((await finance(`/finance/invoices/${sale.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf);
+  assert.ok(invoice.includes('Agencia Facturas') && invoice.includes('65.00 USD'));
+  for (const text of [printed, invoice, JSON.stringify([voucher, preview, sale, await requests.reservations(reservation),
+    await finance('/finance/billable-services?fortnight_start=2031-07-01')])]) {
+    assert.doesNotMatch(text, new RegExp(`Por Pagar|41\\.37|50\\.00|supplier_invoice|${supplier.id}|${owed.id}`, 'i'));
+  }
 }

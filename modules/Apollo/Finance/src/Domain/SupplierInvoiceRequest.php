@@ -39,10 +39,16 @@ final readonly class SupplierInvoiceRequest
             throw new InvalidArgumentException('Invalid supplier invoice.');
         }
         $this->number = $number === null ? null : FinanceText::line($number, 60);
-        $this->reason = $reason === null ? null : FinanceText::line($reason, 500);
+        $this->reason = $reason === null ? null : self::reason($reason);
         if ($this->number !== null && self::key($this->number) === '') {
             throw new InvalidArgumentException('Invalid number.');
         }
+    }
+
+    public static function reason(string $reason): string
+    {
+        // Format characters alone must not justify a difference or a void.
+        return FinanceText::line(preg_replace('/\p{Cf}/u', '', $reason) ?? '', 500);
     }
 
     /** The same number whatever its capitals, its spaces or its invisible characters. */
@@ -65,7 +71,8 @@ final readonly class SupplierInvoiceRequest
             $fields = $line instanceof stdClass ? (array) $line : [];
             ksort($fields);
             if (array_keys($fields) !== ['amount', 'cost_revision', 'no_show', 'service_id'] || ! is_string($fields['service_id']) || ! FinanceText::isId($fields['service_id'])
-                || ! is_string($fields['amount']) || ! is_int($fields['cost_revision']) || $fields['cost_revision'] < 1 || ! is_bool($fields['no_show']) || isset($read[$fields['service_id']])) {
+                || ! is_string($fields['amount']) || ! is_int($fields['cost_revision']) || $fields['cost_revision'] < 1 || $fields['cost_revision'] > 2_147_483_647
+                || ! is_bool($fields['no_show']) || isset($read[$fields['service_id']])) {
                 throw new InvalidArgumentException('Invalid line.');
             }
             Cents::parse($fields['amount']);

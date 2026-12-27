@@ -37,14 +37,14 @@ final readonly class PayableServices
         }
         $services = array_filter($this->services->inPeriod($actor->operatorId, $actor->branchId ?? $branch, $period->from->value, $period->to->value, $filters['supplier_id'] ?? null),
             static fn (array $service): bool => SupplierInvoiceDraft::isPerformed($service)
-                && $service['execution_status'] === ($filters['execution_status'] ?? $service['execution_status'])
-                // Without an agreed cost there is no currency yet, so it shows under any of them.
-                && (! isset($filters['currency']) || in_array($service['cost']['currency'] ?? null, [null, $filters['currency']], true)));
+                && $service['execution_status'] === ($filters['execution_status'] ?? 'completed')
+                // A pending rule may already have a currency, but it still needs Operations to agree a cost.
+                && (! isset($filters['currency']) || $service['cost']['status'] !== 'agreed' || $service['cost']['currency'] === $filters['currency']));
         $invoiced = array_flip($this->invoices->invoiced($actor->operatorId, array_column($services, 'service_id')));
         $result = self::page(array_values(array_filter($services, static fn (array $service): bool => ! isset($invoiced[$service['service_id']]))), $page);
         $names = $this->suppliers->supplierNames($actor->operatorId, array_values(array_unique(array_column($result['data'], 'supplier_id'))));
         $result['data'] = array_map(static fn (array $service): array => [
-            ...array_diff_key($service, ['route_id' => true, 'supplier_id' => true, 'withdrawn' => true, 'cost' => true]),
+            ...array_intersect_key($service, array_flip(['service_id', 'type', 'reservation_id', 'reservation_code', 'branch_id', 'service_date', 'description', 'execution_status'])),
             'supplier' => ['id' => $service['supplier_id'], 'name' => $names[$service['supplier_id']] ?? null],
             'currency' => $service['cost']['currency'], 'committed_amount' => $service['cost']['amount'], 'cost_revision' => $service['cost']['revision'],
             'reason'   => SupplierInvoiceDraft::obstacle($service),
@@ -58,7 +58,7 @@ final readonly class PayableServices
     {
         $actor = $this->operations->reader();
         $lines = $this->invoices->linesBetween($actor->operatorId, $actor->branchId, $period, $supplierId);
-        $current = $this->current($actor->operatorId, $lines);
+        $current = $this->current($actor->operatorId, $actor->branchId, $lines);
         $exceptions = [];
         foreach ($lines as $line) {
             $service = $current[$line['service_id']] ?? null;
@@ -116,17 +116,17 @@ final readonly class PayableServices
      * @param  list<array<string, mixed>>  $lines  With supplier and currency.
      * @return array<string, list<string>> By service.
      */
-    public function changes(string $operator, array $lines): array
+    public function changes(string $operator, ?string $branchId, array $lines): array
     {
-        $current = $this->current($operator, $lines);
+        $current = $this->current($operator, $branchId, $lines);
 
         return array_combine(array_column($lines, 'service_id'), array_map(static fn (array $line): array => self::differences($line, $current[$line['service_id']] ?? null), $lines));
     }
 
     /** @param list<array<string, mixed>> $lines @return array<string, SupplierService> */
-    private function current(string $operator, array $lines): array
+    private function current(string $operator, ?string $branchId, array $lines): array
     {
-        return array_column($this->services->byIds($operator, null, array_values(array_unique(array_column($lines, 'service_id')))), null, 'service_id');
+        return array_column($this->services->byIds($operator, $branchId, array_values(array_unique(array_column($lines, 'service_id')))), null, 'service_id');
     }
 
     /** @param array<string, mixed> $line @param ?SupplierService $service @return list<string> */
@@ -141,7 +141,8 @@ final readonly class PayableServices
             'service_date'     => $service['service_date'] !== $line['service_date'],
             'execution_status' => $service['execution_status'] !== ($line['no_show'] ? 'no_show' : 'completed'),
             // Without a supplier there is no cost to compare.
-            'cost'             => $service['cost'] !== null && [$service['cost']['currency'], $service['cost']['amount']] !== [$line['currency'], $line['committed_amount']],
+            'cost'             => $service['cost'] !== null && [$service['cost']['revision'], $service['cost']['currency'], $service['cost']['amount']]
+                !== [$line['cost_revision'], $line['currency'], $line['committed_amount']],
         ]));
     }
 

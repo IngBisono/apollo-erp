@@ -80,7 +80,7 @@ final readonly class SupplierInvoices
             throw new FinanceNotFound;
         }
 
-        return $this->approvals->request($operationId, SupplierInvoiceVoid::KIND, $id, $expectedRevision, $reason, self::WRITE, operatorWide: false);
+        return $this->approvals->request($operationId, SupplierInvoiceVoid::KIND, $id, $expectedRevision, SupplierInvoiceRequest::reason($reason), self::WRITE, operatorWide: false);
     }
 
     public function list(array $filters, int $page): array
@@ -98,7 +98,7 @@ final readonly class SupplierInvoices
         $invoice = $this->store->find($operator, $actor->branchId, $id) ?? throw new FinanceNotFound;
         $lines = $this->store->lines($operator, $id);
         $changes = in_array($invoice['status'], ['pending', 'registered'], true)
-            ? $this->services->changes($operator, array_map(static fn (array $line): array => [...$line, 'supplier_id' => $invoice['supplier']['id'], 'currency' => $invoice['currency']], $lines)) : [];
+            ? $this->services->changes($operator, $actor->branchId, array_map(static fn (array $line): array => [...$line, 'supplier_id' => $invoice['supplier']['id'], 'currency' => $invoice['currency']], $lines)) : [];
 
         return [...$this->records->named([$invoice], 'registered_by', self::REQUESTS)[0], 'obstacles' => $invoice['status'] === 'pending' ? $this->obstacles($operator, $invoice) : [],
             'lines'                                                                                   => array_map(static fn (array $line): array => [...$line, 'changes' => $changes[$line['service_id']] ?? []], $lines)];

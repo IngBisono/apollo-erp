@@ -311,6 +311,8 @@ foreach ([fn () => new SupplierInvoiceDraft($asked([$idA => '99.00', $idB => '1.
     fn () => new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], total: '100.01'), $pair), fn () => new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], currency: 'USD'), $pair),
     fn () => $asked([$idA => '0.00']), fn ()                                                                     => $asked([$idA => '1.00'], ' '), fn () => $asked([$idA => '1.00'], "\u{200B}"), fn () => SupplierInvoiceRequest::lines([]), fn () => SupplierInvoiceRequest::lines([(object) ['service_id' => $idA]]),
     fn () => SupplierInvoiceRequest::lines(array_fill(0, 2, (object) ['service_id' => $idA, 'amount' => '1.00', 'cost_revision' => 1, 'no_show' => false])),
+    fn () => SupplierInvoiceRequest::lines([(object) ['service_id' => $idA, 'amount' => '1.00', 'cost_revision' => 2_147_483_648, 'no_show' => false]]),
+    fn () => $asked([$idA => '1.00'], null, "\u{200B}"),
     fn () => new ServicePeriod(BusinessDate::on('2031-01-01'), BusinessDate::on('2031-04-03')), fn () => new ServicePeriod(BusinessDate::on('2031-01-02'), BusinessDate::on('2031-01-01'))] as $invalid) {
     fails($invalid, InvalidArgumentException::class);
 }

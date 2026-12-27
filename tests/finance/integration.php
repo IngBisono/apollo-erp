@@ -492,7 +492,7 @@ foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as 
 }
 $runtimeSale = $reserve(['agency_id' => $lagoon], ['date' => '2031-01-08', 'currency' => 'USD', 'amount' => '12.00']);
 $runtimeBill = $bill(['10.00']);
-DB::statement('GRANT SELECT ON TABLE public.apollo_operations_service_costs, public.apollo_operations_unplanned_services TO apollo_finance_runtime');
+DB::statement('GRANT SELECT ON TABLE public.apollo_operations_service_costs, public.apollo_operations_unplanned_services, public.apollo_operations_mission_stops TO apollo_finance_runtime');
 $runtimeRide = $serve();
 $runtimeOdd = $serve(['amount' => '40.00']);
 DB::statement('SET ROLE apollo_finance_runtime');

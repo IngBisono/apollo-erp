@@ -10509,7 +10509,7 @@ export interface operations {
                 readonly branch_id?: string;
                 /** @description Only this currency, plus the services without an agreed cost. */
                 readonly currency?: "DOP" | "USD";
-                /** @description Only the ones performed, or only the no-shows. */
+                /** @description Completed services by default. Use no_show to list no-shows separately. */
                 readonly execution_status?: "completed" | "no_show";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
                 readonly page?: components["parameters"]["Page"];

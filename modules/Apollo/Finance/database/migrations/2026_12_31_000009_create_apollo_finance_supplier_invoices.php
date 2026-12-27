@@ -17,7 +17,7 @@ return new class extends Migration
                 supplier_id uuid NOT NULL,
                 supplier_name varchar(255) NOT NULL CHECK (btrim(supplier_name) <> ''),
                 number varchar(60) CHECK (btrim(number) <> ''),
-                number_key varchar(120) CHECK (number_key <> '' AND number_key !~ '\s'),
+                number_key text CHECK (number_key <> '' AND number_key !~ '\s'),
                 number_round integer NOT NULL DEFAULT 1 CHECK (number_round > 0),
                 branch_id varchar(64) CHECK (branch_id ~ '^[a-z0-9][a-z0-9-]{2,63}$'),
                 currency varchar(3) NOT NULL CHECK (currency IN ('DOP', 'USD')),
@@ -172,9 +172,10 @@ return new class extends Migration
                 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_lines l WHERE l.operator_id = NEW.operator_id AND l.invoice_id = NEW.id)
-                    OR NOT CASE WHEN NEW.needs_approval
-                        THEN EXISTS (SELECT 1 FROM apollo_finance_approvals p WHERE p.operator_id = NEW.operator_id AND p.kind = 'supplier_invoice' AND p.subject_id = NEW.id)
-                        ELSE EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_postings p WHERE p.operator_id = NEW.operator_id AND p.invoice_id = NEW.id) END THEN
+                    OR NOT (CASE WHEN NEW.needs_approval
+                        THEN EXISTS (SELECT 1 FROM apollo_finance_approvals p WHERE p.operator_id = NEW.operator_id AND p.kind = 'supplier_invoice'
+                            AND p.subject_id = NEW.id AND p.requested_by_user_id = NEW.registered_by_user_id)
+                        ELSE EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_postings p WHERE p.operator_id = NEW.operator_id AND p.invoice_id = NEW.id) END) THEN
                     RAISE EXCEPTION 'A supplier invoice needs its lines, and its debt or a request to a second person' USING ERRCODE = '23514';
                 END IF;
                 RETURN NULL;
@@ -190,7 +191,7 @@ return new class extends Migration
                 IF NOT EXISTS (SELECT 1 FROM apollo_finance_supplier_invoices i
                     JOIN apollo_finance_entries e ON e.operator_id = i.operator_id AND e.id = NEW.entry_id AND e.reverses_entry_id IS NULL
                     LEFT JOIN apollo_finance_approvals p ON p.operator_id = i.operator_id AND p.id = NEW.approval_id AND p.kind = 'supplier_invoice'
-                        AND p.subject_id = i.id AND p.status = 'approved' AND p.decided_by_user_id = NEW.posted_by_user_id
+                        AND p.subject_id = i.id AND p.status = 'approved' AND p.decided_by_user_id = NEW.posted_by_user_id AND p.requested_by_user_id = i.registered_by_user_id
                     CROSS JOIN LATERAL (SELECT count(*) AS lines, sum(m.amount_currency) FILTER (WHERE a.role = 'cost' AND m.debit > 0) AS cost,
                             -sum(m.amount_currency) FILTER (WHERE a.role = 'payable' AND m.credit > 0) AS owed
                         FROM accounts_account_move_lines m JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = m.account_id

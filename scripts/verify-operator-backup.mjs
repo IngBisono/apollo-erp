@@ -155,6 +155,19 @@ try {
     "INSERT INTO apollo_operations_service_costs (operator_id,service_id,revision,mission_id,mission_revision,status,supplier_id,service_date,basis,rate_id,rate_revision,currency,amount,lines,candidates,committed_at) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000016',1,'10000000-0000-4000-a000-000000000017',1,'agreed','10000000-0000-4000-a000-000000000072','2031-01-01'," +
     "'{\"date\":\"2031-01-01\"}','10000000-0000-4000-a000-000000000071',1,'USD',40.00,'[]','[]',now());");
+  // A pending supplier invoice keeps the original cost and the service even if Operations has since withdrawn it.
+  source.sql(`BEGIN;
+    INSERT INTO apollo_finance_supplier_invoices (operator_id,id,supplier_id,supplier_name,number,number_key,currency,invoice_date,
+      service_count,committed_amount,base_amount,tax_amount,total_amount,needs_approval,registered_by_user_id,registered_at)
+    SELECT 'operator-i21','10000000-0000-4000-a000-000000000074','10000000-0000-4000-a000-000000000072','Synthetic supplier',
+      'B 7','B7','USD','2031-01-02',1,40,45,0,45,true,id,now() FROM users ORDER BY id LIMIT 1;
+    INSERT INTO apollo_finance_supplier_invoice_lines (operator_id,invoice_id,position,service_id,type,service_date,no_show,cost_revision,
+      committed_amount,base_amount,tax_treatment,tax_amount,total_amount)
+    VALUES ('operator-i21','10000000-0000-4000-a000-000000000074',1,'10000000-0000-4000-a000-000000000016','excursion','2031-01-01',false,1,40,45,'exempt',0,45);
+    INSERT INTO apollo_finance_approvals (operator_id,id,kind,subject_id,subject_revision,subject,reason,status,requested_by_user_id,requested_by_membership_id,requested_at,revision)
+    SELECT operator_id,'10000000-0000-4000-a000-000000000075','supplier_invoice',id,1,'Synthetic invoice','Synthetic difference','pending',
+      registered_by_user_id,'10000000-0000-4000-a000-000000000003',now(),1 FROM apollo_finance_supplier_invoices WHERE number_key='B7';
+    COMMIT;`);
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -554,6 +567,10 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_operations_service_costs','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_service_costs','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_service_costs','DELETE,TRUNCATE')"), 't');
+  assert.equal(target.sql(`SELECT i.number_key, l.committed_amount, l.total_amount, p.status, apollo_finance_supplier_invoice_stands(i.operator_id,i.id)
+    FROM apollo_finance_supplier_invoices i JOIN apollo_finance_supplier_invoice_lines l ON (l.operator_id,l.invoice_id)=(i.operator_id,i.id)
+    JOIN apollo_finance_approvals p ON (p.operator_id,p.subject_id)=(i.operator_id,i.id)
+    WHERE i.operator_id='operator-i21' AND l.service_id='10000000-0000-4000-a000-000000000016' AND p.kind='supplier_invoice'`), 'B7|40.00|45.00|pending|t');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   stage = 'activated-http-and-worker';
   target.sql('ALTER ROLE i21_runtime LOGIN;');

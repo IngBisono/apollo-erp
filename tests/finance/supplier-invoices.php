@@ -83,7 +83,7 @@ $refusal = static function (callable $work): string {
 
     return 'accepted';
 };
-$owed = static fn (): array => (array) DB::selectOne(<<<'SQL'
+$supplierBalance = static fn (): array => (array) DB::selectOne(<<<'SQL'
     SELECT coalesce(sum(m.debit - m.credit), 0)::text AS pesos, coalesce(sum(m.amount_currency) FILTER (WHERE e.currency = 'USD'), 0)::text AS dollars FROM apollo_finance_entries e
         JOIN accounts_account_move_lines m ON m.move_id = e.move_id JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = m.account_id AND a.role = 'payable'
         WHERE e.operator_id = ?
@@ -103,20 +103,20 @@ $outside = $serve(['date' => '2031-12-01']);
 $future = $serve(['execution' => 'pending']);
 $moving = $serve(['execution' => 'in_progress']);
 $elsewhere = $serve(['branch' => 'branch-b']);
-$left = $waiting();
-check(array_map(static fn (array $row): array => [$row['execution_status'], $row['committed_amount'], $row['reason']], $left) == [
-    $ride['service']       => ['completed', '100.00', null], $trip['service'] => ['completed', '101.01', null], $absent['service'] => ['no_show', '60.00', null], $elsewhere['service'] => ['completed', '100.00', null],
+$unbilled = $waiting();
+check(array_map(static fn (array $row): array => [$row['execution_status'], $row['committed_amount'], $row['reason']], $unbilled) == [
+    $ride['service']       => ['completed', '100.00', null], $trip['service'] => ['completed', '101.01', null], $elsewhere['service'] => ['completed', '100.00', null],
     $unpriced['service']   => ['completed', null, 'cost_none'], $halfPriced['service'] => ['completed', null, 'cost_rule_pending'], $doubtful['service'] => ['completed', null, 'cost_ambiguous'],
-], 'To settle: '.json_encode($left));
-check($left[$ride['service']]['supplier'] === ['id' => $carrier, 'name' => 'Transporte Sintético'] && $left[$ride['service']]['description'] === 'Traslado: Aeropuerto Factura → Hotel Factura'
-    && preg_match('/^R-\d{6}$/', $left[$ride['service']]['reservation_code']) === 1 && $left[$trip['service']]['description'] === 'Excursión: Isla Proveedor (Mañana)' && $left[$ride['service']]['cost_revision'] === 1, 'Readable: '.json_encode($left[$trip['service']]));
+], 'To settle: '.json_encode($unbilled));
+check($unbilled[$ride['service']]['supplier'] === ['id' => $carrier, 'name' => 'Transporte Sintético'] && $unbilled[$ride['service']]['description'] === 'Traslado: Aeropuerto Factura → Hotel Factura'
+    && preg_match('/^R-\d{6}$/', $unbilled[$ride['service']]['reservation_code']) === 1 && $unbilled[$trip['service']]['description'] === 'Excursión: Isla Proveedor (Mañana)' && $unbilled[$ride['service']]['cost_revision'] === 1, 'Readable: '.json_encode($unbilled[$trip['service']]));
 check(array_keys($waiting(['supplier_id' => $guide])) === [$trip['service']] && array_keys($waiting(['execution_status' => 'no_show'])) === [$absent['service']]
     && array_keys($waiting(['branch_id' => 'branch-b'])) === [$elsewhere['service']] && count($waiting(['currency' => 'USD'])) === 4, 'Filters');
-check(preg_match('/999\.99|Titular|NOTA-INTERNA|8095550199|privado@/', json_encode($left, JSON_THROW_ON_ERROR)) === 0, 'Neither the sale price, the holder nor contacts');
+check(preg_match('/999\.99|Titular|NOTA-INTERNA|8095550199|privado@/', json_encode($unbilled, JSON_THROW_ON_ERROR)) === 0, 'Neither the sale price, the holder nor contacts');
 fails(fn () => new ServicePeriod(BusinessDate::on('2031-11-02'), BusinessDate::on('2031-11-01')), InvalidArgumentException::class);
 
 // What was agreed becomes a debt at once.
-$before = $owed();
+$before = $supplierBalance();
 $id = $uuid();
 $agreed = $charge([$ride], ['number' => ' ab 12 '], $id);
 check([$agreed['status'], $agreed['revision'], $agreed['number'], $agreed['committed_amount'], $agreed['total_amount'], $agreed['difference_amount'], $agreed['needs_approval'], $agreed['approval_id'], $agreed['branch_id'], $agreed['service_count'], $agreed['tax_amount']]
@@ -130,7 +130,7 @@ fails(fn () => $bills->register($id, $asking([$ride], ['number' => 'AB 13'])), F
 check(! isset($waiting()[$ride['service']]), 'Its service is settled');
 $read = $bills->find($id);
 check($read['registered_by_name'] === 'Synthetic finance actor' && $read['approval'] === null && $read['void'] === null && $read['obstacles'] === [] && $read['lines'][0]['tax_treatment'] === 'exempt' && $read['lines'][0]['changes'] === []
-    && $read['lines'][0]['reservation_code'] === $left[$ride['service']]['reservation_code'], 'Detail: '.json_encode($read));
+    && $read['lines'][0]['reservation_code'] === $unbilled[$ride['service']]['reservation_code'], 'Detail: '.json_encode($read));
 check($refusal(fn () => $charge([$ride])) === 'service_invoiced', 'A service is in one invoice');
 $spare = $serve();
 foreach (['AB12', 'ab  1 2', "a\u{200B}b12", 'Ab 12'] as $same) {
@@ -147,7 +147,7 @@ $dollarBill = $charge([$trip]);
 check($dollarBill['rate'] === '58.98765432' && $entries->find($dollarBill['entry_id'])['lines'][0]['debit'] === '5958.34', 'At its rate: '.json_encode($dollarBill));
 
 // What is not what was agreed waits for a second person, and nothing is owed meanwhile.
-$balanceBefore = $owed();
+$balanceBefore = $supplierBalance();
 fails(fn () => $charge([$spare], ['amounts' => ['120.00']]), InvalidArgumentException::class);
 fails(fn () => $charge([$spare], ['reason' => 'Sin diferencia']), InvalidArgumentException::class);
 fails(fn () => $charge([$spare], ['number' => null]), InvalidArgumentException::class);
@@ -155,7 +155,7 @@ fails(fn () => $charge([$spare], ['total' => '99.00']), InvalidArgumentException
 fails(fn () => $charge([$spare], ['currency' => 'USD']), InvalidArgumentException::class);
 fails(fn () => $charge([$spare], ['date' => '2031-12-06']), InvalidArgumentException::class);
 $dearer = $charge([$spare, $absent], ['amounts' => ['120.00', '60.00'], 'number' => 'D-1', 'reason' => 'Subió el peaje']);
-check([$dearer['status'], $dearer['revision'], $dearer['entry_id'], $dearer['committed_amount'], $dearer['total_amount'], $dearer['difference_amount']] === ['pending', 1, null, '160.00', '180.00', '20.00'] && $owed() == $balanceBefore, 'Pending: '.json_encode($dearer));
+check([$dearer['status'], $dearer['revision'], $dearer['entry_id'], $dearer['committed_amount'], $dearer['total_amount'], $dearer['difference_amount']] === ['pending', 1, null, '160.00', '180.00', '20.00'] && $supplierBalance() == $balanceBefore, 'Pending: '.json_encode($dearer));
 $read = $bills->find($dearer['id']);
 check($read['approval']['status'] === 'pending' && $read['approval']['reason'] === 'Subió el peaje' && $read['approval']['requested_by_name'] === 'Synthetic finance actor' && $read['obstacles'] === []
     && array_column($read['lines'], 'base_amount', 'service_id') == [$spare['service'] => '120.00', $absent['service'] => '60.00'] && array_column($read['lines'], 'committed_amount', 'service_id') == [$spare['service'] => '100.00', $absent['service'] => '60.00'], 'Both amounts: '.json_encode($read));
@@ -169,7 +169,7 @@ fails(fn () => $annul($dearer['id']), FinanceConflict::class);
 $decide($second, $dearer['approval_id'], true);
 $accepted = $bills->find($dearer['id']);
 check([$accepted['status'], $accepted['revision'], $accepted['approval']['decided_by_name'], $accepted['approval']['entry_id']] === ['registered', 2, 'Synthetic second person', $accepted['entry_id']] && $entries->find($accepted['entry_id'])['lines'][1]['credit'] === '180.00'
-    && Cents::signed($owed()['pesos']) === Cents::signed($balanceBefore['pesos']) - 18000, 'Owed once it is approved: '.json_encode($accepted));
+    && Cents::signed($supplierBalance()['pesos']) === Cents::signed($balanceBefore['pesos']) - 18000, 'Owed once it is approved: '.json_encode($accepted));
 check(DB::table('apollo_finance_operations')->where('entity_id', $dearer['id'])->where('entity', 'supplier_invoice')->orderBy('occurred_at')->pluck('action')->sort()->values()->all() === ['approved', 'registered'], 'Both people in the log');
 // A no-show for exactly what was agreed is also a difference, and it has to be said that it was one.
 $gone = $serve(['execution' => 'no_show']);
@@ -185,7 +185,7 @@ $decide($second, $verbal['approval_id'], true);
 check($entries->find($bills->find($verbal['id'])['entry_id'])['description'] === 'Cuenta de proveedor sin documento: Transporte Sintético', 'Its entry says so');
 // A rejection frees the number and the services.
 $decide($second, $goneBill['approval_id'], false);
-check($bills->find($goneBill['id'])['status'] === 'rejected' && isset($waiting()[$gone['service']]) && $bills->list(['status' => 'rejected'], 1)['data'][0]['id'] === $goneBill['id'], 'Rejected');
+check($bills->find($goneBill['id'])['status'] === 'rejected' && isset($waiting(['execution_status' => 'no_show'])[$gone['service']]) && $bills->list(['status' => 'rejected'], 1)['data'][0]['id'] === $goneBill['id'], 'Rejected');
 $retaken = $charge([$gone], ['number' => $goneBill['number'], 'amounts' => ['0.50'], 'reason' => 'Cobra una parte']);
 check($retaken['status'] === 'pending' && $retaken['difference_amount'] === '-99.50', 'Registered again with the same number');
 
@@ -194,22 +194,26 @@ $asked = $annul($agreed['id']);
 check($asked['subject'] === 'Anular: Factura de proveedor ab 12 · DOP 100.00 · Transporte Sintético' && $bills->find($agreed['id'])['void']['status'] === 'pending', 'Asked: '.$asked['subject']);
 fails(fn () => $annul($agreed['id']), FinanceConflict::class);
 fails(fn () => $annul($agreed['id'], 2), FinanceConflict::class);
-$pesosBefore = Cents::signed($owed()['pesos']);
+$pesosBefore = Cents::signed($supplierBalance()['pesos']);
 $decide($second, $asked['id'], true);
 $voided = $bills->find($agreed['id']);
-check([$voided['status'], $voided['revision'], $voided['void']['entry_date']] === ['voided', 2, '2031-12-05'] && Cents::signed($owed()['pesos']) === $pesosBefore + 10000 && isset($waiting()[$ride['service']]), 'Voided: '.json_encode($voided));
+check([$voided['status'], $voided['revision'], $voided['void']['entry_date']] === ['voided', 2, '2031-12-05'] && Cents::signed($supplierBalance()['pesos']) === $pesosBefore + 10000 && isset($waiting()[$ride['service']]), 'Voided: '.json_encode($voided));
 check(DB::table('apollo_finance_entries')->where('id', $voided['void']['entry_id'])->value('reverses_entry_id') === $voided['entry_id'], 'It reverses its own entry');
 fails(fn () => $annul($agreed['id'], 2), FinanceConflict::class);
 check($charge([$ride], ['number' => 'AB-12'])['status'] === 'registered' && $charge([$serve()], ['number' => 'AB12'])['status'] === 'registered', 'Its service and its number can be used again');
-$dollarsBefore = $owed();
+$dollarsBefore = $supplierBalance();
 $decide($second, $annul($dollarBill['id'])['id'], true);
-check(Cents::signed($owed()['dollars']) === Cents::signed($dollarsBefore['dollars']) + 10101 && Cents::signed($owed()['pesos']) === Cents::signed($dollarsBefore['pesos']) + 595834, 'At the rate of the invoice');
+check(Cents::signed($supplierBalance()['dollars']) === Cents::signed($dollarsBefore['dollars']) + 10101 && Cents::signed($supplierBalance()['pesos']) === Cents::signed($dollarsBefore['pesos']) + 595834, 'At the rate of the invoice');
 
 // The cost was taken when it was registered: Operations is free to change it, and Finance sees the difference.
 $firm = $serve(['amount' => '70.00']);
 $firmBill = $charge([$firm]);
 $found = static fn (): array => array_column($payables->exceptions($november, null, 1)['data'], null, 'service_id');
 check(! isset($found()[$firm['service']]), 'Nothing changed yet');
+$revised = $serve();
+$charge([$revised], ['number' => str_repeat('ﬃ', 60)]);
+$commit($revised['service'], 2, $revised);
+check($found()[$revised['service']]['differences'] === ['cost'], 'Another cost revision even at the same amount');
 $commit($firm['service'], 2, [...$firm, 'amount' => '75.00']);
 $exception = $found()[$firm['service']];
 check($exception['differences'] === ['cost'] && $exception['invoiced']['committed_amount'] === '70.00' && $exception['current']['committed_amount'] === '75.00' && $exception['supplier']['name'] === 'Transporte Sintético'
