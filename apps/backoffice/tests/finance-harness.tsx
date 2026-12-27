@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { configure, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import {
@@ -13,6 +13,9 @@ import type { Membership } from "../src/api/identity-response";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { createBusinessQueryClient } from "../src/app/query-client";
 import { createBusinessRouter } from "../src/app/router";
+
+// The first screen of a file also loads its code, which takes longer than a second on a busy computer.
+configure({ asyncUtilTimeout: 4000 });
 
 function gatewayFor(membership: Membership, userId: number): AuthGateway {
   const snapshot = {

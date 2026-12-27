@@ -154,6 +154,14 @@ Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que d
 
 En las tarifas de traslado, `child_amount` e `infant_amount` se envían juntos. Omitir ambos al editar conserva los importes guardados y `null` los borra. `null` significa «sin declarar» y `0.00`, gratis.
 
+## Tarifas acordadas con proveedores
+
+`/rates/supplier-transfers` y `/rates/supplier-excursions` guardan lo que cobra cada proveedor, en tablas propias y con los mismos términos que las tarifas de venta, con `supplier_id` en lugar de `agency_id`. Las leen `operations.costs` y `finance.payable`; solo `operations.costs` las crea y las revisa. Admiten `USD` y `DOP`, las monedas de Finanzas. Todos los campos son obligatorios y usan `null` para los opcionales.
+
+Dos tarifas activas del mismo proveedor y servicio no comparten fechas, tampoco en monedas distintas: responde `409 rate_overlap` con `existing_id`. Una tarifa nueva o activa exige un proveedor disponible que preste ese servicio. Si el proveedor se desactiva después, sus tarifas se conservan y se pueden retirar.
+
+Otros módulos preguntan el costo por el contrato interno `Apollo\Rates\Contracts\SupplierCosts`, que no tiene ruta HTTP. Responde `agreed` con la tarifa, su revisión y el desglose; `none` si no hay tarifa, o `ambiguous` con todas las que encajan si la preferencia de las tarifas de venta no decide. Nunca estima ni elige.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`

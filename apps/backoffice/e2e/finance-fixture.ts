@@ -1,4 +1,5 @@
 import type {
+  FinanceApplication,
   FinanceApprovalListItem,
   FinanceBillableService,
   FinanceCreditNoteDetail,
@@ -6,12 +7,15 @@ import type {
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinanceExcludedService,
+  FinanceInvoiceBalance,
   FinanceInvoiceDetail,
   FinanceInvoiceException,
   FinanceInvoiceLine,
   FinanceInvoicePreview,
   FinancePeriod,
   FinancePeriodChange,
+  FinanceReceipt,
+  FinanceStatementMovement,
 } from "../src/api/finance-api";
 import type { Membership } from "../src/api/identity-response";
 
@@ -32,7 +36,13 @@ export function financeMembership(patch: Partial<Membership> = {}): Membership {
     package_version: 1,
     revision: 3,
     additional_package: null,
-    capabilities: ["finance.view", "finance.invoice", "finance.treasury", "finance.refund"],
+    capabilities: [
+      "finance.view",
+      "finance.invoice",
+      "finance.receivable",
+      "finance.treasury",
+      "finance.refund",
+    ],
     scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
     ...patch,
   };
@@ -276,6 +286,95 @@ export const directInvoice: FinanceInvoiceDetail = {
   lines: [{ ...invoicedLine(3, "9000.00"), agency_reference: null }],
 };
 
+export const BRANCHES = ["bav-02", "puj-01"];
+/** Another person's receipt of the first agency, with nothing applied. */
+export const dollarReceipt: FinanceReceipt = {
+  id: uuid("dddddddd", 1),
+  number: "BCU/2026/0001",
+  status: "registered",
+  revision: 1,
+  entry_id: uuid("44444444", 11),
+  branch_id: "puj-01",
+  customer: agencyInvoice.customer,
+  method: "transfer",
+  currency: "USD",
+  rate: usedRate.rate,
+  amount: "15000.00",
+  unapplied_amount: "15000.00",
+  receipt_date: "2026-12-24",
+  reference: "TRF-2026-551",
+  registered_by_user_id: MANAGER_ID,
+  registered_by_name: "Marta Sintética",
+  registered_at: "2026-12-24T20:00:00+00:00",
+  reversal: null,
+};
+/** Cash of a direct sale in the other branch. */
+export const pesoReceipt: FinanceReceipt = {
+  ...dollarReceipt,
+  id: uuid("dddddddd", 2),
+  number: "CJD/2026/0008",
+  entry_id: uuid("44444444", 12),
+  branch_id: "bav-02",
+  customer: directInvoice.customer,
+  method: "cash",
+  currency: "DOP",
+  rate: null,
+  amount: "9000.00",
+  unapplied_amount: "9000.00",
+  receipt_date: "2026-12-20",
+  reference: null,
+};
+/** A part of the receipt that already pays the invoice of the same agency. */
+export const applicationOf = (
+  receipt: FinanceReceipt,
+  invoice: FinanceInvoiceDetail,
+  amount: string,
+  patch: Partial<FinanceApplication> = {},
+): FinanceApplication => ({
+  id: uuid("eeeeeeee", 1),
+  status: "applied",
+  revision: 1,
+  receipt_id: receipt.id,
+  receipt_number: receipt.number,
+  invoice_id: invoice.id,
+  invoice_number: invoice.number,
+  customer_name: invoice.customer.name,
+  currency: invoice.currency,
+  amount,
+  applied_amount: amount,
+  entry_id: uuid("44444444", 21),
+  number: "DIA/2026/0001",
+  application_date: "2026-12-24",
+  applied_by_user_id: TREASURER_ID,
+  applied_by_name: "Teresa Sintética",
+  applied_at: "2026-12-24T21:00:00+00:00",
+  pending_release_approval_id: null,
+  releases: [],
+  ...patch,
+});
+/** What was taken back from an application, and why. */
+export const releaseOf = (
+  cause: FinanceApplication["releases"][number]["cause"],
+  amount: string,
+  approval_id = uuid("bbbbbbbb", 91),
+): FinanceApplication["releases"][number] => ({
+  id: uuid("ffffffff", 1),
+  cause,
+  approval_id,
+  entry_id: uuid("44444444", 31),
+  number: "DIA/2026/0002",
+  amount,
+  release_date: TODAY,
+});
+
+/** The direct sale of `directInvoice`, found by its code. */
+export const directSale = {
+  reservation_id: uuid("77777777", 103),
+  reservation_code: "R-000103",
+  holder_name: "Clara Directa Sintética",
+  branch_id: "puj-01",
+};
+
 const cents = (amount: string) => Number(amount.replace(".", ""));
 const sumOf = (amounts: readonly string[]) =>
   (amounts.reduce((sum, amount) => sum + cents(amount), 0) / 100).toFixed(2);
@@ -339,6 +438,48 @@ const approvalOf = (note: FinanceCreditNoteDetail): FinanceApprovalListItem => (
   revision: note.approval_revision,
 });
 
+/** The approval that goes with a reversal, with the text that the server gives for it. */
+const reversalOf = (receipt: FinanceReceipt): FinanceApprovalListItem => {
+  const { reversal } = receipt;
+  if (!reversal) throw new Error("The receipt has no reversal.");
+  const applied = (cents(receipt.amount) - cents(receipt.unapplied_amount)) / 100;
+  return {
+    id: reversal.approval_id,
+    kind: "receipt_reversal",
+    subject_id: receipt.id,
+    subject_revision: receipt.revision,
+    subject: `Reversar el cobro ${receipt.number} · ${receipt.currency} ${receipt.amount} · ${receipt.customer.name}${applied > 0 ? ` · retira ${applied.toFixed(2)} aplicado a facturas` : ""}`,
+    reason: reversal.reason,
+    status: reversal.status === "issued" ? "approved" : "pending",
+    requested_by_user_id: reversal.requested_by_user_id,
+    requested_by_name: reversal.requested_by_name,
+    requested_at: reversal.requested_at,
+    decided_by_user_id: reversal.decided_by_user_id,
+    decided_by_name: reversal.decided_by_name,
+    decided_at: reversal.decided_at,
+    revision: reversal.approval_revision,
+  };
+};
+/** The reversal that somebody asked for and nobody decided. */
+export const askedReversal = (
+  patch: Partial<NonNullable<FinanceReceipt["reversal"]>> = {},
+): NonNullable<FinanceReceipt["reversal"]> => ({
+  status: "pending",
+  number: null,
+  entry_id: null,
+  reversal_date: null,
+  reason: "Se registró dos veces",
+  approval_id: uuid("bbbbbbbb", 90),
+  approval_revision: 1,
+  requested_by_user_id: TREASURER_ID,
+  requested_by_name: "Teresa Sintética",
+  requested_at: "2026-12-25T13:30:00+00:00",
+  decided_by_user_id: null,
+  decided_by_name: null,
+  decided_at: null,
+  ...patch,
+});
+
 const invoicedFacts = {
   customer_name: SOL.agency_name,
   holder_name: "Titular Sintético",
@@ -386,6 +527,9 @@ export function createFinanceBackend({
   invoices = [agencyInvoice, directInvoice],
   notes = [],
   exceptions = invoiceExceptions,
+  receipts = [dollarReceipt, pesoReceipt],
+  applications = [],
+  branches = BRANCHES,
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -398,12 +542,21 @@ export function createFinanceBackend({
   invoices?: FinanceInvoiceDetail[];
   notes?: FinanceCreditNoteDetail[];
   exceptions?: FinanceInvoiceException[];
+  receipts?: FinanceReceipt[];
+  applications?: FinanceApplication[];
+  branches?: string[];
   pageSize?: number;
 } = {}) {
   const state = {
     rates: [...rates],
     periods: [...periods],
-    approvals: [...notes.map(approvalOf), ...approvals],
+    approvals: [
+      ...receipts.filter((receipt) => receipt.reversal).map(reversalOf),
+      ...notes.map(approvalOf),
+      ...approvals,
+    ],
+    receipts: [...receipts],
+    applications: [...applications],
     notes: [...notes],
     entries: [...entries],
     services: [...services],
@@ -506,6 +659,338 @@ export function createFinanceBackend({
       decided_by_user_id: userId,
       decided_by_name: "Marta Sintética",
       decided_at: occurred_at,
+    });
+  }
+
+  const centsOf = (amounts: readonly string[]) =>
+    amounts.reduce((sum, amount) => sum + cents(amount), 0);
+  const written = (value: number) => (value / 100).toFixed(2);
+  function balanceOf(invoice: FinanceInvoiceDetail): FinanceInvoiceBalance {
+    const credited = centsOf(
+      state.notes
+        .filter((note) => note.invoice_id === invoice.id && note.status === "issued")
+        .map((note) => note.total_amount),
+    );
+    const paid = centsOf(
+      state.applications
+        .filter((item) => item.invoice_id === invoice.id)
+        .map((item) => item.applied_amount),
+    );
+    const balance = cents(invoice.total_amount) - credited - paid;
+    return {
+      invoice_id: invoice.id,
+      number: invoice.number,
+      invoice_date: invoice.invoice_date,
+      branch_id: invoice.branch_id,
+      customer: invoice.customer,
+      currency: invoice.currency,
+      total_amount: invoice.total_amount,
+      credited_amount: written(credited),
+      applied_amount: written(paid),
+      balance: written(balance),
+      status: balance > 0 ? "open" : "settled",
+    };
+  }
+  const visibleInvoices = () =>
+    state.invoices.filter((invoice) => [null, invoice.branch_id].includes(ownBranch));
+  const ofCustomer = (url: URL, customer: FinanceReceipt["customer"]) =>
+    [null, customer.agency_id].includes(url.searchParams.get("agency_id")) &&
+    [null, customer.reservation_id].includes(url.searchParams.get("reservation_id"));
+
+  function applyTo(receipt: FinanceReceipt, body: Record<string, unknown>): Reply {
+    const invoice = state.invoices.find((item) => item.id === body.invoice_id);
+    if (!invoice) return failure(404, "not_found");
+    if (!monthIsOpen(TODAY)) return failure(409, "period_not_open");
+    const amount = cents(String(body.amount));
+    if (
+      receipt.reversal ||
+      receipt.currency !== invoice.currency ||
+      receipt.customer.agency_id !== invoice.customer.agency_id ||
+      receipt.customer.reservation_id !== invoice.customer.reservation_id ||
+      amount > cents(receipt.unapplied_amount) ||
+      amount > cents(balanceOf(invoice).balance)
+    ) {
+      return conflict();
+    }
+    const application = applicationOf(receipt, invoice, String(body.amount), {
+      id: String(body.operation_id),
+      application_date: TODAY,
+      applied_by_user_id: userId,
+      applied_at: occurred_at,
+    });
+    state.applications.unshift(application);
+    replace(state.receipts, {
+      ...receipt,
+      unapplied_amount: written(cents(receipt.unapplied_amount) - amount),
+    });
+    const { applied_by_name, ...answer } = application;
+    return reply({ data: answer });
+  }
+
+  function askRelease(application: FinanceApplication, body: Record<string, unknown>): Reply {
+    if (
+      application.revision !== body.expected_revision ||
+      application.status !== "applied" ||
+      application.pending_release_approval_id
+    ) {
+      return conflict();
+    }
+    const request: FinanceApprovalListItem = {
+      ...octoberRequest,
+      id: String(body.operation_id),
+      kind: "application_release",
+      subject_id: application.id,
+      subject_revision: application.revision,
+      subject: `Retirar ${application.currency} ${application.applied_amount} del cobro ${application.receipt_number} aplicado a la factura ${application.invoice_number} · ${application.customer_name}`,
+      reason: String(body.reason),
+      requested_by_user_id: userId,
+      requested_at: occurred_at,
+    };
+    replace(state.applications, { ...application, pending_release_approval_id: request.id });
+    state.approvals.unshift(request);
+    const { requested_by_name, decided_by_name, ...answer } = request;
+    return reply({ data: answer });
+  }
+
+  function decideRelease(application: FinanceApplication, approving: boolean) {
+    replace(state.applications, {
+      ...application,
+      pending_release_approval_id: null,
+      ...(approving
+        ? {
+            status: "released" as const,
+            revision: application.revision + 1,
+            applied_amount: "0.00",
+            releases: [releaseOf("application_release", application.applied_amount)],
+          }
+        : {}),
+    });
+    const receipt = state.receipts.find((item) => item.id === application.receipt_id);
+    if (approving && receipt) {
+      replace(state.receipts, {
+        ...receipt,
+        unapplied_amount: written(
+          cents(receipt.unapplied_amount) + cents(application.applied_amount),
+        ),
+      });
+    }
+  }
+
+  function statement(url: URL): Reply {
+    const currency = url.searchParams.get("currency") as "DOP" | "USD";
+    const invoices = visibleInvoices().filter(
+      (item) => ofCustomer(url, item.customer) && item.currency === currency,
+    );
+    const receipts = state.receipts.filter(
+      (item) =>
+        ofCustomer(url, item.customer) &&
+        item.currency === currency &&
+        [null, item.branch_id].includes(ownBranch),
+    );
+    const notes = state.notes.filter(
+      (item) =>
+        item.status === "issued" && invoices.some((invoice) => invoice.id === item.invoice_id),
+    );
+    const everyCustomer = [...state.invoices, ...state.receipts].map((item) => item.customer);
+    const customer = everyCustomer.find((item) => ofCustomer(url, item));
+    if (!customer) return failure(404, "not_found");
+    let owed = 0;
+    const movements: FinanceStatementMovement[] = [
+      ...invoices.map((item) => ({
+        type: "invoice" as const,
+        id: item.id,
+        number: item.number,
+        date: item.invoice_date,
+        amount: item.total_amount,
+      })),
+      ...notes.map((item) => ({
+        type: "credit_note" as const,
+        id: item.id,
+        number: item.number ?? "",
+        date: item.note_date ?? TODAY,
+        amount: `-${item.total_amount}`,
+      })),
+      ...receipts.map((item) => ({
+        type: "receipt" as const,
+        id: item.id,
+        number: item.number,
+        date: item.receipt_date,
+        amount: `-${item.amount}`,
+      })),
+      ...receipts
+        .filter((item) => item.status === "reversed")
+        .map((item) => ({
+          type: "receipt_reversal" as const,
+          id: item.id,
+          number: item.reversal?.number ?? "",
+          date: item.reversal?.reversal_date ?? TODAY,
+          amount: item.amount,
+        })),
+    ]
+      .sort((one, other) => one.date.localeCompare(other.date))
+      .map((item) => {
+        owed += cents(item.amount);
+        return { ...item, balance: written(owed) };
+      })
+      .reverse();
+    const invoiced = centsOf(invoices.map((item) => item.total_amount));
+    const credited = centsOf(notes.map((item) => item.total_amount));
+    const received = centsOf(
+      receipts.filter((item) => item.status === "registered").map((item) => item.amount),
+    );
+    const result = page(
+      url,
+      movements.filter((item) => between(url, item.date)),
+    );
+    return reply({
+      ...(result.body as object),
+      customer,
+      currency,
+      summary: {
+        invoiced: written(invoiced),
+        credited: written(credited),
+        received: written(received),
+        balance: written(invoiced - credited - received),
+        receivable: written(centsOf(invoices.map((item) => balanceOf(item).balance))),
+        unapplied: written(centsOf(receipts.map((item) => item.unapplied_amount))),
+      },
+    });
+  }
+
+  const RANGES = { days_0_30: 30, days_31_60: 60, days_61_90: 90, days_over_90: Infinity };
+  function aging(url: URL): Reply {
+    const open = visibleInvoices()
+      .map(balanceOf)
+      .filter(
+        (item) =>
+          item.status === "open" &&
+          ofCustomer(url, item.customer) &&
+          [null, item.currency as string].includes(url.searchParams.get("currency")),
+      );
+    const buckets = (items: readonly FinanceInvoiceBalance[]) => {
+      const days = (item: FinanceInvoiceBalance) =>
+        (Date.parse(TODAY) - Date.parse(item.invoice_date)) / 86_400_000;
+      const rangeOf = (item: FinanceInvoiceBalance) =>
+        Object.entries(RANGES).find(([, last]) => days(item) <= last)?.[0];
+      return {
+        ...(Object.fromEntries(
+          Object.keys(RANGES).map((range) => [
+            range,
+            written(
+              centsOf(items.filter((item) => rangeOf(item) === range).map((item) => item.balance)),
+            ),
+          ]),
+        ) as Record<keyof typeof RANGES, string>),
+        total: written(centsOf(items.map((item) => item.balance))),
+      };
+    };
+    const keyOf = ({ customer, currency }: FinanceInvoiceBalance) =>
+      `${currency}:${customer.agency_id ?? customer.reservation_id}`;
+    const rows = [...new Set(open.map(keyOf))].sort().map((key) => {
+      const items = open.filter((item) => keyOf(item) === key);
+      return { customer: items[0].customer, currency: items[0].currency, ...buckets(items) };
+    });
+    return reply({
+      ...(page(url, rows).body as object),
+      totals: [...new Set(open.map((item) => item.currency))].sort().map((currency) => ({
+        currency,
+        ...buckets(open.filter((item) => item.currency === currency)),
+      })),
+      as_of: TODAY,
+    });
+  }
+
+  const monthIsOpen = (day: string) =>
+    state.periods.some((item) => day.startsWith(item.month) && item.status === "open");
+  const ownBranch = membership.scope.branch_id;
+
+  function register(body: Record<string, unknown>): Reply {
+    const branch = String(body.branch_id);
+    if (ownBranch !== null && branch !== ownBranch) return failure(403, "access_denied");
+    const day = String(body.receipt_date);
+    const agency = [SOL, MAR].find((item) => item.agency_id === body.agency_id);
+    if (!agency && body.reservation_id !== directSale.reservation_id) {
+      return failure(404, "not_found");
+    }
+    const currency = body.currency as "DOP" | "USD";
+    const rate =
+      state.rates.find((item) => item.rate_date === day && item.status === "approved")?.rate ??
+      null;
+    if (!monthIsOpen(day) || !branches.includes(branch) || (currency === "USD" && !rate)) {
+      return conflict();
+    }
+    const method = body.method as FinanceReceipt["method"];
+    const code = `${method === "cash" ? "CJ" : "BC"}${currency[0]}`;
+    const receipt: FinanceReceipt = {
+      ...dollarReceipt,
+      id: String(body.operation_id),
+      number: `${code}/2026/${String(state.receipts.length + 10).padStart(4, "0")}`,
+      branch_id: branch,
+      customer: agency
+        ? {
+            type: "agency",
+            agency_id: agency.agency_id,
+            reservation_id: null,
+            name: agency.agency_name,
+          }
+        : directInvoice.customer,
+      method,
+      currency,
+      rate: currency === "USD" ? rate : null,
+      amount: String(body.amount),
+      unapplied_amount: String(body.amount),
+      receipt_date: day,
+      reference: (body.reference as string | undefined) ?? null,
+      registered_by_user_id: userId,
+      registered_by_name: "Teresa Sintética",
+      registered_at: occurred_at,
+    };
+    state.receipts.unshift(receipt);
+    const { registered_by_name, reversal, ...answer } = receipt;
+    return reply({ data: answer });
+  }
+
+  function askReversal(receipt: FinanceReceipt, body: Record<string, unknown>): Reply {
+    if (
+      receipt.revision !== body.expected_revision ||
+      receipt.status !== "registered" ||
+      receipt.reversal
+    ) {
+      return conflict();
+    }
+    const asked = replace(state.receipts, {
+      ...receipt,
+      reversal: askedReversal({
+        approval_id: String(body.operation_id),
+        reason: String(body.reason),
+        requested_by_user_id: userId,
+        requested_at: occurred_at,
+      }),
+    });
+    const { requested_by_name, decided_by_name, ...request } = reversalOf(asked);
+    state.approvals.unshift({ ...request, requested_by_name, decided_by_name });
+    return reply({ data: request });
+  }
+
+  function decideReversal(receipt: FinanceReceipt, approving: boolean) {
+    replace(state.receipts, {
+      ...receipt,
+      ...(approving
+        ? { status: "reversed" as const, unapplied_amount: "0.00", revision: receipt.revision + 1 }
+        : {}),
+      reversal: approving
+        ? askedReversal({
+            ...receipt.reversal,
+            status: "issued",
+            number: receipt.number.replace(/[0-9]+$/, "0099"),
+            entry_id: uuid("44444444", 99),
+            reversal_date: TODAY,
+            approval_revision: 2,
+            decided_by_user_id: userId,
+            decided_by_name: "Marta Sintética",
+            decided_at: occurred_at,
+          })
+        : null,
     });
   }
 
@@ -666,6 +1151,72 @@ export function createFinanceBackend({
           .map(({ lines, obstacles, ...note }) => note),
       );
     }
+    if (resource === "receivables-aging") return aging(url);
+    if (resource === "customer-statement") return statement(url);
+    if (resource === "invoice-balances") {
+      return page(
+        url,
+        visibleInvoices()
+          .map(balanceOf)
+          .filter(
+            (item) =>
+              [null, item.invoice_id].includes(url.searchParams.get("invoice_id")) &&
+              [null, item.currency as string].includes(url.searchParams.get("currency")) &&
+              ofCustomer(url, item.customer) &&
+              withStatus(url, item.status),
+          ),
+      );
+    }
+    if (resource === "receipt-applications") {
+      return page(
+        url,
+        state.applications.filter(
+          (item) =>
+            item.receipt_id === url.searchParams.get("receipt_id") ||
+            item.invoice_id === url.searchParams.get("invoice_id"),
+        ),
+      );
+    }
+    if (resource === "receipt-branches") {
+      return reply({
+        data: branches
+          .filter((branch) => [null, branch].includes(ownBranch))
+          .map((branch_id) => ({ branch_id })),
+      });
+    }
+    if (resource === "direct-sales") {
+      if (!/^R-[0-9]{6,14}$/.test(url.searchParams.get("code") ?? "")) {
+        return failure(422, "validation_failed");
+      }
+      return url.searchParams.get("code") === directSale.reservation_code
+        ? reply({ data: directSale })
+        : failure(404, "not_found");
+    }
+    if (resource === "receipts") {
+      const visible = state.receipts.filter((receipt) =>
+        [null, receipt.branch_id].includes(ownBranch),
+      );
+      if (id) {
+        const receipt = visible.find((item) => item.id === id);
+        return receipt ? reply({ data: receipt }) : failure(404, "not_found");
+      }
+      const asked = (field: string, value: string | null) =>
+        [null, value].includes(url.searchParams.get(field));
+      return page(
+        url,
+        visible.filter(
+          (receipt) =>
+            between(url, receipt.receipt_date) &&
+            withStatus(url, receipt.status) &&
+            asked("agency_id", receipt.customer.agency_id) &&
+            asked("reservation_id", receipt.customer.reservation_id) &&
+            asked("branch_id", receipt.branch_id) &&
+            asked("method", receipt.method) &&
+            asked("currency", receipt.currency) &&
+            asked("unapplied", String(receipt.unapplied_amount !== "0.00")),
+        ),
+      );
+    }
     if (resource === "billable-services") {
       const agency = url.searchParams.get("agency_id");
       const direct = url.searchParams.has("customer");
@@ -753,6 +1304,16 @@ export function createFinanceBackend({
       if (!note) return failure(404, "not_found");
       return note.status === "issued" ? reply("%PDF-1.7\n") : conflict();
     }
+    if (resource === "receipts") {
+      if (!id) return register(body);
+      const receipt = state.receipts.find((item) => item.id === id);
+      if (!receipt) return failure(404, "not_found");
+      return action === "applications" ? applyTo(receipt, body) : askReversal(receipt, body);
+    }
+    if (resource === "receipt-applications") {
+      const application = state.applications.find((item) => item.id === id);
+      return application ? askRelease(application, body) : failure(404, "not_found");
+    }
     if (resource === "invoices") return issue(body);
     if (resource === "credit-notes") return requestNote(body);
     if (resource === "exchange-rates") {
@@ -828,13 +1389,21 @@ export function createFinanceBackend({
       const period = state.periods.find((item) => item.id === before.subject_id);
       const approving = body.decision === "approved";
       const note = state.notes.find((item) => item.id === before.subject_id);
-      const stale = note
-        ? obstaclesOf(note).length > 0
-        : period?.status !== "closed" || period.revision !== before.subject_revision;
+      const receipt = state.receipts.find((item) => item.id === before.subject_id);
+      const application = state.applications.find((item) => item.id === before.subject_id);
+      const stale = application
+        ? application.revision !== before.subject_revision
+        : receipt
+          ? receipt.revision !== before.subject_revision || !monthIsOpen(TODAY)
+          : note
+            ? obstaclesOf(note).length > 0
+            : period?.status !== "closed" || period.revision !== before.subject_revision;
       if (!fresh(before.revision) || before.status !== "pending" || (approving && stale)) {
         return conflict();
       }
       if (note) decideNote(note, approving);
+      if (receipt) decideReversal(receipt, approving);
+      if (application) decideRelease(application, approving);
       if (approving && period) {
         replace(state.periods, { ...period, status: "open", revision: period.revision + 1 });
       }

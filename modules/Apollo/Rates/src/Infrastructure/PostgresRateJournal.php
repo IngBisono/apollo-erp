@@ -45,10 +45,7 @@ final readonly class PostgresRateJournal
 
     public function history(string $operator, string $id, int $page): array
     {
-        $rows = $this->changes($operator)->where('entity_id', $id)->orderByDesc('revision')
-            ->offset(($page - 1) * RateStore::PAGE_SIZE)->limit(RateStore::PAGE_SIZE + 1)->get();
-
-        return self::page($rows->map($this->event(...))->all(), $page);
+        return self::paged($this->changes($operator)->where('entity_id', $id)->orderByDesc('revision'), $page, $this->event(...));
     }
 
     /**
@@ -92,7 +89,28 @@ final readonly class PostgresRateJournal
         return $after;
     }
 
-    public static function page(array $rows, int $page): array
+    /** @param list<string> $fields Columns that filter by their exact value. */
+    public static function filtered(Builder $query, array $filters, array $fields): Builder
+    {
+        foreach ($fields as $field) {
+            if (isset($filters[$field])) {
+                $query->where($field, $filters[$field]);
+            }
+        }
+        if (isset($filters['active'])) {
+            $query->where('active', $filters['active'] === 'true');
+        }
+
+        return isset($filters['valid_on']) ? self::onDate($query, $filters['valid_on']) : $query;
+    }
+
+    /** @param Closure(stdClass): array<string, mixed> $row */
+    public static function paged(Builder $query, int $page, Closure $row): array
+    {
+        return self::page($query->offset(($page - 1) * RateStore::PAGE_SIZE)->limit(RateStore::PAGE_SIZE + 1)->get()->map($row)->all(), $page);
+    }
+
+    private static function page(array $rows, int $page): array
     {
         return ['data' => array_slice($rows, 0, RateStore::PAGE_SIZE), 'page' => $page,
             'has_more' => $page < RateStore::MAX_PAGE && count($rows) > RateStore::PAGE_SIZE];

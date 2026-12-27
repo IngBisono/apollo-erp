@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { agreedExcursion, agreedTransfer, withoutCosts } from '../rates/confidential.mjs';
 
 export async function checkOperationsHttp(client, users, fixture) {
   fixture('clear-limits');
@@ -16,7 +17,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     const actor = client();
     const needsMfa = ['administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'].includes(profile);
     await actor.login(user, needsMfa ? { code: fixture('code', user.id) } : {});
-    actors[profile] = (route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user));
+    actors[profile] = withoutCosts((route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user)));
   }
   const admin = actors.administrator;
   const ops = actors.operations;
@@ -48,6 +49,8 @@ export async function checkOperationsHttp(client, users, fixture) {
   const transportSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['transport'], partner: { name: 'Transporte Ops Activo' } }))).data;
   const excursionSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['excursion'], partner: { name: 'Excursion Ops Solo' } }))).data;
   const inactiveSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: false, services: ['transport'], partner: { name: 'Transporte Ops Inactivo' } }))).data;
+
+  await ops('/rates/supplier-transfers', 'POST', cmd(agreedTransfer(transportSupplier.id, airport, zone, '2033-01-01')));
 
   // Seed arrival reservations (main, midnight boundary pair, branch-a).
   const resPayload = (overrides = {}) => ({
@@ -518,6 +521,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const excOne = (await admin('/excursions', 'POST', cmd(excSetup('Buggy Ops Uno', [
     excursionSupplier.id, otherExcursionSupplier.id, dualSupplier.id,
   ])))).data;
+  await ops('/rates/supplier-excursions', 'POST', cmd(agreedExcursion(excursionSupplier.id, excOne.id, '2033-01-01')));
   const excTwo = (await admin('/excursions', 'POST', cmd(excSetup('Catamaran Ops Dos', [secondExcursionSupplier.id])))).data;
   await admin(`/excursions/${excOne.id}/pickups`, 'POST', cmd({
     place_id: lodging, location: 'Lobby Excursion Uno', pickup_time: '07:20', active: true,
