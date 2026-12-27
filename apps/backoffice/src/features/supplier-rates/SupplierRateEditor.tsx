@@ -184,7 +184,7 @@ export function SupplierRateEditor({
       }
     >
       {({ disabling }) => (
-        <fieldset disabled={disabling}>
+        <fieldset className="catalog-editor" disabled={disabling}>
           <legend className="sr-only">{heading}</legend>
           <p className="help">{copy.notice}</p>
           {editingRate && <p className="status lab-notice">{copy.editNotice}</p>}

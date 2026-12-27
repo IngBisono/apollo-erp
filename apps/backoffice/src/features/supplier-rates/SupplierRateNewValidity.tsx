@@ -319,7 +319,7 @@ export function SupplierRateNewValidity({
           void run();
         }}
       >
-        <fieldset disabled={locked}>
+        <fieldset className="catalog-editor" disabled={locked}>
           <legend className="sr-only">{copy.newValidity.apply}</legend>
           <div className="catalog-form-grid">
             <div className="field">
