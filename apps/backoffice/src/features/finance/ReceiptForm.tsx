@@ -21,15 +21,9 @@ import { ApiRequestError } from "../../lib/server-errors";
 import { isFinanceDate } from "../../lib/url-filters";
 import { CatalogEditorSection } from "../catalog/catalog-shared";
 import { useBusinessToday } from "../reservations/useBusinessToday";
-import {
-  explainedConflict,
-  fieldError,
-  formatAmount,
-  readAmount,
-  readPages,
-} from "./finance-helpers";
+import { explainedConflict, fieldError, formatAmount, readAmount } from "./finance-helpers";
 import { useAgencyOptions } from "./finance-shared";
-import { hasCardNumber, receiptBox } from "./receipt-helpers";
+import { hasCardNumber, readObstacles, receiptBox } from "./receipt-helpers";
 import { SelectField } from "./SelectField";
 
 const copy = es.finance.receipts.form;
@@ -50,7 +44,6 @@ type Values = {
 /** For each kind of customer, what is sent without the id of the attempt. */
 type WithoutId<T> = T extends unknown ? Omit<T, "operation_id"> : never;
 type Body = WithoutId<FinanceReceiptRequest>;
-type Obstacle = keyof typeof copy.obstacles;
 type Props = {
   financeApi: FinanceApi;
   membership: Membership;
@@ -69,32 +62,6 @@ const allowedFields = new Set<keyof Values>([
   "receipt_date",
   "reference",
 ]);
-
-/** What prevents posting on a day: its month is not open or, in dollars, it has no approved rate. */
-async function readObstacles(
-  financeApi: FinanceApi,
-  membership: Membership,
-  day: string,
-  currency: string,
-  signal?: AbortSignal,
-): Promise<readonly Obstacle[]> {
-  const month = day.slice(0, 7);
-  const [periods, rates] = await Promise.all([
-    readPages(
-      (page) => financeApi.listPeriods(membership, { page }, signal),
-      (period) => period.month <= month,
-    ),
-    currency === "USD"
-      ? financeApi.listExchangeRates(membership, { from: day, to: day, status: "approved" }, signal)
-      : null,
-  ]);
-  return [
-    ...(periods.some((period) => period.month === month && period.status === "open")
-      ? []
-      : (["period_not_open"] as const)),
-    ...(rates && rates.data.length === 0 ? (["rate_missing"] as const) : []),
-  ];
-}
 
 export function ReceiptForm({ financeApi, membership, csrfToken, onSaved, onCancel }: Props) {
   const [today] = useBusinessToday();

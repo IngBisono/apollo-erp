@@ -3812,6 +3812,173 @@ export const es = {
         entry: "Asiento de la reversión",
       },
     },
+    applications: {
+      title: { receipt: "Facturas pagadas con este cobro", invoice: "Cobros aplicados" },
+      caption: {
+        receipt: "Aplicaciones de este cobro, de la más reciente a la más antigua",
+        invoice: "Cobros aplicados a esta factura, del más reciente al más antiguo",
+      },
+      loading: "Cargando aplicaciones…",
+      empty: {
+        receipt: "Todavía no se aplicó a ninguna factura",
+        invoice: "Todavía no se le aplicó ningún cobro",
+      },
+      columns: {
+        receipt: "Cobro",
+        invoice: "Factura",
+        date: "Fecha",
+        by: "Quién lo aplicó",
+        amount: "Se aplicó",
+        applied: "Sigue aplicado",
+        left: { receipt: "Sin aplicar", invoice: "Pendiente" },
+      },
+      otherBranch: {
+        receipt: "Cobro de otra sucursal",
+        invoice: "Factura de otra sucursal",
+      },
+      otherBranchHelp:
+        "Ves el importe porque afecta a tu sucursal. El otro documento, y deshacer la aplicación, corresponden a una persona con acceso a las dos.",
+      causes: {
+        application_release: "Otra persona aprobó deshacer la aplicación.",
+        receipt_reversal: "Se reversó el cobro.",
+        credit_note:
+          "Una nota de crédito bajó lo que se debía por la factura, y el dinero que sobraba volvió a favor del cliente.",
+      },
+      released: (amount: string, date: string) => `Se retiraron ${amount} el ${date}.`,
+      releaseEntry: (number: string) => `Asiento ${number}`,
+      waiting: "Se pidió deshacerla: otra persona debe decidir.",
+      undo: "Deshacer",
+      undoOne: (document: string) => `Deshacer la aplicación: ${document}`,
+      undoTitle: (receipt: string, invoice: string) =>
+        `Pedir que se retire el cobro ${receipt} de la factura ${invoice}`,
+      undoDescription:
+        "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+      undoEffect: (amount: string) =>
+        `Si se aprueba, la factura volverá a deber ${amount} y ese dinero quedará a favor del cliente.`,
+      undoSubmit: "Enviar solicitud",
+      undoReason: "Explica por qué hay que deshacerla.",
+      undoConflict:
+        "No se registró la solicitud: la aplicación cambió o ya hay otra esperando decisión. La pantalla ya muestra lo último.",
+      undoRequested:
+        "Se pidió deshacer la aplicación. Otra persona debe aprobarla en Aprobaciones.",
+      apply: "Aplicar",
+      applyOne: (document: string) => `Aplicar: ${document}`,
+      candidates: {
+        receipt: "Aplicar a una factura",
+        invoice: "Aplicar un cobro",
+      },
+      candidatesHelp: {
+        receipt:
+          "Facturas de este cliente en la misma moneda que todavía deben algo. Nada se aplica hasta que lo confirmes.",
+        invoice:
+          "Cobros de este cliente en la misma moneda con dinero sin aplicar. Nada se aplica hasta que lo confirmes.",
+      },
+      noCandidates: {
+        receipt: "Este cliente no tiene facturas pendientes en esta moneda",
+        invoice: "Este cliente no tiene dinero sin aplicar en esta moneda",
+      },
+      waitsReversal: "No se puede aplicar: se pidió su reversión.",
+      dialog: {
+        title: (receipt: string, invoice: string) =>
+          `Aplicar el cobro ${receipt} a la factura ${invoice}`,
+        description:
+          "La factura pasa a deber menos y el cliente tiene menos dinero a favor. Para deshacerlo hará falta otra persona.",
+        now: "Ahora",
+        after: "Después",
+        receiptLeft: (number: string) => `Sin aplicar del cobro ${number}`,
+        invoiceLeft: (number: string) => `Pendiente de la factura ${number}`,
+        amount: "Importe que se aplica",
+        hint: (max: string) => `Hasta ${max}. Puede ser solo una parte.`,
+        useMax: (max: string) => `Usar ${max}`,
+        tooMuch: (max: string) => `No puede ser más de ${max}.`,
+        submit: "Aplicar",
+        conflict:
+          "No se aplicó: cambió lo que queda del cobro o de la factura. La pantalla ya muestra lo último.",
+        periodClosed:
+          "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
+      },
+      applied: (amount: string, receipt: string, invoice: string) =>
+        `Se aplicaron ${amount} del cobro ${receipt} a la factura ${invoice}.`,
+      balance: {
+        title: "Qué falta por cobrar",
+        loading: "Cargando el saldo de la factura…",
+        error: "No se pudo consultar lo que falta por cobrar",
+        total: "Total facturado",
+        credited: "Acreditado con notas",
+        applied: "Cobrado",
+        pending: "Pendiente",
+        settled: "No queda nada por cobrar de esta factura.",
+        freed: (amount: string) =>
+          `Una nota de crédito liberó ${amount} de lo ya cobrado: la factura pasó a valer menos, y ese dinero quedó a favor del cliente para aplicarlo a otra factura.`,
+        seeNote: (number: string) => `Ver la nota ${number}`,
+      },
+    },
+    receivable: {
+      nav: "Por cobrar",
+      title: "Por cobrar",
+      subtitle:
+        "Quién debe y desde cuándo. Los días se cuentan desde la fecha de cada factura, porque todavía no hay plazos de pago acordados.",
+      branchNotice:
+        "Ves solo las facturas de tu sucursal. Lo que el cliente deba en otras, o por facturas que juntan varias, no aparece aquí.",
+      asOf: (date: string) => `Situación al ${date}.`,
+      loading: "Cargando saldos…",
+      tableTitle: "Saldos por cliente",
+      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde cada factura",
+      emptyTitle: "Nadie debe nada",
+      emptyDescription: "Aparecerá aquí cada cliente con una factura pendiente.",
+      totalsTitle: "Total por moneda",
+      totalsCaption: "Suma de todos los clientes en cada moneda. Pesos y dólares no se suman.",
+      columns: {
+        customer: "Cliente",
+        currency: "Moneda",
+        days_0_30: "0 a 30 días",
+        days_31_60: "31 a 60 días",
+        days_61_90: "61 a 90 días",
+        days_over_90: "Más de 90 días",
+        total: "Total",
+      },
+    },
+    statement: {
+      title: "Estado de cuenta",
+      titleOf: (customer: string) => `Estado de cuenta de ${customer}`,
+      subtitle:
+        "Facturas, notas de crédito y cobros de un cliente en una moneda, con lo que debía después de cada uno.",
+      open: "Ver el estado de cuenta",
+      back: "Volver a «Por cobrar»",
+      branchNotice:
+        "Ves solo las facturas y los cobros de tu sucursal, así que este saldo puede no ser todo lo que debe el cliente. Un pago recibido en otra sucursal sí baja lo pendiente de sus facturas, pero no aparece como movimiento.",
+      loading: "Cargando estado de cuenta…",
+      noCustomer: "Elige un cliente",
+      noCustomerHelp: "Entra desde «Por cobrar», una factura o un cobro.",
+      missingTitle: "No encontramos este cliente",
+      missingDescription: "No existe o pertenece a otra sucursal.",
+      currencyLabel: "Moneda del estado de cuenta",
+      summary: "Resumen",
+      summaryHelp: "El resumen cuenta todas las fechas, aunque filtres los movimientos.",
+      invoiced: "Facturado",
+      credited: "Acreditado con notas",
+      received: "Cobrado, sin los reversados",
+      balance: "Saldo",
+      receivable: "Pendiente en facturas",
+      unapplied: "Cobrado sin aplicar",
+      inFavor: (amount: string) => `${amount} a favor del cliente`,
+      seeReceipts: "Ver sus cobros",
+      tableTitle: "Movimientos",
+      tableCaption: "Movimientos del cliente, del más reciente al más antiguo",
+      emptyTitle: "No hay movimientos en esta moneda",
+      columns: {
+        what: "Movimiento",
+        date: "Fecha",
+        amount: "Importe",
+        balance: "Saldo después",
+      },
+      types: {
+        invoice: (number: string) => `Factura ${number}`,
+        credit_note: (number: string) => `Nota de crédito ${number}`,
+        receipt: (number: string) => `Cobro ${number}`,
+        receipt_reversal: (number: string) => `Reversión de un cobro, ${number}`,
+      },
+    },
     exceptions: {
       nav: "Cambios tras facturar",
       title: "Cambios tras facturar",

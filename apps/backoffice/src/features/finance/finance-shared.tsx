@@ -9,6 +9,7 @@ import {
   FileMinus,
   Files,
   HandCoins,
+  Hourglass,
   ReceiptText,
 } from "lucide-react";
 import {
@@ -46,6 +47,7 @@ const views = [
   { id: "credits", to: "/app/finanzas/notas", icon: FileMinus },
   { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
   { id: "receipts", to: "/app/finanzas/cobros", icon: HandCoins },
+  { id: "receivable", to: "/app/finanzas/por-cobrar", icon: Hourglass },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 
@@ -373,5 +375,34 @@ export function ReservationCode({
     </Link>
   ) : (
     code
+  );
+}
+
+/** What one customer owes in one currency, from any of its documents. */
+export function StatementLink({
+  customer,
+  currency,
+  children = copy.statement.open,
+}: {
+  customer: { agency_id: string | null; reservation_id: string | null };
+  currency: "DOP" | "USD";
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to="/app/finanzas/por-cobrar/estado"
+      search={{
+        status: "all",
+        from: "",
+        to: "",
+        journal: "",
+        page: 1,
+        agency: customer.agency_id ?? undefined,
+        reservation: customer.reservation_id ?? undefined,
+        currency,
+      }}
+    >
+      {children}
+    </Link>
   );
 }

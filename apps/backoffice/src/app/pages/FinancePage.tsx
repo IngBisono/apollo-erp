@@ -9,6 +9,7 @@ import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsV
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
+import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
@@ -115,6 +116,12 @@ function FinanceContent({
       )}
       {view.kind === "receipt" && (
         <ReceiptDetailView key={view.receiptId} {...shared} receiptId={view.receiptId} />
+      )}
+      {view.kind === "receivable" && (
+        <ReceivableView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "statement" && (
+        <StatementView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
       {view.kind === "exceptions" && (
         <InvoiceExceptionsView

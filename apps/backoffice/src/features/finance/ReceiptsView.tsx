@@ -17,10 +17,12 @@ import { ApiRequestError } from "../../lib/server-errors";
 import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { CatalogUnsavedBlockerDialog } from "../catalog/catalog-shared";
+import { Applications } from "./Applications";
 import { formatAmount, formatExchangeRate, subtractAmount } from "./finance-helpers";
 import {
   FinanceDateRange,
   FinancePageFrame,
+  StatementLink,
   useAgencyOptions,
   useFinanceBlocker,
 } from "./finance-shared";
@@ -429,7 +431,8 @@ export function ReceiptDetailView({
               )}
             </dl>
             <p>{receipt.status === "reversed" ? copy.reversedHelp : copy.unappliedHelp}</p>
-            <p>
+            <p className="actions">
+              <StatementLink customer={receipt.customer} currency={receipt.currency} />
               <Link
                 to="/app/finanzas/cobros"
                 search={{
@@ -442,6 +445,12 @@ export function ReceiptDetailView({
               </Link>
             </p>
           </section>
+          <Applications
+            financeApi={financeApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            source={{ kind: "receipt", receipt }}
+          />
           {(reversal || canAsk) && (
             <section className="editor" aria-label={copy.reversal.title}>
               <h2>{copy.reversal.title}</h2>

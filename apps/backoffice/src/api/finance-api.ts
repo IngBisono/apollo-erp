@@ -35,6 +35,14 @@ export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
 export type FinanceDirectSale = Schemas["FinanceDirectSaleResponse"]["data"];
 
+export type FinanceApplication = Schemas["FinanceReceiptApplicationItem"];
+export type FinanceInvoiceBalance = Schemas["FinanceInvoiceBalance"];
+export type FinanceStatementMovement = Schemas["FinanceStatementMovement"];
+export type FinanceAgingRow = Schemas["FinanceAgingRow"];
+export type FinanceAgingTotal = Schemas["FinanceAgingTotal"];
+/** An agency, or the reservation of a direct sale. */
+export type FinanceCustomerFilter = { agency_id?: string; reservation_id?: string };
+
 export type FinanceReceiptFilter = {
   from?: string;
   to?: string;
@@ -525,6 +533,115 @@ export function createFinanceApi(
             signal,
           }),
         errors.write,
+      );
+    },
+
+    applyReceipt(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceApplicationRequest"],
+    ) {
+      return data<Schemas["FinanceReceiptApplication"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipts/{id}/applications", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listApplications(
+      actor: Membership,
+      filters: { receipt_id?: string; invoice_id?: string; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceReceiptApplicationPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receipt-applications", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestApplicationRelease(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipt-applications/{id}/release", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listInvoiceBalances(
+      actor: Membership,
+      filters: FinanceCustomerFilter & {
+        invoice_id?: string;
+        currency?: "DOP" | "USD";
+        status?: FinanceInvoiceBalance["status"];
+        page?: number;
+      },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceInvoiceBalancePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/invoice-balances", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getCustomerStatement(
+      actor: Membership,
+      filters: FinanceCustomerFilter & {
+        currency: "DOP" | "USD";
+        from?: string;
+        to?: string;
+        page?: number;
+      },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceStatementPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/customer-statement", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getReceivablesAging(
+      actor: Membership,
+      filters: FinanceCustomerFilter & { currency?: "DOP" | "USD"; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceAgingPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receivables-aging", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
       );
     },
 
