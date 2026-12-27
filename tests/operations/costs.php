@@ -10,6 +10,7 @@ use Apollo\Operations\Application\OperationNotFound;
 use Apollo\Operations\Application\ServiceCosts;
 use Apollo\Operations\Contracts\SupplierServices;
 use Apollo\Operations\Domain\AssignmentInput;
+use Apollo\Operations\Domain\ServiceCost;
 use Apollo\Parties\Application\PartyCommand;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
@@ -200,16 +201,16 @@ check($supplied->inPeriod('operator-other', null, '2032-01-01', '2032-02-01') ==
 $capabilitiesRef->branch = 'branch-cost';
 [$ofBranch] = $servicesOf($book((string) Str::uuid(), 0, [['at' => '2032-01-28T09:00:00-04:00']]));
 $give($ofBranch, $first);
-check(array_column($costs->list('2032-01-28', '2032-01-30', null, null, 1)['data'], 'service_id') === [$ofBranch], 'A branch only lists its own costs');
+check(array_column($costs->list('2032-01-28', '2032-01-30', null, ServiceCost::OWED, 1)['data'], 'service_id') === [$ofBranch], 'A branch only lists its own costs');
 fails(fn () => $costs->history($departure, 1), OperationNotFound::class);
 $capabilitiesRef->branch = null;
-$without = $costs->list('2032-01-28', '2032-01-30', $first, 'none', 1);
+$without = $costs->list('2032-01-28', '2032-01-30', $first, ['none'], 1);
 check(array_column($without['data'], 'service_id') === [$portToPort] && $without['data'][0]['supplier_name'] === 'Costo Uno' && ! $without['has_more'], 'Services without an agreed rate can be listed');
 foreach ([['2032-01-30', '2032-01-28'], ['2032-01-01', '2032-04-02'], ['2032-02-30', '2032-03-01']] as [$from, $to]) {
-    fails(fn () => $costs->list($from, $to, null, null, 1), InvalidArgumentException::class);
+    fails(fn () => $costs->list($from, $to, null, ServiceCost::OWED, 1), InvalidArgumentException::class);
 }
 $capabilitiesRef->capabilities = ['operations.view', 'operations.dispatch', 'operations.transition', 'finance.payable'];
-fails(fn () => $costs->list('2032-01-28', '2032-01-30', null, null, 1), AccessDenied::class);
+fails(fn () => $costs->list('2032-01-28', '2032-01-30', null, ServiceCost::OWED, 1), AccessDenied::class);
 fails(fn () => $costs->history($departure, 1), AccessDenied::class);
 $capabilitiesRef->capabilities = null;
 

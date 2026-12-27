@@ -168,7 +168,7 @@ Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se l
 
 Si cambian el proveedor, la fecha, los pasajeros o la ruta se añade otro costo y el anterior queda en el historial. Revisar la tarifa después no altera lo comprometido. Volver a asignar el mismo proveedor busca tarifa otra vez solo si aún no había un importe. Quitar el proveedor o retirar el servicio añade `released`.
 
-`GET /operations/services/{id}/costs` devuelve el costo vigente y su historial, y `GET /operations/service-costs` los servicios de proveedores de un período. Ambas exigen `operations.costs`. Ninguna otra respuesta de Operaciones, Reservaciones o el voucher incluye el costo.
+`GET /operations/services/{id}/costs` devuelve el costo vigente y su historial, y `GET /operations/service-costs` los servicios de proveedores de un período, con código, ruta o excursión y sin datos del titular ni de los viajeros. `status=unresolved` junta `rule_pending`, `ambiguous` y `none`. Ambas exigen `operations.costs`. Ninguna otra respuesta de Operaciones, Reservaciones o el voucher incluye el costo.
 
 Si una tarifa se cobra por unidad y la venta también, con la misma unidad, el costo usa las unidades vendidas. En los demás casos, o si las vendidas no alcanzan, usa el mínimo que cubre a los pasajeros. `quantity_source` dice cuál (`sold` o `minimum`). La regla está solo en `SupplierExcursionSearch` y `ResolveSupplierCosts`. Reservaciones publica el número y el nombre de las unidades, nunca el precio de venta.
 

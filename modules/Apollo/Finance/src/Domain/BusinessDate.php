@@ -31,6 +31,12 @@ final readonly class BusinessDate
         return self::on($instant->setTimezone(new DateTimeZone(self::TIMEZONE))->format('Y-m-d'));
     }
 
+    /** This day, or the given one when it is later. */
+    public function orLater(string $date): self
+    {
+        return $this->value < $date ? self::on($date) : $this;
+    }
+
     public function year(): string
     {
         return substr($this->value, 0, 4);
