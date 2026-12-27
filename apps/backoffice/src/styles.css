@@ -197,6 +197,10 @@ main {
 .context-details .badge {
   white-space: normal;
 }
+/* The amounts never break, so the labels give way. */
+.context-details.amounts {
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
+}
 .context-details dt {
   color: var(--muted);
 }
@@ -1575,6 +1579,23 @@ textarea.input {
 }
 .finance-changed {
   font-weight: 600;
+}
+.application-left {
+  justify-items: end;
+  text-align: right;
+}
+.application-balance {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.application-balance dt {
+  color: var(--muted);
+}
+.application-balance dd {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0;
 }
 .finance-obstacles {
   display: grid;

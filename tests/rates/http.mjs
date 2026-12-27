@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 const base = '/rates/transfers';
 const excursionBase = '/rates/excursions';
+const supplierBases = ['/rates/supplier-transfers', '/rates/supplier-excursions'];
 const cmd = (fields, expected_revision = 0) => ({
   operation_id: randomUUID(), expected_revision, active: true, ...fields,
 });
@@ -15,6 +16,11 @@ export async function checkRatesHttp(client, users, fixture) {
     for (const route of [root, root + '/options', root + '/' + missing, root + '/' + missing + '/history']) {
       await guest.request(route, 'GET', undefined, 401);
     }
+  }
+  for (const root of supplierBases) {
+    for (const route of [root, root + '/' + missing, root + '/' + missing + '/history']) await guest.request(route, 'GET', undefined, 401);
+    await guest.request(root, 'POST', {}, 419);
+    await guest.request(root + '/' + missing, 'PATCH', {}, 419);
   }
   await guest.request(excursionBase, 'POST', {}, 419);
   await guest.request(excursionBase + '/' + missing, 'PATCH', {}, 419);
@@ -154,6 +160,7 @@ export async function checkRatesHttp(client, users, fixture) {
   await admin(base + '/' + agePerson.id, 'PATCH', cmd({ ...ageTerms, active: false }, 3));
 
   await checkExcursionRates(admin, requests, { agency });
+  await checkSupplierRates(admin, requests, { transfer: terms, agencyId: agency, choice });
 
   await admin('/parties/agencies/' + agency, 'PATCH', cmd({ ...agencyFields, active: false }, 1));
   assert.equal((await choice('2030-01-01', 4, agency))[0].id, generic.id);
@@ -270,4 +277,77 @@ async function checkExcursionRates(admin, requests, { agency }) {
   assert.equal((await admin(path, 'PATCH', cmd({ ...terms, active: false }, 2))).data.active, false);
   await revise({}, 3);
   assert.deepEqual((await options()).map(row => row.id), [euro.id]);
+}
+
+async function checkSupplierRates(admin, requests, { transfer, agencyId, choice }) {
+  const supplier = async services => (await admin('/parties/suppliers', 'POST', cmd({ services, partner: { name: 'Synthetic rated ' + services[0] } }))).data.id;
+  const [carrier, guide] = [await supplier(['transport']), await supplier(['excursion'])];
+  const shifts = [{ name: 'Morning', departure_time: '09:00', active: true }];
+  const excursion = (await admin('/excursions', 'POST', cmd({ name: 'Synthetic excursion with a cost', description: null, duration_minutes: null,
+    transport_included: true, children_allowed: true, infants_allowed: true, min_passengers: null, max_passengers: null, weekdays: [1, 2, 3, 4, 5, 6, 7],
+    seasons: [], closed_dates: [], supplier_ids: [guide], shifts }))).data;
+  const secret = '7341.97';
+  const kinds = {
+    transfers: { ...transfer, supplier_id: carrier, amount: secret, child_amount: null, infant_amount: null, applies_both_directions: true },
+    excursions: { supplier_id: guide, excursion_id: excursion.id, shift_id: null, charge_unit: 'person', currency: 'DOP', amount: secret, child_amount: '40.05',
+      infant_amount: null, max_passengers: null, unit_name: null, unit_capacity: null, starts_on: '2030-01-01', ends_on: '2030-02-01' },
+  };
+  const { operations, finance } = requests;
+  for (const [kind, terms] of Object.entries(kinds)) {
+    const root = '/rates/supplier-' + kind;
+    const first = cmd(terms);
+    const rate = (await operations(root, 'POST', first)).data;
+    const path = root + '/' + rate.id;
+    assert.deepEqual(rate, { id: first.operation_id, ...terms, active: true, revision: 1 });
+    assert.deepEqual((await operations(root, 'POST', first)).data, rate, 'Replay returns the same rate');
+    await operations(root, 'POST', { ...first, amount: '1.00' }, 409);
+    const overlap = await operations(root, 'POST', cmd({ ...terms, currency: terms.currency === 'USD' ? 'DOP' : 'USD', starts_on: '2030-01-31', ends_on: null }), 409);
+    assert.deepEqual([overlap.error.code, overlap.error.existing_id], ['rate_overlap', rate.id]);
+
+    // Operations agrees the price, Finance only reads it and nobody else sees it.
+    for (const role of ['operations', 'finance', 'administrator']) {
+      assert.deepEqual((await requests[role](path)).data, rate);
+      assert.deepEqual((await requests[role](root + '?' + new URLSearchParams({ supplier_id: terms.supplier_id, active: 'true', valid_on: '2030-01-31' }))).data, [rate]);
+      assert.equal((await requests[role](path + '/history')).data.length, 1);
+    }
+    await finance(root, 'POST', cmd({ ...terms, starts_on: '2036-01-01', ends_on: null }), 403);
+    await finance(path, 'PATCH', cmd(terms, 1), 403);
+    for (const role of ['reservations', 'sales', 'support-enrolled']) {
+      for (const entry of [root, path, path + '/history']) await requests[role](entry, 'GET', undefined, 403);
+      await requests[role](root, 'POST', cmd(terms), 403);
+      await requests[role](path, 'PATCH', cmd(terms, 1), 403);
+    }
+
+    for (const invalid of [{ currency: 'EUR' }, { supplier_id: undefined }, { supplier_id: randomUUID() }, { supplier_id: kind === 'transfers' ? guide : carrier },
+      { agency_id: agencyId }, { child_amount: undefined }, { ends_on: undefined }, { amount: 5 }, { amount: '0.00' }]) {
+      await operations(root, 'POST', cmd({ ...terms, starts_on: '2036-01-01', ends_on: null, ...invalid }), 422);
+    }
+    await operations(root + '?agency_id=' + agencyId, 'GET', undefined, 422);
+    const revised = (await operations(path, 'PATCH', cmd({ ...terms, amount: '7342.97' }, 1))).data;
+    assert.equal(revised.revision, 2);
+    await operations(path, 'PATCH', cmd(terms, 1), 409);
+    assert.deepEqual((await finance(path + '/history')).data.map(event => [event.before?.amount, event.after.amount, event.actor_name]),
+      [[secret, '7342.97', 'Synthetic session user'], [undefined, secret, 'Synthetic session user']]);
+    const missing = root + '/' + randomUUID();
+    await operations(missing, 'GET', undefined, 404);
+    await operations(missing + '/history', 'GET', undefined, 404);
+    await operations(missing, 'PATCH', cmd(terms, 1), 404);
+
+    // A deactivated supplier keeps its rates, which can still be withdrawn, and agrees no new ones.
+    const profile = { services: [kind === 'transfers' ? 'transport' : 'excursion'] };
+    await admin('/parties/suppliers/' + terms.supplier_id, 'PATCH', cmd({ ...profile, active: false }, 1));
+    await operations(root, 'POST', cmd({ ...terms, starts_on: '2036-01-01', ends_on: null }), 422);
+    await operations(path, 'PATCH', cmd(terms, 2), 422);
+    assert.equal((await operations(path)).data.active, true);
+    assert.equal((await operations(path, 'PATCH', cmd({ ...terms, active: false }, 2))).data.active, false);
+  }
+
+  // What a supplier charges never appears where sale rates are read.
+  assert.ok((await choice('2030-01-01', 4)).length > 0);
+  const sale = [base, excursionBase, base + '/options?' + new URLSearchParams({ origin_id: transfer.origin_id, zone_id: transfer.zone_id, mode: 'private', date: '2030-01-01', passengers: '4' }),
+    excursionBase + '/options?' + new URLSearchParams({ excursion_id: excursion.id, shift_id: excursion.shifts[0].id, date: '2030-01-01', adults: '2', children: '0', infants: '0' })];
+  for (const role of ['reservations', 'sales', 'finance', 'administrator']) {
+    for (const entry of sale) assert.doesNotMatch(JSON.stringify(await requests[role](entry)), /734[12]\.97|supplier/);
+  }
+  console.log('Apollo supplier rates HTTP, permissions and confidentiality verified');
 }

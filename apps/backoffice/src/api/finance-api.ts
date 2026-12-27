@@ -30,6 +30,31 @@ export type FinanceCreditNote = Schemas["FinanceCreditNote"];
 export type FinanceCreditNoteListItem = Schemas["FinanceCreditNoteListItem"];
 export type FinanceCreditNoteDetail = Schemas["FinanceCreditNoteDetail"];
 
+export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
+
+export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
+export type FinanceDirectSale = Schemas["FinanceDirectSaleResponse"]["data"];
+
+export type FinanceApplication = Schemas["FinanceReceiptApplicationItem"];
+export type FinanceInvoiceBalance = Schemas["FinanceInvoiceBalance"];
+export type FinanceStatementMovement = Schemas["FinanceStatementMovement"];
+export type FinanceAgingRow = Schemas["FinanceAgingRow"];
+export type FinanceAgingTotal = Schemas["FinanceAgingTotal"];
+/** An agency, or the reservation of a direct sale. */
+export type FinanceCustomerFilter = { agency_id?: string; reservation_id?: string };
+
+export type FinanceReceiptFilter = {
+  from?: string;
+  to?: string;
+  agency_id?: string;
+  reservation_id?: string;
+  branch_id?: string;
+  method?: FinanceReceipt["method"];
+  unapplied?: "true" | "false";
+  currency?: FinanceReceipt["currency"];
+  status?: FinanceReceipt["status"];
+  page?: number;
+};
 export type FinanceRateFilter = {
   from?: string;
   to?: string;
@@ -429,6 +454,194 @@ export function createFinanceApi(
             signal,
           }),
         errors.write,
+      );
+    },
+
+    listReceipts(actor: Membership, filters: FinanceReceiptFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceReceiptPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receipts", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getReceipt(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceReceipt>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receipts/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** Branches with a cash box and a bank where this person may register. */
+    listReceiptBranches(actor: Membership, signal?: AbortSignal) {
+      return data<Schemas["FinanceReceiptBranchesResponse"]["data"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receipt-branches", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    findDirectSale(actor: Membership, code: string, signal?: AbortSignal) {
+      return data<FinanceDirectSale>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/direct-sales", {
+            params: { header: requireMembershipHeader(actor), query: { code } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerReceipt(actor: Membership, csrf: string, body: FinanceReceiptRequest) {
+      return data<Schemas["FinanceReceipt"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipts", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestReceiptReversal(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipts/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    applyReceipt(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceApplicationRequest"],
+    ) {
+      return data<Schemas["FinanceReceiptApplication"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipts/{id}/applications", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listApplications(
+      actor: Membership,
+      filters: { receipt_id?: string; invoice_id?: string; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceReceiptApplicationPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receipt-applications", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestApplicationRelease(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipt-applications/{id}/release", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listInvoiceBalances(
+      actor: Membership,
+      filters: FinanceCustomerFilter & {
+        invoice_id?: string;
+        currency?: "DOP" | "USD";
+        status?: FinanceInvoiceBalance["status"];
+        page?: number;
+      },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceInvoiceBalancePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/invoice-balances", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getCustomerStatement(
+      actor: Membership,
+      filters: FinanceCustomerFilter & {
+        currency: "DOP" | "USD";
+        from?: string;
+        to?: string;
+        page?: number;
+      },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceStatementPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/customer-statement", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getReceivablesAging(
+      actor: Membership,
+      filters: FinanceCustomerFilter & { currency?: "DOP" | "USD"; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceAgingPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/receivables-aging", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
       );
     },
 

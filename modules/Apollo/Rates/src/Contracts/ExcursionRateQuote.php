@@ -40,6 +40,22 @@ final class ExcursionRateQuote
         });
     }
 
+    /**
+     * Requested units only price unit rates; a rate that needs more to carry everyone uses its own minimum.
+     *
+     * @param  array{charge_unit: string, amount: string, child_amount: ?string, infant_amount: ?string, max_passengers: ?int, unit_capacity: ?int, ...}  $rate
+     * @return array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string}
+     */
+    public static function forSearch(array $rate, ExcursionRateSearch $search): array
+    {
+        $quote = self::calculate($rate, $search->adults, $search->children, $search->infants);
+        if ($rate['charge_unit'] !== 'unit' || $search->units === null || $search->units <= $quote['lines'][0]['quantity']) {
+            return $quote;
+        }
+
+        return self::calculate($rate, $search->adults, $search->children, $search->infants, $search->units);
+    }
+
     private static function group(?int $maxPassengers, int $passengers): int
     {
         if ($maxPassengers === null || $passengers > $maxPassengers) {

@@ -8,11 +8,13 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Rates\Application\RateConflict;
 use Apollo\Rates\Application\RateNotFound;
 use Apollo\Rates\Application\RateStore;
+use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\Money;
 use Apollo\Rates\Domain\TransferTerms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
@@ -53,6 +55,57 @@ trait HandlesRateRequests
         }
 
         return Validator::make($input, $rules)->validate();
+    }
+
+    private function commandRules(?string $id): array
+    {
+        return [
+            'operation_id'      => $this->idRules(required: true),
+            'expected_revision' => ['required', 'integer:strict', $id === null ? 'in:0' : 'between:1,2147483646'],
+        ];
+    }
+
+    private function excursionServiceRules(): array
+    {
+        $capacity = ['present', 'nullable', 'integer:strict', 'between:1,'.ExcursionTerms::MAX_PASSENGERS];
+
+        return [
+            'excursion_id'   => $this->idRules(required: true),
+            'shift_id'       => ['present', 'nullable', 'string', 'regex:/^'.TransferTerms::UUID.'$/D'],
+            'charge_unit'    => ['required', Rule::in(ExcursionTerms::CHARGE_UNITS)],
+            'max_passengers' => $capacity,
+            'unit_name'      => ['present', 'nullable', 'string', 'max:80'],
+            'unit_capacity'  => $capacity,
+        ];
+    }
+
+    /**
+     * Prices and validity where every field is explicit.
+     *
+     * @param  list<string>  $currencies
+     */
+    private function priceRules(array $currencies): array
+    {
+        $ageAmount = ['present', 'nullable', 'string', 'regex:/^'.Money::AMOUNT_OR_FREE.'$/D'];
+
+        return [
+            'currency'      => ['required', Rule::in($currencies)],
+            'amount'        => ['required', 'string', 'regex:/^'.Money::AMOUNT.'$/D'],
+            'child_amount'  => $ageAmount,
+            'infant_amount' => $ageAmount,
+            'starts_on'     => ['required', 'string', 'date_format:Y-m-d'],
+            'ends_on'       => ['present', 'nullable', 'string', 'date_format:Y-m-d'],
+            'active'        => ['required', 'boolean:strict'],
+        ];
+    }
+
+    private function stateRules(): array
+    {
+        return [
+            'active'   => ['sometimes', 'required', 'string', 'in:true,false'],
+            'valid_on' => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+            'page'     => $this->pageRules(),
+        ];
     }
 
     private function pageRules(): array
