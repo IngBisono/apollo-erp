@@ -60,7 +60,7 @@ export function SupplierRateEditor({
   csrfToken: string;
   editingRate: SupplierRate | null;
   directories: SupplierRateDirectories;
-  onSaved: (wasEdit: boolean) => void;
+  onSaved: (rate: SupplierRate) => void;
   onCancel: () => void;
   onReloadRate: (rate: SupplierRate) => void;
   onOpenExisting: (id: string) => void;
@@ -104,7 +104,7 @@ export function SupplierRateEditor({
         ? ratesApi.revise(membership, csrfToken, editingRate, terms, operationId)
         : ratesApi.create(membership, csrfToken, terms, operationId);
     },
-    onSuccess: () => onSaved(editingRate !== null),
+    onSuccess: onSaved,
   });
   const {
     form: {

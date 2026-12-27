@@ -498,6 +498,23 @@ describe("new validity", () => {
     await userEvent.type(input, value);
   }
 
+  it("renews the revision just saved even while the list is still refreshing", async () => {
+    const { ratesApi } = setup({ rates: [vanRate] });
+    await openRow("30.00 USD por vehículo", es.catalog.actions.edit);
+    const form = await editor(/^Corregir lo que cobra/);
+    const amount = form.getByLabelText<HTMLInputElement>("Cobra por vehículo");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "33");
+    ratesApi.list.mockReturnValueOnce(new Promise(() => {}));
+    await save();
+    const panel = await openPanel("33.00 USD por vehículo");
+    await userEvent.type(panel.getByLabelText("Cobra por vehículo (USD)"), "36");
+    await fillDate("2027-02-01");
+    await apply();
+    await screen.findByText(/el nuevo empieza el/);
+    expect(ratesApi.revise.mock.calls[1]?.[2]).toMatchObject({ revision: 3, amount: "33.00" });
+  });
+
   it("closes the previous rate and creates the next one with its own age amounts", async () => {
     const { ratesApi } = setup();
     const panel = await openPanel("450.00 DOP por adulto");

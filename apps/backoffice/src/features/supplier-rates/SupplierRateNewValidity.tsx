@@ -56,7 +56,7 @@ export function SupplierRateNewValidity({
   rate: SupplierRate;
   blockedReasons: readonly string[];
   names: SupplierRateNames;
-  onChanged: () => void;
+  onChanged: (updated: SupplierRate) => void;
   onCompleted: (message: string) => void;
   onCancel: () => void;
   onOpenExisting: (id: string) => void;
@@ -140,7 +140,7 @@ export function SupplierRateNewValidity({
   async function reloadSource() {
     const fresh = await ratesApi.get(membership, rate.kind, rate.id);
     setSource(fresh);
-    onChanged();
+    onChanged(fresh);
     return fresh;
   }
 
@@ -155,7 +155,7 @@ export function SupplierRateNewValidity({
       );
       setPhase("creating");
       setUncertain(false);
-      onChanged();
+      onChanged(closed);
       // The terms of the new rate come from the source, so only its revision matters here.
       setSource({ ...source, revision: closed.revision });
       return true;
