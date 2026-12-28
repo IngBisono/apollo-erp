@@ -188,6 +188,28 @@ describe("marking movements", () => {
     });
   });
 
+  it("keeps the selection when neither the change nor the reading after it gets through", async () => {
+    let offline = false;
+    let failed = 0;
+    const backend = await openDetail(undefined, {
+      failReads: (path: string) => {
+        const fails = offline && path.endsWith("/movements");
+        if (fails) failed += 1;
+        return fails;
+      },
+    });
+    await userEvent.click(await box(third.number));
+    backend.beforeNextWrite(() => {
+      offline = true;
+      return financeFailure(409, "conflict");
+    });
+    await press(main(), text.submit.in_transit(1));
+    // The selection and the list on screen are read again, each on its own.
+    await waitFor(() => expect(failed).toBeGreaterThan(1));
+    offline = false;
+    expect(await screen.findByText(text.chosen(1, "RD$ 400.00"))).toBeTruthy();
+  });
+
   it("repeats an attempt without an answer with the same id", async () => {
     const backend = await openDetail();
     await userEvent.click(await box(fourth.number));

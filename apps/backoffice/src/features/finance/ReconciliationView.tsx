@@ -150,7 +150,8 @@ export function ReconciliationView({
           const ids = new Set(now.map((item) => item.entry_id));
           return new Map([...chosenBy[state]].filter(([id]) => ids.has(id)));
         } catch {
-          return new Map();
+          // Without an answer nothing is known to have gone: the server checks it again when sending.
+          return chosenBy[state];
         }
       }),
     );
