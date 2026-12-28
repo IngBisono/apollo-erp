@@ -101,29 +101,31 @@ export function formatAmount(amount: string, currency: string): string {
 /** Checks a typed amount of money without rounding it or converting it to a floating point number. */
 export function readAmount(
   raw: string,
-  { allowZero = false } = {},
+  { allowZero = false, signed = false } = {},
 ): { value: string } | { error: string } {
   const text = raw.trim();
   const errors = copy.amount;
   if (!text) return { error: errors.required };
   if (text.includes(",")) return { error: errors.comma };
-  const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(text);
+  const negative = signed && text.startsWith("-");
+  const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(negative ? text.slice(1) : text);
   if (!match) return { error: errors.format };
   const units = match[1].replace(/^0+(?=[0-9])/, "");
   const decimals = match[2] ?? "";
   if (decimals.length > 2) return { error: errors.decimals };
   if (units.length > 10) return { error: errors.tooLarge };
-  if (!allowZero && /^0*$/.test(units + decimals)) return { error: errors.positive };
-  return { value: `${units}.${decimals.padEnd(2, "0")}` };
+  const zero = /^0*$/.test(units + decimals);
+  if (zero && !allowZero) return { error: errors.positive };
+  return { value: `${negative && !zero ? "-" : ""}${units}.${decimals.padEnd(2, "0")}` };
 }
 
 const toCents = (amount: string) => BigInt(amount.replace(".", ""));
 const fromCents = (cents: bigint) => {
-  const digits = cents.toString().padStart(3, "0");
-  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  const digits = (cents < 0n ? -cents : cents).toString().padStart(3, "0");
+  return `${cents < 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
 };
 
-/** Exact sum of non-negative amounts of one currency with two decimals. */
+/** Exact sum of amounts of one currency with two decimals. */
 export function sumAmounts(amounts: readonly string[]): string {
   return fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0n));
 }

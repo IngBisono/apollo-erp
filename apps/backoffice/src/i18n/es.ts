@@ -3379,6 +3379,7 @@ export const es = {
         deposit_reversal: "Ver el depósito",
         cash_difference: "Ver el cierre",
         cash_reopening: "Ver el cierre",
+        bank_reopening: "Ver la conciliación",
       },
       actions: { approved: "Aprobar", rejected: "Rechazar" },
       confirmTitle: {
@@ -3835,12 +3836,17 @@ export const es = {
       subtitle:
         "Cuánto dinero hay en la caja y en el banco de cada sucursal, según los asientos registrados.",
       sectionsLabel: "Secciones de caja y banco",
-      sections: { boxes: "Saldos", deposits: "Depósitos", closings: "Cierres de caja" },
+      sections: {
+        boxes: "Saldos",
+        deposits: "Depósitos",
+        closings: "Cierres de caja",
+        reconciliations: "Conciliaciones",
+      },
       branchNotice: "Ves solo la caja y el banco de tu sucursal.",
       branch: "Sucursal",
       allBranches: "Todas las sucursales",
       cashBox: "Caja",
-      cashOption: (branch: string, currency: string) => `${branch} · ${currency}`,
+      boxOption: (branch: string, currency: string) => `${branch} · ${currency}`,
       boxesError: "No se pudieron consultar las cajas",
       noBoxes: "No hay ninguna caja preparada",
       noBoxesHelp:
@@ -3963,6 +3969,196 @@ export const es = {
           rejectedHelp:
             "Otra persona rechazó la reversión y el depósito sigue contando. Si hace falta, se puede pedir de nuevo.",
           entry: "Asiento de la reversión",
+        },
+      },
+      reconciliations: {
+        title: "Conciliaciones",
+        subtitle:
+          "Se compara un banco con su extracto: qué movimientos aparecen en él, qué falta por llegar y qué no está registrado.",
+        loading: "Cargando conciliaciones…",
+        tableTitle: "Conciliaciones de los bancos",
+        tableCaption: "Conciliaciones, del extracto más reciente al más antiguo",
+        emptyTitle: "Todavía no hay conciliaciones",
+        emptyDescription: "Aparecerán aquí cuando se empiece la primera.",
+        statuses: { open: "Abierta", closed: "Cerrada", discarded: "Descartada" },
+        pending: "Reapertura pedida",
+        columns: {
+          date: "Extracto hasta",
+          bank: "Banco",
+          status: "Estado",
+          statement: "Saldo del extracto",
+          unexplained: "Sin explicar",
+        },
+        begin: "Empezar una conciliación",
+        alreadyOpen: "Este banco ya tiene una conciliación abierta.",
+        seeOpen: "Seguir con la que está abierta",
+        form: {
+          heading: "Empezar una conciliación",
+          help: "Ten a mano el extracto del banco. Las partidas anotadas en la última conciliación cerrada pasan a esta, por si siguen sin registrarse; quita las que ya no hagan falta.",
+          choose: "Elige un banco",
+          date: "Último día del extracto",
+          dateHint: "Hoy o un día anterior.",
+          balance: "Saldo final del extracto",
+          balanceHint:
+            "Tal como aparece en el extracto, con punto para los decimales. Si está en negativo, escribe el signo menos.",
+          last: (date: string) => `El último extracto conciliado de este banco es del ${date}.`,
+          never: "Este banco nunca se ha conciliado.",
+          submit: "Empezar",
+          missing: {
+            bank: "Elige el banco del extracto.",
+            date: "Indica un día válido.",
+            future: "El extracto no puede ser de una fecha futura.",
+            balance: "Escribe el saldo final del extracto.",
+          },
+          notLater: (date: string) =>
+            `Ya se concilió un extracto hasta el ${date}. Este debe terminar después.`,
+          conflict:
+            "No se empezó la conciliación. Revisa el banco y la fecha, e inténtalo otra vez.",
+          check: {
+            hint: "Puede que la conciliación ya esté abierta. Compruébalo antes de descartar el intento.",
+            action: "Comprobar si se abrió",
+            pending: "Comprobando…",
+            missing:
+              "No consta abierta. Puedes reintentar el envío original: aunque llegue dos veces, se abre una sola.",
+          },
+        },
+        detailFallback: "Detalle de la conciliación",
+        detailTitle: (date: string) => `Conciliación hasta el ${date}`,
+        back: "Volver a las conciliaciones",
+        loadingDetail: "Cargando conciliación…",
+        missingTitle: "No encontramos esta conciliación",
+        missingDescription: "No existe o pertenece a otra sucursal.",
+        balance: {
+          title: "Cómo va la conciliación",
+          statement: "Extracto",
+          book: "Libro",
+          transit: "En tránsito",
+          items: "Partidas",
+          unexplained: "Sin explicar",
+        },
+        balanceHelp:
+          "Sin explicar = extracto − libro + en tránsito − partidas. En tránsito es lo que el libro ya tiene y el extracto todavía no.",
+        next: {
+          zero: "Todo está explicado: ya se puede cerrar.",
+          more: (amount: string) =>
+            `En el extracto hay ${amount} más de lo explicado. Marca las entradas que aparecen en él, o anota el dinero que entró y nadie registró. Comprueba también el saldo escrito.`,
+          less: (amount: string) =>
+            `En el extracto hay ${amount} menos de lo explicado. Marca las salidas que aparecen en él, o anota la comisión o la salida que nadie registró. Comprueba también el saldo escrito.`,
+        },
+        openedBy: "Quién la empezó",
+        closedBy: "Quién la cerró",
+        closedHelp: "Está cerrada: sus cifras son las que tenía al cerrarse.",
+        discardedHelp: "Se descartó: no cuenta, y el banco puede empezar otra.",
+        statement: {
+          edit: "Corregir fecha o saldo",
+          title: "Corregir el extracto",
+          description: "Los movimientos marcados y las partidas se conservan.",
+          submit: "Guardar",
+          conflict:
+            "No se guardó. Otra persona cambió la conciliación, ya hay un extracto posterior conciliado, o un movimiento marcado es posterior a esa fecha. La pantalla ya muestra lo último.",
+          saved: "Se corrigió el extracto.",
+        },
+        movements: {
+          title: "Movimientos del banco",
+          help: "Compara cada movimiento con el extracto y marca los que aparecen. Lo elegido se conserva al cambiar de página, y no se guarda hasta que pulses el botón.",
+          viewLabel: "Movimientos que se muestran",
+          views: {
+            in_transit: (count: number) => `No aparecen todavía (${count})`,
+            marked: (count: number) => `Aparecen en el extracto (${count})`,
+          },
+          caption: {
+            in_transit: "Movimientos que no aparecen todavía en el extracto",
+            marked: "Movimientos que aparecen en el extracto",
+          },
+          empty: {
+            in_transit: "No queda ningún movimiento por comparar",
+            marked: "Todavía no se marcó ningún movimiento",
+          },
+          choose: "Elegir",
+          chooseOne: (number: string, date: string, amount: string) =>
+            `${number}, ${date}, ${amount}`,
+          choosePage: "Elegir los de esta página",
+          clear: "Quitar la selección",
+          chosen: (count: number, amount: string) =>
+            count === 1 ? `1 elegido, suma ${amount}` : `${count} elegidos, suman ${amount}`,
+          none: "Ninguno elegido",
+          full: "Se guardan hasta 100 a la vez. Guarda estos y sigue con los demás.",
+          submit: {
+            in_transit: (count: number) =>
+              count === 0 ? "Marcar como que aparecen" : `Marcar ${count} como que aparecen`,
+            marked: (count: number) =>
+              count === 0 ? "Quitar la marca" : `Quitar la marca a ${count}`,
+          },
+          done: {
+            in_transit: (count: number) =>
+              count === 1 ? "Se marcó 1 movimiento." : `Se marcaron ${count} movimientos.`,
+            marked: (count: number) =>
+              count === 1
+                ? "Se quitó la marca a 1 movimiento."
+                : `Se quitó la marca a ${count} movimientos.`,
+          },
+        },
+        items: {
+          title: "Partidas del extracto sin registrar",
+          help: "Anota aquí lo que aparece en el extracto y nadie registró, como una comisión o dinero sin cobro. Son solo notas: no generan ningún asiento. Quien deba registrarlo tendrá que hacerlo aparte.",
+          empty: "No hay ninguna partida anotada.",
+          add: "Anotar una partida",
+          full: "Ya hay 50 partidas, que es el máximo.",
+          enters: (amount: string) => `Entró ${amount}`,
+          leaves: (amount: string) => `Salió ${amount}`,
+          remove: "Quitar",
+          removeOne: (amount: string, reason: string) => `Quitar: ${amount}, ${reason}`,
+          removeTitle: "Quitar la partida",
+          removeDescription: (amount: string, reason: string) =>
+            `${amount}: «${reason}». Ese importe volverá a quedar sin explicar.`,
+          removed: "Se quitó la partida.",
+          added: "Se anotó la partida.",
+          dialogTitle: "Anotar una partida",
+          dialogDescription: "Es una nota para explicar la diferencia. No genera ningún asiento.",
+          direction: "Qué pasó en el banco",
+          directions: { out: "Salió dinero, como una comisión", in: "Entró dinero" },
+          amountHint: "Sin signo, con punto para los decimales.",
+          reason: "Motivo",
+          reasonHint: "Qué es, hasta 200 caracteres. No escribas números de tarjeta.",
+          reasonMissing: "Explica qué es.",
+          submit: "Anotar",
+        },
+        closure: {
+          title: "Cerrar o descartar",
+          close: "Cerrar la conciliación",
+          closeTitle: "Cerrar la conciliación",
+          closeDescription: (date: string) =>
+            `El banco quedará conciliado hasta el ${date} y no se podrá cambiar nada. Para volver a abrirla hará falta la aprobación de otra persona.`,
+          closed: "Se cerró la conciliación.",
+          notReconciled:
+            "No se cerró: todavía hay una diferencia sin explicar. La pantalla ya muestra lo último.",
+          discard: "Descartar",
+          discardTitle: "Descartar la conciliación",
+          discardDescription:
+            "Se pierden las marcas y las partidas anotadas, y no se puede recuperar. El libro no cambia y el banco podrá empezar otra.",
+          discarded: "Se descartó la conciliación.",
+        },
+        conflict:
+          "No se aplicó tu cambio: otra persona cambió la conciliación o un movimiento antes. La pantalla ya muestra lo último; revísalo y, si sigue haciendo falta, inténtalo otra vez.",
+        reopening: {
+          title: "Reapertura",
+          hint: "Si hay que corregir algo, pide la reapertura.",
+          notLast: (date: string) =>
+            `Solo se puede reabrir la última conciliación cerrada de este banco, que es la del ${date}.`,
+          otherOpen: "No se puede reabrir mientras este banco tenga otra abierta.",
+          ask: "Pedir la reapertura",
+          dialogTitle: (date: string) => `Pedir la reapertura de la conciliación hasta el ${date}`,
+          description:
+            "Sigue cerrada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+          submit: "Enviar solicitud",
+          reasonMissing: "Explica por qué hay que reabrirla.",
+          conflict:
+            "No se registró la solicitud: la conciliación cambió, ya tiene otra pedida o no es la última. La pantalla ya muestra lo último.",
+          requested: "Se pidió la reapertura. Otra persona debe aprobarla en Aprobaciones.",
+          pendingHelp: "Espera la decisión de otra persona. Mientras tanto sigue cerrada.",
+          rejectedHelp:
+            "Otra persona rechazó la reapertura. Si hace falta, se puede pedir de nuevo.",
+          approvedHelp: "Otra persona aprobó reabrirla.",
         },
       },
       closings: {

@@ -16,7 +16,7 @@ import { fieldError, formatAmount, readAmount } from "./finance-helpers";
 import { usePostingObstacles } from "./posting-obstacles";
 import { hasCardNumber } from "./receipt-helpers";
 import { SelectField } from "./SelectField";
-import { boxName, cashBoxOptions, useTreasuryBoxes } from "./treasury-shared";
+import { boxName, boxOptions, useTreasuryBoxes } from "./treasury-shared";
 
 const treasury = es.finance.treasury;
 const copy = treasury.deposits.form;
@@ -37,7 +37,7 @@ const allowedFields = new Set<keyof Values>(["box", "amount", "deposit_date", "r
 export function DepositForm({ financeApi, membership, csrfToken, onSaved, onCancel }: Props) {
   const [today] = useBusinessToday();
   const boxesQuery = useTreasuryBoxes(financeApi, membership);
-  const boxes = cashBoxOptions(boxesQuery.data ?? []);
+  const boxes = boxOptions(boxesQuery.data ?? [], "cash");
   const mutation = useMutation({
     mutationFn: (vars: FinanceDepositRequest) =>
       financeApi.registerDeposit(membership, csrfToken, vars),

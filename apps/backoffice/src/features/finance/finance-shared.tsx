@@ -131,12 +131,16 @@ export function useFinanceAction<TRecord extends { id: string }>({
   run,
   conflictMessage,
   successNotice,
+  onApplied,
+  onRejected,
   headingRef,
 }: {
   membership: Membership;
   run: (record: TRecord, operationId: string) => Promise<unknown>;
   conflictMessage: string;
   successNotice: (record: TRecord) => string;
+  onApplied?: (record: TRecord) => void;
+  onRejected?: () => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const queryClient = useQueryClient();
@@ -163,9 +167,13 @@ export function useFinanceAction<TRecord extends { id: string }>({
     activeOf: () => false,
     onSuccess: (record) => {
       setNotice(successNotice(record));
+      onApplied?.(record);
       refresh();
     },
-    onError: refresh,
+    onError: () => {
+      onRejected?.();
+      refresh();
+    },
   });
 
   function returnFocus() {
@@ -196,6 +204,12 @@ export function useFinanceAction<TRecord extends { id: string }>({
       triggerRef.current = trigger;
       setNotice("");
       action.requestToggle(record);
+    },
+    /** For what is easy to undo, without asking first. */
+    runNow(record: TRecord, trigger: HTMLElement) {
+      triggerRef.current = trigger;
+      setNotice("");
+      void action.confirmToggle(record).then(returnFocus);
     },
     cancel: () => action.setTarget(null),
     confirm: () => void action.confirmToggle(),

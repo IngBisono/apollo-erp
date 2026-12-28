@@ -793,6 +793,45 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeReconciliationsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/conciliaciones",
+    ...financeSearchOptions("reconciliations"),
+    component: function FinanceReconciliationsRouteComp() {
+      const search = financeReconciliationsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "reconciliations",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/caja/conciliaciones",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReconciliationRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/conciliaciones/$reconciliationId",
+    component: function FinanceReconciliationRouteComp() {
+      const { reconciliationId } = financeReconciliationRoute.useParams();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "reconciliation", reconciliationId }}
+        />
+      );
+    },
+  });
+
   const financeInvoiceRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/facturas/$invoiceId",
@@ -891,6 +930,8 @@ export function createBusinessRouter(options: {
       financeDepositRoute,
       financeClosingsRoute,
       financeClosingRoute,
+      financeReconciliationsRoute,
+      financeReconciliationRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,

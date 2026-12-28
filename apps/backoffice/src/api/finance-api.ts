@@ -40,6 +40,8 @@ export type FinanceCashClosingRequest = Schemas["FinanceCashClosingCreate"];
 export type FinanceTreasuryBox = Schemas["FinanceTreasuryBox"];
 export type FinanceTreasuryMovement = Schemas["FinanceTreasuryMovement"];
 export type FinanceTreasuryRequest = Schemas["FinanceTreasuryRequest"];
+export type FinanceReconciliation = Schemas["FinanceBankReconciliationDetail"];
+export type FinanceReconciliationRevision = Schemas["FinanceBankReconciliationRevision"];
 /** One cash box or one bank: each branch has both in each currency. */
 export type FinanceBoxId = Pick<FinanceTreasuryBox, "branch_id" | "type" | "currency">;
 export type FinanceTreasuryFilter<TStatus extends string> = {
@@ -759,6 +761,140 @@ export function createFinanceApi(
       return data<FinanceApprovalRequest>(
         (signal) =>
           client.POST("/api/apollo/v1/finance/cash-closings/{id}/reopening", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listReconciliations(
+      actor: Membership,
+      filters: FinanceTreasuryFilter<FinanceReconciliation["status"]> = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceBankReconciliationPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/bank-reconciliations", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getReconciliation(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceReconciliation>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/bank-reconciliations/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listReconciliationMovements(
+      actor: Membership,
+      id: string,
+      filters: { state: "marked" | "in_transit"; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceTreasuryMovementPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/bank-reconciliations/{id}/movements", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: query(filters),
+            },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    openReconciliation(
+      actor: Membership,
+      csrf: string,
+      body: Schemas["FinanceBankReconciliationCreate"],
+    ) {
+      return data<Schemas["FinanceBankReconciliation"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/bank-reconciliations", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    reviseReconciliation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: FinanceReconciliationRevision,
+    ) {
+      return data<Schemas["FinanceBankReconciliation"]>(
+        (signal) =>
+          client.PATCH("/api/apollo/v1/finance/bank-reconciliations/{id}", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    closeReconciliation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceBankReconciliationCommand"],
+    ) {
+      return data<Schemas["FinanceBankReconciliation"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/bank-reconciliations/{id}/closure", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    discardReconciliation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceBankReconciliationCommand"],
+    ) {
+      return data<Schemas["FinanceBankReconciliation"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/bank-reconciliations/{id}/discard", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    /** Only asks for it: another person decides through its approval. */
+    requestBankReopening(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/bank-reconciliations/{id}/reopening", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,
