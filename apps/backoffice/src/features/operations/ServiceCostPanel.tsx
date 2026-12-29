@@ -28,8 +28,17 @@ type Line = ServiceCost["lines"][number];
 const amountOf = (cost: ServiceCost) =>
   cost.amount && cost.currency ? formatAmount(cost.amount, cost.currency) : copy.noAmount;
 
-function sourceOf(cost: ServiceCost): string {
-  return cost.chosen ? copy.sourceChosen(cost.actor_name ?? copy.someone) : copy.sourceFound;
+function CostSource({ cost }: { cost: ServiceCost }) {
+  return (
+    <div className="place-name-cell">
+      <span>
+        {cost.chosen ? copy.sourceChosen(cost.actor_name ?? copy.someone) : copy.sourceFound}
+      </span>
+      {cost.rate_revision !== null && (
+        <span className="help">{copy.rateRevision(cost.rate_revision)}</span>
+      )}
+    </div>
+  );
 }
 
 function basisOf(basis: NonNullable<ServiceCost["basis"]>): string {
@@ -57,7 +66,7 @@ const historyColumns: readonly DataTableColumn<ServiceCost>[] = [
       <div className="place-name-cell">
         <span>{copy.statuses[cost.status]}</span>
         {cost.supplier_name && <span className="help">{cost.supplier_name}</span>}
-        {cost.rate_id && <span className="help">{sourceOf(cost)}</span>}
+        {cost.rate_id && <CostSource cost={cost} />}
       </div>
     ),
   },
@@ -102,6 +111,7 @@ function CostBreakdown({ cost }: { cost: ServiceCost }) {
     <DataTable
       title={copy.lines.title}
       caption={copy.lines.caption}
+      scrollLabel={copy.lines.caption}
       columns={columns}
       rows={cost.lines}
       getRowKey={(line) => line.concept}
@@ -126,7 +136,7 @@ export function ServiceCostPanel({
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [choosing, setChoosing] = useState(false);
-  const [saved, setSaved] = useState("");
+  const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const chooseRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -144,9 +154,18 @@ export function ServiceCostPanel({
 
   const hasSupplier = service.assignment?.kind === "supplier";
   const current = first.data?.data[0] ?? null;
+  // The assignment and its costs refresh separately. Never present another supplier's amount as current.
+  const mismatch = hasSupplier && current && current.supplier_id !== service.assignment.supplier_id;
   const cost = hasSupplier || current?.status === "released" ? current : null;
   const situation = describeCostSituation(service, cost);
-  const canChoose = hasSupplier && !service.closed && canHaveSupplierRate(service, cost);
+  const canChoose =
+    hasSupplier && !mismatch && !service.closed && canHaveSupplierRate(service, cost);
+  const saved =
+    !first.isError && !mismatch && cost?.revision === savedRevision
+      ? cost.amount
+        ? copy.saved(amountOf(cost))
+        : copy.savedWithoutAmount
+      : "";
 
   async function reload() {
     const result = await first.refetch();
@@ -168,14 +187,25 @@ export function ServiceCostPanel({
         <p>{service.assignment ? copy.notApplicable.own : copy.notApplicable.unassigned}</p>
       )}
 
-      {first.isPending ? (
+      {first.isPending || (mismatch && first.isFetching) ? (
         <StatePanel kind="loading" title={copy.loadingTitle} />
-      ) : first.isError && !first.data ? (
+      ) : first.isError ? (
         <StatePanel
           kind="error"
           title={copy.errorTitle}
           description={copy.errorDescription}
           onRetry={() => void first.refetch()}
+        />
+      ) : mismatch ? (
+        <StatePanel
+          kind="error"
+          title={copy.supplierChanged}
+          description={copy.refreshService}
+          onRetry={() =>
+            void queryClient.invalidateQueries({
+              queryKey: scopedQueryKey(membership, "operations"),
+            })
+          }
         />
       ) : (
         <>
@@ -200,7 +230,9 @@ export function ServiceCostPanel({
                   {cost.rate_id && (
                     <>
                       <dt>{copy.fields.source}</dt>
-                      <dd>{sourceOf(cost)}</dd>
+                      <dd>
+                        <CostSource cost={cost} />
+                      </dd>
                     </>
                   )}
                   {cost.basis && (
@@ -232,7 +264,7 @@ export function ServiceCostPanel({
                     ref={chooseRef}
                     variant={cost?.status === "ambiguous" ? "primary" : "default"}
                     onClick={() => {
-                      setSaved("");
+                      setSavedRevision(null);
                       setChoosing(true);
                     }}
                   >
@@ -258,6 +290,7 @@ export function ServiceCostPanel({
               title={copy.history.title}
               icon={<History aria-hidden="true" />}
               caption={copy.history.caption}
+              scrollLabel={copy.history.caption}
               columns={historyColumns}
               rows={history.data?.data ?? []}
               getRowKey={(entry) => String(entry.revision)}
@@ -291,10 +324,10 @@ export function ServiceCostPanel({
           onSaved={(entry) => {
             setChoosing(false);
             setPage(1);
-            setSaved(entry.amount ? copy.saved(amountOf(entry)) : copy.savedWithoutAmount);
+            setSavedRevision(entry.revision);
             // Shown at once; the refetch below brings the rest of the history.
             queryClient.setQueryData<ServiceCostPage>(keyOf(1), (known) =>
-              known?.data[0] && known.data[0].revision < entry.revision
+              known && (!known.data[0] || known.data[0].revision < entry.revision)
                 ? { ...known, data: [entry, ...known.data] }
                 : known,
             );

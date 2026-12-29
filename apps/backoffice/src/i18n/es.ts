@@ -3117,6 +3117,9 @@ export const es = {
       loadingTitle: "Cargando el costo…",
       errorTitle: "No se pudo cargar el costo del proveedor",
       errorDescription: "El resto del servicio sigue disponible.",
+      supplierChanged: "El costo corresponde a otro proveedor",
+      refreshService:
+        "Vuelve a consultar el servicio para ver la asignación y el costo más recientes.",
       notApplicable: {
         own: "No aplica: este servicio lo hace la flota propia, así que ningún proveedor lo cobra.",
         unassigned: "No aplica todavía: este servicio no tiene un proveedor asignado.",
@@ -3184,6 +3187,7 @@ export const es = {
       },
       noAmount: "Sin importe",
       sourceFound: "Tarifa acordada con el proveedor",
+      rateRevision: (revision: number) => `Revisión ${revision} de la tarifa`,
       sourceChosen: (actor: string) => `Tarifa elegida por ${actor}`,
       someone: "una persona del equipo",
       automatic: "Automático",
@@ -3239,6 +3243,11 @@ export const es = {
         optionsError: "No se pudieron buscar las tarifas",
         option: (name: string, amount: string) => `${name}: ${amount}`,
         currentOption: "La que tiene ahora",
+        close: "Cerrar",
+        reread:
+          "Volvimos a consultar el costo. Reintenta el envío original para confirmar el resultado sin duplicarlo.",
+        unconfirmed:
+          "No pudimos comprobar el costo. Puedes reintentar el envío original sin duplicarlo.",
         incomplete:
           "No dice cuánto cobra por alguna edad. Complétala en las tarifas del proveedor para poder elegirla.",
         rateRequired: "Elige una tarifa.",

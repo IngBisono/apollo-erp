@@ -10,6 +10,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { StatePanel } from "../../components/StatePanel";
 import { useServerValidatedForm, ValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
+import { isUncertainWriteOutcome } from "../../lib/idempotency";
 import { ApiRequestError, isRevisionConflictError } from "../../lib/server-errors";
 import { formatAmount } from "../finance/finance-helpers";
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
@@ -65,7 +66,7 @@ export function ServiceCostChoiceDialog({
 }) {
   const id = useId();
   const queryClient = useQueryClient();
-  const [rereading, setRereading] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   // Outside the "operations" keys: those are invalidated together, and this list is only for this dialog.
   const options = useQuery({
     queryKey: scopedQueryKey(membership, "operation-cost-options", service.id),
@@ -82,18 +83,38 @@ export function ServiceCostChoiceDialog({
   const reasonNeeded = current?.status === "agreed";
 
   async function explain(error: unknown): Promise<unknown> {
+    if (isUncertainWriteOutcome(error)) {
+      // Refresh what is visible, but keep the original error so the retry reuses the operation id.
+      try {
+        await reloadCurrent();
+        setReadFailed(false);
+      } catch {
+        setReadFailed(true);
+      }
+      return error;
+    }
     if (!(error instanceof ApiRequestError) || (error.status !== 409 && error.status !== 422)) {
       return error;
     }
-    setRereading(true);
     try {
       if (error.code === "invalid_transition") {
         void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
         return rejection(409, "not_owed", texts.notOwed);
       }
-      const [, latest] = await Promise.all([reloadCurrent(), options.refetch()]);
-      if (latest.isError) throw latest.error;
-      if (!latest.data?.rates.some((rate) => rate.rate_id === form.getValues("rate_id"))) {
+      const selected = rates.find((rate) => rate.rate_id === form.getValues("rate_id"));
+      const latest = await options.refetch();
+      if (!latest.isSuccess) return rejection(409, "stale_cost", texts.rereadFailed);
+      // The options query already refreshes the cost when the revision has changed.
+      if (latest.data.revision === (current?.revision ?? 0)) await reloadCurrent();
+      const next = latest.data.rates.find((rate) => rate.rate_id === selected?.rate_id);
+      if (
+        !selected ||
+        !next ||
+        next.amount === null ||
+        next.rate_revision !== selected.rate_revision ||
+        next.amount !== selected.amount ||
+        next.currency !== selected.currency
+      ) {
         form.setValue("rate_id", "");
       }
       return isRevisionConflictError(error)
@@ -101,8 +122,6 @@ export function ServiceCostChoiceDialog({
         : rejection(422, "rate_not_applicable", texts.noLongerFits);
     } catch {
       return rejection(409, "stale_cost", texts.rereadFailed);
-    } finally {
-      setRereading(false);
     }
   }
 
@@ -110,7 +129,9 @@ export function ServiceCostChoiceDialog({
     defaultValues: { rate_id: "", reason: "" },
     allowedFields,
     prepareCommandPayload: (values) => {
-      if (!values.rate_id) throw rejection(422, "missing", texts.rateRequired, "rate_id");
+      if (!rates.some((rate) => rate.rate_id === values.rate_id && rate.amount !== null)) {
+        throw rejection(422, "missing", texts.rateRequired, "rate_id");
+      }
       const reason = validateReasonDraft(values.reason, reasonNeeded);
       if (reason.error) throw rejection(422, "missing", reason.error, "reason");
       return {
@@ -135,20 +156,19 @@ export function ServiceCostChoiceDialog({
   const { errors, submitCount } = form.formState;
   const containerRef = useErrorFocus<HTMLDivElement>(submitCount);
   const chosen = form.watch("rate_id");
-  const busy = pending || rereading || options.isFetching;
+  const { uncertain } = controller;
+  const busy = pending || uncertain || options.isFetching || options.isError;
+  const latestAmount =
+    current?.amount && current.currency
+      ? formatAmount(current.amount, current.currency)
+      : copy.noAmount;
   const people = current?.basis ?? service;
-
-  function close() {
-    // The choice may have been saved even though nobody saw the answer.
-    if (controller.uncertain) void reloadCurrent().catch(() => undefined);
-    onClose();
-  }
 
   return (
     <FormDialog
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) onClose();
       }}
       title={texts.title}
       description={texts.description}
@@ -162,9 +182,8 @@ export function ServiceCostChoiceDialog({
     >
       <div ref={containerRef}>
         <ValidatedForm controller={controller} className="story-stack">
-          {current?.amount && current.currency && (
-            <p>{texts.current(formatAmount(current.amount, current.currency))}</p>
-          )}
+          {uncertain && <p role="status">{readFailed ? texts.unconfirmed : texts.reread}</p>}
+          {(uncertain ? !readFailed : current?.amount) && <p>{texts.current(latestAmount)}</p>}
           {options.isPending ? (
             <StatePanel kind="loading" title={texts.loading} />
           ) : options.isError ? (
@@ -214,9 +233,11 @@ export function ServiceCostChoiceDialog({
                       {...form.register("rate_id")}
                     />
                     <span>{optionLabel(option)}</span>
-                    {option.rate_id === current?.rate_id && (
-                      <span className="badge">{texts.currentOption}</span>
-                    )}
+                    {!(uncertain && readFailed) &&
+                      option.rate_id === current?.rate_id &&
+                      option.rate_revision === current.rate_revision && (
+                        <span className="badge">{texts.currentOption}</span>
+                      )}
                   </label>
                   {option.amount === null && (
                     <p id={`${id}-${option.rate_id}`} className="help">
@@ -233,7 +254,7 @@ export function ServiceCostChoiceDialog({
             </fieldset>
           )}
 
-          {rates.length > 0 && (
+          {!uncertain && rates.length > 0 && (
             <div className="field">
               <label htmlFor={`${id}-reason`}>
                 {reasonNeeded ? `${texts.reasonLabel} *` : texts.reasonOptional}
@@ -243,7 +264,7 @@ export function ServiceCostChoiceDialog({
                 className="input"
                 rows={3}
                 maxLength={500}
-                disabled={pending}
+                disabled={busy}
                 aria-required={reasonNeeded}
                 aria-invalid={errors.reason ? "true" : undefined}
                 aria-describedby={`${id}-reason-hint${errors.reason ? ` ${id}-reason-error` : ""}`}
@@ -261,8 +282,8 @@ export function ServiceCostChoiceDialog({
           )}
 
           <div className="actions dialog-actions">
-            <Button onClick={close} disabled={pending}>
-              {es.patterns.dialog.defaultCancel}
+            <Button onClick={onClose} disabled={pending}>
+              {uncertain ? texts.close : es.patterns.dialog.defaultCancel}
             </Button>
             {options.data &&
               canHaveSupplierRate(service, current) &&
@@ -275,7 +296,7 @@ export function ServiceCostChoiceDialog({
                   {rates.length === 0 ? copy.actions.create : copy.actions.complete}
                 </Link>
               )}
-            {rates.some((option) => option.amount !== null) && (
+            {!uncertain && rates.some((option) => option.amount !== null) && (
               <Button
                 type="submit"
                 variant="primary"

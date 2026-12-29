@@ -155,7 +155,7 @@ export function ServiceCostsListView({
   const unresolved = search.status === "unresolved";
 
   return (
-    <div className="business-page">
+    <div className="business-page supplier-filters">
       <div className="page-heading">
         <div>
           <p className="eyebrow">{es.operations.eyebrow}</p>
@@ -246,6 +246,7 @@ export function ServiceCostsListView({
             title={texts.tableTitle}
             icon={<HandCoins aria-hidden="true" />}
             caption={texts.caption}
+            scrollLabel={texts.caption}
             columns={columns}
             rows={query.data?.data ?? []}
             getRowKey={(row) => row.service_id}

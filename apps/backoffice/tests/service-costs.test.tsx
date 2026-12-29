@@ -115,6 +115,7 @@ describe("cost of a service", () => {
     );
     expect((await screen.findAllByText("30.00 USD")).length).toBeGreaterThan(1);
     expect(screen.getAllByText(copy.sourceFound).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Revisión 2 de la tarifa")).toHaveLength(2);
     expect(screen.getByText(copy.quantitySources.minimum)).toBeTruthy();
     expect(screen.getByRole("table", { name: copy.lines.caption })).toBeTruthy();
     expect(screen.getByText(/Llegada · Privado/)).toBeTruthy();
@@ -172,6 +173,16 @@ describe("cost of a service", () => {
   it("does not let anybody change the cost of a withdrawn service", async () => {
     showPanel(suppliedService({ closed: true }), new CostLedger([costEntry()], [vanOption]));
     await screen.findByText(copy.notApplicable.withdrawn);
+    expect(screen.queryByRole("button", { name: copy.actions.change })).toBeNull();
+  });
+
+  it("does not present the previous supplier's amount while the assignment and cost disagree", async () => {
+    showPanel(
+      suppliedService(),
+      new CostLedger([costEntry({ supplier_id: supplierIds.boats })], [vanOption]),
+    );
+    await screen.findByText(copy.supplierChanged);
+    expect(screen.queryByText("30.00 USD")).toBeNull();
     expect(screen.queryByRole("button", { name: copy.actions.change })).toBeNull();
   });
 
@@ -275,30 +286,69 @@ describe("choosing the rate", () => {
     expect(left.map((radio) => radio.checked)).toEqual([false]);
   });
 
-  it("repeats the same operation after a lost answer, so the choice is recorded once", async () => {
-    const ledger = new CostLedger([ambiguousCost], [vanOption, suvOption]);
-    let lose = true;
-    const { user } = showPanel(suppliedService(), ledger, {
-      choose: vi.fn(async (_actor, _csrf, _id, body) => {
-        const { cost } = ledger.choose(body);
-        if (lose || !cost) {
-          lose = false;
-          throw new ApiRequestError(0, "network", "Sin respuesta", { uncertain: true });
-        }
-        return cost;
-      }),
-    });
-    const dialog = await openChoice(user, copy.actions.choose);
-    await user.click(within(dialog).getByRole("radio", { name: /Van/ }));
-    await user.click(within(dialog).getByRole("button", { name: copy.choice.save }));
-    await user.click(
-      await within(dialog).findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+  it("requires another choice if the selected rate changed under the same id", async () => {
+    const { ledger, user } = showPanel(
+      suppliedService(),
+      new CostLedger([costEntry()], [vanOption, suvOption]),
     );
-    await screen.findByText(/Costo guardado/);
-    expect(ledger.writes).toHaveLength(2);
-    expect(ledger.writes[1]).toEqual(ledger.writes[0]);
-    expect(ledger.entries).toHaveLength(2);
+    const dialog = await openChoice(user, copy.actions.change);
+    await user.click(within(dialog).getByRole("radio", { name: /Van/ }));
+    await user.type(within(dialog).getByRole("textbox"), "Cambio de vehículo");
+    ledger.entries = [costEntry({ revision: 2 }), costEntry()];
+    ledger.rates = [{ ...vanOption, rate_revision: 3, amount: "36.00" }, suvOption];
+    await user.click(within(dialog).getByRole("button", { name: copy.choice.save }));
+    await within(dialog).findByText(copy.choice.conflict);
+    expect(within(dialog).queryByText(copy.choice.currentOption)).toBeNull();
+    expect(within(dialog).queryByRole("radio", { checked: true })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: copy.choice.save }));
+    await within(dialog).findByText(copy.choice.rateRequired);
+    expect(ledger.writes).toHaveLength(1);
   });
+
+  it.each([true, false])(
+    "rereads after a lost answer and retries the original operation once (read succeeds: %s)",
+    async (canRead) => {
+      const ledger = new CostLedger([ambiguousCost], [vanOption, suvOption]);
+      let lose = true;
+      const { user } = showPanel(suppliedService(), ledger, {
+        history: vi.fn(async () => {
+          if (!canRead && ledger.writes.length === 1) {
+            throw new ApiRequestError(503, "unavailable", "Sin conexión");
+          }
+          return { data: ledger.entries, page: 1, has_more: false };
+        }),
+        choose: vi.fn(async (_actor, _csrf, _id, body) => {
+          const { cost } = ledger.choose(body);
+          if (lose || !cost) {
+            lose = false;
+            throw new ApiRequestError(0, "network", "Sin respuesta", { uncertain: true });
+          }
+          return cost;
+        }),
+      });
+      const dialog = await openChoice(user, copy.actions.choose);
+      await user.click(within(dialog).getByRole("radio", { name: /Van/ }));
+      await user.click(within(dialog).getByRole("button", { name: copy.choice.save }));
+      await within(dialog).findByText(
+        canRead ? /^Volvimos a consultar el costo/ : /^No pudimos comprobar el costo/,
+      );
+      if (canRead) {
+        expect(within(dialog).getByText(copy.choice.current("30.00 USD"))).toBeTruthy();
+      }
+      expect(within(dialog).queryByRole("button", { name: copy.choice.save })).toBeNull();
+      expect(within(dialog).queryByRole("textbox")).toBeNull();
+      expect(ledger.writes).toHaveLength(1);
+      await user.click(
+        await within(dialog).findByRole("button", {
+          name: es.patterns.form.uncertainRetryOriginal,
+        }),
+      );
+      await screen.findByText(/Costo guardado/);
+      expect(ledger.writes).toHaveLength(2);
+      expect(ledger.writes[1]).toEqual(ledger.writes[0]);
+      expect(ledger.entries).toHaveLength(2);
+    },
+  );
 
   it("sends the user to create a rate when none fits", async () => {
     const { user } = showPanel(suppliedService(), new CostLedger([noRateCost], []));

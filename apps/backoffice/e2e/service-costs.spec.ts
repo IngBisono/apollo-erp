@@ -143,14 +143,18 @@ test("several rates fit: the choice needs no typed amount and survives a lost an
   await expect(panel.getByText(/^2 tarifas de este proveedor sirven/)).toBeVisible();
   await inspect(page, "costo-ambiguo", false, WIDTHS);
 
-  await panel.getByRole("button", { name: "Elegir tarifa" }).click();
+  await panel.getByRole("button", { name: "Elegir tarifa" }).press("Enter");
   const dialog = page.getByRole("alertdialog", { name: "Elegir la tarifa del proveedor" });
-  await dialog.getByRole("radio", { name: /SUV/ }).check();
+  await dialog.getByRole("radio", { name: /SUV/ }).press("Space");
   await inspect(page, "elegir-tarifa", true, WIDTHS);
   server.state.loseAnswer = true;
   await dialog.getByRole("button", { name: "Guardar costo" }).click();
   await expect(dialog.getByText("Resultado incierto en el envío anterior")).toBeVisible();
-  await dialog.getByRole("button", { name: "Reintentar envío original" }).click();
+  await expect(dialog.getByText(/^Volvimos a consultar el costo/)).toBeVisible();
+  await expect(dialog.getByText("Costo actual: RD$ 1,500.00")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Guardar costo" })).toHaveCount(0);
+  await inspect(page, "costo-respuesta-perdida", true, WIDTHS);
+  await dialog.getByRole("button", { name: "Reintentar envío original" }).press("Enter");
   await expect(panel.getByText("Costo guardado: RD$ 1,500.00.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Cambiar la tarifa" })).toBeFocused();
   expect(server.ledger.writes[1]).toEqual(server.ledger.writes[0]);
