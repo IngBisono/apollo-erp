@@ -28,6 +28,10 @@ final readonly class ResolveSupplierServices implements SupplierServices
 
     public function byIds(string $operator, ?string $branchId, array $serviceIds): array
     {
+        if (array_filter($serviceIds, static fn (string $id): bool => ! OperationText::isId($id)) !== []) {
+            throw new InvalidArgumentException('Invalid supplier service ids.');
+        }
+
         return $this->present($operator, $this->missions->byServiceIds($operator, $branchId, $serviceIds));
     }
 

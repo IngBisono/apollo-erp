@@ -201,6 +201,7 @@ $byId = array_column($supplied->byIds(OPS_OPERATOR, null, [$departure, $trip, $a
 check(count($byId) === 3 && $byId[$departure] === $performed[$departure] && $byId[$trip]['withdrawn'] && $byId[$trip]['cost'] === null
     && $byId[$arrival]['supplier_id'] === null && $byId[$arrival]['cost'] === null && ! $byId[$arrival]['withdrawn'], 'By id, services without supplier or withdrawn owe nothing');
 check($supplied->inPeriod('operator-other', null, '2032-01-01', '2032-02-01') === [] && $supplied->byIds('operator-other', null, [$departure]) === [], 'Costs are isolated by operator');
+fails(fn () => $supplied->byIds(OPS_OPERATOR, null, [$departure, 'not-an-id,{}']), InvalidArgumentException::class);
 $capabilitiesRef->branch = 'branch-cost';
 [$ofBranch] = $servicesOf($book((string) Str::uuid(), 0, [['at' => '2032-01-28T09:00:00-04:00']]));
 $give($ofBranch, $first);
