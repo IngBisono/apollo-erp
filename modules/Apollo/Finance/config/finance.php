@@ -17,6 +17,7 @@ return [
         'income'              => ['code' => '4101', 'name' => 'Ingresos por servicios', 'type' => 'income'],
         'cost'                => ['code' => '5101', 'name' => 'Costo de servicios', 'type' => 'expense_direct_cost'],
         'exchange_difference' => ['code' => '7101', 'name' => 'Diferencia de cambio', 'type' => 'income_other'],
+        'cash_difference'     => ['code' => '7102', 'name' => 'Sobrantes y faltantes de caja', 'type' => 'income_other'],
         'cash_dop'            => ['code' => '1101', 'name' => 'Caja DOP', 'type' => 'asset_cash', 'currency' => 'DOP', 'per_branch' => true],
         'cash_usd'            => ['code' => '1102', 'name' => 'Caja USD', 'type' => 'asset_cash', 'currency' => 'USD', 'per_branch' => true],
         'bank_dop'            => ['code' => '1111', 'name' => 'Banco DOP', 'type' => 'asset_cash', 'currency' => 'DOP', 'per_branch' => true],

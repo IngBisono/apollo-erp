@@ -96,13 +96,14 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
     setTarget(record);
   }
 
-  async function confirmToggle() {
-    if (!target) return;
+  /** Without a dialog the record is given here, instead of the one that was asked about. */
+  async function confirmToggle(record: TRecord | null = target) {
+    if (!record) return;
     setErrorMessage("");
     try {
       const outcome = await command.submit({
-        record: target,
-        nextActive: !activeOf(target),
+        record,
+        nextActive: !activeOf(record),
       });
       if (outcome.status === "succeeded") {
         setTarget(null);

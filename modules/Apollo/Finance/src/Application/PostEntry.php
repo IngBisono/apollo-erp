@@ -7,6 +7,7 @@ namespace Apollo\Finance\Application;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\TreasuryBox;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 
@@ -25,12 +26,14 @@ final readonly class PostEntry
         private EntryStore $entries,
         private ExchangeRateStore $rates,
         private PeriodStore $periods,
+        private BoxStore $boxes,
         private Ledger $ledger,
     ) {}
 
-    public function post(string $operationId, EntryDraft $draft): array
+    /** @param ?string $cashClosingId The count whose approved difference it posts: the only entry that enters its closed day. */
+    public function post(string $operationId, EntryDraft $draft, ?string $cashClosingId = null): array
     {
-        return $this->write($operationId, $draft, [], function (string $operator) use ($draft): array {
+        return $this->write($operationId, $draft, $cashClosingId === null ? [] : ['cash_closing_id' => $cashClosingId], function (string $operator) use ($draft): array {
             $rate = $draft->currency === EntryDraft::LOCAL_CURRENCY ? null
                 : $this->rates->approvedOn($operator, $draft->date->value) ?? throw new FinanceConflict('The day has no approved rate.', FinanceConflict::RATE_MISSING);
 
@@ -109,6 +112,12 @@ final readonly class PostEntry
             }
             if (! $this->periods->holdOpen($operator, AccountingMonth::of($draft->date)->value)) {
                 throw new FinanceConflict('The month is not open.', FinanceConflict::PERIOD_NOT_OPEN);
+            }
+            foreach (array_intersect(TreasuryBox::ROLES, $draft->accounts()) as $box) {
+                $this->boxes->hold($operator, (string) $draft->branchId, $box);
+                if (! isset($links['cash_closing_id']) && $draft->date->value <= $this->boxes->closedThrough($operator, (string) $draft->branchId, $box)) {
+                    throw new FinanceConflict('The cash box is already closed on that day.', FinanceConflict::CASH_DAY_CLOSED);
+                }
             }
             $target = $this->entries->resolve($operator, $draft->branchId, $draft->journal, [...$draft->accounts(), self::DIFFERENCE]);
             [$rate, $pesos] = $value($operator);

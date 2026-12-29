@@ -197,6 +197,10 @@ main {
 .context-details .badge {
   white-space: normal;
 }
+/* The amounts never break, so the labels give way. */
+.context-details.amounts {
+  grid-template-columns: fit-content(55%) minmax(0, 1fr);
+}
 .context-details dt {
   color: var(--muted);
 }
@@ -1575,6 +1579,78 @@ textarea.input {
 }
 .finance-changed {
   font-weight: 600;
+}
+.application-left {
+  justify-items: end;
+  text-align: right;
+}
+.application-balance {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.application-balance dt {
+  color: var(--muted);
+}
+.application-balance dd {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0;
+}
+.reconciliation-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reconciliation-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--control-line);
+  overflow-wrap: anywhere;
+}
+.reconciliation-items li:last-child {
+  border-bottom: 0;
+}
+.reconciliation-chosen {
+  margin: 16px 0 8px;
+}
+/* The figures stay in sight while the movements are compared, and never cover what has the focus. */
+.reconciliation-balance {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--surface);
+}
+.reconciliation-balance dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.reconciliation-balance dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+html:has(.reconciliation-balance) {
+  scroll-padding-top: 96px;
+}
+@media (max-width: 760px) {
+  .reconciliation-balance {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px 12px;
+  }
+  html:has(.reconciliation-balance) {
+    scroll-padding-top: 176px;
+  }
 }
 .finance-obstacles {
   display: grid;
