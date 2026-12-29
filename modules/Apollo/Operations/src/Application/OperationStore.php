@@ -15,7 +15,7 @@ interface OperationStore
     public function atomic(string $operator, string $operationId, callable $work): array;
 
     /**
-     * Event recorded with this operation identifier, either of a mission or of a regularization.
+     * Event recorded with this operation identifier, of a mission, of a regularization or of a cost.
      *
      * @return array<string, mixed>|null
      */

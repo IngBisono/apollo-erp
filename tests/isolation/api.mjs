@@ -866,7 +866,7 @@ const ownFleet = (local, kind) => [local.fleet[kind],
 route('post', operationsPath + '/missions/{id}/assignment', async local => {
   const updated = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/assignment`, {
     operation_id: randomUUID(), expected_revision: local.operations.revision,
-    assignment: await registeredFleet(local), reason: null,
+    assignment: { kind: 'supplier', supplier_id: local.supplierRates.transfers }, reason: null,
   }), 200);
   assert.equal(updated.planning_status, 'assigned');
   local.operations.revision = updated.revision;
@@ -935,9 +935,30 @@ route('get', operationsPath + '/services/{id}/events', async local => {
 
 route('get', operationsPath + '/services/{id}/costs', async local => {
   const entries = expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/costs`), 200);
+  assert.equal(entries[0].rate_id, local.supplierRates['supplier-transfers']);
   assert.ok(entries.every(entry => entry.supplier_name !== undefined && !('actor_user_id' in entry)));
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/costs`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('get', operationsPath + '/services/{id}/cost-options', async local => {
+  const options = expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/cost-options`), 200);
+  assert.deepEqual(options.rates.map(rate => rate.rate_id), [local.supplierRates['supplier-transfers']]);
+  local.operations.costRevision = options.revision;
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/cost-options`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
+const chooseCost = (local, serviceId, rateId) => admin(local, 'post', `${operationsPath}/services/${serviceId}/costs`, {
+  operation_id: randomUUID(), expected_revision: local.operations.costRevision, rate_id: rateId, reason: 'Synthetic isolation',
+});
+route('post', operationsPath + '/services/{id}/costs', async local => {
+  const rateId = local.supplierRates['supplier-transfers'];
+  const chosen = expect(await chooseCost(local, local.operations.serviceId, rateId), 200);
+  assert.deepEqual([chosen.chosen, chosen.rate_id, chosen.revision], [true, rateId, local.operations.costRevision + 1]);
+  local.operations.costRevision = chosen.revision;
+}, async (local, other) => {
+  await equivalent(id => chooseCost(local, id, local.supplierRates['supplier-transfers']),
+    other.operations.serviceId, absent.membership, 404, 'not_found');
+  await equivalent(id => chooseCost(local, local.operations.serviceId, id),
+    other.supplierRates['supplier-transfers'], absent.membership, 422, 'validation_failed');
+});
 const costPeriod = operationsPath + '/service-costs?from=2031-01-01&to=2031-01-31';
 route('get', operationsPath + '/service-costs', async local => {
   assert.ok(Array.isArray(expect(await admin(local, 'get', costPeriod), 200)));

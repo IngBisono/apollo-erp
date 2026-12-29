@@ -100,6 +100,8 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/even
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/costs', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/service-costs', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/service-costs', 'POST') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/cost-options', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/costs', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/transitions', 'POST') === 'catalog');

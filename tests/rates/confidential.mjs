@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 /** An agreed cost that no other fixture uses: finding it outside the endpoints that publish costs is a leak. */
 export const SUPPLIER_COST = '7341.97';
 
-const publishesCosts = route => /^\/(rates\/supplier-(transfers|excursions)|operations\/(service-costs|services\/[^/]+\/costs))/.test(route);
+const publishesCosts = route => /^\/(rates\/supplier-(transfers|excursions)|operations\/(service-costs|services\/[^/]+\/cost(s|-options)))/.test(route);
 
 /** Wraps a request so that no other response, successful or not, can carry the agreed cost. */
 export const withoutCosts = request => async (route, method = 'GET', ...rest) => {

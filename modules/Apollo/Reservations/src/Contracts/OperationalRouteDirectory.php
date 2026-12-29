@@ -74,7 +74,7 @@ interface OperationalRouteDirectory
 
     /**
      * Batch-loads excursion reservation details (excluding pricing, totals, commercial terms, supplier and email)
-     * for a single America/Santo_Domingo business date, keyed by reservation ID.
+     * for a single America/Santo_Domingo business date, keyed by reservation ID. A sale by unit only gives its number and type.
      *
      * @return array<string, array{
      *     reservation_id: string,
@@ -101,6 +101,7 @@ interface OperationalRouteDirectory
      *     pickup_instructions: ?string,
      *     pickup_pending: bool,
      *     details: ?string,
+     *     units: ?array{name: string, count: int},
      *     scheduled_at: string,
      *     sort_instant: string,
      *     business_date: string
@@ -138,6 +139,7 @@ interface OperationalRouteDirectory
      *     pickup_instructions: ?string,
      *     pickup_pending: bool,
      *     details: ?string,
+     *     units: ?array{name: string, count: int},
      *     scheduled_at: string,
      *     sort_instant: string,
      *     business_date: string

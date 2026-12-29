@@ -49,7 +49,8 @@ interface SupplierCosts
      *     max_passengers: ?int,
      *     unit_name: ?string,
      *     unit_capacity: ?int,
-     *     quote: array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string}
+     *     quote: array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string},
+     *     quantity_source: 'sold'|'minimum'|null
      * }>}
      */
     public function excursion(string $operator, SupplierExcursionSearch $search): array;

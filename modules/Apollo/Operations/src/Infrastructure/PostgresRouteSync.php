@@ -55,6 +55,8 @@ final readonly class PostgresRouteSync implements RouteSync
             throw new RouteSyncConflict;
         }
         if ($request->changedFields === [] && $request->withdrawal === null && ! $request->isReactivation) {
+            $this->followSale($request, (string) $serviceId);
+
             return false;
         }
 
@@ -153,6 +155,20 @@ final readonly class PostgresRouteSync implements RouteSync
         $this->costs->follow($request->operatorId, $missionId);
 
         return true;
+    }
+
+    /** The units of an excursion belong to its sale: they change what its supplier performs, but not the mission. */
+    private function followSale(RouteSyncRequest $request, string $serviceId): void
+    {
+        $mission = $request->serviceType === 'excursion' ? $this->lockMission($request->operatorId, $serviceId) : null;
+        if ($mission !== null && ! $mission->closed && $mission->execution_status === 'pending') {
+            $this->costs->follow($request->operatorId, (string) $mission->id, author: [
+                'operation_id'        => $request->operationId,
+                'actor_user_id'       => $request->actorUserId,
+                'actor_membership_id' => $request->actorMembershipId,
+                'committed_at'        => $request->occurredAt,
+            ]);
+        }
     }
 
     private function lockMission(string $operator, string $serviceId): ?stdClass

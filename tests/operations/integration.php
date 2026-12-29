@@ -15,6 +15,7 @@ use Apollo\Operations\Application\FleetCommand;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\OperationNotFound;
 use Apollo\Operations\Application\Operations;
+use Apollo\Operations\Application\ServiceCosts;
 use Apollo\Operations\Application\UnplannedServices;
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\DriverInput;
@@ -179,6 +180,19 @@ if (($argv[1] ?? '') === 'assign-contender') {
             null,
         );
         check($input['wins'] ?? false, 'Competing assignment must fail');
+    } catch (OperationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+if (($argv[1] ?? '') === 'cost-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $app->make(ServiceCosts::class)->choose($input['service_id'], $input['operation_id'], (int) $input['expected_revision'], $input['rate_id'], null);
+        check(false, 'Competing choice must fail');
     } catch (OperationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
@@ -504,7 +518,9 @@ $detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/mi
 $fleetMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_28_000001_create_operations_fleet.php';
 $unplannedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_29_000001_support_unplanned_services.php';
 $serviceCostsMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_31_000001_create_operations_service_costs.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $unassignedSvcId, $operations, $reapply): void {
+$chosenCostsMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_31_000002_choose_operations_service_costs.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $unassignedSvcId, $operations, $reapply): void {
+    $chosenCostsMigration->down();
     $serviceCostsMigration->down();
     check(! DB::getSchemaBuilder()->hasTable('apollo_operations_service_costs'), 'Service costs rollback removes its table');
     $unplannedMigration->down();
@@ -529,12 +545,13 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $reapply($fleetMigration, 'Fleet');
     $reapply($unplannedMigration, 'Unplanned services');
     $reapply($serviceCostsMigration, 'Service costs');
+    $reapply($chosenCostsMigration, 'Chosen service costs');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -553,6 +570,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $chosenCostsMigration->down();
             $serviceCostsMigration->down();
             $unplannedMigration->down();
             $fleetMigration->down();
@@ -2350,4 +2368,6 @@ check([count($ofBranch['data']), $ofBranch['indicators']['unplanned'], $ofBranch
     && [count($ofAll['data']), $ofAll['indicators']['unassigned']] === [6, 5], 'Figures and assignees respect the branch');
 check($operations->listServices('2032-01-31', ['indicator' => 'no_show'], 1)['data'] !== [], 'No-show is an indicator');
 require __DIR__.'/costs.php';
+require __DIR__.'/cost-choice.php';
+require __DIR__.'/cost-list.php';
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

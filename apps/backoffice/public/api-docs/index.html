@@ -2622,6 +2622,8 @@ pre {
 <li><a href="#listOperationServices"><span class="api-method">GET</span> /api/apollo/v1/operations/services</a></li>
 <li><a href="#getOperationService"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}</a></li>
 <li><a href="#getOperationServiceCosts"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/costs</a></li>
+<li><a href="#chooseOperationServiceCost"><span class="api-method">POST</span> /api/apollo/v1/operations/services/{id}/costs</a></li>
+<li><a href="#getOperationServiceCostOptions"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/cost-options</a></li>
 <li><a href="#listOperationServiceCosts"><span class="api-method">GET</span> /api/apollo/v1/operations/service-costs</a></li>
 <li><a href="#getOperationServiceEvents"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/events</a></li>
 <li><a href="#listOperationUnplannedServices"><span class="api-method">GET</span> /api/apollo/v1/operations/unplanned-services</a></li>
@@ -6802,10 +6804,117 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="chooseOperationServiceCost">
+<h2 id="chooseOperationServiceCost" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/services/{id}/costs</h2>
+<p><code>chooseOperationServiceCost</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.costs. Commits one of the rates of the assigned supplier that fit the service on its date; an amount is never typed. It works in any operational status, completed included, and changes neither the assignment nor that status. expected_revision is the current cost revision, or 0 without history. Replacing a cost that already has an amount requires a reason. A rate that does not fit returns 422. A service that is withdrawn or has no supplier returns 409 invalid_transition. An identical retry returns the entry it recorded.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationServiceCostChoice">OperationServiceCostChoice</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostChoice&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServiceCostResponse">OperationServiceCostResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Recorded cost&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation or state conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationServiceCostOptions">
+<h2 id="getOperationServiceCostOptions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/cost-options</h2>
+<p><code>getOperationServiceCostOptions</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.costs. Current rates of the assigned supplier for the service on its date. Branch-scoped memberships receive 404 outside their branch. A service that is withdrawn or has no supplier returns 409 invalid_transition.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServiceCostOptionsResponse">OperationServiceCostOptionsResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Rates to choose from&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostOptionsResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation or state conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listOperationServiceCosts">
 <h2 id="listOperationServiceCosts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/service-costs</h2>
 <p><code>listOperationServiceCosts</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.</p>
+<p lang="en">Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate; status=unresolved returns rule_pending, ambiguous and none together. Rows never carry the holder, travelers, contact, flight or notes.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -6853,7 +6962,8 @@ pre {
         &quot;agreed&quot;,
         &quot;rule_pending&quot;,
         &quot;ambiguous&quot;,
-        &quot;none&quot;
+        &quot;none&quot;,
+        &quot;unresolved&quot;
       ]
     }
   },
@@ -24273,6 +24383,27 @@ pre {
           &quot;type&quot;: &quot;integer&quot;,
           &quot;minimum&quot;: 0,
           &quot;maximum&quot;: 999
+        },
+        &quot;units&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;name&quot;,
+            &quot;count&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;name&quot;: {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 80
+            },
+            &quot;count&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 1,
+              &quot;maximum&quot;: 2997
+            }
+          },
+          &quot;description&quot;: &quot;Units sold. Absent when the sale is not by unit.&quot;
         }
       }
     },
@@ -24414,7 +24545,10 @@ pre {
     &quot;lines&quot;,
     &quot;candidates&quot;,
     &quot;committed_at&quot;,
-    &quot;actor_name&quot;
+    &quot;actor_name&quot;,
+    &quot;quantity_source&quot;,
+    &quot;chosen&quot;,
+    &quot;reason&quot;
   ],
   &quot;properties&quot;: {
     &quot;revision&quot;: {
@@ -24542,6 +24676,118 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;quantity_source&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;sold&quot;,
+            &quot;minimum&quot;
+          ]
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Only for rates by unit: the units sold of that same unit, or the fewest that carry every passenger.&quot;
+    },
+    &quot;chosen&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;Whether somebody chose the rate instead of being worked out.&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostChoice" tabindex="-1"><details><summary>OperationServiceCostChoice</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostChoice: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;rate_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;rate_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required to replace a cost that already has an amount.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostResponse" tabindex="-1"><details><summary>OperationServiceCostResponse</summary><p>Referencias: <a href="#schemas-OperationServiceCost">OperationServiceCost</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCost&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostOptionsResponse" tabindex="-1"><details><summary>OperationServiceCostOptionsResponse</summary><p>Referencias: <a href="#schemas-OperationServiceCostCandidate">OperationServiceCostCandidate</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostOptionsResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;revision&quot;,
+        &quot;rates&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 2147483647,
+          &quot;description&quot;: &quot;Current cost revision, 0 without history.&quot;
+        },
+        &quot;rates&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostCandidate&quot;
+          }
+        }
+      }
     }
   }
 }</code></pre></details></div>
@@ -24584,6 +24830,11 @@ pre {
     &quot;branch_id&quot;,
     &quot;supplier_id&quot;,
     &quot;supplier_name&quot;,
+    &quot;code&quot;,
+    &quot;origin_name&quot;,
+    &quot;destination_name&quot;,
+    &quot;excursion_name&quot;,
+    &quot;shift_name&quot;,
     &quot;service_date&quot;,
     &quot;execution_status&quot;,
     &quot;withdrawn&quot;,
@@ -24642,6 +24893,66 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;code&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null without a reservation.&quot;
+    },
+    &quot;origin_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in an excursion.&quot;
+    },
+    &quot;destination_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in an excursion.&quot;
+    },
+    &quot;excursion_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in a transfer.&quot;
+    },
+    &quot;shift_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null in a transfer.&quot;
     },
     &quot;service_date&quot;: {
       &quot;type&quot;: &quot;string&quot;,

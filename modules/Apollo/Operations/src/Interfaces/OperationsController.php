@@ -82,11 +82,15 @@ final readonly class OperationsController
                 'from'        => $date,
                 'to'          => $date,
                 'supplier_id' => $this->idRules(),
-                'status'      => ['sometimes', 'required', Rule::in(ServiceCost::OWED)],
+                'status'      => ['sometimes', 'required', Rule::in([...ServiceCost::OWED, 'unresolved'])],
                 'page'        => $this->pageRules(),
             ]);
 
-            return $this->costs->list($params['from'], $params['to'], $params['supplier_id'] ?? null, $params['status'] ?? null, (int) ($params['page'] ?? 1));
+            return $this->costs->list($params['from'], $params['to'], $params['supplier_id'] ?? null, match ($params['status'] ?? null) {
+                null         => ServiceCost::OWED,
+                'unresolved' => ServiceCost::UNRESOLVED,
+                default      => [$params['status']],
+            }, (int) ($params['page'] ?? 1));
         });
     }
 
@@ -96,6 +100,30 @@ final readonly class OperationsController
             $params = $this->query($request, ['page' => $this->pageRules()]);
 
             return $this->costs->history($id, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function costOptions(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $this->query($request, []);
+
+            return ['data' => $this->costs->options($id)];
+        });
+    }
+
+    public function chooseCost(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $data = $this->validate($this->jsonBody($request), [
+                'operation_id'      => $this->idRules(required: true),
+                'expected_revision' => ['required', 'integer:strict', 'between:0,2147483647'],
+                'rate_id'           => $this->idRules(required: true),
+                'reason'            => ['sometimes', 'nullable', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
+            ]);
+
+            return ['data' => $this->costs->choose($id, $data['operation_id'], $data['expected_revision'], $data['rate_id'],
+                OperationText::normalizeOptionalReason($data['reason'] ?? null))];
         });
     }
 

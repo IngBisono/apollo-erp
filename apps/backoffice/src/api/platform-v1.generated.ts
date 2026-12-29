@@ -1492,6 +1492,36 @@ export interface paths {
          */
         readonly get: operations["getOperationServiceCosts"];
         readonly put?: never;
+        /**
+         * Choose the agreed rate that a service costs
+         * @description Requires operations.costs. Commits one of the rates of the assigned supplier that fit the service on its date; an amount is never typed. It works in any operational status, completed included, and changes neither the assignment nor that status. expected_revision is the current cost revision, or 0 without history. Replacing a cost that already has an amount requires a reason. A rate that does not fit returns 422. A service that is withdrawn or has no supplier returns 409 invalid_transition. An identical retry returns the entry it recorded.
+         */
+        readonly post: operations["chooseOperationServiceCost"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/services/{id}/cost-options": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the agreed rates that fit a service
+         * @description Requires operations.costs. Current rates of the assigned supplier for the service on its date. Branch-scoped memberships receive 404 outside their branch. A service that is withdrawn or has no supplier returns 409 invalid_transition.
+         */
+        readonly get: operations["getOperationServiceCostOptions"];
+        readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
@@ -1511,7 +1541,7 @@ export interface paths {
         };
         /**
          * List supplier services with their current cost
-         * @description Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.
+         * @description Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate; status=unresolved returns rule_pending, ambiguous and none together. Rows never carry the holder, travelers, contact, flight or notes.
          */
         readonly get: operations["listOperationServiceCosts"];
         readonly put?: never;
@@ -5835,6 +5865,11 @@ export interface components {
             readonly adults: number;
             readonly children: number;
             readonly infants: number;
+            /** @description Units sold. Absent when the sale is not by unit. */
+            readonly units?: {
+                readonly name: string;
+                readonly count: number;
+            };
         } | null;
         readonly OperationServiceCostLine: {
             /** @enum {string} */
@@ -5876,6 +5911,28 @@ export interface components {
             readonly candidates: readonly components["schemas"]["OperationServiceCostCandidate"][];
             readonly committed_at: components["schemas"]["UtcInstant"];
             readonly actor_name: string | null;
+            /** @description Only for rates by unit: the units sold of that same unit, or the fewest that carry every passenger. */
+            readonly quantity_source: ("sold" | "minimum") | null;
+            /** @description Whether somebody chose the rate instead of being worked out. */
+            readonly chosen: boolean;
+            readonly reason: string | null;
+        };
+        readonly OperationServiceCostChoice: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly rate_id: components["schemas"]["Uuid"];
+            /** @description Required to replace a cost that already has an amount. */
+            readonly reason?: string | null;
+        };
+        readonly OperationServiceCostResponse: {
+            readonly data: components["schemas"]["OperationServiceCost"];
+        };
+        readonly OperationServiceCostOptionsResponse: {
+            readonly data: {
+                /** @description Current cost revision, 0 without history. */
+                readonly revision: number;
+                readonly rates: readonly components["schemas"]["OperationServiceCostCandidate"][];
+            };
         };
         readonly OperationServiceCostPage: {
             readonly data: readonly components["schemas"]["OperationServiceCost"][];
@@ -5891,6 +5948,16 @@ export interface components {
             readonly branch_id: string | null;
             readonly supplier_id: components["schemas"]["Uuid"];
             readonly supplier_name: string | null;
+            /** @description Null without a reservation. */
+            readonly code: string | null;
+            /** @description Null in an excursion. */
+            readonly origin_name: string | null;
+            /** @description Null in an excursion. */
+            readonly destination_name: string | null;
+            /** @description Null in a transfer. */
+            readonly excursion_name: string | null;
+            /** @description Null in a transfer. */
+            readonly shift_name: string | null;
             /** Format: date */
             readonly service_date: string;
             /** @enum {string} */
@@ -10844,13 +10911,91 @@ export interface operations {
             readonly default: components["responses"]["Failure"];
         };
     };
+    readonly chooseOperationServiceCost: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationServiceCostChoice"];
+            };
+        };
+        readonly responses: {
+            /** @description Recorded cost */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceCostResponse"];
+                };
+            };
+            /** @description Revision, operation or state conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationServiceCostOptions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Rates to choose from */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceCostOptionsResponse"];
+                };
+            };
+            /** @description Revision, operation or state conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listOperationServiceCosts: {
         readonly parameters: {
             readonly query: {
                 readonly from: string;
                 readonly to: string;
                 readonly supplier_id?: components["schemas"]["Uuid"];
-                readonly status?: "agreed" | "rule_pending" | "ambiguous" | "none";
+                readonly status?: "agreed" | "rule_pending" | "ambiguous" | "none" | "unresolved";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
                 readonly page?: components["parameters"]["Page"];
             };

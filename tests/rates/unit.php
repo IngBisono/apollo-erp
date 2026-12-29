@@ -196,8 +196,12 @@ foreach ([[-1, 2, 0], [0, 0, 0]] as $passengers) {
 fails(fn () => new SupplierTransferSearch('x', $id, $id, '2030-03-01', 'private', 1, 0, 0), InvalidArgumentException::class);
 fails(fn () => new SupplierExcursionSearch('x', $id, $id, '2030-03-01', 1, 0, 0), InvalidArgumentException::class);
 check((new SupplierTransferSearch($id, $id, $id, '2030-03-01', 'private', 2, 1, 1))->service->passengers === 4, 'Every passenger takes a seat');
-$requested = fn (?int $units): string => ExcursionRateQuote::forSearch($buggy, (new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, $units))->service)['total'];
+$requested = fn (?int $units): string => ExcursionRateQuote::forSearch($buggy, (new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, $units, $units === null ? null : 'Buggy'))->service)['total'];
 check([$requested(null), $requested(1), $requested(3)] === ['151.00', '151.00', '226.50'], 'Requested units only raise the minimum');
+$sold = new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, 3, ' Cuatrimotó  doble');
+check($sold->sells('cuatrimoto doble') && ! $sold->sells('Buggy') && ! $sold->sells(null), 'Sold units only price rates of the same unit');
+check(! (new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0))->sells('Buggy'), 'A sale without units matches no unit rate');
+fails(fn () => new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0, 3), InvalidArgumentException::class);
 $supplierRate = fn (string $key, ?string $shift, string $currency = 'USD'): array => ['id' => $key, 'charge_unit' => 'person', 'normalized_unit_name' => null, 'currency' => $currency, 'shift_id' => $shift];
 check(array_column(RatePriority::forShift([$supplierRate('all', null), $supplierRate('shift', 's')]), 'id') === ['shift'], 'A supplier shift rate hides its all-shift rate');
 check(count(RatePriority::forShift([$supplierRate('all', null, 'DOP'), $supplierRate('shift', 's')])) === 2, 'The sale rule does not decide between currencies');
