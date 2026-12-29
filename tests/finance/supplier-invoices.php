@@ -84,7 +84,9 @@ $refusal = static function (callable $work): string {
     return 'accepted';
 };
 $supplierBalance = static fn (): array => (array) DB::selectOne(<<<'SQL'
-    SELECT coalesce(sum(m.debit - m.credit), 0)::text AS pesos, coalesce(sum(m.amount_currency) FILTER (WHERE e.currency = 'USD'), 0)::text AS dollars FROM apollo_finance_entries e
+    SELECT round(coalesce(sum(m.debit - m.credit), 0), 2)::text AS pesos,
+        round(coalesce(sum(m.amount_currency) FILTER (WHERE e.currency = 'USD'), 0), 2)::text AS dollars
+        FROM apollo_finance_entries e
         JOIN accounts_account_move_lines m ON m.move_id = e.move_id JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = m.account_id AND a.role = 'payable'
         WHERE e.operator_id = ?
     SQL, [OPERATOR]);
@@ -122,6 +124,8 @@ $agreed = $charge([$ride], ['number' => ' ab 12 '], $id);
 check([$agreed['status'], $agreed['revision'], $agreed['number'], $agreed['committed_amount'], $agreed['total_amount'], $agreed['difference_amount'], $agreed['needs_approval'], $agreed['approval_id'], $agreed['branch_id'], $agreed['service_count'], $agreed['tax_amount']]
     === ['registered', 1, 'ab 12', '100.00', '100.00', '0.00', false, null, 'branch-a', 1, '0.00'], 'Registered: '.json_encode($agreed));
 $debt = $entries->find($agreed['entry_id']);
+$after = $supplierBalance();
+check(Cents::signed($after['pesos']) === Cents::signed($before['pesos']) - 10000 && $after['dollars'] === $before['dollars'], 'The agreed debt changes only the peso balance');
 check($debt['journal'] === 'purchases' && str_starts_with($debt['number'], 'COM/2031/') && $debt['entry_date'] === '2031-11-20' && $debt['branch_id'] === 'branch-a'
     && array_map(static fn (array $line): array => [$line['account']['role'], $line['debit'], $line['credit'], $line['label']], $debt['lines']) === [['cost', '100.00', '0.00', 'Costo de servicios'], ['payable', '0.00', '100.00', 'Transporte Sintético']], 'Its entry: '.json_encode($debt));
 $state = $payablesState();
