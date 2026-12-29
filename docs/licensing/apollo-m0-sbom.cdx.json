@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "eca0c1a72ac113c6a665c1230820d463eaebcfcd1b807f8068536d6b0f145ac8"
+        "value": "59285c16ea43c622cef38b7ee9cffd0d49fe4e45c76029949cd205055d6bf186"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "343f7e0d643e2f910485bd04ca54f26f8bcce1506daa1fdf96d369a342cf5884"
+        "value": "01ff557eacb85618f0ed672ff7d38caed34705335b9fd93bbbc7d58280edac19"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -5593,8 +5593,8 @@
     {
       "type": "library",
       "name": "openspout/openspout",
-      "version": "v4.32.0",
-      "bom-ref": "composer:openspout/openspout@v4.32.0",
+      "version": "v4.33.2",
+      "bom-ref": "composer:openspout/openspout@v4.33.2",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -5603,7 +5603,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d"
+          "url": "https://api.github.com/repos/openspout/openspout/zipball/f83e2a48257434caf73d61dfb84c92dd5f6ef62f"
         },
         {
           "type": "vcs",

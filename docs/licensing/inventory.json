@@ -4219,9 +4219,9 @@
       "errors": []
     },
     {
-      "id": "composer:openspout/openspout@v4.32.0",
+      "id": "composer:openspout/openspout@v4.33.2",
       "name": "openspout/openspout",
-      "version": "v4.32.0",
+      "version": "v4.33.2",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -4229,8 +4229,8 @@
         "apps/core/composer.lock#packages/openspout/openspout"
       ],
       "sourceUrl": "https://github.com/openspout/openspout.git",
-      "sourceReference": "41f045c1f632e1474e15d4c7bc3abcb4a153563d",
-      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d",
+      "sourceReference": "f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
+      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
       "selectedLicenses": [
         "MIT"
       ],
@@ -27686,7 +27686,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "eca0c1a72ac113c6a665c1230820d463eaebcfcd1b807f8068536d6b0f145ac8"
+      "sha256": "59285c16ea43c622cef38b7ee9cffd0d49fe4e45c76029949cd205055d6bf186"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -27710,7 +27710,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "343f7e0d643e2f910485bd04ca54f26f8bcce1506daa1fdf96d369a342cf5884"
+      "sha256": "01ff557eacb85618f0ed672ff7d38caed34705335b9fd93bbbc7d58280edac19"
     },
     {
       "path": "scripts/legal/fragments.mjs",

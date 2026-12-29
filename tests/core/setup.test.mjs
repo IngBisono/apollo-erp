@@ -26,10 +26,11 @@ const previousPatchHashes = {
   bafaf44: 'ac416efe00e3dad6d8d0148c2fef18c491473d22c3652a8c85ca2e8713ae5819',
   '1c2b9fa': 'd58d71dbca7c2b6468f17869fbdb8beafc3a52536da1f2d6408f3d16cce35b8a',
   3687873: 'f6421fbdf2114a0633a11381507f8484c6f70dd568f488904c5ebf626381b22d',
+  e17114d: 'f0c246ac57d18e7b905205a8d12dabe1be71f7c1d112efc2bcd086f9330aa24f',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873', 'e17114d']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -127,7 +128,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873', 'e17114d']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -555,6 +556,11 @@ test('pins the Email Validator and Nette Utils releases that fix the 2026-12-28 
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(packages.find(item => item.name === 'egulias/email-validator')?.version, '4.0.7');
   assert.equal(packages.find(item => item.name === 'nette/utils')?.version, 'v4.1.7');
+});
+
+test('pins the OpenSpout release that fixes GHSA-84qc-g7hh-cwgg, GHSA-7g7f-p94m-g5hm and GHSA-pq3h-25qj-3r5g', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(packages.find(item => item.name === 'openspout/openspout')?.version, 'v4.33.2');
 });
 
 test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
