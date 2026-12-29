@@ -182,11 +182,14 @@ export function SupplierRatesSection({
     onSuccess: (updated) => {
       setToggleOverlapId(null);
       setFeedback(copy.updatedNotice);
-      setEditor((current) =>
-        current?.rate?.id === updated.id
-          ? { mode: "form", rate: updated, key: crypto.randomUUID() }
-          : current,
-      );
+      // Keep a draft on its original revision so that saving it requires a comparison.
+      if (!unsaved.hasUnsavedChanges()) {
+        setEditor((current) =>
+          current?.rate?.id === updated.id
+            ? { mode: "form", rate: updated, key: crypto.randomUUID() }
+            : current,
+        );
+      }
       invalidateRates(updated);
     },
     onError: (error) => {

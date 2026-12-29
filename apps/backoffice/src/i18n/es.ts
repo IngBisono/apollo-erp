@@ -1362,7 +1362,7 @@ export const es = {
           zone: "la zona está inactiva",
           excursion: "la excursión o su turno están inactivos",
         },
-        closedTitle: "La tarifa anterior ya quedó cerrada, pero falta crear la nueva",
+        closedTitle: "La tarifa anterior ya quedó cerrada",
         closedBody: (lastDay: string) =>
           `La anterior vale hasta el ${lastDay} y no volverá a cambiar. Lo que escribiste sigue aquí.`,
         createUncertain:
@@ -1370,7 +1370,7 @@ export const es = {
         retryCreate: "Volver a crear la tarifa nueva",
         conflictTitle: "Otra persona cambió esta tarifa",
         conflictBody:
-          "No se guardó nada. Ya se cargó la última versión y lo que escribiste sigue en el formulario. Revísalo y vuelve a guardar.",
+          "No se creó la nueva vigencia. Ya se cargó la última versión y lo que escribiste sigue en el formulario. Revisa los cambios antes de continuar.",
         success: (lastDay: string, start: string) =>
           `Nueva vigencia guardada: el importe anterior vale hasta el ${lastDay} y el nuevo empieza el ${start}.`,
       },

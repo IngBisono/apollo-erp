@@ -474,6 +474,19 @@ describe("editor", () => {
 });
 
 describe("activation", () => {
+  it("keeps the draft when changing the status of the same rate", async () => {
+    setup({ rates: [vanRate] });
+    await openRow("30.00 USD por vehículo", es.catalog.actions.edit);
+    const form = await editor(/^Corregir lo que cobra/);
+    const amount = form.getByLabelText<HTMLInputElement>("Cobra por vehículo");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "33");
+    await openRow("30.00 USD por vehículo", es.catalog.actions.deactivate);
+    await userEvent.click(await screen.findByRole("button", { name: "Sí, desactivar" }));
+    await screen.findByText(copy.updatedNotice);
+    expect(screen.getByLabelText<HTMLInputElement>("Cobra por vehículo").value).toBe("33");
+  });
+
   it("says a rate changed before instead of deactivating it blindly", async () => {
     const { ratesApi } = setup({
       api: { revise: vi.fn().mockRejectedValue(conflict("conflict")) } as never,
@@ -570,6 +583,29 @@ describe("new validity", () => {
     expect(await screen.findByText(/el nuevo empieza el/)).toBeTruthy();
     expect(ratesApi.revise).toHaveBeenCalledTimes(1);
     expect(ratesApi.create.mock.calls[0]?.[2]).toMatchObject({ amount: "35.00", ends_on: null });
+  });
+
+  it("does not resume a lost closing when another edit has the same end date", async () => {
+    const { ratesApi } = setup();
+    ratesApi.revise.mockRejectedValueOnce(lostAnswer());
+    const panel = await openPanel("30.00 USD por vehículo");
+    const amount = panel.getByLabelText<HTMLInputElement>("Cobra por vehículo (USD)");
+    await userEvent.type(amount, "35");
+    await fillDate("2027-02-01");
+    await apply();
+    await panel.findByText(es.patterns.form.uncertainTitle);
+    ratesApi.get.mockResolvedValue({
+      ...vanRate,
+      active: false,
+      ends_on: "2027-02-01",
+      revision: 3,
+    });
+    await userEvent.click(panel.getByRole("button", { name: es.patterns.form.uncertainDiscard }));
+    await panel.findByText(copy.newValidity.conflictTitle);
+    expect(amount.value).toBe("35");
+    await apply();
+    expect(await panel.findByText(copy.newValidity.inactive)).toBeTruthy();
+    expect(ratesApi.create).not.toHaveBeenCalled();
   });
 
   it("shows what another person changed and keeps what was typed", async () => {

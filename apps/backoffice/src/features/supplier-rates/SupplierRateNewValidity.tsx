@@ -6,7 +6,7 @@ import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { UncertainOperationBanner } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { isUncertainWriteOutcome } from "../../lib/idempotency";
+import { canonicalSerialize, isUncertainWriteOutcome } from "../../lib/idempotency";
 import { isRateOverlapError, isRevisionConflictError } from "../../lib/server-errors";
 import {
   addCalendarDays,
@@ -229,11 +229,15 @@ export function SupplierRateNewValidity({
       const fresh = await reloadSource();
       operations.current.close = crypto.randomUUID();
       setUncertain(false);
-      // The lost answer may have been a success: then only the new rate is missing.
-      if (fresh.ends_on === startsOn && source.ends_on !== startsOn) {
+      // Another edit can have the same end date. Only resume the exact closing we sent.
+      const expected = { ...source, ends_on: startsOn, revision: source.revision + 1 };
+      if (canonicalSerialize(fresh) === canonicalSerialize(expected)) {
         setSource({ ...source, revision: fresh.revision });
         setPhase("creating");
       } else {
+        if (fresh.revision !== source.revision) {
+          setDifferences(supplierRateDifferences(source, fresh, names));
+        }
         setPhase("draft");
       }
     } catch (error) {
