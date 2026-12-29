@@ -54,7 +54,10 @@ $book = static function (string $id, int $revision, array $routes, int $adults =
         $id, $revision === 0 ? $id : (string) Str::uuid(), $revision,
         new ReservationHeaderInput('Titular Costo', null, '809-555-0199', $adults, $children, $infants, [], 'es', null, null, 'office', null, null, null, false, null),
         array_map(static fn (array $route): ReservationRouteInput => new ReservationRouteInput(
-            $route['origin'] ?? OPS_AIRPORT, $route['destination'] ?? OPS_LODGING, ReservationText::parseInstant($route['at']), 'private', null, RateChoice::pending(), $route['id'] ?? null), $routes),
+            $route['origin'] ?? OPS_AIRPORT, $route['destination'] ?? OPS_LODGING, ReservationText::parseInstant($route['at']), 'private', null,
+            // The suite only sells the arrival; the way back and a route between ports have no rate to choose.
+            ($route['origin'] ?? OPS_AIRPORT) === OPS_AIRPORT && ($route['destination'] ?? OPS_LODGING) === OPS_LODGING ? RateChoice::authorized(OPS_RATE, 1) : RateChoice::pending(),
+            $route['id'] ?? null), $routes),
     ));
 };
 $servicesOf = static fn (array $reservation): array => array_map(static fn (array $route): string => (string) DB::table('apollo_operations_services')
