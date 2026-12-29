@@ -55,7 +55,10 @@ $book = static function (string $id, int $revision, array $routes, int $adults =
         $id, $revision === 0 ? $id : (string) Str::uuid(), $revision,
         new ReservationHeaderInput('Titular Costo', null, '809-555-0199', $adults, $children, $infants, [], 'es', null, null, 'office', null, null, null, false, null),
         array_map(static fn (array $route): ReservationRouteInput => new ReservationRouteInput(
-            $route['origin'] ?? OPS_AIRPORT, $route['destination'] ?? OPS_LODGING, ReservationText::parseInstant($route['at']), 'private', null, RateChoice::pending(), $route['id'] ?? null), $routes),
+            $route['origin'] ?? OPS_AIRPORT, $route['destination'] ?? OPS_LODGING, ReservationText::parseInstant($route['at']), 'private', null,
+            // The suite only sells the arrival; the way back and a route between ports have no rate to choose.
+            ($route['origin'] ?? OPS_AIRPORT) === OPS_AIRPORT && ($route['destination'] ?? OPS_LODGING) === OPS_LODGING ? RateChoice::authorized(OPS_RATE, 1) : RateChoice::pending(),
+            $route['id'] ?? null), $routes),
     ));
 };
 $servicesOf = static fn (array $reservation): array => array_map(static fn (array $route): string => (string) DB::table('apollo_operations_services')
@@ -198,6 +201,7 @@ $byId = array_column($supplied->byIds(OPS_OPERATOR, null, [$departure, $trip, $a
 check(count($byId) === 3 && $byId[$departure] === $performed[$departure] && $byId[$trip]['withdrawn'] && $byId[$trip]['cost'] === null
     && $byId[$arrival]['supplier_id'] === null && $byId[$arrival]['cost'] === null && ! $byId[$arrival]['withdrawn'], 'By id, services without supplier or withdrawn owe nothing');
 check($supplied->inPeriod('operator-other', null, '2032-01-01', '2032-02-01') === [] && $supplied->byIds('operator-other', null, [$departure]) === [], 'Costs are isolated by operator');
+fails(fn () => $supplied->byIds(OPS_OPERATOR, null, [$departure, 'not-an-id,{}']), InvalidArgumentException::class);
 $capabilitiesRef->branch = 'branch-cost';
 [$ofBranch] = $servicesOf($book((string) Str::uuid(), 0, [['at' => '2032-01-28T09:00:00-04:00']]));
 $give($ofBranch, $first);
