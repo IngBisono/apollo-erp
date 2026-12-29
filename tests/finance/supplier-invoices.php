@@ -359,7 +359,7 @@ foreach ([['base_amount' => '101.00', 'total_amount' => '101.00'], []] as $chang
     check(str_starts_with((string) $refused, '23514') && str_contains((string) $refused, $change === [] ? 'or a request to a second person' : 'does not match its lines'), 'Refused: '.$refused);
 }
 
-// The largest invoice, in few queries.
+// Posting to Aureus has a fixed cost. A thousand services must take no more queries than one.
 $fleet = $supplierOf('Flota Volumen');
 $rides = [];
 DB::transaction(function () use ($serve, $fleet, &$rides): void {
@@ -367,12 +367,22 @@ DB::transaction(function () use ($serve, $fleet, &$rides): void {
         $rides[] = $serve(['supplier' => $fleet, 'date' => sprintf('2031-11-%02d', 1 + $n % 28), 'amount' => sprintf('%d.%02d', 10 + $n, $n % 100)]);
     }
 });
-$started = hrtime(true);
-DB::flushQueryLog();
-DB::enableQueryLog();
-$large = $charge($rides);
-$queries = count(DB::getQueryLog());
-DB::disableQueryLog();
-$elapsed = (int) ((hrtime(true) - $started) / 1e6);
-check(count($bills->find($large['id'])['lines']) === count($rides) && $large['status'] === 'registered' && $queries < 120 && $elapsed < 15000, "Supplier invoice of 1000 services: $queries queries, $elapsed ms");
-echo "Supplier invoice of 1000 services: $queries queries, $elapsed ms\n";
+$measureInvoice = static function (array $services) use ($charge): array {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $started = hrtime(true);
+    try {
+        $invoice = $charge($services);
+
+        return [$invoice, count(DB::getQueryLog()), (int) ((hrtime(true) - $started) / 1e6)];
+    } finally {
+        DB::disableQueryLog();
+    }
+};
+[$single, $singleQueries] = $measureInvoice([$serve(['supplier' => $fleet])]);
+[$large, $queries, $elapsed] = $measureInvoice($rides);
+check($single['status'] === 'registered' && $large['status'] === 'registered' && count($bills->find($large['id'])['lines']) === count($rides)
+    && count($entries->find($large['entry_id'])['lines']) === 2, 'All services in one supplier invoice and one entry');
+$measurement = "Supplier invoice of 1000 services: $queries queries ($singleQueries for one service), $elapsed ms";
+check($queries <= $singleQueries && $queries < 250 && $elapsed < 15000, $measurement);
+echo $measurement."\n";
