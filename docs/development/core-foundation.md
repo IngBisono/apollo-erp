@@ -34,7 +34,7 @@ Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
 `d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
-`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1), `1c2b9fa` (Carbon 3.15.2) o `3687873` (Livewire v4.4.9),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1), `1c2b9fa` (Carbon 3.15.2), `3687873` (Livewire v4.4.9) o `e17114d` (OpenSpout 4.32.0),
 ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
@@ -147,25 +147,16 @@ La composición fija versiones corregidas de seis dependencias de ejecución:
 Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
 la composición y el lock resultantes.
 
-### Excepción de audit vigente — `openspout/openspout` 4.32.0
+### Addendum 2026-12-29 — OpenSpout 4.33.2
 
-El mantenedor (Javier) decidió el 2026-12-23 conservar la librería y aceptar un
-único aviso: [GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg)
-(`PKSA-fzw3-cjhk-3239`, sin CVE, severidad alta), un agotamiento de memoria al
-leer un ODS o XLSX manipulado en las versiones `3.4.0–5.16.0`.
-
-No aplica al uso actual: solo se escribe, no se lee. `filament/actions` usa el
-Writer en la exportación XLSX. `verify-core.mjs integrity` falla si aparece
-`OpenSpout\Reader` en `modules/`, `apps/apollo/` o los plugins de `apps/core`.
-
-`verify-core.mjs audit` solo pasa si el informe de Composer contiene exactamente
-ese aviso con `4.32.0` en el lock. Falla con cualquier otro aviso, otra versión,
-paquetes abandonados o filtrados, repositorios inaccesibles o cuando el aviso
-desaparece. `composer audit` ejecutado a mano seguirá informando el aviso.
-
-Retirar la excepción (`scripts/core/openspout-exception.mjs`, sus pruebas y este
-apartado) cuando el runtime use PHP 8.4 con un Filament compatible con
-`openspout/openspout >= 5.16.1`, o cuando exista un parche en la rama 4.
+La composición fija `openspout/openspout` en v4.33.2 (MIT). Corrige tres
+agotamientos de memoria al leer ODS o XLSX manipulados:
+[GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg),
+[GHSA-7g7f-p94m-g5hm](https://github.com/openspout/openspout/security/advisories/GHSA-7g7f-p94m-g5hm) y
+[GHSA-pq3h-25qj-3r5g](https://github.com/openspout/openspout/security/advisories/GHSA-pq3h-25qj-3r5g).
+Con ella termina la excepción de audit aceptada el 2026-12-23 para el primero:
+`verify-core.mjs audit` vuelve a fallar ante cualquier aviso.
+`node scripts/setup-core.mjs` actualiza el árbol aprobado de `e17114d`.
 
 ## Verificación
 
@@ -184,7 +175,7 @@ node scripts/verify-core.mjs integrity
 - Integridad del pin, árbol Git de la composición autorizada, versiones instaladas contra `composer.lock` y archivos públicos registrados por Filament frente a su fuente instalada.
 - Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
-- Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos distintos de la excepción vigente.
+- Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.
 - Integración de la suite upstream de contactos y permisos, contexto de empresas y workflows contables. Verifica el provider Apollo, las tablas esperadas en PostgreSQL 16 y la entrega HTTP del JS del repetidor. Para ejecutar solo los controles de assets, usa `node scripts/verify-core.mjs assets`.
 
 La integración crea un contenedor `apollo-test-<uuid>` con contraseña aleatoria y puerto dinámico solo en `127.0.0.1`. Fuerza las coordenadas de esa base; no acepta una base externa. Rechaza configuración/rutas Laravel cacheadas. Crea `.env.testing` de forma exclusiva y lo elimina únicamente si conserva su marcador; si ya existe un archivo del desarrollador, se detiene sin sobrescribirlo. No ejecutar dos integraciones simultáneas sobre el mismo checkout.
