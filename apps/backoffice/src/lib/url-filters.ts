@@ -831,7 +831,14 @@ export const FINANCE_STATUSES = {
   billing: ["all", "ready", "no_show", "blocked"],
   invoices: ["all"],
   credits: ["all", "pending", "issued", "rejected"],
+  receipts: ["all", "registered", "reversed"],
+  receivable: ["all"],
+  statement: ["all"],
   exceptions: ["all"],
+  movements: ["all"],
+  deposits: ["all", "registered", "reversed"],
+  closings: ["all", "closed", "reopened"],
+  reconciliations: ["all", "open", "closed", "discarded"],
   entries: ["all"],
 } as const;
 
@@ -845,8 +852,14 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   journal: string;
   /** An agency, or `direct` for the sales without one. */
   agency?: string;
+  /** The reservation of a direct sale, as the customer. */
+  reservation?: string;
   currency?: "DOP" | "USD";
   branch?: string;
+  method?: "cash" | "transfer" | "terminal";
+  unapplied?: "true" | "false";
+  /** Whose movements are read: the cash box of the branch or its bank. */
+  box?: "cash" | "bank";
   page: number;
 };
 
@@ -862,17 +875,48 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
   const statuses: readonly FinanceUrlSearch<TView>["status"][] = FINANCE_STATUSES[view];
   const day = (value: unknown) => (typeof value === "string" && isFinanceDate(value) ? value : "");
   const page = Number(search.page ?? 1);
+  const ofBoxes = ["movements", "deposits", "closings", "reconciliations"].includes(view);
   const text = (value: unknown, pattern: RegExp) =>
-    (view === "billing" || view === "invoices") && typeof value === "string" && pattern.test(value)
+    (ofBoxes || ["billing", "invoices", "receipts", "receivable", "statement"].includes(view)) &&
+    typeof value === "string" &&
+    pattern.test(value)
       ? value
       : undefined;
+  const ofReceipts = (value: unknown, pattern: RegExp) =>
+    view === "receipts" ? text(value, pattern) : undefined;
   // The list of invoices cannot be asked for the direct sales alone.
   const agency =
-    view === "billing" && search.agency === "direct" ? "direct" : text(search.agency, UUID_RE);
+    view === "billing" && search.agency === "direct"
+      ? "direct"
+      : ofBoxes
+        ? undefined
+        : text(search.agency, UUID_RE);
   const currency = text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined;
-  const branch = view === "billing" ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/) : undefined;
+  const branch =
+    ofBoxes || view === "billing" || view === "receipts"
+      ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/)
+      : undefined;
+  // It has one customer: an agency or the reservation of a direct sale.
+  const reservation =
+    agency || ofBoxes || view === "billing" || view === "invoices"
+      ? undefined
+      : text(search.reservation, UUID_RE);
+  const method = ofReceipts(search.method, /^(?:cash|transfer|terminal)$/) as
+    | "cash"
+    | "transfer"
+    | "terminal"
+    | undefined;
+  const unapplied = ofReceipts(String(search.unapplied), /^(?:true|false)$/) as
+    | "true"
+    | "false"
+    | undefined;
+  const box = view === "movements" && text(search.box, /^(?:cash|bank)$/);
   return {
+    ...(box ? { box: box as "cash" | "bank" } : {}),
     ...(agency ? { agency } : {}),
+    ...(reservation ? { reservation } : {}),
+    ...(method ? { method } : {}),
+    ...(unapplied ? { unapplied } : {}),
     ...(currency ? { currency } : {}),
     ...(branch ? { branch } : {}),
     status: statuses.find((status) => status === search.status) ?? statuses[0],
@@ -908,6 +952,10 @@ export function serializeFinanceUrlSearch(
     ...(search.agency ? { agency: search.agency } : {}),
     ...(search.currency ? { currency: search.currency } : {}),
     ...(search.branch ? { branch: search.branch } : {}),
+    ...(search.reservation ? { reservation: search.reservation } : {}),
+    ...(search.method ? { method: search.method } : {}),
+    ...(search.unapplied ? { unapplied: search.unapplied } : {}),
+    ...(search.box ? { box: search.box } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

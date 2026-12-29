@@ -63,7 +63,7 @@ export function SupplierRateEditor({
   /** What a new rate starts with when a service sent the user here. */
   preset?: Partial<SupplierRateDraft>;
   directories: SupplierRateDirectories;
-  onSaved: (wasEdit: boolean) => void;
+  onSaved: (rate: SupplierRate) => void;
   onCancel: () => void;
   onReloadRate: (rate: SupplierRate) => void;
   onOpenExisting: (id: string) => void;
@@ -107,7 +107,7 @@ export function SupplierRateEditor({
         ? ratesApi.revise(membership, csrfToken, editingRate, terms, operationId)
         : ratesApi.create(membership, csrfToken, terms, operationId);
     },
-    onSuccess: () => onSaved(editingRate !== null),
+    onSuccess: onSaved,
   });
   const {
     form: {
@@ -176,6 +176,7 @@ export function SupplierRateEditor({
       extraFeedback={
         controller.rateOverlapExistingId ? (
           <RateOverlapBanner
+            resource="supplier-rates"
             membership={membership}
             existingId={controller.rateOverlapExistingId}
             fetchExisting={(id, signal) => ratesApi.get(membership, kind, id, signal)}
@@ -186,7 +187,7 @@ export function SupplierRateEditor({
       }
     >
       {({ disabling }) => (
-        <fieldset disabled={disabling}>
+        <fieldset className="catalog-editor" disabled={disabling}>
           <legend className="sr-only">{heading}</legend>
           <p className="help">{copy.notice}</p>
           {editingRate && <p className="status lab-notice">{copy.editNotice}</p>}

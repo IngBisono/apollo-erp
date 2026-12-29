@@ -166,19 +166,33 @@ export function SupplierRatesSection({
   const filters = rateFilters(search, kind);
   const { kind: _kind, ...chosenFilters } = filters;
   const hasFilters = Object.values(chosenFilters).some(Boolean);
+  const pageKey = scopedQueryKey(
+    membership,
+    "supplier-rates",
+    kind,
+    ...Object.values(chosenFilters).map((value) => String(value ?? "")),
+    search.page,
+  );
   const ratesQuery = useQuery({
-    queryKey: scopedQueryKey(
-      membership,
-      "supplier-rates",
-      kind,
-      ...Object.values(chosenFilters).map((value) => String(value ?? "")),
-      search.page,
-    ),
+    queryKey: pageKey,
     queryFn: ({ signal }) => ratesApi.list(membership, { ...filters, page: search.page }, signal),
   });
   const rows = ratesQuery.data?.data ?? [];
 
-  function invalidateRates() {
+  function invalidateRates(updated?: SupplierRate) {
+    // A second edit or renewal can start before the filtered list finishes refreshing.
+    if (updated) {
+      queryClient.setQueryData<typeof ratesQuery.data>(
+        pageKey,
+        (known) =>
+          known && {
+            ...known,
+            data: known.data.map((row) =>
+              row.id === updated.id && row.revision < updated.revision ? updated : row,
+            ),
+          },
+      );
+    }
     void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "supplier-rates") });
   }
 
@@ -189,12 +203,15 @@ export function SupplierRatesSection({
     onSuccess: (updated) => {
       setToggleOverlapId(null);
       setFeedback(copy.updatedNotice);
-      setEditor((current) =>
-        current?.rate?.id === updated.id
-          ? { mode: "form", rate: updated, key: crypto.randomUUID() }
-          : current,
-      );
-      invalidateRates();
+      // Keep a draft on its original revision so that saving it requires a comparison.
+      if (!unsaved.hasUnsavedChanges()) {
+        setEditor((current) =>
+          current?.rate?.id === updated.id
+            ? { mode: "form", rate: updated, key: crypto.randomUUID() }
+            : current,
+        );
+      }
+      invalidateRates(updated);
     },
     onError: (error) => {
       setToggleOverlapId(isRateOverlapError(error) ? error.existingId : null);
@@ -224,10 +241,10 @@ export function SupplierRatesSection({
     window.setTimeout(() => openerRef.current?.focus(), 0);
   }
 
-  function finish(message: string) {
+  function finish(message: string, updated?: SupplierRate) {
     closeEditor();
     setFeedback(message);
-    invalidateRates();
+    invalidateRates(updated);
   }
 
   async function openRateById(id: string) {
@@ -478,7 +495,7 @@ export function SupplierRatesSection({
   ];
 
   return (
-    <div className="catalog-section">
+    <div className="catalog-section supplier-filters">
       {search.return_service && hasCapability(membership, "operations.view") && (
         <div className="status lab-notice">
           <p>{copy.returnToService.notice}</p>
@@ -568,6 +585,7 @@ export function SupplierRatesSection({
       )}
       {toggleOverlapId && (
         <RateOverlapBanner
+          resource="supplier-rates"
           membership={membership}
           existingId={toggleOverlapId}
           initialRate={rows.find((item) => item.id === toggleOverlapId) ?? null}
@@ -588,12 +606,12 @@ export function SupplierRatesSection({
           editingRate={editor.rate}
           preset={presetFromService(search)}
           directories={directories}
-          onSaved={(wasEdit) => finish(wasEdit ? copy.updatedNotice : copy.createdNotice)}
+          onSaved={(rate) => finish(editor.rate ? copy.updatedNotice : copy.createdNotice, rate)}
           onCancel={() => unsaved.requestLeaveConfirmation(closeEditor)}
           onReloadRate={(rate) => {
             setFeedback(saleCopy.reloadedNotice);
             setEditor({ mode: "form", rate, key: crypto.randomUUID() });
-            invalidateRates();
+            invalidateRates(rate);
           }}
           onOpenExisting={(id) => void openRateById(id)}
         />
@@ -617,6 +635,7 @@ export function SupplierRatesSection({
       <DataTable
         title={copy.tableTitles[kind]}
         caption={copy.tableCaption}
+        scrollLabel={copy.tableCaption}
         columns={columns}
         rows={rows}
         getRowKey={(rate) => rate.id}

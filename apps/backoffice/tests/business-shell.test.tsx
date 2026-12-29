@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { type QueryClient, useQuery } from "@tanstack/react-query";
-import { createMemoryHistory } from "@tanstack/react-router";
+import { type QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -10,10 +10,13 @@ import { createApolloAuthGateway, type SessionClient } from "../src/app/auth-gat
 import { BusinessApp } from "../src/app/BusinessApp";
 // The router loads these pages with React.lazy. Loading them here keeps compiling their modules out
 // of the time findBy* waits for a heading.
+import "../src/app/pages/CatalogPage";
 import "../src/app/pages/OperationsPage";
 import "../src/app/pages/ReservationsPage";
 import { createBusinessQueryClient } from "../src/app/query-client";
+import { createBusinessRouter } from "../src/app/router";
 import { ApiRequestError } from "../src/lib/server-errors";
+import { vanRate } from "./supplier-rates-fixture";
 
 afterEach(() => {
   cleanup();
@@ -231,6 +234,59 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
       await screen.findByRole("heading", { name: "Sin permiso para esta sección" }),
     ).toBeTruthy();
     expect(document.title).toBe("Acceso denegado · Apollo Backoffice");
+  });
+
+  it("removes supplier rates from the screen and cache before Reservations takes over", async () => {
+    const operations: Membership = {
+      ...adminMembership,
+      profile: "operations",
+      capabilities: ["operations.view", "operations.costs"],
+    };
+    const { identity, sessionApi, identityApi } = makeClients([operations, reservationsMembership]);
+    const path = "/app/catalogo?tab=tarifas-proveedor";
+    const navigate = vi.fn();
+    const authGateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi,
+      navigate,
+      getCurrentPath: () => path,
+    });
+    authGateway.syncFromAccessWorkspace("csrf-1", identity, operations);
+    const queryClient = createBusinessQueryClient(authGateway);
+    const router = createBusinessRouter({
+      authGateway,
+      queryClient,
+      onNavigateExternal: navigate,
+      history: createMemoryHistory({ initialEntries: [path] }),
+    });
+    const transport = vi.fn(async (request: Request) => {
+      const data = request.url.includes("/rates/supplier-transfers") ? [vanRate] : [];
+      return Response.json({ data, page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", transport);
+    vi.stubGlobal("scrollTo", vi.fn());
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const amount = "30.00 USD por vehículo";
+    expect(await screen.findByText(amount)).toBeTruthy();
+    expect(JSON.stringify(queryClient.getQueriesData({}))).toContain(vanRate.amount);
+    const requests = transport.mock.calls.map(([request]) => request);
+    expect(requests.find((request) => request.url.includes("/rates/"))?.cache).toBe("no-store");
+    transport.mockClear();
+
+    await act(async () => {
+      await authGateway.selectMembership(reservationsMembership.id);
+    });
+    expect(await screen.findByText("No tienes permiso para ver este apartado")).toBeTruthy();
+    expect(screen.queryByText(amount)).toBeNull();
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+    expect(transport).not.toHaveBeenCalled();
   });
 
   it("clears Query cache on membership switch, on 401, and on membership loss", async () => {

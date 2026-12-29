@@ -6,7 +6,7 @@ import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
 import { UncertainOperationBanner } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { isUncertainWriteOutcome } from "../../lib/idempotency";
+import { canonicalSerialize, isUncertainWriteOutcome } from "../../lib/idempotency";
 import { isRateOverlapError, isRevisionConflictError } from "../../lib/server-errors";
 import {
   addCalendarDays,
@@ -56,7 +56,7 @@ export function SupplierRateNewValidity({
   rate: SupplierRate;
   blockedReasons: readonly string[];
   names: SupplierRateNames;
-  onChanged: () => void;
+  onChanged: (updated: SupplierRate) => void;
   onCompleted: (message: string) => void;
   onCancel: () => void;
   onOpenExisting: (id: string) => void;
@@ -67,9 +67,10 @@ export function SupplierRateNewValidity({
   const saved = supplierRateDraft(rate.kind, rate);
 
   const [source, setSource] = useState(rate);
-  const [startsOn, setStartsOn] = useState(
+  const [initialStart] = useState(
     today > rate.starts_on ? today : addCalendarDays(rate.starts_on, 1),
   );
+  const [startsOn, setStartsOn] = useState(initialStart);
   const [amount, setAmount] = useState("");
   const [age, setAge] = useState({
     child_amount: saved.child_amount,
@@ -85,6 +86,7 @@ export function SupplierRateNewValidity({
   const operations = useRef({ close: crypto.randomUUID(), create: crypto.randomUUID() });
 
   const dirty =
+    startsOn !== initialStart ||
     amount.trim() !== "" ||
     age.child_amount !== saved.child_amount ||
     age.infant_amount !== saved.infant_amount ||
@@ -138,7 +140,7 @@ export function SupplierRateNewValidity({
   async function reloadSource() {
     const fresh = await ratesApi.get(membership, rate.kind, rate.id);
     setSource(fresh);
-    onChanged();
+    onChanged(fresh);
     return fresh;
   }
 
@@ -153,7 +155,7 @@ export function SupplierRateNewValidity({
       );
       setPhase("creating");
       setUncertain(false);
-      onChanged();
+      onChanged(closed);
       // The terms of the new rate come from the source, so only its revision matters here.
       setSource({ ...source, revision: closed.revision });
       return true;
@@ -203,6 +205,10 @@ export function SupplierRateNewValidity({
 
   async function run() {
     if (pending) return;
+    if (phase === "draft" && !source.active) {
+      setMessage(copy.newValidity.inactive);
+      return;
+    }
     const next = validate();
     if (!next) return;
     setMessage("");
@@ -223,11 +229,15 @@ export function SupplierRateNewValidity({
       const fresh = await reloadSource();
       operations.current.close = crypto.randomUUID();
       setUncertain(false);
-      // The lost answer may have been a success: then only the new rate is missing.
-      if (fresh.ends_on === startsOn && source.ends_on !== startsOn) {
+      // Another edit can have the same end date. Only resume the exact closing we sent.
+      const expected = { ...source, ends_on: startsOn, revision: source.revision + 1 };
+      if (canonicalSerialize(fresh) === canonicalSerialize(expected)) {
         setSource({ ...source, revision: fresh.revision });
         setPhase("creating");
       } else {
+        if (fresh.revision !== source.revision) {
+          setDifferences(supplierRateDifferences(source, fresh, names));
+        }
         setPhase("draft");
       }
     } catch (error) {
@@ -291,6 +301,7 @@ export function SupplierRateNewValidity({
       )}
       {overlapId && (
         <RateOverlapBanner
+          resource="supplier-rates"
           membership={membership}
           existingId={overlapId}
           fetchExisting={(id, signal) => ratesApi.get(membership, rate.kind, id, signal)}
@@ -312,7 +323,7 @@ export function SupplierRateNewValidity({
           void run();
         }}
       >
-        <fieldset disabled={locked}>
+        <fieldset className="catalog-editor" disabled={locked}>
           <legend className="sr-only">{copy.newValidity.apply}</legend>
           <div className="catalog-form-grid">
             <div className="field">

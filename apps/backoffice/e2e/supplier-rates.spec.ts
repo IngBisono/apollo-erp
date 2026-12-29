@@ -117,7 +117,7 @@ async function installBackend(page: Page, profile: keyof typeof profiles) {
     }
     const created = { ...terms, id: operation_id, revision: 1 };
     rates.push(created);
-    return reply({ data: created }, 201);
+    return reply({ data: created });
   });
 
   return {
@@ -164,9 +164,11 @@ test("operations agrees what a supplier charges, with missing, free and overlapp
   await expect(table.getByText("Buses Retirados (No disponible)")).toBeVisible();
   await inspect(page, "lista-traslados", shot);
 
-  await page.getByRole("button", { name: "Nueva tarifa de proveedor" }).click();
+  await page.getByRole("button", { name: "Nueva tarifa de proveedor" }).press("Enter");
   const form = page.getByRole("region", { name: "Nueva tarifa de proveedor para un traslado" });
   await expect(form.getByRole("heading")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(form.getByLabel("Proveedor")).toBeFocused();
   await expect(form.getByLabel("Proveedor").getByRole("option")).toHaveText([
     "Selecciona un proveedor",
     "Transporte Ficticio",
@@ -240,6 +242,7 @@ test("a new validity survives a failure between its two steps", async ({ page },
   expect(backend.writes[2]).toEqual(backend.writes[1]);
   await page.getByRole("button", { name: "Historial" }).first().click();
   await expect(page.getByText("Cobra por niño: 25.00 USD")).toBeVisible();
+  await inspect(page, "historial", shot);
 });
 
 test("finance only reads; reservations neither sees nor asks for these amounts", async ({

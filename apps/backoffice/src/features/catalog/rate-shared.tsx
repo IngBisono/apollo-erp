@@ -45,6 +45,7 @@ export function useAgencyNames(partiesApi: PartiesApi, membership: Membership) {
 
 export function RateOverlapBanner<TRate>({
   membership,
+  resource = "rates",
   existingId,
   initialRate = null,
   fetchExisting,
@@ -52,6 +53,7 @@ export function RateOverlapBanner<TRate>({
   onOpenExisting,
 }: {
   membership: Membership;
+  resource?: "rates" | "supplier-rates";
   existingId: string;
   initialRate?: TRate | null;
   fetchExisting: (id: string, signal?: AbortSignal) => Promise<TRate>;
@@ -59,7 +61,7 @@ export function RateOverlapBanner<TRate>({
   onOpenExisting: (id: string) => void;
 }) {
   const overlapQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "rates", "overlap-detail", existingId),
+    queryKey: scopedQueryKey(membership, resource, "overlap-detail", existingId),
     queryFn: ({ signal }) => fetchExisting(existingId, signal),
   });
   const existingRate = overlapQuery.data ?? initialRate;

@@ -667,6 +667,204 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeReceiptsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/cobros",
+    ...financeSearchOptions("receipts"),
+    component: function FinanceReceiptsRouteComp() {
+      const search = financeReceiptsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "receipts",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/cobros", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReceivableRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar",
+    ...financeSearchOptions("receivable"),
+    component: function FinanceReceivableRouteComp() {
+      const search = financeReceivableRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "receivable",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeStatementRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar/estado",
+    ...financeSearchOptions("statement"),
+    component: function FinanceStatementRouteComp() {
+      const search = financeStatementRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "statement",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/por-cobrar/estado", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReceiptRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/cobros/$receiptId",
+    component: function FinanceReceiptRouteComp() {
+      const { receiptId } = financeReceiptRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "receipt", receiptId }} />;
+    },
+  });
+
+  const financeTreasuryRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja",
+    component: () => <FinanceRouteView authGateway={authGateway} view={{ kind: "treasury" }} />,
+  });
+
+  const financeMovementsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/movimientos",
+    ...financeSearchOptions("movements"),
+    component: function FinanceMovementsRouteComp() {
+      const search = financeMovementsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "movements",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/movimientos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeDepositsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/depositos",
+    ...financeSearchOptions("deposits"),
+    component: function FinanceDepositsRouteComp() {
+      const search = financeDepositsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "deposits",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/depositos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeDepositRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/depositos/$depositId",
+    component: function FinanceDepositRouteComp() {
+      const { depositId } = financeDepositRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "deposit", depositId }} />;
+    },
+  });
+
+  const financeClosingsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/cierres",
+    ...financeSearchOptions("closings"),
+    component: function FinanceClosingsRouteComp() {
+      const search = financeClosingsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "closings",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/caja/cierres", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeClosingRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/cierres/$closingId",
+    component: function FinanceClosingRouteComp() {
+      const { closingId } = financeClosingRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "closing", closingId }} />;
+    },
+  });
+
+  const financeReconciliationsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/conciliaciones",
+    ...financeSearchOptions("reconciliations"),
+    component: function FinanceReconciliationsRouteComp() {
+      const search = financeReconciliationsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "reconciliations",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/caja/conciliaciones",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeReconciliationRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/caja/conciliaciones/$reconciliationId",
+    component: function FinanceReconciliationRouteComp() {
+      const { reconciliationId } = financeReconciliationRoute.useParams();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "reconciliation", reconciliationId }}
+        />
+      );
+    },
+  });
+
   const financeInvoiceRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/facturas/$invoiceId",
@@ -756,6 +954,18 @@ export function createBusinessRouter(options: {
       financeInvoiceRoute,
       financeCreditsRoute,
       financeCreditRoute,
+      financeReceiptsRoute,
+      financeReceiptRoute,
+      financeReceivableRoute,
+      financeStatementRoute,
+      financeTreasuryRoute,
+      financeMovementsRoute,
+      financeDepositsRoute,
+      financeDepositRoute,
+      financeClosingsRoute,
+      financeClosingRoute,
+      financeReconciliationsRoute,
+      financeReconciliationRoute,
       financeEntriesRoute,
       financeEntryRoute,
       voucherSettingsRoute,

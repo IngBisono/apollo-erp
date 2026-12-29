@@ -8,6 +8,7 @@ use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\FinanceOperation;
 use Apollo\Finance\Application\OperationLog;
+use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\FinanceText;
 use Apollo\Identity\Contracts\AccessDenied;
 use Illuminate\Http\JsonResponse;
@@ -76,23 +77,31 @@ trait HandlesFinanceRequests
         return array_fill_keys(['from', 'to'], ['sometimes', ...$this->dateRules()]);
     }
 
+    /** Branch and currency of a cash box or a bank. */
+    private function treasuryRules(): array
+    {
+        return ['branch_id' => ['required', 'string', 'regex:/^'.FinanceText::BRANCH.'$/D'], 'currency' => ['required', 'string', 'in:'.implode(',', EntryDraft::CURRENCIES)]];
+    }
+
     private function dateRules(): array
     {
         return ['required', 'string', 'date_format:Y-m-d', 'regex:/^[2-9]/'];
     }
 
-    private function respond(callable $operation): JsonResponse
+    /** @param list<string> $conflicts Codes that the contract of the operation adds to the common one. */
+    private function respond(callable $operation, array $conflicts = []): JsonResponse
     {
-        return $this->guard(fn (): JsonResponse => response()->json($operation()));
+        return $this->guard(fn (): JsonResponse => response()->json($operation()), $conflicts);
     }
 
     /**
      * @template T of Response
      *
      * @param  callable(): T  $operation
+     * @param  list<string>  $conflicts
      * @return T|JsonResponse
      */
-    private function guard(callable $operation): Response
+    private function guard(callable $operation, array $conflicts = []): Response
     {
         try {
             return $operation();
@@ -100,8 +109,8 @@ trait HandlesFinanceRequests
             return response()->json(['error' => ['code' => 'access_denied']], 403);
         } catch (FinanceNotFound) {
             return response()->json(['error' => ['code' => 'not_found']], 404);
-        } catch (FinanceConflict) {
-            return response()->json(['error' => ['code' => 'conflict']], 409);
+        } catch (FinanceConflict $conflict) {
+            return response()->json(['error' => ['code' => in_array($conflict->errorCode, $conflicts, true) ? $conflict->errorCode : 'conflict']], 409);
         } catch (InvalidArgumentException|JsonException) {
             return response()->json(['error' => ['code' => 'validation_failed']], 422);
         }

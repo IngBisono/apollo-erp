@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use Apollo\Finance\Application\Applications;
 use Apollo\Finance\Application\Approvals;
+use Apollo\Finance\Application\BankReconciliations;
+use Apollo\Finance\Application\CashClosings;
 use Apollo\Finance\Application\CreditNoteDocuments;
+use Apollo\Finance\Application\Deposits;
 use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
 use Apollo\Finance\Application\FinanceConflict;
@@ -12,13 +16,18 @@ use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
+use Apollo\Finance\Application\Receipts;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
+use Apollo\Finance\Domain\CashCount;
+use Apollo\Finance\Domain\DepositDraft;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\ReceiptDraft;
+use Apollo\Finance\Domain\TreasuryBox;
 use Apollo\Finance\Infrastructure\Aureus\BoundCompanyContext;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
@@ -51,7 +60,7 @@ check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-
 
 const OPERATOR = 'operator-finance-fixture';
 const OTHER_OPERATOR = 'operator-finance-other';
-const WRITE = ['finance.view', 'finance.invoice', 'finance.treasury'];
+const WRITE = ['finance.view', 'finance.invoice', 'finance.receivable', 'finance.treasury'];
 
 $input = isset($argv[1]) ? json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR) : [];
 $user = $input['user'] ?? (int) User::withoutEvents(fn () => User::query()->forceCreate([
@@ -98,6 +107,13 @@ if (isset($argv[1])) {
             'post'       => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
             'propose'    => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
             'issue'      => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
+            'receive'    => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
+            'deposit'    => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
+            'match'      => $app->make(BankReconciliations::class)->close($input['id'], $input['reconciliation'], $input['revision']),
+            'mark'       => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
+            'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),
+            'explain'    => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
+            'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
             'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
             'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
             // What the reservation module does to its row while cancelling.
@@ -172,17 +188,17 @@ check($provision(OPERATOR, $company, ['branch-a']) === 0 && $provision(OTHER_OPE
 $catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('accounts_journals')->count(),
     DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
 $before = $catalog();
-check($before === [18, 18, 9, 9], 'Minimum catalog: '.json_encode($before));
+check($before === [22, 18, 11, 9], 'Minimum catalog: '.json_encode($before));
 $refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
-check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [22, 22, 13, 13], 'A new branch only adds its own');
+check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [26, 22, 15, 13], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
 $provisionings = static fn (): array => DB::table('apollo_finance_provisionings')->where('operator_id', OPERATOR)->orderBy('id')->get()
     ->map(static fn (stdClass $row): array => [...(array) $row, ...array_map(static fn (string $list): array => json_decode($list, true, flags: JSON_THROW_ON_ERROR),
         array_intersect_key((array) $row, array_flip(['branches', 'created_accounts', 'created_journals', 'changed_accounts'])))])->all();
 $log = $provisionings();
 check(array_map(static fn (array $row): array => [$row['branches'], count($row['created_accounts']), count($row['created_journals']), $row['changed_accounts']], $log)
-    === [[['branch-a'], 9, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
+    === [[['branch-a'], 11, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
 check((int) $log[0]['company_id'] === $company && $log[0]['database_role'] === DB::selectOne('SELECT session_user AS role')->role
     && abs(time() - strtotime($log[0]['occurred_at'])) < 300, 'Company, database role and time');
 check(in_array(['role' => 'cash_dop', 'branch_id' => 'branch-b', 'code' => '1101-BRANCH-B', 'name' => 'Caja DOP · branch-b'],
@@ -195,7 +211,7 @@ config(['apollo-finance.journals.sales.code' => 'VEN']);
 $log = $provisionings();
 check(count($log) === 3 && $log[2]['changed_accounts'] == [['role' => 'income', 'branch_id' => '', 'before' => ['code' => '4101'], 'after' => ['code' => '4999']]]
     && $log[2]['created_accounts'] === [] && $log[2]['created_journals'] === [], 'Before and after of what changed: '.json_encode($log[2] ?? null));
-check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 22, 'Every code is marked as provisional');
+check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 26, 'Every code is marked as provisional');
 
 // Daily rate: one per day, approved apart, with history.
 $rateId = $uuid();
@@ -453,6 +469,10 @@ $decide($second, $reopen($january, 4)['id'], true);
 require __DIR__.'/invoices.php';
 require __DIR__.'/credit-notes.php';
 require __DIR__.'/documents.php';
+require __DIR__.'/receipts.php';
+require __DIR__.'/applications.php';
+require __DIR__.'/treasury.php';
+require __DIR__.'/bank-reconciliations.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -466,6 +486,7 @@ foreach (require $root.'/modules/Apollo/Finance/database/runtime-grants.php' as 
     DB::statement('GRANT '.$grant.' TO apollo_finance_runtime');
 }
 $runtimeSale = $reserve(['agency_id' => $lagoon], ['date' => '2031-01-08', 'currency' => 'USD', 'amount' => '12.00']);
+$runtimeBill = $bill(['10.00']);
 DB::statement('SET ROLE apollo_finance_runtime');
 $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
@@ -474,12 +495,34 @@ check($credited($runtimeInvoice['id']) === '12.00' && $issue($byHand([$runtimeSa
 check(str_starts_with($documents->download($uuid(), $sold['id'])['pdf'], '%PDF-'), 'The runtime role saves and reads a PDF');
 check(str_starts_with($noteDocuments->download($uuid(), $notes->list(['invoice_id' => $runtimeInvoice['id']], 1)['data'][0]['id'])['pdf'], '%PDF-')
     && str_contains(implode(pdfPages($documents->download($uuid(), $runtimeInvoice['id'])['pdf'])), 'ANULADA'), 'And the ones of a credit note and its invoice');
+$runtimeReceipt = $receive();
+$decide($second, $takeBack($runtimeReceipt['id'])['id'], true);
+check($receipts->find($runtimeReceipt['id'])['status'] === 'reversed', 'The runtime role receives and reverses');
+$runtimePaid = $pay('10.00');
+$runtimeApplied = $apply($runtimePaid['id'], $runtimeBill['id'], '10.00');
+$decide($second, $undo($runtimeApplied)['id'], true);
+$apply($runtimePaid['id'], $runtimeBill['id'], '4.00');
+$approve($ask($runtimeBill['id']));
+check($left($runtimePaid['id']) === '10.00' && $receivables->statement(['agency_id' => $duna, 'currency' => 'USD'], 1)['data'] !== [] && $receivables->aging([], 1)['data'] !== [], 'The runtime role applies, releases and reads balances');
+$runtimeDeposit = $deposit(['branchId' => 'branch-a', 'date' => '2031-12-05', 'amount' => '1.00']);
+$decide($second, $deposits->requestReversal($uuid(), $runtimeDeposit['id'], 1, 'Motivo')['id'], true);
+$runtimeClosing = $count('2031-12-05', '0.00', 'branch-a');
+$decide($second, $explain($runtimeClosing['id'])['id'], true);
+check($treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role reads what moved a box');
+$decide($second, $closings->requestReopening($uuid(), $runtimeClosing['id'], 1, 'Motivo')['id'], true);
+check($closings->find($runtimeClosing['id'])['status'] === 'reopened' && $treasury->boxes() !== [] && $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] === [], 'The runtime role deposits, counts, adjusts, reopens and reads balances');
+$runtimeSheet = $openSheet('2031-12-05', '0.00', ['branchId' => 'branch-a']);
+$runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 1, [], array_column($sheets->movements($runtimeSheet['id'], 'in_transit', 1)['data'], 'entry_id'), []);
+$runtimeSheet = $sheets->revise($uuid(), $runtimeSheet['id'], 2, ['statement_balance' => $runtimeSheet['marked_amount']], [], []);
+$runtimeSheet = $sheets->close($uuid(), $runtimeSheet['id'], 3);
+$decide($second, $sheets->requestReopening($uuid(), $runtimeSheet['id'], 4, 'Motivo')['id'], true);
+check($sheets->discard($uuid(), $runtimeSheet['id'], 5)['status'] === 'discarded', 'The runtime role reconciles, reopens and discards');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

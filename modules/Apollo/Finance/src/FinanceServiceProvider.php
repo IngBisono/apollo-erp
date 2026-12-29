@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace Apollo\Finance;
 
+use Apollo\Finance\Application\ApplicationRelease;
+use Apollo\Finance\Application\ApplicationStore;
 use Apollo\Finance\Application\Approvals;
 use Apollo\Finance\Application\ApprovalStore;
+use Apollo\Finance\Application\BankReconciliationStore;
+use Apollo\Finance\Application\BankReopening;
+use Apollo\Finance\Application\BoxStore;
+use Apollo\Finance\Application\CashClosingStore;
+use Apollo\Finance\Application\CashDifference;
+use Apollo\Finance\Application\CashReopening;
 use Apollo\Finance\Application\CreditNoteApproval;
 use Apollo\Finance\Application\CreditNoteDocuments;
 use Apollo\Finance\Application\CreditNoteStore;
+use Apollo\Finance\Application\DepositReversal;
+use Apollo\Finance\Application\DepositStore;
 use Apollo\Finance\Application\DocumentStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
@@ -19,6 +29,9 @@ use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PeriodStore;
+use Apollo\Finance\Application\ReceiptReversal;
+use Apollo\Finance\Application\ReceiptStore;
+use Apollo\Finance\Application\ReceivableStore;
 use Apollo\Finance\Console\ProvisionLedgerCommand;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\FinanceText;
@@ -26,22 +39,35 @@ use Apollo\Finance\Infrastructure\Aureus\AureusCatalogWriter;
 use Apollo\Finance\Infrastructure\Aureus\AureusLedger;
 use Apollo\Finance\Infrastructure\Aureus\AureusMigrations;
 use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
+use Apollo\Finance\Infrastructure\PostgresApplicationStore;
 use Apollo\Finance\Infrastructure\PostgresApprovalStore;
+use Apollo\Finance\Infrastructure\PostgresBankReconciliationStore;
+use Apollo\Finance\Infrastructure\PostgresBoxStore;
+use Apollo\Finance\Infrastructure\PostgresCashClosingStore;
 use Apollo\Finance\Infrastructure\PostgresCreditNoteStore;
+use Apollo\Finance\Infrastructure\PostgresDepositStore;
 use Apollo\Finance\Infrastructure\PostgresDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
 use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
+use Apollo\Finance\Infrastructure\PostgresReceiptStore;
+use Apollo\Finance\Infrastructure\PostgresReceivableStore;
 use Apollo\Finance\Infrastructure\SystemFinanceClock;
 use Apollo\Finance\Interfaces\ApprovalController;
+use Apollo\Finance\Interfaces\BankReconciliationController;
+use Apollo\Finance\Interfaces\CashClosingController;
 use Apollo\Finance\Interfaces\CreditNoteController;
+use Apollo\Finance\Interfaces\DepositController;
 use Apollo\Finance\Interfaces\EntryController;
 use Apollo\Finance\Interfaces\ExchangeRateController;
 use Apollo\Finance\Interfaces\InvoiceController;
 use Apollo\Finance\Interfaces\InvoiceDocumentController;
 use Apollo\Finance\Interfaces\PeriodController;
+use Apollo\Finance\Interfaces\ReceiptController;
+use Apollo\Finance\Interfaces\ReceivableController;
+use Apollo\Finance\Interfaces\TreasuryController;
 use Apollo\Platform\Documents\PdfPrinter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -62,9 +88,18 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->when(InvoiceDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_invoice_documents'));
         $this->app->when(CreditNoteDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_credit_note_documents'));
         $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
+        $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
+        $this->app->bind(ApplicationStore::class, fn () => new PostgresApplicationStore(DB::connection()));
+        $this->app->bind(ReceivableStore::class, fn () => new PostgresReceivableStore(DB::connection()));
+        $this->app->bind(BoxStore::class, fn () => new PostgresBoxStore(DB::connection()));
+        $this->app->bind(CashClosingStore::class, fn () => new PostgresCashClosingStore(DB::connection()));
+        $this->app->bind(DepositStore::class, fn () => new PostgresDepositStore(DB::connection()));
+        $this->app->bind(BankReconciliationStore::class, fn () => new PostgresBankReconciliationStore(DB::connection()));
         $this->app->bind(ApprovalStore::class, fn () => new PostgresApprovalStore(DB::connection()));
         // Every action that needs a second person registers here.
-        $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class)]);
+        $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class), $this->app->make(ReceiptReversal::class),
+            $this->app->make(ApplicationRelease::class), $this->app->make(DepositReversal::class), $this->app->make(CashDifference::class), $this->app->make(CashReopening::class),
+            $this->app->make(BankReopening::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -106,6 +141,47 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/credit-notes/{id}/pdf', [InvoiceDocumentController::class, 'downloadNote'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::post('/invoices/{id}/pdf', [InvoiceDocumentController::class, 'download'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/receipt-branches', [ReceiptController::class, 'branches']);
+            Route::get('/direct-sales', [ReceiptController::class, 'directSale']);
+            Route::get('/receipts', [ReceiptController::class, 'index']);
+            Route::post('/receipts', [ReceiptController::class, 'register'])->middleware('throttle:apollo-business-write');
+            Route::get('/receipts/{id}', [ReceiptController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/receipts/{id}/reversal', [ReceiptController::class, 'requestReversal'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/receipts/{id}/applications', [ReceivableController::class, 'apply'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/receipt-applications', [ReceivableController::class, 'applications']);
+            Route::post('/receipt-applications/{id}/release', [ReceivableController::class, 'requestRelease'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/invoice-balances', [ReceivableController::class, 'balances']);
+            Route::get('/customer-statement', [ReceivableController::class, 'statement']);
+            Route::get('/receivables-aging', [ReceivableController::class, 'aging']);
+            Route::get('/deposits', [DepositController::class, 'index']);
+            Route::post('/deposits', [DepositController::class, 'register'])->middleware('throttle:apollo-business-write');
+            Route::get('/deposits/{id}', [DepositController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/deposits/{id}/reversal', [DepositController::class, 'requestReversal'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/cash-closings', [CashClosingController::class, 'index']);
+            Route::post('/cash-closings', [CashClosingController::class, 'close'])->middleware('throttle:apollo-business-write');
+            Route::get('/cash-closings/{id}', [CashClosingController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/cash-closings/{id}/difference', [CashClosingController::class, 'requestAdjustment'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/cash-closings/{id}/reopening', [CashClosingController::class, 'requestReopening'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/treasury-boxes', [TreasuryController::class, 'boxes']);
+            Route::get('/treasury-movements', [TreasuryController::class, 'movements']);
+            Route::get('/bank-reconciliations', [BankReconciliationController::class, 'index']);
+            Route::post('/bank-reconciliations', [BankReconciliationController::class, 'open'])->middleware('throttle:apollo-business-write');
+            Route::get('/bank-reconciliations/{id}', [BankReconciliationController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::patch('/bank-reconciliations/{id}', [BankReconciliationController::class, 'revise'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/bank-reconciliations/{id}/movements', [BankReconciliationController::class, 'movements'])->where('id', FinanceText::UUID);
+            Route::post('/bank-reconciliations/{id}/closure', [BankReconciliationController::class, 'close'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/bank-reconciliations/{id}/discard', [BankReconciliationController::class, 'discard'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/bank-reconciliations/{id}/reopening', [BankReconciliationController::class, 'requestReopening'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
