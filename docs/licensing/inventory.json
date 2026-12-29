@@ -1673,9 +1673,9 @@
       "errors": []
     },
     {
-      "id": "composer:doctrine/lexer@3.0.1",
+      "id": "composer:doctrine/lexer@3.0.3",
       "name": "doctrine/lexer",
-      "version": "3.0.1",
+      "version": "3.0.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -1683,8 +1683,8 @@
         "apps/core/composer.lock#packages/doctrine/lexer"
       ],
       "sourceUrl": "https://github.com/doctrine/lexer.git",
-      "sourceReference": "31ad66abc0fc9e1a1f2d9bc6a42668d2fbbcd6dd",
-      "distribution": "https://api.github.com/repos/doctrine/lexer/zipball/31ad66abc0fc9e1a1f2d9bc6a42668d2fbbcd6dd",
+      "sourceReference": "71d305eaa6480d3d3460c7d053d1da7749fa9cca",
+      "distribution": "https://api.github.com/repos/doctrine/lexer/zipball/71d305eaa6480d3d3460c7d053d1da7749fa9cca",
       "selectedLicenses": [
         "MIT"
       ],
@@ -1874,9 +1874,9 @@
       "errors": []
     },
     {
-      "id": "composer:egulias/email-validator@4.0.4",
+      "id": "composer:egulias/email-validator@4.0.7",
       "name": "egulias/email-validator",
-      "version": "4.0.4",
+      "version": "4.0.7",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -1884,8 +1884,8 @@
         "apps/core/composer.lock#packages/egulias/email-validator"
       ],
       "sourceUrl": "https://github.com/egulias/EmailValidator.git",
-      "sourceReference": "d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
-      "distribution": "https://api.github.com/repos/egulias/EmailValidator/zipball/d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
+      "sourceReference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+      "distribution": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
       "selectedLicenses": [
         "MIT"
       ],
@@ -3274,9 +3274,9 @@
       "errors": []
     },
     {
-      "id": "composer:league/commonmark@2.11.1",
+      "id": "composer:league/commonmark@2.12.1",
       "name": "league/commonmark",
-      "version": "2.11.1",
+      "version": "2.12.1",
       "declaredLicense": "(BSD-3-Clause)",
       "scope": "runtime",
       "direct": false,
@@ -3284,8 +3284,8 @@
         "apps/core/composer.lock#packages/league/commonmark"
       ],
       "sourceUrl": "https://github.com/thephpleague/commonmark.git",
-      "sourceReference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
-      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
+      "sourceReference": "1cefa9bbe9a6776f00e7bfdd850ebbac6c8b6ab9",
+      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/1cefa9bbe9a6776f00e7bfdd850ebbac6c8b6ab9",
       "selectedLicenses": [
         "BSD-3-Clause"
       ],
@@ -3594,9 +3594,9 @@
       "errors": []
     },
     {
-      "id": "composer:livewire/livewire@v4.4.9",
+      "id": "composer:livewire/livewire@v4.4.14",
       "name": "livewire/livewire",
-      "version": "v4.4.9",
+      "version": "v4.4.14",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": true,
@@ -3604,8 +3604,8 @@
         "apps/core/composer.lock#packages/livewire/livewire"
       ],
       "sourceUrl": "https://github.com/livewire/livewire.git",
-      "sourceReference": "4daad339bc7a572946d48efaf2955030c94daf80",
-      "distribution": "https://api.github.com/repos/livewire/livewire/zipball/4daad339bc7a572946d48efaf2955030c94daf80",
+      "sourceReference": "bc405ddd36eea5f08a60113ea79d3030ba3b9911",
+      "distribution": "https://api.github.com/repos/livewire/livewire/zipball/bc405ddd36eea5f08a60113ea79d3030ba3b9911",
       "selectedLicenses": [
         "MIT"
       ],
@@ -3786,9 +3786,9 @@
       "errors": []
     },
     {
-      "id": "composer:masterminds/html5@2.12.0",
+      "id": "composer:masterminds/html5@2.15.1",
       "name": "masterminds/html5",
-      "version": "2.12.0",
+      "version": "2.15.1",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -3796,8 +3796,8 @@
         "apps/core/composer.lock#packages/masterminds/html5"
       ],
       "sourceUrl": "https://github.com/Masterminds/html5-php.git",
-      "sourceReference": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
-      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
+      "sourceReference": "22508b6c6e2c2755476053289eb98a7241717519",
+      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
       "selectedLicenses": [
         "MIT"
       ],
@@ -4027,9 +4027,9 @@
       "errors": []
     },
     {
-      "id": "composer:nette/php-generator@v4.2.5",
+      "id": "composer:nette/php-generator@v4.2.7",
       "name": "nette/php-generator",
-      "version": "v4.2.5",
+      "version": "v4.2.7",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "scope": "runtime",
       "direct": false,
@@ -4037,8 +4037,8 @@
         "apps/core/composer.lock#packages/nette/php-generator"
       ],
       "sourceUrl": "https://github.com/nette/php-generator.git",
-      "sourceReference": "b12e0c7a10124c8695dc5bb5d5714403df62567b",
-      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/b12e0c7a10124c8695dc5bb5d5714403df62567b",
+      "sourceReference": "0af52e45f94ed9513fef5dae030e306bfbe4a713",
+      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/0af52e45f94ed9513fef5dae030e306bfbe4a713",
       "selectedLicenses": [
         "BSD-3-Clause"
       ],
@@ -4091,9 +4091,9 @@
       "errors": []
     },
     {
-      "id": "composer:nette/utils@v4.1.5",
+      "id": "composer:nette/utils@v4.1.7",
       "name": "nette/utils",
-      "version": "v4.1.5",
+      "version": "v4.1.7",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "scope": "runtime",
       "direct": false,
@@ -4101,8 +4101,8 @@
         "apps/core/composer.lock#packages/nette/utils"
       ],
       "sourceUrl": "https://github.com/nette/utils.git",
-      "sourceReference": "b043439dbdf954e6c28b5ea7e34b0100f83165e0",
-      "distribution": "https://api.github.com/repos/nette/utils/zipball/b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+      "sourceReference": "08d394957db169a7295fcd455f63af200721610d",
+      "distribution": "https://api.github.com/repos/nette/utils/zipball/08d394957db169a7295fcd455f63af200721610d",
       "selectedLicenses": [
         "BSD-3-Clause"
       ],
@@ -6847,9 +6847,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/polyfill-intl-idn@v1.42.0",
+      "id": "composer:symfony/polyfill-intl-idn@v1.43.0",
       "name": "symfony/polyfill-intl-idn",
-      "version": "v1.42.0",
+      "version": "v1.43.0",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6857,8 +6857,8 @@
         "apps/core/composer.lock#packages/symfony/polyfill-intl-idn"
       ],
       "sourceUrl": "https://github.com/symfony/polyfill-intl-idn.git",
-      "sourceReference": "51b5ff5ba85452b31ec6f55490b08148612339d9",
-      "distribution": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/51b5ff5ba85452b31ec6f55490b08148612339d9",
+      "sourceReference": "533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
+      "distribution": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
       "selectedLicenses": [
         "MIT"
       ],
@@ -27686,7 +27686,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "5bb803a6f37de3439e5c9f57b4759776828a099f30d03ae9cbfd18d4e578456a"
+      "sha256": "eca0c1a72ac113c6a665c1230820d463eaebcfcd1b807f8068536d6b0f145ac8"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -27710,7 +27710,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "8b8de9e89bf42559a8034f98d4eae21a170b6614736e828414715fe1213dfaae"
+      "sha256": "343f7e0d643e2f910485bd04ca54f26f8bcce1506daa1fdf96d369a342cf5884"
     },
     {
       "path": "scripts/legal/fragments.mjs",

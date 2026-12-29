@@ -34,7 +34,7 @@ Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
 `d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
-`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1) o `1c2b9fa` (Carbon 3.15.2),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1), `1c2b9fa` (Carbon 3.15.2) o `3687873` (Livewire v4.4.9),
 ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
@@ -130,6 +130,20 @@ La composición fija `nesbot/carbon` en `3.17.0` (MIT) para corregir
 [GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c) (`PKSA-b3p7-s4gx-q5h5`) y
 [GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8) (`PKSA-nd2j-dhbc-377c`).
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `1c2b9fa`.
+Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
+la composición y el lock resultantes.
+
+### Addendum 2026-12-29 — Livewire, Email Validator, HTML5, Nette y CommonMark
+
+La composición fija versiones corregidas de seis dependencias de ejecución:
+
+- `livewire/livewire` v4.4.14 (MIT): [GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p), crítica, ejecución remota de código.
+- `egulias/email-validator` 4.0.7 (MIT): [GHSA-gqww-hx7q-rvqm](https://github.com/egulias/EmailValidator/security/advisories/GHSA-gqww-hx7q-rvqm), [GHSA-8fc8-4g95-gg3h](https://github.com/egulias/EmailValidator/security/advisories/GHSA-8fc8-4g95-gg3h) y [GHSA-9h5m-6mj8-8r36](https://github.com/egulias/EmailValidator/security/advisories/GHSA-9h5m-6mj8-8r36). Exige `doctrine/lexer` 3.0.3 y `symfony/polyfill-intl-idn` v1.43.0 (MIT).
+- `masterminds/html5` 2.15.1 (MIT): ocho avisos, entre ellos [GHSA-c8mh-53w2-xfxq](https://github.com/Masterminds/html5-php/security/advisories/GHSA-c8mh-53w2-xfxq) y [GHSA-qx53-78cf-2vg2](https://github.com/Masterminds/html5-php/security/advisories/GHSA-qx53-78cf-2vg2).
+- `nette/php-generator` v4.2.7 y `nette/utils` v4.1.7 (BSD-3-Clause): GHSA-gf66-crvh-w4mc y GHSA-hccp-p4jh-xqp3.
+- `league/commonmark` 2.12.1 (BSD-3-Clause): [GHSA-5gh6-chcf-gvwv](https://github.com/thephpleague/commonmark/security/advisories/GHSA-5gh6-chcf-gvwv).
+
+`node scripts/setup-core.mjs` actualiza el árbol aprobado de `3687873`.
 Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
 la composición y el lock resultantes.
 
