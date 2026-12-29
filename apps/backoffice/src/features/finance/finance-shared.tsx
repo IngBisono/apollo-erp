@@ -8,6 +8,9 @@ import {
   FileDiff,
   FileMinus,
   Files,
+  HandCoins,
+  Hourglass,
+  Landmark,
   ReceiptText,
 } from "lucide-react";
 import {
@@ -44,6 +47,9 @@ const views = [
   { id: "invoices", to: "/app/finanzas/facturas", icon: Files },
   { id: "credits", to: "/app/finanzas/notas", icon: FileMinus },
   { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
+  { id: "receipts", to: "/app/finanzas/cobros", icon: HandCoins },
+  { id: "receivable", to: "/app/finanzas/por-cobrar", icon: Hourglass },
+  { id: "treasury", to: "/app/finanzas/caja", icon: Landmark },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
 
@@ -125,12 +131,16 @@ export function useFinanceAction<TRecord extends { id: string }>({
   run,
   conflictMessage,
   successNotice,
+  onApplied,
+  onRejected,
   headingRef,
 }: {
   membership: Membership;
   run: (record: TRecord, operationId: string) => Promise<unknown>;
   conflictMessage: string;
   successNotice: (record: TRecord) => string;
+  onApplied?: (record: TRecord) => void;
+  onRejected?: () => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const queryClient = useQueryClient();
@@ -157,9 +167,13 @@ export function useFinanceAction<TRecord extends { id: string }>({
     activeOf: () => false,
     onSuccess: (record) => {
       setNotice(successNotice(record));
+      onApplied?.(record);
       refresh();
     },
-    onError: refresh,
+    onError: () => {
+      onRejected?.();
+      refresh();
+    },
   });
 
   function returnFocus() {
@@ -190,6 +204,12 @@ export function useFinanceAction<TRecord extends { id: string }>({
       triggerRef.current = trigger;
       setNotice("");
       action.requestToggle(record);
+    },
+    /** For what is easy to undo, without asking first. */
+    runNow(record: TRecord, trigger: HTMLElement) {
+      triggerRef.current = trigger;
+      setNotice("");
+      void action.confirmToggle(record).then(returnFocus);
     },
     cancel: () => action.setTarget(null),
     confirm: () => void action.confirmToggle(),
@@ -371,5 +391,34 @@ export function ReservationCode({
     </Link>
   ) : (
     code
+  );
+}
+
+/** What one customer owes in one currency, from any of its documents. */
+export function StatementLink({
+  customer,
+  currency,
+  children = copy.statement.open,
+}: {
+  customer: { agency_id: string | null; reservation_id: string | null };
+  currency: "DOP" | "USD";
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to="/app/finanzas/por-cobrar/estado"
+      search={{
+        status: "all",
+        from: "",
+        to: "",
+        journal: "",
+        page: 1,
+        agency: customer.agency_id ?? undefined,
+        reservation: customer.reservation_id ?? undefined,
+        currency,
+      }}
+    >
+      {children}
+    </Link>
   );
 }

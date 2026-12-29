@@ -39,7 +39,7 @@ index 783bfb2e1..286566167 100644
          "spatie/laravel-query-builder": "^7.0",
          "spatie/laravel-translatable": "^6.14",
 diff --git a/composer.lock b/composer.lock
-index 8e3cf0039..b14210587 100644
+index 8e3cf0039..2f1dba273 100644
 --- a/composer.lock
 +++ b/composer.lock
 @@ -4,7 +4,7 @@
@@ -1309,13 +1309,13 @@ index 8e3cf0039..b14210587 100644
 -            "name": "nativephp/mobile",
 -            "version": "3.3.6",
 +            "name": "nesbot/carbon",
-+            "version": "3.15.2",
++            "version": "3.17.0",
              "source": {
                  "type": "git",
 -                "url": "https://github.com/NativePHP/mobile-air.git",
 -                "reference": "045bebc999463a351827d7bb7e6087e592e5defe"
 +                "url": "https://github.com/CarbonPHP/carbon.git",
-+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
++                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
              },
              "dist": {
                  "type": "zip",
@@ -1404,8 +1404,8 @@ index 8e3cf0039..b14210587 100644
 -                "type": "zip",
 -                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/0023eaa2c9110e47446dd512a263c69c40cd41f2",
 -                "reference": "0023eaa2c9110e47446dd512a263c69c40cd41f2",
-+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
-+                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
++                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
++                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                  "shasum": ""
              },
              "require": {
@@ -1437,12 +1437,18 @@ index 8e3cf0039..b14210587 100644
              },
              "bin": [
                  "bin/carbon"
-@@ -6032,25 +5751,25 @@
-                     "type": "tidelift"
+@@ -6026,31 +5745,27 @@
+                 {
+                     "url": "https://opencollective.com/Carbon#sponsor",
+                     "type": "opencollective"
+-                },
+-                {
+-                    "url": "https://tidelift.com/subscription/pkg/packagist-nesbot-carbon?utm_source=packagist-nesbot-carbon&utm_medium=referral&utm_campaign=readme",
+-                    "type": "tidelift"
                  }
              ],
 -            "time": "2026-09-12T20:45:19+00:00"
-+            "time": "2026-12-02T10:25:43+00:00"
++            "time": "2026-12-26T11:48:04+00:00"
          },
          {
              "name": "nette/php-generator",
@@ -1469,7 +1475,7 @@ index 8e3cf0039..b14210587 100644
              },
              "require-dev": {
                  "jetbrains/phpstorm-attributes": "^1.2",
-@@ -6088,25 +5807,22 @@
+@@ -6088,25 +5803,22 @@
                  {
                      "name": "David Grudl",
                      "homepage": "https://davidgrudl.com"
@@ -1502,7 +1508,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "nette/schema",
-@@ -6999,16 +6715,16 @@
+@@ -6999,16 +6711,16 @@
          },
          {
              "name": "phpoffice/phpspreadsheet",
@@ -1523,7 +1529,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -7101,9 +6817,9 @@
+@@ -7101,9 +6813,9 @@
              ],
              "support": {
                  "issues": "https://github.com/PHPOffice/PhpSpreadsheet/issues",
@@ -1535,7 +1541,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "phpoption/phpoption",
-@@ -8048,380 +7764,6 @@
+@@ -8048,380 +7760,6 @@
              },
              "time": "2026-06-18T03:57:49+00:00"
          },
@@ -1916,7 +1922,7 @@ index 8e3cf0039..b14210587 100644
          {
              "name": "ryangjchandler/blade-capture-directive",
              "version": "v1.1.1",
-@@ -9683,16 +9025,16 @@
+@@ -9683,16 +9021,16 @@
          },
          {
              "name": "symfony/error-handler",
@@ -1937,7 +1943,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -9741,7 +9083,7 @@
+@@ -9741,7 +9079,7 @@
              "description": "Provides tools to manage errors and ease debugging PHP code",
              "homepage": "https://symfony.com",
              "support": {
@@ -1946,7 +1952,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -9761,7 +9103,7 @@
+@@ -9761,7 +9099,7 @@
                      "type": "tidelift"
                  }
              ],
@@ -1955,7 +1961,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "symfony/event-dispatcher",
-@@ -9998,16 +9340,16 @@
+@@ -9998,16 +9336,16 @@
          },
          {
              "name": "symfony/html-sanitizer",
@@ -1976,7 +1982,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -10048,7 +9390,7 @@
+@@ -10048,7 +9386,7 @@
                  "sanitizer"
              ],
              "support": {
@@ -1985,7 +1991,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -10068,26 +9410,27 @@
+@@ -10068,26 +9406,27 @@
                      "type": "tidelift"
                  }
              ],
@@ -2019,7 +2025,7 @@ index 8e3cf0039..b14210587 100644
              },
              "conflict": {
                  "doctrine/dbal": "<3.6",
-@@ -10130,7 +9473,7 @@
+@@ -10130,7 +9469,7 @@
              "description": "Defines an object-oriented layer for the HTTP specification",
              "homepage": "https://symfony.com",
              "support": {
@@ -2028,7 +2034,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -10150,20 +9493,20 @@
+@@ -10150,20 +9489,20 @@
                      "type": "tidelift"
                  }
              ],
@@ -2054,7 +2060,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -10172,7 +9515,7 @@
+@@ -10172,7 +9511,7 @@
                  "symfony/deprecation-contracts": "^2.5|^3",
                  "symfony/error-handler": "^6.4|^7.0|^8.0",
                  "symfony/event-dispatcher": "^7.3|^8.0",
@@ -2063,7 +2069,7 @@ index 8e3cf0039..b14210587 100644
                  "symfony/polyfill-ctype": "^1.8"
              },
              "conflict": {
-@@ -10188,6 +9531,7 @@
+@@ -10188,6 +9527,7 @@
                  "symfony/http-client-contracts": "<2.5",
                  "symfony/mailer": "<6.4",
                  "symfony/messenger": "<6.4",
@@ -2071,7 +2077,7 @@ index 8e3cf0039..b14210587 100644
                  "symfony/translation": "<6.4",
                  "symfony/translation-contracts": "<2.5",
                  "symfony/twig-bridge": "<6.4",
-@@ -10249,7 +9593,7 @@
+@@ -10249,7 +9589,7 @@
              "description": "Provides a structured process for converting a Request into a Response",
              "homepage": "https://symfony.com",
              "support": {
@@ -2080,7 +2086,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -10269,20 +9613,20 @@
+@@ -10269,20 +9609,20 @@
                      "type": "tidelift"
                  }
              ],
@@ -2106,7 +2112,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -10304,6 +9648,7 @@
+@@ -10304,6 +9644,7 @@
              "require-dev": {
                  "symfony/console": "^6.4|^7.0|^8.0",
                  "symfony/http-client": "^6.4|^7.0|^8.0",
@@ -2114,7 +2120,7 @@ index 8e3cf0039..b14210587 100644
                  "symfony/messenger": "^6.4|^7.0|^8.0",
                  "symfony/twig-bridge": "^6.4|^7.0|^8.0"
              },
-@@ -10333,7 +9678,7 @@
+@@ -10333,7 +9674,7 @@
              "description": "Helps sending emails",
              "homepage": "https://symfony.com",
              "support": {
@@ -2123,7 +2129,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -10353,20 +9698,20 @@
+@@ -10353,20 +9694,20 @@
                      "type": "tidelift"
                  }
              ],
@@ -2149,7 +2155,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -10422,7 +9767,7 @@
+@@ -10422,7 +9763,7 @@
                  "mime-type"
              ],
              "support": {
@@ -2158,7 +2164,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -10442,7 +9787,7 @@
+@@ -10442,7 +9783,7 @@
                      "type": "tidelift"
                  }
              ],
@@ -2167,7 +2173,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "symfony/polyfill-ctype",
-@@ -11270,6 +10615,89 @@
+@@ -11270,6 +10611,89 @@
              ],
              "time": "2026-07-02T13:42:24+00:00"
          },
@@ -2257,7 +2263,7 @@ index 8e3cf0039..b14210587 100644
          {
              "name": "symfony/polyfill-uuid",
              "version": "v1.37.0",
-@@ -11420,16 +10848,16 @@
+@@ -11420,16 +10844,16 @@
          },
          {
              "name": "symfony/routing",
@@ -2278,7 +2284,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -11481,7 +10909,7 @@
+@@ -11481,7 +10905,7 @@
                  "url"
              ],
              "support": {
@@ -2287,7 +2293,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -11501,7 +10929,7 @@
+@@ -11501,7 +10925,7 @@
                      "type": "tidelift"
                  }
              ],
@@ -2296,7 +2302,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "symfony/service-contracts",
-@@ -12111,16 +11539,16 @@
+@@ -12111,16 +11535,16 @@
          },
          {
              "name": "symfony/yaml",
@@ -2317,7 +2323,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -12163,7 +11591,7 @@
+@@ -12163,7 +11587,7 @@
              "description": "Loads and dumps YAML files",
              "homepage": "https://symfony.com",
              "support": {
@@ -2326,7 +2332,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -12183,7 +11611,7 @@
+@@ -12183,7 +11607,7 @@
                      "type": "tidelift"
                  }
              ],
@@ -2335,7 +2341,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "thecodingmachine/safe",
-@@ -12385,16 +11813,16 @@
+@@ -12385,16 +11809,16 @@
          },
          {
              "name": "ueberdosis/tiptap-php",
@@ -2356,7 +2362,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -12434,7 +11862,7 @@
+@@ -12434,7 +11858,7 @@
              ],
              "support": {
                  "issues": "https://github.com/ueberdosis/tiptap-php/issues",
@@ -2365,7 +2371,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -12450,20 +11878,20 @@
+@@ -12450,20 +11874,20 @@
                      "type": "open_collective"
                  }
              ],
@@ -2392,7 +2398,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -12490,7 +11918,7 @@
+@@ -12490,7 +11914,7 @@
                      "forward-command": false
                  },
                  "branch-alias": {
@@ -2401,7 +2407,7 @@ index 8e3cf0039..b14210587 100644
                  }
              },
              "autoload": {
-@@ -12521,8 +11949,8 @@
+@@ -12521,8 +11945,8 @@
                  "environment"
              ],
              "support": {
@@ -2412,7 +2418,7 @@ index 8e3cf0039..b14210587 100644
              },
              "funding": [
                  {
-@@ -12534,7 +11962,7 @@
+@@ -12534,7 +11958,7 @@
                      "type": "tidelift"
                  }
              ],
@@ -2421,7 +2427,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "voku/portable-ascii",
-@@ -12665,69 +12093,6 @@
+@@ -12665,69 +12089,6 @@
                  "source": "https://github.com/wikimedia/composer-merge-plugin/tree/v2.1.0"
              },
              "time": "2023-04-15T19:07:00+00:00"
@@ -2491,7 +2497,7 @@ index 8e3cf0039..b14210587 100644
          }
      ],
      "packages-dev": [
-@@ -12953,16 +12318,16 @@
+@@ -12953,16 +12314,16 @@
          },
          {
              "name": "filament/upgrade",
@@ -2512,7 +2518,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -12990,7 +12355,7 @@
+@@ -12990,7 +12351,7 @@
                  "issues": "https://github.com/filamentphp/filament/issues",
                  "source": "https://github.com/filamentphp/filament"
              },
@@ -2521,7 +2527,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "hamcrest/hamcrest-php",
-@@ -13109,27 +12474,27 @@
+@@ -13109,27 +12470,27 @@
          },
          {
              "name": "laravel/boost",
@@ -2556,7 +2562,7 @@ index 8e3cf0039..b14210587 100644
                  "php": "^8.2"
              },
              "require-dev": {
-@@ -13171,39 +12536,40 @@
+@@ -13171,39 +12532,40 @@
                  "issues": "https://github.com/laravel/boost/issues",
                  "source": "https://github.com/laravel/boost"
              },
@@ -2611,7 +2617,7 @@ index 8e3cf0039..b14210587 100644
                  "pestphp/pest": "^3.8.5|^4.3.2",
                  "phpstan/phpstan": "^2.1.27",
                  "rector/rector": "^2.2.4"
-@@ -13245,7 +12611,7 @@
+@@ -13245,7 +12607,7 @@
                  "issues": "https://github.com/laravel/mcp/issues",
                  "source": "https://github.com/laravel/mcp"
              },
@@ -2620,7 +2626,7 @@ index 8e3cf0039..b14210587 100644
          },
          {
              "name": "laravel/pail",
-@@ -13329,16 +12695,16 @@
+@@ -13329,16 +12691,16 @@
          },
          {
              "name": "laravel/pint",
@@ -2641,7 +2647,7 @@ index 8e3cf0039..b14210587 100644
                  "shasum": ""
              },
              "require": {
-@@ -13346,17 +12712,19 @@
+@@ -13346,17 +12708,19 @@
                  "ext-mbstring": "*",
                  "ext-tokenizer": "*",
                  "ext-xml": "*",
@@ -2670,7 +2676,7 @@ index 8e3cf0039..b14210587 100644
              },
              "bin": [
                  "builds/pint"
-@@ -13393,36 +12761,37 @@
+@@ -13393,36 +12757,37 @@
                  "issues": "https://github.com/laravel/pint/issues",
                  "source": "https://github.com/laravel/pint"
              },
@@ -2716,7 +2722,7 @@ index 8e3cf0039..b14210587 100644
              },
              "type": "library",
              "extra": {
-@@ -13454,7 +12823,7 @@
+@@ -13454,7 +12819,7 @@
                  "issues": "https://github.com/laravel/roster/issues",
                  "source": "https://github.com/laravel/roster"
              },

@@ -7,7 +7,12 @@ import type {
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { es } from "../../i18n/es";
-import { addCalendarDays, addCalendarMonths, formatCalendarMonth } from "../../lib/calendar-date";
+import {
+  addCalendarDays,
+  addCalendarMonths,
+  formatCalendarDate,
+  formatCalendarMonth,
+} from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance;
@@ -67,7 +72,7 @@ export function formatPeriodChange(entry: FinancePeriodChange): readonly string[
 export function describeApproval(request: Pick<FinanceApprovalRequest, "kind" | "subject">) {
   return request.kind === "period_reopening"
     ? copy.approvals.reopening(formatCalendarMonth(request.subject))
-    : request.subject;
+    : request.subject.replace(/\d{4}-\d{2}-\d{2}$/, formatCalendarDate);
 }
 
 export const FINANCE_JOURNALS = Object.keys(
@@ -93,13 +98,52 @@ export function formatAmount(amount: string, currency: string): string {
     : `${formatMoney(amount)}\u00a0${currency}`;
 }
 
-/** Exact sum of non-negative amounts of one currency with two decimals. */
+/** Checks a typed amount of money without rounding it or converting it to a floating point number. */
+export function readAmount(
+  raw: string,
+  { allowZero = false, signed = false } = {},
+): { value: string } | { error: string } {
+  const text = raw.trim();
+  const errors = copy.amount;
+  if (!text) return { error: errors.required };
+  if (text.includes(",")) return { error: errors.comma };
+  const negative = signed && text.startsWith("-");
+  const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(negative ? text.slice(1) : text);
+  if (!match) return { error: errors.format };
+  const units = match[1].replace(/^0+(?=[0-9])/, "");
+  const decimals = match[2] ?? "";
+  if (decimals.length > 2) return { error: errors.decimals };
+  if (units.length > 10) return { error: errors.tooLarge };
+  const zero = /^0*$/.test(units + decimals);
+  if (zero && !allowZero) return { error: errors.positive };
+  return { value: `${negative && !zero ? "-" : ""}${units}.${decimals.padEnd(2, "0")}` };
+}
+
+const toCents = (amount: string) => BigInt(amount.replace(".", ""));
+const fromCents = (cents: bigint) => {
+  const digits = (cents < 0n ? -cents : cents).toString().padStart(3, "0");
+  return `${cents < 0n ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+};
+
+/** Exact sum of amounts of one currency with two decimals. */
 export function sumAmounts(amounts: readonly string[]): string {
-  const cents = amounts
-    .reduce((total, amount) => total + BigInt(amount.replace(".", "")), 0n)
-    .toString()
-    .padStart(3, "0");
-  return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
+  return fromCents(amounts.reduce((total, amount) => total + toCents(amount), 0n));
+}
+
+/** What enters or leaves, without its sign. */
+export function unsignedAmount(amount: string): string {
+  return amount.replace("-", "");
+}
+
+/** What is left of an amount once a part that never exceeds it is taken away. */
+export function subtractAmount(amount: string, part: string): string {
+  return fromCents(toCents(amount) - toCents(part));
+}
+
+/** Below zero when the first one is smaller, as for `sort`. */
+export function compareAmounts(one: string, other: string): number {
+  const difference = toCents(one) - toCents(other);
+  return difference < 0n ? -1 : difference > 0n ? 1 : 0;
 }
 
 /** Pages read at most to answer one question; each one has 25 records. */

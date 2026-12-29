@@ -34,7 +34,7 @@ Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
 `d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
-`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9) o `bafaf44` (CommonMark 2.11.1),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1) o `1c2b9fa` (Carbon 3.15.2),
 ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
@@ -121,6 +121,15 @@ la composición y el lock resultantes.
 La composición fija `kirschbaum-development/eloquent-power-joins` en `4.4.1` (MIT) para corregir
 [GHSA-x2qr-f49m-x39g](https://github.com/advisories/GHSA-x2qr-f49m-x39g) (`PKSA-tkkk-wfhx-zrgy`).
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `bafaf44`.
+Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
+la composición y el lock resultantes.
+
+### Addendum 2026-12-27 — Carbon 3.17.0
+
+La composición fija `nesbot/carbon` en `3.17.0` (MIT) para corregir
+[GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c) (`PKSA-b3p7-s4gx-q5h5`) y
+[GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8) (`PKSA-nd2j-dhbc-377c`).
+`node scripts/setup-core.mjs` actualiza el árbol aprobado de `1c2b9fa`.
 Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
 la composición y el lock resultantes.
 
