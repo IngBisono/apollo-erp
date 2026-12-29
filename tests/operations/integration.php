@@ -455,6 +455,9 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
     DB::beginTransaction();
     try {
         $unplannedMissionIds = $unplannedMissions()->pluck('mission_id')->all();
+        DB::statement('ALTER TABLE apollo_operations_service_costs DISABLE TRIGGER apollo_operations_service_costs_append_only');
+        DB::table('apollo_operations_service_costs')->delete();
+        DB::statement('ALTER TABLE apollo_operations_service_costs ENABLE TRIGGER apollo_operations_service_costs_append_only');
         DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
         $incompatibleEvents()->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
@@ -541,7 +544,8 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $reapply($detailsChangedMigration, 'Excursion details');
     $reapply($fleetMigration, 'Fleet');
     $reapply($unplannedMigration, 'Unplanned services');
-    $reapply($serviceCostsMigration, $chosenCostsMigration, 'Service costs');
+    $reapply($serviceCostsMigration, 'Service costs');
+    $reapply($chosenCostsMigration, 'Chosen service costs');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
