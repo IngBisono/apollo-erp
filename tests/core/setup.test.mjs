@@ -25,10 +25,11 @@ const previousPatchHashes = {
   a9983e2: '566a60744d29d78cdd02f955e392f3722efc434aa219736153c3a6fa44a2ca9b',
   bafaf44: 'ac416efe00e3dad6d8d0148c2fef18c491473d22c3652a8c85ca2e8713ae5819',
   '1c2b9fa': 'd58d71dbca7c2b6468f17869fbdb8beafc3a52536da1f2d6408f3d16cce35b8a',
+  3687873: 'f6421fbdf2114a0633a11381507f8484c6f70dd568f488904c5ebf626381b22d',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -126,7 +127,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2', 'bafaf44', '1c2b9fa', '3687873']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -510,7 +511,7 @@ test('preserves the Core dependency pins from ADR-0024 that later addenda did no
 
 test('pins the minimum Filament transitive updates in ADR-0026', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  assert.equal(packages.find(item => item.name === 'livewire/livewire')?.version, 'v4.4.9');
+  assert.equal(packages.find(item => item.name === 'livewire/livewire')?.version, 'v4.4.14');
   assert.equal(packages.find(item => item.name === 'ueberdosis/tiptap-php')?.version, '2.2.1');
 });
 
@@ -535,9 +536,9 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
   }
 });
 
-test('pins the CommonMark release that fixes GHSA-3jp3-hwvj-8g9p', () => {
+test('pins the CommonMark release that fixes GHSA-3jp3-hwvj-8g9p and GHSA-5gh6-chcf-gvwv', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  assert.equal(packages.find(item => item.name === 'league/commonmark')?.version, '2.11.1');
+  assert.equal(packages.find(item => item.name === 'league/commonmark')?.version, '2.12.1');
 });
 
 test('pins the Eloquent Power Joins release that fixes GHSA-x2qr-f49m-x39g', () => {
@@ -550,10 +551,16 @@ test('pins the Carbon release that fixes GHSA-5cvh-686p-h46c and GHSA-3hfg-7jjg-
   assert.equal(packages.find(item => item.name === 'nesbot/carbon')?.version, '3.17.0');
 });
 
+test('pins the Email Validator and Nette Utils releases that fix the 2026-12-28 advisories', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(packages.find(item => item.name === 'egulias/email-validator')?.version, '4.0.7');
+  assert.equal(packages.find(item => item.name === 'nette/utils')?.version, 'v4.1.7');
+});
+
 test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(lock['packages-dev'].find(item => item.name === 'laravel/pint')?.version, 'v1.32.3');
-  assert.equal(lock.packages.find(item => item.name === 'masterminds/html5')?.version, '2.12.0');
+  assert.equal(lock.packages.find(item => item.name === 'masterminds/html5')?.version, '2.15.1');
 });
 
 test('pins the patched Composer graph from the 2026-12-16 ADR-0028 addendum', () => {
@@ -561,7 +568,7 @@ test('pins the patched Composer graph from the 2026-12-16 ADR-0028 addendum', ()
   const expected = {
     'guzzlehttp/guzzle': '7.19.1',
     'guzzlehttp/psr7': '2.13.8',
-    'nette/php-generator': 'v4.2.5',
+    'nette/php-generator': 'v4.2.7',
     'symfony/error-handler': 'v7.4.27',
     'symfony/html-sanitizer': 'v7.4.27',
     'symfony/http-foundation': 'v7.4.27',
