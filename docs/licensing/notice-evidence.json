@@ -624,8 +624,8 @@
       ]
     },
     {
-      "id": "composer:doctrine/lexer@3.0.1",
-      "distribution": "https://api.github.com/repos/doctrine/lexer/zipball/31ad66abc0fc9e1a1f2d9bc6a42668d2fbbcd6dd",
+      "id": "composer:doctrine/lexer@3.0.3",
+      "distribution": "https://api.github.com/repos/doctrine/lexer/zipball/71d305eaa6480d3d3460c7d053d1da7749fa9cca",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -719,8 +719,8 @@
       ]
     },
     {
-      "id": "composer:egulias/email-validator@4.0.4",
-      "distribution": "https://api.github.com/repos/egulias/EmailValidator/zipball/d42c8731f0624ad6bdc8d3e5e9a4524f68801cfa",
+      "id": "composer:egulias/email-validator@4.0.7",
+      "distribution": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1255,8 +1255,8 @@
       ]
     },
     {
-      "id": "composer:league/commonmark@2.11.1",
-      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
+      "id": "composer:league/commonmark@2.12.1",
+      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/1cefa9bbe9a6776f00e7bfdd850ebbac6c8b6ab9",
       "declaredLicense": "(BSD-3-Clause)",
       "notices": [
         {
@@ -1375,8 +1375,8 @@
       ]
     },
     {
-      "id": "composer:livewire/livewire@v4.4.9",
-      "distribution": "https://api.github.com/repos/livewire/livewire/zipball/4daad339bc7a572946d48efaf2955030c94daf80",
+      "id": "composer:livewire/livewire@v4.4.14",
+      "distribution": "https://api.github.com/repos/livewire/livewire/zipball/bc405ddd36eea5f08a60113ea79d3030ba3b9911",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1447,8 +1447,8 @@
       ]
     },
     {
-      "id": "composer:masterminds/html5@2.12.0",
-      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
+      "id": "composer:masterminds/html5@2.15.1",
+      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1546,8 +1546,8 @@
       ]
     },
     {
-      "id": "composer:nette/php-generator@v4.2.5",
-      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/b12e0c7a10124c8695dc5bb5d5714403df62567b",
+      "id": "composer:nette/php-generator@v4.2.7",
+      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/0af52e45f94ed9513fef5dae030e306bfbe4a713",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "notices": [
         {
@@ -1570,8 +1570,8 @@
       ]
     },
     {
-      "id": "composer:nette/utils@v4.1.5",
-      "distribution": "https://api.github.com/repos/nette/utils/zipball/b043439dbdf954e6c28b5ea7e34b0100f83165e0",
+      "id": "composer:nette/utils@v4.1.7",
+      "distribution": "https://api.github.com/repos/nette/utils/zipball/08d394957db169a7295fcd455f63af200721610d",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "notices": [
         {
@@ -2607,8 +2607,8 @@
       ]
     },
     {
-      "id": "composer:symfony/polyfill-intl-idn@v1.42.0",
-      "distribution": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/51b5ff5ba85452b31ec6f55490b08148612339d9",
+      "id": "composer:symfony/polyfill-intl-idn@v1.43.0",
+      "distribution": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/533d68cf99c8f8ee2e8893c59ed59192e92cfd74",
       "declaredLicense": "(MIT)",
       "notices": [
         {
