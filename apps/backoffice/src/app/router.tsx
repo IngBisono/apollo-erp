@@ -706,6 +706,71 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const suppliersRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores",
+    ...financeSearchOptions("suppliers"),
+    component: function SuppliersRoute() {
+      const search = suppliersRoute.useSearch();
+      const navigate = suppliersRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "suppliers", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierInvoicesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/facturas",
+    ...financeSearchOptions("supplierInvoices"),
+    component: function SupplierInvoicesRoute() {
+      const search = supplierInvoicesRoute.useSearch();
+      const navigate = supplierInvoicesRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "supplierInvoices", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierChangesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/cambios",
+    ...financeSearchOptions("supplierChanges"),
+    component: function SupplierChangesRoute() {
+      const search = supplierChangesRoute.useSearch();
+      const navigate = supplierChangesRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "supplierChanges", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierInvoiceRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/facturas/$invoiceId",
+    component: function SupplierInvoiceRoute() {
+      const { invoiceId } = supplierInvoiceRoute.useParams();
+      return (
+        <FinanceRouteView authGateway={authGateway} view={{ kind: "supplierInvoice", invoiceId }} />
+      );
+    },
+  });
+
   const financeTreasuryRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/caja",
@@ -924,6 +989,10 @@ export function createBusinessRouter(options: {
       financeReceiptRoute,
       financeReceivableRoute,
       financeStatementRoute,
+      suppliersRoute,
+      supplierInvoicesRoute,
+      supplierChangesRoute,
+      supplierInvoiceRoute,
       financeTreasuryRoute,
       financeMovementsRoute,
       financeDepositsRoute,
