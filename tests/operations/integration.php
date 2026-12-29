@@ -441,6 +441,9 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
     DB::beginTransaction();
     try {
         $unplannedMissionIds = $unplannedMissions()->pluck('mission_id')->all();
+        DB::statement('ALTER TABLE apollo_operations_service_costs DISABLE TRIGGER apollo_operations_service_costs_append_only');
+        DB::table('apollo_operations_service_costs')->delete();
+        DB::statement('ALTER TABLE apollo_operations_service_costs ENABLE TRIGGER apollo_operations_service_costs_append_only');
         DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
         $incompatibleEvents()->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
