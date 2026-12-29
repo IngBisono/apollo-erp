@@ -600,6 +600,7 @@ export function SupplierRatesSection({
       <DataTable
         title={copy.tableTitles[kind]}
         caption={copy.tableCaption}
+        scrollLabel={copy.tableCaption}
         columns={columns}
         rows={rows}
         getRowKey={(rate) => rate.id}
