@@ -97,6 +97,9 @@ foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/priva
 telemetryCheck(RedMetrics::route('api/apollo/v1/finance/entries', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/events', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/costs', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/service-costs', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/service-costs', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/transitions', 'POST') === 'catalog');

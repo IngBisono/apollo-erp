@@ -2621,6 +2621,8 @@ pre {
 <li><a href="#getExcursionPickupHistory"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}/history</a></li>
 <li><a href="#listOperationServices"><span class="api-method">GET</span> /api/apollo/v1/operations/services</a></li>
 <li><a href="#getOperationService"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}</a></li>
+<li><a href="#getOperationServiceCosts"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/costs</a></li>
+<li><a href="#listOperationServiceCosts"><span class="api-method">GET</span> /api/apollo/v1/operations/service-costs</a></li>
 <li><a href="#getOperationServiceEvents"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/events</a></li>
 <li><a href="#listOperationUnplannedServices"><span class="api-method">GET</span> /api/apollo/v1/operations/unplanned-services</a></li>
 <li><a href="#createOperationUnplannedService"><span class="api-method">POST</span> /api/apollo/v1/operations/unplanned-services</a></li>
@@ -6752,6 +6754,121 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationServiceCosts">
+<h2 id="getOperationServiceCosts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/costs</h2>
+<p><code>getOperationServiceCosts</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.costs. Branch-scoped memberships receive 404 outside their branch. The first entry is the current cost and the rest its append-only history, up to 25 per page. A change of supplier, date, passengers or route adds an entry; a later revision of the rate does not. A service that never had a supplier, or only own fleet, has no entries.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServiceCostPage">OperationServiceCostPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Paginated cost history&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listOperationServiceCosts">
+<h2 id="listOperationServiceCosts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/service-costs</h2>
+<p><code>listOperationServiceCosts</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.costs. Services assigned to a supplier between two America/Santo_Domingo dates, both included and up to 92 days, ordered by date and service, up to 50 per page. Withdrawn services and own fleet are excluded. status=none returns the services without an agreed rate.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;agreed&quot;,
+        &quot;rule_pending&quot;,
+        &quot;ambiguous&quot;,
+        &quot;none&quot;
+      ]
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationSupplierServicePage">OperationSupplierServicePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Paginated supplier services&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationSupplierServicePage&quot;
       }
     }
   }
@@ -24055,6 +24172,615 @@ pre {
     },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostBasis" tabindex="-1"><details><summary>OperationServiceCostBasis</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostBasis: JSON" lang="en"><code>{
+  &quot;anyOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;date&quot;,
+        &quot;kind&quot;,
+        &quot;origin_id&quot;,
+        &quot;destination_id&quot;,
+        &quot;mode&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;date&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        &quot;kind&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;arrival&quot;,
+            &quot;departure&quot;,
+            &quot;interport&quot;,
+            &quot;local&quot;
+          ]
+        },
+        &quot;origin_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;destination_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;mode&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;private&quot;,
+            &quot;shared&quot;
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;date&quot;,
+        &quot;excursion_id&quot;,
+        &quot;shift_id&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;date&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        &quot;excursion_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;shift_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;null&quot;
+    }
+  ],
+  &quot;description&quot;: &quot;What the cost was worked out for. Null once released.&quot;
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostLine" tabindex="-1"><details><summary>OperationServiceCostLine</summary>
+<pre tabindex="0" aria-label="OperationServiceCostLine: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;concept&quot;,
+    &quot;quantity&quot;,
+    &quot;unit_amount&quot;,
+    &quot;subtotal&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;concept&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;adult&quot;,
+        &quot;child&quot;,
+        &quot;infant&quot;,
+        &quot;service&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ]
+    },
+    &quot;quantity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;unit_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the rate does not declare the amount.&quot;
+    },
+    &quot;subtotal&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostCandidate" tabindex="-1"><details><summary>OperationServiceCostCandidate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostCandidate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;rate_id&quot;,
+    &quot;rate_revision&quot;,
+    &quot;charge_unit&quot;,
+    &quot;name&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;rate_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;rate_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;service&quot;,
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ]
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Vehicle or unit of the rate.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCost" tabindex="-1"><details><summary>OperationServiceCost</summary><p>Referencias: <a href="#schemas-OperationServiceCostBasis">OperationServiceCostBasis</a> · <a href="#schemas-OperationServiceCostCandidate">OperationServiceCostCandidate</a> · <a href="#schemas-OperationServiceCostLine">OperationServiceCostLine</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationServiceCost: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;revision&quot;,
+    &quot;status&quot;,
+    &quot;supplier_id&quot;,
+    &quot;supplier_name&quot;,
+    &quot;service_date&quot;,
+    &quot;rate_id&quot;,
+    &quot;rate_revision&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;basis&quot;,
+    &quot;lines&quot;,
+    &quot;candidates&quot;,
+    &quot;committed_at&quot;,
+    &quot;actor_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647,
+      &quot;description&quot;: &quot;Position in the cost history of the service, from 1.&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;agreed&quot;,
+        &quot;rule_pending&quot;,
+        &quot;ambiguous&quot;,
+        &quot;none&quot;,
+        &quot;released&quot;
+      ],
+      &quot;description&quot;: &quot;agreed is the only one with an amount. rule_pending: the rate does not price one of the ages. ambiguous: several rates fit and none is chosen. none: no agreed rate. released: the service stopped having a supplier.&quot;
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;service_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate_revision&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;currency&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;USD&quot;,
+            &quot;DOP&quot;
+          ]
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;basis&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostBasis&quot;
+    },
+    &quot;lines&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 3,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostLine&quot;
+      }
+    },
+    &quot;candidates&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCostCandidate&quot;
+      },
+      &quot;description&quot;: &quot;Every fitting rate while the status is ambiguous.&quot;
+    },
+    &quot;committed_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationServiceCostPage" tabindex="-1"><details><summary>OperationServiceCostPage</summary><p>Referencias: <a href="#schemas-OperationServiceCost">OperationServiceCost</a></p>
+<pre tabindex="0" aria-label="OperationServiceCostPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationServiceCost&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationSupplierService" tabindex="-1"><details><summary>OperationSupplierService</summary><p>Referencias: <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationSupplierService: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;service_id&quot;,
+    &quot;type&quot;,
+    &quot;reservation_id&quot;,
+    &quot;route_id&quot;,
+    &quot;branch_id&quot;,
+    &quot;supplier_id&quot;,
+    &quot;supplier_name&quot;,
+    &quot;service_date&quot;,
+    &quot;execution_status&quot;,
+    &quot;withdrawn&quot;,
+    &quot;cost&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;service_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;transfer&quot;,
+        &quot;excursion&quot;
+      ]
+    },
+    &quot;reservation_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;route_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;supplier_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;service_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;execution_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;pending&quot;,
+        &quot;in_progress&quot;,
+        &quot;completed&quot;,
+        &quot;no_show&quot;
+      ]
+    },
+    &quot;withdrawn&quot;: {
+      &quot;const&quot;: false
+    },
+    &quot;cost&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;status&quot;,
+        &quot;revision&quot;,
+        &quot;rate_id&quot;,
+        &quot;rate_revision&quot;,
+        &quot;currency&quot;,
+        &quot;amount&quot;,
+        &quot;committed_at&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;status&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;agreed&quot;,
+            &quot;rule_pending&quot;,
+            &quot;ambiguous&quot;,
+            &quot;none&quot;
+          ],
+          &quot;description&quot;: &quot;agreed is the only one with an amount. rule_pending: the rate does not price one of the ages. ambiguous: several rates fit and none is chosen. none: no agreed rate.&quot;
+        },
+        &quot;revision&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 1,
+              &quot;maximum&quot;: 2147483647
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ],
+          &quot;description&quot;: &quot;Null for a supplier assigned before costs were recorded.&quot;
+        },
+        &quot;rate_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;rate_revision&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 1,
+              &quot;maximum&quot;: 2147483647
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;currency&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;enum&quot;: [
+                &quot;USD&quot;,
+                &quot;DOP&quot;
+              ]
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;amount&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;committed_at&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationSupplierServicePage" tabindex="-1"><details><summary>OperationSupplierServicePage</summary><p>Referencias: <a href="#schemas-OperationSupplierService">OperationSupplierService</a></p>
+<pre tabindex="0" aria-label="OperationSupplierServicePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationSupplierService&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>

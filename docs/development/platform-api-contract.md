@@ -162,6 +162,16 @@ Dos tarifas activas del mismo proveedor y servicio no comparten fechas, tampoco 
 
 Otros módulos preguntan el costo por el contrato interno `Apollo\Rates\Contracts\SupplierCosts`, que no tiene ruta HTTP. Responde `agreed` con la tarifa, su revisión y el desglose; `none` si no hay tarifa, o `ambiguous` con todas las que encajan si la preferencia de las tarifas de venta no decide. Nunca estima ni elige.
 
+## Costo comprometido con el proveedor
+
+Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. La asignación nunca se bloquea por falta de tarifa: el costo queda en `none`, `rule_pending` o `ambiguous`, sin importe.
+
+Si cambian el proveedor, la fecha, los pasajeros o la ruta se añade otro costo y el anterior queda en el historial. Revisar la tarifa después no altera lo comprometido. Volver a asignar el mismo proveedor busca tarifa otra vez solo si aún no había un importe. Quitar el proveedor o retirar el servicio añade `released`.
+
+`GET /operations/services/{id}/costs` devuelve el costo vigente y su historial, y `GET /operations/service-costs` los servicios de proveedores de un período. Ambas exigen `operations.costs`. Ninguna otra respuesta de Operaciones, Reservaciones o el voucher incluye el costo.
+
+Finanzas lee los servicios por proveedor, con su estado operativo y su costo, por el contrato interno `Apollo\Operations\Contracts\SupplierServices`. Es de solo lectura y no tiene ruta HTTP.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`

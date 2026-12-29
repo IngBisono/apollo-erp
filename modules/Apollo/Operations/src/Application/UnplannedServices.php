@@ -39,6 +39,7 @@ final readonly class UnplannedServices
         private OperationalRouteDirectory $routes,
         private CatalogDirectory $catalog,
         private OperationClock $clock,
+        private CommittedCosts $costs,
     ) {}
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool, as_of: string} */
@@ -120,7 +121,7 @@ final readonly class UnplannedServices
             $this->visible($actor, $serviceId);
             $before = $this->store->lockRegularization($actor->operatorId, $serviceId) ?? throw new OperationNotFound;
             // Whoever held it may have linked the service, and with it changed the branch that sees it.
-            $service = $this->visible($actor, $serviceId)['service'];
+            ['service' => $service, 'mission' => ['id' => $missionId]] = $this->visible($actor, $serviceId);
             if ($before['revision'] !== $expectedRevision) {
                 throw new OperationConflict;
             }
@@ -158,6 +159,8 @@ final readonly class UnplannedServices
                 self::reservationLink($service),
                 self::reservationLink($linked),
             );
+            // The service now takes its detail from the route, or again from what was declared.
+            $this->costs->follow($actor->operatorId, $missionId);
         });
     }
 
