@@ -541,7 +541,8 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $reapply($detailsChangedMigration, 'Excursion details');
     $reapply($fleetMigration, 'Fleet');
     $reapply($unplannedMigration, 'Unplanned services');
-    $reapply($serviceCostsMigration, $chosenCostsMigration, 'Service costs');
+    $reapply($serviceCostsMigration, 'Service costs');
+    $reapply($chosenCostsMigration, 'Chosen service costs');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
