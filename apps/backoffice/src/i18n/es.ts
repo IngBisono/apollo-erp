@@ -197,6 +197,7 @@ export const es = {
       proveedores: "Proveedores",
       tarifas: "Tarifas de traslado",
       "tarifas-excursion": "Tarifas de excursión",
+      "tarifas-proveedor": "Tarifas de proveedor",
       excursiones: "Excursiones",
     },
     statuses: {
@@ -1261,6 +1262,128 @@ export const es = {
           ? `¿Confirmas que deseas desactivar la tarifa "${routeLabel}"? Dejará de ofrecerse en nuevas cotizaciones y reservas, sin afectar reservaciones ya confirmadas.`
           : `¿Confirmas que deseas volver a activar la tarifa "${routeLabel}"?`,
       confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+    },
+    supplierRates: {
+      notice:
+        "Aquí se guarda lo que cada proveedor le cobra a la empresa. No es el precio de venta. Cambiar una tarifa no altera los costos que ya quedaron registrados en los servicios.",
+      service: "Tipo de servicio",
+      kinds: { transfer: "Traslados", excursion: "Excursiones" },
+      tableTitles: {
+        transfer: "Lo que cobran por cada traslado",
+        excursion: "Lo que cobran por cada excursión",
+      },
+      tableCaption: "Tarifas acordadas con proveedores, con su importe y sus fechas de vigencia",
+      loadingTitle: "Cargando tarifas de proveedor…",
+      errorTitle: "No se pudieron cargar las tarifas de proveedor",
+      emptyTitle: "Todavía no hay tarifas acordadas con proveedores",
+      emptyDescription:
+        "Mientras no exista una tarifa, los servicios que se asignen a un proveedor quedan sin costo.",
+      emptyFilteredTitle: "Ninguna tarifa coincide con los filtros",
+      emptyFilteredDescription: "Prueba quitando el proveedor, la fecha o algún otro filtro.",
+      create: "Nueva tarifa de proveedor",
+      createHeading: {
+        transfer: "Nueva tarifa de proveedor para un traslado",
+        excursion: "Nueva tarifa de proveedor para una excursión",
+      },
+      editHeading: (rate: string) => `Corregir lo que cobra ${rate}`,
+      newValidityHeading: (rate: string) => `Nueva vigencia de lo que cobra ${rate}`,
+      editNotice:
+        "Corrige el importe aquí solo si se escribió mal. Si el proveedor cambia lo que cobra desde una fecha, usa «Nueva vigencia» para conservar el importe anterior.",
+      allSuppliers: "Todos los proveedores",
+      supplierEmptyOption: "Selecciona un proveedor",
+      supplierHint: {
+        transfer: "Solo aparecen los proveedores activos que prestan traslados.",
+        excursion: "Solo aparecen los proveedores activos que prestan excursiones.",
+      },
+      supplierNone: "No hay proveedores activos que presten este servicio.",
+      supplierRequired: "Selecciona el proveedor que cobra esta tarifa.",
+      supplierUnavailable: (name: string) => `${name} (No disponible)`,
+      supplierInactiveNotice: (name: string) =>
+        `${name} ya no está disponible. Su tarifa se puede consultar y desactivar, pero no seguir activa.`,
+      supplierInactiveError:
+        "Este proveedor ya no está disponible para este servicio. Desactiva la tarifa o elige otro proveedor.",
+      directoriesError: "No se pudieron cargar algunos nombres.",
+      fields: {
+        supplier_id: "Proveedor",
+        amount: "Importe que cobra el proveedor",
+        charge_unit: "Cómo cobra",
+        service: "Servicio",
+        active: "Tarifa activa",
+      },
+      activeHint: "Solo las tarifas activas se usan para calcular el costo de un servicio.",
+      units: {
+        service: "Por vehículo",
+        person: "Por persona",
+        group: "Por grupo",
+        unit: "Por unidad",
+      },
+      amountUnits: {
+        service: "por vehículo",
+        person: "por adulto",
+        group: "por grupo",
+        unit: "por unidad",
+      },
+      amountLabels: {
+        service: "Cobra por vehículo",
+        person: "Cobra por adulto",
+        group: "Cobra por grupo",
+        unit: "Cobra por unidad",
+      },
+      amount: (amount: string, currency: string, unit: string) => `${amount} ${currency} ${unit}`,
+      age: {
+        legend: "Lo que cobra por niños e infantes",
+        child: "Cobra por niño",
+        infant: "Cobra por infante",
+        hint: "Déjalo vacío si no se ha acordado. Escribe 0 solo si no cobra.",
+        notAgreed: "No acordado",
+        free: (currency: string) => `0.00 ${currency} (no cobra)`,
+        childInline: (amount: string) => `Niño: ${amount}`,
+        infantInline: (amount: string) => `Infante: ${amount}`,
+        children: "niños",
+        infants: "infantes",
+        childrenAndInfants: "niños ni infantes",
+        warning: (ages: string) =>
+          `No hay importe acordado para ${ages}. Los servicios donde viajen quedarán sin costo hasta que se aclare con el proveedor.`,
+        listWarning: "Falta un importe",
+      },
+      newValidity: {
+        summary: (oldAmount: string, lastDay: string, start: string, end: string) =>
+          `El importe anterior (${oldAmount}) valdrá hasta el ${lastDay}. El importe nuevo empezará el ${start} (${end}).`,
+        inactive:
+          "Otra persona desactivó la tarifa. Para abrir una nueva vigencia, comprueba primero si corresponde reactivarla.",
+        until: (day: string) => `hasta el ${day}`,
+        startsOn: "Primer día del importe nuevo",
+        apply: "Guardar nueva vigencia",
+        blocked: (reasons: string) =>
+          `No se puede abrir una vigencia nueva: ${reasons}. La tarifa actual no cambió.`,
+        reasons: {
+          supplier: "el proveedor no está disponible para este servicio",
+          origin: "el origen está inactivo",
+          zone: "la zona está inactiva",
+          excursion: "la excursión o su turno están inactivos",
+        },
+        closedTitle: "La tarifa anterior ya quedó cerrada",
+        closedBody: (lastDay: string) =>
+          `La anterior vale hasta el ${lastDay} y no volverá a cambiar. Lo que escribiste sigue aquí.`,
+        createUncertain:
+          "No llegó la respuesta, así que no sabemos si la nueva se guardó. Vuelve a crearla: si ya existe, no se duplica.",
+        retryCreate: "Volver a crear la tarifa nueva",
+        conflictTitle: "Otra persona cambió esta tarifa",
+        conflictBody:
+          "No se creó la nueva vigencia. Ya se cargó la última versión y lo que escribiste sigue en el formulario. Revisa los cambios antes de continuar.",
+        success: (lastDay: string, start: string) =>
+          `Nueva vigencia guardada: el importe anterior vale hasta el ${lastDay} y el nuevo empieza el ${start}.`,
+      },
+      createdNotice: "Tarifa de proveedor guardada.",
+      updatedNotice: "Tarifa de proveedor actualizada.",
+      toggleConflict:
+        "No se cambió: otra persona actualizó esta tarifa antes. La lista ya muestra la última versión.",
+      confirmToggleTitle: (active: boolean) =>
+        active ? "Desactivar tarifa de proveedor" : "Activar tarifa de proveedor",
+      confirmToggleDescription: (rate: string, active: boolean) =>
+        active
+          ? `${rate}. Los servicios nuevos dejarán de usarla. Los costos ya registrados no cambian.`
+          : `${rate}. Se volverá a usar para calcular el costo de los servicios.`,
     },
     excursionRates: {
       tableTitle: "Listado de tarifas de excursión",

@@ -156,6 +156,8 @@ En las tarifas de traslado, `child_amount` e `infant_amount` se envían juntos. 
 
 ## Tarifas acordadas con proveedores
 
+En el backoffice, **Catálogo → Tarifas de proveedor** reúne traslados y excursiones en una pestaña separada de las tarifas de venta. Un importe por edad vacío queda sin acordar. Solo un cero explícito indica que el proveedor no cobra por esa edad. Una nueva vigencia cierra la anterior y crea la siguiente con dos operaciones independientes. Si se interrumpe el segundo paso, se puede reintentar sin volver a cerrar la primera.
+
 `/rates/supplier-transfers` y `/rates/supplier-excursions` guardan lo que cobra cada proveedor, en tablas propias y con los mismos términos que las tarifas de venta, con `supplier_id` en lugar de `agency_id`. Las leen `operations.costs` y `finance.payable`; solo `operations.costs` las crea y las revisa. Admiten `USD` y `DOP`, las monedas de Finanzas. Todos los campos son obligatorios y usan `null` para los opcionales.
 
 Dos tarifas activas del mismo proveedor y servicio no comparten fechas, tampoco en monedas distintas: responde `409 rate_overlap` con `existing_id`. Una tarifa nueva o activa exige un proveedor disponible que preste ese servicio. Si el proveedor se desactiva después, sus tarifas se conservan y se pueden retirar.

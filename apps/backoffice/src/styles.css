@@ -647,6 +647,9 @@ footer {
 .filter-status {
   flex: 0 1 180px;
 }
+:where(.supplier-filters) .filter-status {
+  flex: 1 1 250px;
+}
 .filter-date {
   flex: 0 1 250px;
 }
