@@ -1618,8 +1618,8 @@
       ]
     },
     {
-      "id": "composer:openspout/openspout@v4.32.0",
-      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d",
+      "id": "composer:openspout/openspout@v4.33.2",
+      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
       "declaredLicense": "(MIT)",
       "notices": [
         {
