@@ -242,6 +242,7 @@ test("a new validity survives a failure between its two steps", async ({ page },
   expect(backend.writes[2]).toEqual(backend.writes[1]);
   await page.getByRole("button", { name: "Historial" }).first().click();
   await expect(page.getByText("Cobra por niño: 25.00 USD")).toBeVisible();
+  await inspect(page, "historial", shot);
 });
 
 test("finance only reads; reservations neither sees nor asks for these amounts", async ({

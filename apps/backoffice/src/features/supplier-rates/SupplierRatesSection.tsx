@@ -474,7 +474,7 @@ export function SupplierRatesSection({
   ];
 
   return (
-    <div className="catalog-section">
+    <div className="catalog-section supplier-filters">
       <p className="help">{copy.notice}</p>
 
       <FilterBar
