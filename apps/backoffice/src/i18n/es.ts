@@ -3186,7 +3186,38 @@ export const es = {
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
+    amount: {
+      required: "Escribe el importe.",
+      comma: "Usa punto para los decimales y no separes los miles.",
+      format: "Escribe solo números, por ejemplo 1500.50.",
+      decimals: "El importe admite hasta 2 decimales.",
+      tooLarge: "El importe admite hasta 10 cifras antes del punto.",
+      positive: "El importe debe ser mayor que cero.",
+    },
     reason: { label: "Motivo", hint: "Lo leerá quien decida. Hasta 500 caracteres." },
+    request: {
+      requestedBy: "Quién la pidió",
+      decidedBy: "Quién la decidió",
+      date: "Fecha del asiento",
+      entry: "Asiento",
+    },
+    posting: {
+      title: (day: string) => `Ahora no se puede registrar con fecha ${day}:`,
+      obstacles: {
+        rate_missing: "Falta la tasa del dólar aprobada para ese día.",
+        period_not_open: "El mes contable de ese día no está abierto.",
+        cash_day_closed:
+          "La caja ya se contó y se cerró ese día o uno posterior, así que ya no admite movimientos con esa fecha.",
+      },
+      steps: {
+        rate_missing: "Ir a la tasa de ese día",
+        period_not_open: "Ir a los meses contables",
+        cash_day_closed: "Ir a los cierres de caja",
+      },
+      newTab: "(se abre en otra pestaña)",
+      keeps: "Lo que escribiste se conserva. Cuando esté resuelto, vuelve a comprobarlo.",
+      checkAgain: "Volver a comprobar",
+    },
     filters: {
       all: "Todos",
       from: "Desde",
@@ -3343,6 +3374,13 @@ export const es = {
       waiting: "Espera la decisión de una persona autorizada.",
       reviewNote: "Revisar y decidir",
       seeNote: "Ver la nota",
+      seeSource: {
+        receipt_reversal: "Ver el cobro",
+        deposit_reversal: "Ver el depósito",
+        cash_difference: "Ver el cierre",
+        cash_reopening: "Ver el cierre",
+        bank_reopening: "Ver la conciliación",
+      },
       actions: { approved: "Aprobar", rejected: "Rechazar" },
       confirmTitle: {
         approved: (what: string) => `Aprobar: ${what}`,
@@ -3359,7 +3397,7 @@ export const es = {
         rejected: (what: string) => `Se rechazó: ${what}.`,
       },
       conflict:
-        "No se aplicó la decisión: otra persona ya decidió, o lo que se pide cambió después de la solicitud. Si sigue pendiente, recházala para que se pueda pedir de nuevo.",
+        "No se aplicó la decisión: otra persona ya decidió, o lo que se pide cambió después de la solicitud, o el mes o la caja de ese día ya están cerrados. Si sigue pendiente, recházala para que se pueda pedir de nuevo.",
     },
     billing: {
       nav: "Por facturar",
@@ -3661,6 +3699,751 @@ export const es = {
         reasonMissing: "Explica por qué hay que acreditarlo.",
         conflict:
           "No se registró la solicitud: alguno de estos servicios ya se acreditó. La factura ya muestra lo último.",
+      },
+    },
+    receipts: {
+      nav: "Cobros",
+      title: "Cobros",
+      subtitle:
+        "El dinero recibido de agencias y clientes directos. Al registrarlo queda a favor del cliente: nada se aplica solo a una factura.",
+      branchNotice: "Ves solo los cobros que entraron en la caja o el banco de tu sucursal.",
+      loading: "Cargando cobros…",
+      loadingDetail: "Cargando cobro…",
+      tableTitle: "Cobros registrados",
+      tableCaption: "Cobros registrados, del más reciente al más antiguo",
+      emptyTitle: "Todavía no hay cobros",
+      emptyDescription: "Aparecerán aquí cuando se registre el primero.",
+      statuses: { registered: "Registrado", reversed: "Reversado" },
+      pending: "Reversión pedida",
+      methods: { cash: "Efectivo", transfer: "Transferencia", terminal: "Tarjeta por terminal" },
+      columns: {
+        number: "Número",
+        status: "Estado",
+        date: "Fecha",
+        customer: "Cliente",
+        method: "Medio",
+        amount: "Importe",
+        unapplied: "Sin aplicar",
+      },
+      filters: {
+        customer: "Cliente",
+        allCustomers: "Todos los clientes",
+        selectedHolder: "Venta directa elegida",
+        method: "Medio",
+        branch: "Sucursal",
+        allBranches: "Todas las sucursales",
+        unapplied: "Dinero sin aplicar",
+        withUnapplied: "Queda algo sin aplicar",
+        withoutUnapplied: "No queda nada sin aplicar",
+      },
+      register: "Registrar cobro",
+      savedNotice: (number: string, amount: string) =>
+        `Se registró el cobro ${number} por ${amount}. Queda a favor del cliente hasta que alguien lo aplique a una factura.`,
+      seeSaved: "Ver el cobro",
+      form: {
+        heading: "Registrar un cobro",
+        help: "Registra solo dinero que ya se recibió. Un cobro registrado no se edita: si hay un error, se pide su reversión.",
+        choose: "Elige una opción",
+        customer: "Quién paga",
+        customers: { agency: "Una agencia", holder: "Un cliente de venta directa" },
+        agency: "Agencia",
+        code: "Código de la reserva",
+        codeHint: "Completo, por ejemplo R-000123, y búscalo. El cobro queda a nombre del titular.",
+        search: "Buscar reserva",
+        searching: "Buscando…",
+        saleFound: (code: string, holder: string) => `Reserva ${code}, a nombre de ${holder}`,
+        saleNotFound:
+          "No encontramos una venta directa con ese código. Si la reserva es de una agencia, registra el cobro a la agencia.",
+        amountHint: "Usa punto para los decimales, por ejemplo 1500.50.",
+        date: "Día en que se recibió",
+        dateHint: "Hoy o un día anterior.",
+        referenceHint:
+          "Número de la transferencia o del comprobante, para encontrarlo en el banco. Nunca escribas el número de una tarjeta.",
+        referenceCash: "Opcional en efectivo. Nunca escribas el número de una tarjeta.",
+        goesToHint:
+          "El efectivo entra en la caja de la sucursal; las transferencias y los pagos por terminal, en su banco.",
+        goesTo: (amount: string, box: string) =>
+          amount ? `Entrarán ${amount} en: ${box}.` : `Entrará en: ${box}.`,
+        submit: "Registrar cobro",
+        missing: {
+          agency: "Elige la agencia que paga.",
+          code: "Escribe el código de la reserva.",
+          sale: "Busca la reserva para saber a nombre de quién queda el cobro.",
+          branch: "Elige la sucursal que recibió el dinero.",
+          method: "Elige cómo se recibió el dinero.",
+          currency: "Elige la moneda.",
+          date: "Indica un día válido.",
+          future: "El dinero no se puede recibir en una fecha futura.",
+          reference: "Escribe la referencia para poder encontrar el pago en el banco.",
+          card: "Parece el número de una tarjeta. Bórralo y escribe el número del comprobante.",
+        },
+        conflict:
+          "No se registró el cobro. Revisa el cliente, la sucursal y la fecha, e inténtalo otra vez.",
+        check: {
+          hint: "Puede que el cobro ya esté registrado. Compruébalo antes de descartar el intento, para no registrarlo dos veces.",
+          action: "Comprobar si se registró",
+          pending: "Comprobando…",
+          missing:
+            "No consta registrado. Puedes reintentar el envío original: aunque llegue dos veces, se registra una sola.",
+        },
+        branchesError: "No se pudo consultar en qué sucursales puedes registrar",
+        noBranches: "No hay ninguna sucursal preparada para cobrar",
+        noBranchesHelp:
+          "Falta crear su caja y su banco en la contabilidad. Pídelo a la persona que administra Apollo.",
+      },
+      detailFallback: "Detalle del cobro",
+      detailTitle: (number: string) => `Cobro ${number}`,
+      back: "Volver a los cobros",
+      missingTitle: "No encontramos este cobro",
+      missingDescription: "No existe o pertenece a otra sucursal.",
+      summary: "Resumen del cobro",
+      box: "Dónde entró",
+      boxes: {
+        cash: (currency: string, branch: string) => `Caja en ${currency} de la sucursal ${branch}`,
+        bank: (currency: string, branch: string) => `Banco en ${currency} de la sucursal ${branch}`,
+      },
+      currencyNames: { DOP: "pesos", USD: "dólares" },
+      reference: "Referencia",
+      noReference: "Sin referencia",
+      registered: "Quién lo registró",
+      applied: "Aplicado a facturas",
+      unappliedHelp: "A favor del cliente hasta que alguien lo aplique a una factura.",
+      reversedHelp: "Este cobro se reversó: ya no cuenta como dinero recibido.",
+      sameCustomer: "Ver todos los cobros de este cliente",
+      reversal: {
+        title: "Reversión",
+        hint: "Si el cobro se registró por error, pide su reversión. El cobro no se borra: un asiento nuevo lo compensa.",
+        hintApplied: (amount: string) =>
+          `Además se retirarán ${amount} que ya están aplicados a facturas, y esas facturas volverán a deberse.`,
+        ask: "Pedir la reversión",
+        dialogTitle: (number: string) => `Pedir la reversión del cobro ${number}`,
+        description:
+          "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+        submit: "Enviar solicitud",
+        reasonMissing: "Explica por qué hay que reversar el cobro.",
+        conflict:
+          "No se registró la solicitud: el cobro cambió o ya tiene otra reversión pedida. La pantalla ya muestra lo último.",
+        requested: "Se pidió la reversión. Otra persona debe aprobarla en Aprobaciones.",
+        pendingHelp:
+          "Espera la decisión de otra persona. Mientras tanto el cobro sigue contando y no se puede aplicar a facturas.",
+        seeApprovals: "Ver las solicitudes pendientes",
+        entry: "Asiento de la reversión",
+      },
+    },
+    treasury: {
+      nav: "Caja y banco",
+      title: "Caja y banco",
+      subtitle:
+        "Cuánto dinero hay en la caja y en el banco de cada sucursal, según los asientos registrados.",
+      sectionsLabel: "Secciones de caja y banco",
+      sections: {
+        boxes: "Saldos",
+        deposits: "Depósitos",
+        closings: "Cierres de caja",
+        reconciliations: "Conciliaciones",
+      },
+      branchNotice: "Ves solo la caja y el banco de tu sucursal.",
+      branch: "Sucursal",
+      allBranches: "Todas las sucursales",
+      cashBox: "Caja",
+      boxOption: (branch: string, currency: string) => `${branch} · ${currency}`,
+      boxesError: "No se pudieron consultar las cajas",
+      noBoxes: "No hay ninguna caja preparada",
+      noBoxesHelp:
+        "Falta crear la caja y el banco de la sucursal en la contabilidad. Pídelo a la persona que administra Apollo.",
+      balances: {
+        tableTitle: "Saldos",
+        tableCaption: "Caja y banco de cada sucursal, con su saldo",
+        loading: "Cargando saldos…",
+        columns: { box: "Caja o banco", balance: "Saldo", date: "A qué día" },
+        help: "El saldo de una caja es el de su último día cerrado, no el de hoy: quien la cuenta no debe saber antes cuánto se espera encontrar.",
+        neverClosed: "Sin saldo que mostrar",
+        neverClosedDate: "Nunca se ha cerrado",
+        cashDate: (date: string) => `Al cierre del ${date}`,
+        bankDate: (date: string) => `Hoy, ${date}`,
+        see: "Ver movimientos",
+      },
+      movements: {
+        subtitle: "Los asientos que hicieron entrar o salir dinero.",
+        back: "Volver a los saldos",
+        missingTitle: "No encontramos esta caja o este banco",
+        missingDescription:
+          "No existe o pertenece a otra sucursal. Elige uno en la lista de saldos.",
+        closedThrough: (date: string) =>
+          `Ves los movimientos hasta el ${date}, su último día cerrado. Los posteriores no se muestran para que quien cuente la caja no sepa antes cuánto se espera encontrar. Aparecerán cuando se cierre su día.`,
+        neverClosed:
+          "Esta caja nunca se ha cerrado, así que sus movimientos todavía no se muestran: quien la cuente no debe saber antes cuánto se espera encontrar. Aparecerán con su primer cierre.",
+        tableTitle: "Movimientos",
+        tableCaption: "Movimientos, del más reciente al más antiguo",
+        loading: "Cargando movimientos…",
+        emptyTitle: "Todavía no hay movimientos",
+        columns: {
+          number: "Asiento",
+          date: "Fecha",
+          description: "Concepto",
+          in: "Entra",
+          out: "Sale",
+        },
+        reversal: "Compensa un asiento anterior",
+      },
+      deposits: {
+        title: "Depósitos",
+        subtitle: "El efectivo que se lleva de una caja al banco de su misma sucursal.",
+        loading: "Cargando depósitos…",
+        tableTitle: "Depósitos registrados",
+        tableCaption: "Depósitos registrados, del más reciente al más antiguo",
+        emptyTitle: "Todavía no hay depósitos",
+        emptyDescription: "Aparecerán aquí cuando se registre el primero.",
+        statuses: { registered: "Registrado", reversed: "Reversado" },
+        pending: "Reversión pedida",
+        columns: {
+          number: "Número",
+          status: "Estado",
+          date: "Fecha",
+          branch: "Sucursal",
+          reference: "Referencia",
+          amount: "Importe",
+        },
+        register: "Registrar depósito",
+        savedNotice: (number: string, amount: string) =>
+          `Se registró el depósito ${number} por ${amount}.`,
+        seeSaved: "Ver el depósito",
+        form: {
+          heading: "Registrar un depósito",
+          help: "Registra solo dinero que ya se entregó en el banco. Un depósito registrado no se edita: si hay un error, se pide su reversión.",
+          box: "De qué caja sale",
+          choose: "Elige una caja",
+          amountHint: "Usa punto para los decimales, por ejemplo 1500.50.",
+          date: "Día del depósito",
+          dateHint: "Hoy o un día anterior.",
+          referenceHint: "Número del comprobante, para encontrarlo en el extracto del banco.",
+          goesToHint: "El dinero sale de la caja y entra en el banco de la misma sucursal.",
+          goesTo: (amount: string, box: string, bank: string) =>
+            amount
+              ? `Saldrán ${amount} de: ${box}. Entrarán en: ${bank}.`
+              : `Saldrá de: ${box}. Entrará en: ${bank}.`,
+          submit: "Registrar depósito",
+          missing: {
+            box: "Elige la caja de la que sale el dinero.",
+            date: "Indica un día válido.",
+            future: "No se puede depositar en una fecha futura.",
+            reference: "Escribe el número del comprobante.",
+            card: "Parece el número de una tarjeta. Bórralo y escribe el número del comprobante.",
+          },
+          insufficient:
+            "La caja no tenía tanto efectivo ese día, o faltaría en un día posterior. Revisa el importe y la fecha, y que los cobros en efectivo estén registrados.",
+          conflict: "No se registró el depósito. Revisa la caja y la fecha, e inténtalo otra vez.",
+          check: {
+            hint: "Puede que el depósito ya esté registrado. Compruébalo antes de descartar el intento, para no registrarlo dos veces.",
+            action: "Comprobar si se registró",
+            pending: "Comprobando…",
+            missing:
+              "No consta registrado. Puedes reintentar el envío original: aunque llegue dos veces, se registra una sola.",
+          },
+        },
+        detailFallback: "Detalle del depósito",
+        detailTitle: (number: string) => `Depósito ${number}`,
+        back: "Volver a los depósitos",
+        loadingDetail: "Cargando depósito…",
+        missingTitle: "No encontramos este depósito",
+        missingDescription: "No existe o pertenece a otra sucursal.",
+        summary: "Resumen del depósito",
+        from: "De dónde salió",
+        to: "Dónde entró",
+        registered: "Quién lo registró",
+        reversedHelp: "Este depósito se reversó: el dinero volvió a contar en la caja.",
+        reversal: {
+          title: "Reversión",
+          hint: "Si el depósito se registró por error, pide su reversión. El depósito no se borra: un asiento nuevo devuelve el dinero a la caja.",
+          ask: "Pedir la reversión",
+          dialogTitle: (number: string) => `Pedir la reversión del depósito ${number}`,
+          description:
+            "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+          submit: "Enviar solicitud",
+          reasonMissing: "Explica por qué hay que reversar el depósito.",
+          conflict:
+            "No se registró la solicitud: el depósito cambió o ya tiene otra reversión pedida. La pantalla ya muestra lo último.",
+          requested: "Se pidió la reversión. Otra persona debe aprobarla en Aprobaciones.",
+          pendingHelp:
+            "Espera la decisión de otra persona. Mientras tanto el depósito sigue contando.",
+          rejectedHelp:
+            "Otra persona rechazó la reversión y el depósito sigue contando. Si hace falta, se puede pedir de nuevo.",
+          entry: "Asiento de la reversión",
+        },
+      },
+      reconciliations: {
+        title: "Conciliaciones",
+        subtitle:
+          "Se compara un banco con su extracto: qué movimientos aparecen en él, qué falta por llegar y qué no está registrado.",
+        loading: "Cargando conciliaciones…",
+        tableTitle: "Conciliaciones de los bancos",
+        tableCaption: "Conciliaciones, del extracto más reciente al más antiguo",
+        emptyTitle: "Todavía no hay conciliaciones",
+        emptyDescription: "Aparecerán aquí cuando se empiece la primera.",
+        statuses: { open: "Abierta", closed: "Cerrada", discarded: "Descartada" },
+        pending: "Reapertura pedida",
+        columns: {
+          date: "Extracto hasta",
+          bank: "Banco",
+          status: "Estado",
+          statement: "Saldo del extracto",
+          unexplained: "Sin explicar",
+        },
+        begin: "Empezar una conciliación",
+        alreadyOpen: "Este banco ya tiene una conciliación abierta.",
+        seeOpen: "Seguir con la que está abierta",
+        form: {
+          heading: "Empezar una conciliación",
+          help: "Ten a mano el extracto del banco. Las partidas anotadas en la última conciliación cerrada pasan a esta, por si siguen sin registrarse; quita las que ya no hagan falta.",
+          choose: "Elige un banco",
+          date: "Último día del extracto",
+          dateHint: "Hoy o un día anterior.",
+          balance: "Saldo final del extracto",
+          balanceHint:
+            "Tal como aparece en el extracto, con punto para los decimales. Si está en negativo, escribe el signo menos.",
+          last: (date: string) => `El último extracto conciliado de este banco es del ${date}.`,
+          never: "Este banco nunca se ha conciliado.",
+          submit: "Empezar",
+          missing: {
+            bank: "Elige el banco del extracto.",
+            date: "Indica un día válido.",
+            future: "El extracto no puede ser de una fecha futura.",
+            balance: "Escribe el saldo final del extracto.",
+          },
+          notLater: (date: string) =>
+            `Ya se concilió un extracto hasta el ${date}. Este debe terminar después.`,
+          conflict:
+            "No se empezó la conciliación. Revisa el banco y la fecha, e inténtalo otra vez.",
+          check: {
+            hint: "Puede que la conciliación ya esté abierta. Compruébalo antes de descartar el intento.",
+            action: "Comprobar si se abrió",
+            pending: "Comprobando…",
+            missing:
+              "No consta abierta. Puedes reintentar el envío original: aunque llegue dos veces, se abre una sola.",
+          },
+        },
+        detailFallback: "Detalle de la conciliación",
+        detailTitle: (date: string) => `Conciliación hasta el ${date}`,
+        back: "Volver a las conciliaciones",
+        loadingDetail: "Cargando conciliación…",
+        missingTitle: "No encontramos esta conciliación",
+        missingDescription: "No existe o pertenece a otra sucursal.",
+        balance: {
+          title: "Cómo va la conciliación",
+          statement: "Extracto",
+          book: "Libro",
+          transit: "En tránsito",
+          items: "Partidas",
+          unexplained: "Sin explicar",
+        },
+        balanceHelp:
+          "Sin explicar = extracto − libro + en tránsito − partidas. En tránsito es lo que el libro ya tiene y el extracto todavía no.",
+        next: {
+          zero: "Todo está explicado: ya se puede cerrar.",
+          more: (amount: string) =>
+            `En el extracto hay ${amount} más de lo explicado. Marca las entradas que aparecen en él, o anota el dinero que entró y nadie registró. Comprueba también el saldo escrito.`,
+          less: (amount: string) =>
+            `En el extracto hay ${amount} menos de lo explicado. Marca las salidas que aparecen en él, o anota la comisión o la salida que nadie registró. Comprueba también el saldo escrito.`,
+        },
+        openedBy: "Quién la empezó",
+        closedBy: "Quién la cerró",
+        closedHelp: "Está cerrada: sus cifras son las que tenía al cerrarse.",
+        discardedHelp: "Se descartó: no cuenta, y el banco puede empezar otra.",
+        statement: {
+          edit: "Corregir fecha o saldo",
+          title: "Corregir el extracto",
+          description: "Los movimientos marcados y las partidas se conservan.",
+          submit: "Guardar",
+          conflict:
+            "No se guardó. Otra persona cambió la conciliación, ya hay un extracto posterior conciliado, o un movimiento marcado es posterior a esa fecha. La pantalla ya muestra lo último.",
+          saved: "Se corrigió el extracto.",
+        },
+        movements: {
+          title: "Movimientos del banco",
+          help: "Compara cada movimiento con el extracto y marca los que aparecen. Lo elegido se conserva al cambiar de página, y no se guarda hasta que pulses el botón.",
+          viewLabel: "Movimientos que se muestran",
+          views: {
+            in_transit: (count: number) => `No aparecen todavía (${count})`,
+            marked: (count: number) => `Aparecen en el extracto (${count})`,
+          },
+          caption: {
+            in_transit: "Movimientos que no aparecen todavía en el extracto",
+            marked: "Movimientos que aparecen en el extracto",
+          },
+          empty: {
+            in_transit: "No queda ningún movimiento por comparar",
+            marked: "Todavía no se marcó ningún movimiento",
+          },
+          choose: "Elegir",
+          chooseOne: (number: string, date: string, amount: string) =>
+            `${number}, ${date}, ${amount}`,
+          choosePage: "Elegir los de esta página",
+          clear: "Quitar la selección",
+          chosen: (count: number, amount: string) =>
+            count === 1 ? `1 elegido, suma ${amount}` : `${count} elegidos, suman ${amount}`,
+          none: "Ninguno elegido",
+          full: "Se guardan hasta 100 a la vez. Guarda estos y sigue con los demás.",
+          submit: {
+            in_transit: (count: number) =>
+              count === 0 ? "Marcar como que aparecen" : `Marcar ${count} como que aparecen`,
+            marked: (count: number) =>
+              count === 0 ? "Quitar la marca" : `Quitar la marca a ${count}`,
+          },
+          done: {
+            in_transit: (count: number) =>
+              count === 1 ? "Se marcó 1 movimiento." : `Se marcaron ${count} movimientos.`,
+            marked: (count: number) =>
+              count === 1
+                ? "Se quitó la marca a 1 movimiento."
+                : `Se quitó la marca a ${count} movimientos.`,
+          },
+        },
+        items: {
+          title: "Partidas del extracto sin registrar",
+          help: "Anota aquí lo que aparece en el extracto y nadie registró, como una comisión o dinero sin cobro. Son solo notas: no generan ningún asiento. Quien deba registrarlo tendrá que hacerlo aparte.",
+          empty: "No hay ninguna partida anotada.",
+          add: "Anotar una partida",
+          full: "Ya hay 50 partidas, que es el máximo.",
+          enters: (amount: string) => `Entró ${amount}`,
+          leaves: (amount: string) => `Salió ${amount}`,
+          remove: "Quitar",
+          removeOne: (amount: string, reason: string) => `Quitar: ${amount}, ${reason}`,
+          removeTitle: "Quitar la partida",
+          removeDescription: (amount: string, reason: string) =>
+            `${amount}: «${reason}». Ese importe volverá a quedar sin explicar.`,
+          removed: "Se quitó la partida.",
+          added: "Se anotó la partida.",
+          dialogTitle: "Anotar una partida",
+          dialogDescription: "Es una nota para explicar la diferencia. No genera ningún asiento.",
+          direction: "Qué pasó en el banco",
+          directions: { out: "Salió dinero, como una comisión", in: "Entró dinero" },
+          amountHint: "Sin signo, con punto para los decimales.",
+          reason: "Motivo",
+          reasonHint: "Qué es, hasta 200 caracteres. No escribas números de tarjeta.",
+          reasonMissing: "Explica qué es.",
+          submit: "Anotar",
+        },
+        closure: {
+          title: "Cerrar o descartar",
+          close: "Cerrar la conciliación",
+          closeTitle: "Cerrar la conciliación",
+          closeDescription: (date: string) =>
+            `El banco quedará conciliado hasta el ${date} y no se podrá cambiar nada. Para volver a abrirla hará falta la aprobación de otra persona.`,
+          closed: "Se cerró la conciliación.",
+          notReconciled:
+            "No se cerró: todavía hay una diferencia sin explicar. La pantalla ya muestra lo último.",
+          discard: "Descartar",
+          discardTitle: "Descartar la conciliación",
+          discardDescription:
+            "Se pierden las marcas y las partidas anotadas, y no se puede recuperar. El libro no cambia y el banco podrá empezar otra.",
+          discarded: "Se descartó la conciliación.",
+        },
+        conflict:
+          "No se aplicó tu cambio: otra persona cambió la conciliación o un movimiento antes. La pantalla ya muestra lo último; revísalo y, si sigue haciendo falta, inténtalo otra vez.",
+        reopening: {
+          title: "Reapertura",
+          hint: "Si hay que corregir algo, pide la reapertura.",
+          notLast: (date: string) =>
+            `Solo se puede reabrir la última conciliación cerrada de este banco, que es la del ${date}.`,
+          otherOpen: "No se puede reabrir mientras este banco tenga otra abierta.",
+          ask: "Pedir la reapertura",
+          dialogTitle: (date: string) => `Pedir la reapertura de la conciliación hasta el ${date}`,
+          description:
+            "Sigue cerrada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+          submit: "Enviar solicitud",
+          reasonMissing: "Explica por qué hay que reabrirla.",
+          conflict:
+            "No se registró la solicitud: la conciliación cambió, ya tiene otra pedida o no es la última. La pantalla ya muestra lo último.",
+          requested: "Se pidió la reapertura. Otra persona debe aprobarla en Aprobaciones.",
+          pendingHelp: "Espera la decisión de otra persona. Mientras tanto sigue cerrada.",
+          rejectedHelp:
+            "Otra persona rechazó la reapertura. Si hace falta, se puede pedir de nuevo.",
+          approvedHelp: "Otra persona aprobó reabrirla.",
+        },
+      },
+      closings: {
+        title: "Cierres de caja",
+        subtitle:
+          "El efectivo contado al final de un día, comparado con lo que esperaba la contabilidad. Cada caja se cierra el día que haga falta.",
+        loading: "Cargando cierres…",
+        tableTitle: "Cierres registrados",
+        tableCaption: "Cierres de caja, del día más reciente al más antiguo",
+        emptyTitle: "Todavía no se ha cerrado ninguna caja",
+        emptyDescription: "Los cierres aparecerán aquí, también los que se reabran.",
+        statuses: { closed: "Cerrado", reopened: "Reabierto" },
+        pending: "Reapertura pedida",
+        columns: {
+          date: "Día",
+          box: "Caja",
+          status: "Estado",
+          counted: "Contado",
+          difference: "Diferencia",
+        },
+        differences: {
+          none: "Sin diferencia",
+          unexplained: "Por explicar",
+          pending: "Esperando decisión",
+          approved: "Aprobada",
+          rejected: "Rechazada",
+        },
+        left: (amount: string) => `Sobran ${amount}`,
+        lacks: (amount: string) => `Faltan ${amount}`,
+        close: "Cerrar una caja",
+        form: {
+          heading: "Cerrar una caja",
+          help: "Cuenta el efectivo que hay en la caja al final del día y escribe el total. Lo que esperaba la contabilidad se verá después de cerrar.",
+          choose: "Elige una caja",
+          date: "Día que se cierra",
+          dateHint: "Hoy o un día anterior.",
+          counted: "Efectivo contado",
+          countedHint:
+            "Usa punto para los decimales, por ejemplo 1500.50. Si la caja está vacía, escribe 0.",
+          lastClosed: (date: string) => `El último día cerrado de esta caja es el ${date}.`,
+          neverClosed: "Esta caja nunca se ha cerrado.",
+          before: "Antes de cerrar",
+          final:
+            "Este conteo queda guardado aunque no coincida con lo esperado. Para contar otra vez habrá que pedir la reapertura, y la decide otra persona.",
+          blocks: (date: string) =>
+            `Después no se podrán registrar movimientos de esta caja con fecha ${date} ni anterior. Comprueba que ya estén registrados los cobros en efectivo y los depósitos de esos días.`,
+          blocksHint:
+            "Después no se podrán registrar movimientos de la caja con fecha de ese día ni anterior. Comprueba que ya estén registrados los cobros en efectivo y los depósitos de esos días.",
+          submit: "Cerrar la caja",
+          missing: {
+            box: "Elige la caja que contaste.",
+            counted: "Escribe cuánto efectivo contaste. Si la caja está vacía, escribe 0.",
+            date: "Indica un día válido.",
+            future: "No se puede cerrar un día que todavía no llega.",
+          },
+          dayClosed:
+            "La caja ya está cerrada ese día o uno posterior, y este conteo no se guardó. Para contar otra vez, pide la reapertura de ese cierre.",
+          conflict: "No se cerró la caja. Revisa la caja y el día, e inténtalo otra vez.",
+          check: {
+            hint: "Puede que la caja ya esté cerrada con este conteo. Compruébalo antes de descartar el intento.",
+            action: "Comprobar si se cerró",
+            pending: "Comprobando…",
+            missing:
+              "No consta cerrada con este conteo. Puedes reintentar el envío original: aunque llegue dos veces, se guarda una sola.",
+          },
+        },
+        detailFallback: "Detalle del cierre",
+        detailTitle: (date: string) => `Cierre de caja del ${date}`,
+        back: "Volver a los cierres",
+        loadingDetail: "Cargando cierre…",
+        missingTitle: "No encontramos este cierre",
+        missingDescription: "No existe o pertenece a otra sucursal.",
+        summary: "Resultado del conteo",
+        expected: "Esperado por la contabilidad",
+        closedBy: "Quién la contó",
+        reopenedHelp:
+          "Este cierre se reabrió y ya no cuenta como cerrado. El conteo se conserva; el día se cierra de nuevo con otro.",
+        difference: {
+          title: "Diferencia",
+          unexplained:
+            "Falta explicar la diferencia. Con tu motivo, otra persona decidirá si se registra el asiento que la ajusta.",
+          pending:
+            "Otra persona debe decidir si se registra el asiento de la diferencia. Mientras tanto no se ajusta nada.",
+          approved: "Otra persona aprobó la diferencia y se registró su asiento.",
+          rejected:
+            "Otra persona rechazó la explicación y no se registró ningún asiento. Se puede explicar de nuevo.",
+          reopened:
+            "El cierre se reabrió, así que esta diferencia ya no se puede explicar ni aprobar.",
+          notLast: "Ya hay un cierre posterior de esta caja, así que ya no se puede explicar aquí.",
+          explain: "Explicar la diferencia",
+          dialogTitle: "Explicar la diferencia",
+          description:
+            "No se registra ningún asiento hasta que otra persona lo apruebe. Quien lo explica no puede aprobarlo.",
+          submit: "Enviar explicación",
+          reasonMissing: "Explica a qué se debe la diferencia.",
+          conflict:
+            "No se envió la explicación: ya hay otra, o el cierre cambió. La pantalla ya muestra lo último.",
+          requested: "Se envió la explicación. Otra persona debe decidir en Aprobaciones.",
+          entry: "Asiento de la diferencia",
+        },
+        reopening: {
+          title: "Reapertura",
+          hint: "Si hay que contar otra vez o registrar algo con fecha de ese día, pide la reapertura. Este conteo no se borra.",
+          notLast: (date: string) =>
+            `Solo se puede reabrir el último día cerrado de la caja, que es el ${date}.`,
+          ask: "Pedir la reapertura",
+          dialogTitle: (date: string) => `Pedir la reapertura del ${date}`,
+          description:
+            "La caja sigue cerrada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+          submit: "Enviar solicitud",
+          reasonMissing: "Explica por qué hay que reabrir la caja.",
+          conflict:
+            "No se registró la solicitud: el cierre cambió o ya tiene otra reapertura pedida. La pantalla ya muestra lo último.",
+          requested: "Se pidió la reapertura. Otra persona debe aprobarla en Aprobaciones.",
+          pendingHelp: "Espera la decisión de otra persona. Mientras tanto la caja sigue cerrada.",
+          rejectedHelp:
+            "Otra persona rechazó la reapertura y la caja sigue cerrada. Si hace falta, se puede pedir de nuevo.",
+        },
+      },
+    },
+    applications: {
+      title: { receipt: "Facturas pagadas con este cobro", invoice: "Cobros aplicados" },
+      caption: {
+        receipt: "Aplicaciones de este cobro, de la más reciente a la más antigua",
+        invoice: "Cobros aplicados a esta factura, del más reciente al más antiguo",
+      },
+      loading: "Cargando aplicaciones…",
+      empty: {
+        receipt: "Todavía no se aplicó a ninguna factura",
+        invoice: "Todavía no se le aplicó ningún cobro",
+      },
+      columns: {
+        receipt: "Cobro",
+        invoice: "Factura",
+        date: "Fecha",
+        by: "Quién lo aplicó",
+        amount: "Se aplicó",
+        applied: "Sigue aplicado",
+        left: { receipt: "Sin aplicar", invoice: "Pendiente" },
+      },
+      otherBranch: {
+        receipt: "Cobro de otra sucursal",
+        invoice: "Factura de otra sucursal",
+      },
+      otherBranchHelp:
+        "Ves el importe porque afecta a tu sucursal. El otro documento, y deshacer la aplicación, corresponden a una persona con acceso a las dos.",
+      causes: {
+        application_release: "Otra persona aprobó deshacer la aplicación.",
+        receipt_reversal: "Se reversó el cobro.",
+        credit_note:
+          "Una nota de crédito bajó lo que se debía por la factura, y el dinero que sobraba volvió a favor del cliente.",
+      },
+      released: (amount: string, date: string) => `Se retiraron ${amount} el ${date}.`,
+      releaseEntry: (number: string) => `Asiento ${number}`,
+      waiting: "Se pidió deshacerla: otra persona debe decidir.",
+      undo: "Deshacer",
+      undoOne: (document: string) => `Deshacer la aplicación: ${document}`,
+      undoTitle: (receipt: string, invoice: string) =>
+        `Pedir que se retire el cobro ${receipt} de la factura ${invoice}`,
+      undoDescription:
+        "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+      undoEffect: (amount: string) =>
+        `Si se aprueba, la factura volverá a deber ${amount} y ese dinero quedará a favor del cliente.`,
+      undoSubmit: "Enviar solicitud",
+      undoReason: "Explica por qué hay que deshacerla.",
+      undoConflict:
+        "No se registró la solicitud: la aplicación cambió o ya hay otra esperando decisión. La pantalla ya muestra lo último.",
+      undoRequested:
+        "Se pidió deshacer la aplicación. Otra persona debe aprobarla en Aprobaciones.",
+      apply: "Aplicar",
+      applyOne: (document: string) => `Aplicar: ${document}`,
+      candidates: {
+        receipt: "Aplicar a una factura",
+        invoice: "Aplicar un cobro",
+      },
+      candidatesHelp: {
+        receipt:
+          "Facturas de este cliente en la misma moneda que todavía deben algo. Nada se aplica hasta que lo confirmes.",
+        invoice:
+          "Cobros de este cliente en la misma moneda con dinero sin aplicar. Nada se aplica hasta que lo confirmes.",
+      },
+      noCandidates: {
+        receipt: "Este cliente no tiene facturas pendientes en esta moneda",
+        invoice: "Este cliente no tiene dinero sin aplicar en esta moneda",
+      },
+      waitsReversal: "No se puede aplicar: se pidió su reversión.",
+      dialog: {
+        title: (receipt: string, invoice: string) =>
+          `Aplicar el cobro ${receipt} a la factura ${invoice}`,
+        description:
+          "La factura pasa a deber menos y el cliente tiene menos dinero a favor. Para deshacerlo hará falta otra persona.",
+        now: "Ahora",
+        after: "Después",
+        receiptLeft: (number: string) => `Sin aplicar del cobro ${number}`,
+        invoiceLeft: (number: string) => `Pendiente de la factura ${number}`,
+        amount: "Importe que se aplica",
+        hint: (max: string) => `Hasta ${max}. Puede ser solo una parte.`,
+        useMax: (max: string) => `Usar ${max}`,
+        tooMuch: (max: string) => `No puede ser más de ${max}.`,
+        submit: "Aplicar",
+        conflict:
+          "No se aplicó: cambió lo que queda del cobro o de la factura. La pantalla ya muestra lo último.",
+        periodClosed:
+          "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
+      },
+      applied: (amount: string, receipt: string, invoice: string) =>
+        `Se aplicaron ${amount} del cobro ${receipt} a la factura ${invoice}.`,
+      balance: {
+        title: "Qué falta por cobrar",
+        loading: "Cargando el saldo de la factura…",
+        error: "No se pudo consultar lo que falta por cobrar",
+        total: "Total facturado",
+        credited: "Acreditado con notas",
+        applied: "Cobrado",
+        pending: "Pendiente",
+        settled: "No queda nada por cobrar de esta factura.",
+        freed: (amount: string) =>
+          `Una nota de crédito liberó ${amount} de lo ya cobrado: la factura pasó a valer menos, y ese dinero quedó a favor del cliente para aplicarlo a otra factura.`,
+        seeNote: (number: string) => `Ver la nota ${number}`,
+      },
+    },
+    receivable: {
+      nav: "Por cobrar",
+      title: "Por cobrar",
+      subtitle:
+        "Quién debe y desde cuándo. Los días se cuentan desde la fecha de cada factura, porque todavía no hay plazos de pago acordados.",
+      branchNotice:
+        "Ves solo las facturas de tu sucursal. Lo que el cliente deba en otras, o por facturas que juntan varias, no aparece aquí.",
+      asOf: (date: string) => `Situación al ${date}.`,
+      loading: "Cargando saldos…",
+      tableTitle: "Saldos por cliente",
+      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde cada factura",
+      emptyTitle: "Nadie debe nada",
+      emptyDescription: "Aparecerá aquí cada cliente con una factura pendiente.",
+      totalsTitle: "Total por moneda",
+      totalsCaption: "Suma de todos los clientes en cada moneda. Pesos y dólares no se suman.",
+      columns: {
+        customer: "Cliente",
+        currency: "Moneda",
+        days_0_30: "0 a 30 días",
+        days_31_60: "31 a 60 días",
+        days_61_90: "61 a 90 días",
+        days_over_90: "Más de 90 días",
+        total: "Total",
+      },
+    },
+    statement: {
+      title: "Estado de cuenta",
+      titleOf: (customer: string) => `Estado de cuenta de ${customer}`,
+      subtitle:
+        "Facturas, notas de crédito y cobros de un cliente en una moneda, con lo que debía después de cada uno.",
+      open: "Ver el estado de cuenta",
+      back: "Volver a «Por cobrar»",
+      branchNotice:
+        "Ves solo las facturas y los cobros de tu sucursal, así que este saldo puede no ser todo lo que debe el cliente. Un pago recibido en otra sucursal sí baja lo pendiente de sus facturas, pero no aparece como movimiento.",
+      loading: "Cargando estado de cuenta…",
+      noCustomer: "Elige un cliente",
+      noCustomerHelp: "Entra desde «Por cobrar», una factura o un cobro.",
+      missingTitle: "No encontramos este cliente",
+      missingDescription: "No existe o pertenece a otra sucursal.",
+      currencyLabel: "Moneda del estado de cuenta",
+      summary: "Resumen",
+      summaryHelp: "El resumen cuenta todas las fechas, aunque filtres los movimientos.",
+      invoiced: "Facturado",
+      credited: "Acreditado con notas",
+      received: "Cobrado, sin los reversados",
+      balance: "Saldo",
+      receivable: "Pendiente en facturas",
+      unapplied: "Cobrado sin aplicar",
+      inFavor: (amount: string) => `${amount} a favor del cliente`,
+      seeReceipts: "Ver sus cobros",
+      tableTitle: "Movimientos",
+      tableCaption: "Movimientos del cliente, del más reciente al más antiguo",
+      emptyTitle: "No hay movimientos en esta moneda",
+      columns: {
+        what: "Movimiento",
+        date: "Fecha",
+        amount: "Importe",
+        balance: "Saldo después",
+      },
+      types: {
+        invoice: (number: string) => `Factura ${number}`,
+        credit_note: (number: string) => `Nota de crédito ${number}`,
+        receipt: (number: string) => `Cobro ${number}`,
+        receipt_reversal: (number: string) => `Reversión de un cobro, ${number}`,
       },
     },
     exceptions: {

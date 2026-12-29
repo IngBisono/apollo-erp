@@ -1534,8 +1534,8 @@
       ]
     },
     {
-      "id": "composer:nesbot/carbon@3.15.2",
-      "distribution": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
+      "id": "composer:nesbot/carbon@3.17.0",
+      "distribution": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
       "declaredLicense": "(MIT)",
       "notices": [
         {
