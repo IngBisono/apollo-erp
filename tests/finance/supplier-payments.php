@@ -348,6 +348,15 @@ foreach (array_reverse($running) as $movement) {
     check(Cents::signed($movement['balance']) === $acc, 'Supplier running balance: '.json_encode($movement));
 }
 check(array_diff(['invoice', 'invoice_void', 'payment', 'payment_reversal'], array_column($running, 'type')) === [], 'Every movement type in supplier statement');
+$byMove = static fn (array $rows): array => array_reduce($rows, static fn (array $acc, array $row): array => [...$acc, $row['type'].':'.$row['id'] => $row], []);
+$guideMoves = $byMove($running);
+check($guideMoves['invoice:'.$bTwo['id']]['document'] === $bTwo['number']
+    && $guideMoves['invoice:'.$bOne['id']]['document'] === null
+    && $guideMoves['invoice_void:'.$bVoidInv['id']]['document'] === $bVoidInv['number']
+    && $guideMoves['payment:'.$pPart['id']]['document'] === 'Banco 13'
+    && $guideMoves['payment_reversal:'.$pPending['id']]['document'] === 'Banco 13', 'Statement movements carry document or null');
+$carrierMoves = $byMove($payablesSummary->statement(['supplier_id' => $carrier, 'currency' => 'DOP'], 1)['data']);
+check($carrierMoves['payment:'.$onHand['id']]['document'] === null, 'Cash payment carries null document in statement');
 $filteredStmt = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD', 'from' => '2031-12-01', 'to' => '2031-12-31'], 1);
 check(! in_array('invoice', array_column($filteredStmt['data'], 'type'), true)
     && $filteredStmt['summary'] === $stmt['summary'], 'Date filter selects movements, not summary');
