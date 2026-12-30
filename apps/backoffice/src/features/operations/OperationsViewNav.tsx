@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Bus, List, Users } from "lucide-react";
+import { AlertTriangle, Bus, HandCoins, List, Users } from "lucide-react";
+import type { Membership } from "../../api/identity-response";
+import { hasCapability } from "../../app/navigation";
 import { es } from "../../i18n/es";
 import {
   defaultFleetUrlSearch,
@@ -12,8 +14,10 @@ const copy = es.operations.views;
 
 export function OperationsViewNav({
   current,
+  membership,
 }: {
-  current: "board" | "drivers" | "vehicles" | "unplanned";
+  current: "board" | "drivers" | "vehicles" | "unplanned" | "costs";
+  membership: Membership;
 }) {
   return (
     <nav className="catalog-subnav" aria-label={copy.label}>
@@ -56,6 +60,16 @@ export function OperationsViewNav({
         <AlertTriangle aria-hidden="true" />
         <span>{copy.unplanned}</span>
       </Link>
+      {hasCapability(membership, "operations.costs") && (
+        <Link
+          to="/app/operaciones/costos"
+          aria-current={current === "costs" ? "page" : undefined}
+          className="catalog-subnav-link"
+        >
+          <HandCoins aria-hidden="true" />
+          <span>{copy.costs}</span>
+        </Link>
+      )}
     </nav>
   );
 }

@@ -47,6 +47,7 @@ export function SupplierRateEditor({
   membership,
   csrfToken,
   editingRate,
+  preset,
   directories,
   onSaved,
   onCancel,
@@ -59,6 +60,8 @@ export function SupplierRateEditor({
   membership: Membership;
   csrfToken: string;
   editingRate: SupplierRate | null;
+  /** What a new rate starts with when a service sent the user here. */
+  preset?: Partial<SupplierRateDraft>;
   directories: SupplierRateDirectories;
   onSaved: (rate: SupplierRate) => void;
   onCancel: () => void;
@@ -68,7 +71,7 @@ export function SupplierRateEditor({
   const directionHelpId = useId();
   const activeHelpId = useId();
   const { names, suppliers, origins, zones, excursions } = directories;
-  const defaults = supplierRateDraft(kind, editingRate);
+  const defaults = supplierRateDraft(kind, editingRate, preset);
 
   function retiredReferences(values: SupplierRateDraft): Record<string, string> {
     const message = saleCopy.inactiveReferenceOnActiveSaveError;

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, History, Pencil, Plus, Power } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, CalendarPlus, History, Pencil, Plus, Power } from "lucide-react";
 import { useRef, useState } from "react";
 import type { CatalogApi } from "../../api/catalog-api";
 import type { ExcursionsApi } from "../../api/excursions-api";
@@ -22,6 +23,7 @@ import { es } from "../../i18n/es";
 import { isRateOverlapError, isRevisionConflictError } from "../../lib/server-errors";
 import type { CatalogUrlSearch } from "../../lib/url-filters";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
+import { todayInSantoDomingo } from "../catalog/catalog-format";
 import {
   CatalogActivationConfirmDialog,
   CatalogUnsavedBlockerDialog,
@@ -40,6 +42,7 @@ import {
   formatSupplierAmount,
   formatSupplierCapacity,
   SUPPLIER_RATE_CURRENCIES,
+  type SupplierRateDraft,
   summarizeSupplierRateChange,
   supplierRateLabel,
 } from "./supplier-rate-model";
@@ -86,6 +89,24 @@ function rateFilters(search: CatalogUrlSearch, kind: SupplierRateKind): Supplier
         charge_unit: search.charge_unit,
         currency: SUPPLIER_RATE_CURRENCIES.find((item) => item === search.currency),
       };
+}
+
+/** The filters of the service that sent the user here, as the start of a rate that would cover it. */
+function presetFromService(search: CatalogUrlSearch): Partial<SupplierRateDraft> | undefined {
+  if (!search.return_service) return undefined;
+  const today = todayInSantoDomingo();
+  const chosen = (value: string) => (value === "all" ? "" : value);
+  return {
+    supplier_id: search.supplier_id ?? "",
+    origin_id: chosen(search.origin_id),
+    zone_id: chosen(search.zone_id),
+    mode: search.mode === "shared" ? "shared" : "private",
+    applies_both_directions: search.return_departure === 1,
+    excursion_id: search.excursion_id ?? "",
+    shift_id: search.shift_id ?? "",
+    // The rate has to be in force on the day of the service, which may be past.
+    starts_on: search.valid_on && search.valid_on < today ? search.valid_on : today,
+  };
 }
 
 /** Why a new validity would be refused after closing the current rate. */
@@ -475,6 +496,19 @@ export function SupplierRatesSection({
 
   return (
     <div className="catalog-section supplier-filters">
+      {search.return_service && hasCapability(membership, "operations.view") && (
+        <div className="status lab-notice">
+          <p>{copy.returnToService.notice}</p>
+          <Link
+            to="/app/operaciones/$serviceId"
+            params={{ serviceId: search.return_service }}
+            className="button-link"
+          >
+            <ArrowLeft aria-hidden="true" />
+            {copy.returnToService.action}
+          </Link>
+        </div>
+      )}
       <p className="help">{copy.notice}</p>
 
       <FilterBar
@@ -570,6 +604,7 @@ export function SupplierRatesSection({
           membership={membership}
           csrfToken={csrfToken}
           editingRate={editor.rate}
+          preset={presetFromService(search)}
           directories={directories}
           onSaved={(rate) => finish(editor.rate ? copy.updatedNotice : copy.createdNotice, rate)}
           onCancel={() => unsaved.requestLeaveConfirmation(closeEditor)}

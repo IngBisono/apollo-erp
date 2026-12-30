@@ -65,6 +65,7 @@ export type SupplierRateDraft = {
 export function supplierRateDraft(
   kind: SupplierRateKind,
   rate: SupplierRate | null,
+  preset: Partial<SupplierRateDraft> = {},
 ): SupplierRateDraft {
   const blank: SupplierRateDraft = {
     supplier_id: "",
@@ -87,7 +88,7 @@ export function supplierRateDraft(
     last_valid_on: "",
     active: true,
   };
-  if (!rate) return blank;
+  if (!rate) return { ...blank, ...preset };
   const shared = {
     ...blank,
     supplier_id: rate.supplier_id,
