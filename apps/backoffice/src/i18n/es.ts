@@ -4180,7 +4180,7 @@ export const es = {
       invalidDates: "La fecha inicial debe ser anterior o igual a la final.",
       invoiceDates: "Filtra por la fecha de la factura.",
       execution: "Ejecución",
-      completed: "Completados",
+      completed: "Completado",
       no_show: "No-show",
       pending: "Pendiente",
       in_progress: "En curso",
