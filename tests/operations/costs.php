@@ -224,7 +224,9 @@ DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->whe
     ->update(['planning_status' => 'assigned', 'assignment_kind' => 'supplier', 'supplier_id' => $first]);
 $old = $supplied->inPeriod(OPS_OPERATOR, null, '2032-01-26', '2032-01-26', $first);
 check(array_column($old, 'service_id') === [$legacy] && $old[0]['cost']['status'] === 'none' && $old[0]['cost']['revision'] === null
-    && ! in_array($legacy, array_column($supplied->inPeriod(OPS_OPERATOR, null, '2032-01-27', '2032-01-31', $first), 'service_id'), true), 'An earlier assignment appears on its date without a cost');
+    && array_column($costs->list('2032-01-26', '2032-01-26', $first, ServiceCost::OWED, 1)['data'], 'service_id') === [$legacy]
+    && ! in_array($legacy, array_column($supplied->inPeriod(OPS_OPERATOR, null, '2032-01-27', '2032-01-31', $first), 'service_id'), true)
+    && ! in_array($legacy, array_column($costs->list('2032-01-27', '2032-01-31', $first, ServiceCost::OWED, 1)['data'], 'service_id'), true), 'An earlier assignment appears on its date without a cost');
 foreach ([fn () => DB::table('apollo_operations_service_costs')->update(['amount' => 1]), fn () => DB::table('apollo_operations_service_costs')->delete()] as $rewrite) {
     try {
         $rewrite();

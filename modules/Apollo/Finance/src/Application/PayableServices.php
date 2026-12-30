@@ -35,13 +35,32 @@ final readonly class PayableServices
         if ($actor->branchId !== null && $branch !== null && $branch !== $actor->branchId) {
             throw new AccessDenied;
         }
-        $services = array_filter($this->services->inPeriod($actor->operatorId, $actor->branchId ?? $branch, $period->from->value, $period->to->value, $filters['supplier_id'] ?? null),
-            static fn (array $service): bool => SupplierInvoiceDraft::isPerformed($service)
-                && $service['execution_status'] === ($filters['execution_status'] ?? 'completed')
+        $services = $this->services->inPeriod($actor->operatorId, $actor->branchId ?? $branch, $period->from->value, $period->to->value, $filters['supplier_id'] ?? null);
+        $executionStatus = $filters['execution_status'] ?? 'completed';
+        $currency = $filters['currency'] ?? null;
+        $ids = [];
+        foreach ($services as $index => $service) {
+            if (! SupplierInvoiceDraft::isPerformed($service)
+                || $service['execution_status'] !== $executionStatus
                 // A pending rule may already have a currency, but it still needs Operations to agree a cost.
-                && (! isset($filters['currency']) || $service['cost']['status'] !== 'agreed' || $service['cost']['currency'] === $filters['currency']));
-        $invoiced = array_flip($this->invoices->invoiced($actor->operatorId, array_column($services, 'service_id')));
-        $result = self::page(array_values(array_filter($services, static fn (array $service): bool => ! isset($invoiced[$service['service_id']]))), $page);
+                || ($currency !== null && $service['cost']['status'] === 'agreed' && $service['cost']['currency'] !== $currency)) {
+                unset($services[$index]);
+            } else {
+                $ids[] = $service['service_id'];
+            }
+        }
+        $invoiced = $ids === [] ? [] : array_flip($this->invoices->invoiced($actor->operatorId, $ids));
+        unset($ids);
+        $pending = [];
+        foreach ($services as $index => $service) {
+            unset($services[$index]);
+            if (! isset($invoiced[$service['service_id']])) {
+                $pending[] = $service;
+            }
+        }
+        unset($services, $invoiced);
+        $result = self::page($pending, $page);
+        unset($pending);
         $names = $this->suppliers->supplierNames($actor->operatorId, array_values(array_unique(array_column($result['data'], 'supplier_id'))));
         $result['data'] = array_map(static fn (array $service): array => [
             ...array_intersect_key($service, array_flip(['service_id', 'type', 'reservation_id', 'reservation_code', 'branch_id', 'service_date', 'description', 'execution_status'])),
@@ -60,7 +79,8 @@ final readonly class PayableServices
         $lines = $this->invoices->linesBetween($actor->operatorId, $actor->branchId, $period, $supplierId);
         $current = $this->current($actor->operatorId, $actor->branchId, $lines);
         $exceptions = [];
-        foreach ($lines as $line) {
+        foreach ($lines as $index => $line) {
+            unset($lines[$index]);
             $service = $current[$line['service_id']] ?? null;
             $differences = self::differences($line, $service);
             if ($differences !== []) {
@@ -75,6 +95,7 @@ final readonly class PayableServices
                 ];
             }
         }
+        unset($lines, $current);
 
         return self::page($exceptions, $page);
     }
