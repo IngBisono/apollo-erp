@@ -2370,4 +2370,5 @@ check($operations->listServices('2032-01-31', ['indicator' => 'no_show'], 1)['da
 require __DIR__.'/costs.php';
 require __DIR__.'/cost-choice.php';
 require __DIR__.'/cost-list.php';
+require __DIR__.'/cost-list-volume.php';
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";
