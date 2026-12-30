@@ -18,8 +18,7 @@ use stdClass;
 
 final readonly class PostgresSupplierInvoiceStore implements SupplierInvoiceStore
 {
-    private const LINE = ['service_id', 'type', 'reservation_id', 'reservation_code', 'branch_id', 'service_date', 'description', 'no_show', 'cost_revision',
-        'committed_amount', 'base_amount', 'tax_treatment', 'tax_amount', 'total_amount'];
+    private const EXCEPTION_LINE = ['service_id', 'type', 'reservation_id', 'reservation_code', 'service_date', 'description', 'no_show', 'cost_revision', 'committed_amount'];
 
     /** A rejected approval ends the invoice; any other one is only a stage before its posting. */
     private const STATUS = <<<'SQL'
@@ -31,7 +30,16 @@ final readonly class PostgresSupplierInvoiceStore implements SupplierInvoiceStor
 
     public function invoiced(string $operator, array $serviceIds): array
     {
-        return $this->standing($operator)->whereRaw('line.service_id = ANY(?::uuid[])', ['{'.implode(',', $serviceIds).'}'])->pluck('line.service_id')->all();
+        if ($serviceIds === []) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($this->standing($operator)->whereRaw('line.service_id = ANY(?::uuid[])', ['{'.implode(',', $serviceIds).'}'])->select('line.service_id')->cursor() as $row) {
+            $ids[] = (string) $row->service_id;
+        }
+
+        return $ids;
     }
 
     public function save(string $operator, array $invoice, array $lines): void
@@ -97,17 +105,23 @@ final readonly class PostgresSupplierInvoiceStore implements SupplierInvoiceStor
     public function lines(string $operator, string $id): array
     {
         return $this->database->table('apollo_finance_supplier_invoice_lines')->where('operator_id', $operator)->where('invoice_id', $id)->orderBy('position')
-            ->get(self::LINE)->map(static fn (stdClass $row): array => (array) $row)->all();
+            ->get([...self::EXCEPTION_LINE, 'branch_id', 'base_amount', 'tax_treatment', 'tax_amount', 'total_amount'])
+            ->map(static fn (stdClass $row): array => (array) $row)->all();
     }
 
     public function linesBetween(string $operator, ?string $branchId, ServicePeriod $period, ?string $supplierId): array
     {
-        return $this->standing($operator)->whereBetween('line.service_date', [$period->from->value, $period->to->value])
+        $rows = [];
+        foreach ($this->standing($operator)->whereBetween('line.service_date', [$period->from->value, $period->to->value])
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('invoice.branch_id', $branchId))
             ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('invoice.supplier_id', $supplierId))
             ->orderBy('line.service_date')->orderBy('line.service_id')
-            ->get([...array_map(static fn (string $field): string => 'line.'.$field, self::LINE), 'invoice.id as invoice_id', 'invoice.number', 'invoice.supplier_id', 'invoice.supplier_name', 'invoice.currency'])
-            ->map(static fn (stdClass $row): array => (array) $row)->all();
+            ->select([...array_map(static fn (string $field): string => 'line.'.$field, self::EXCEPTION_LINE), 'invoice.id as invoice_id', 'invoice.number', 'invoice.supplier_id', 'invoice.supplier_name', 'invoice.currency'])
+            ->cursor() as $row) {
+            $rows[] = (array) $row;
+        }
+
+        return $rows;
     }
 
     /** Lines that keep their service: the ones of an invoice that was neither rejected nor voided. */

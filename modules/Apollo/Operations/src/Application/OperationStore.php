@@ -56,11 +56,34 @@ interface OperationStore
     public function unplanned(string $operator, ?string $branchId, ?string $status, int $page): array;
 
     /**
-     * Open services of a supplier, or of any, whose last cost is dated in the period or that have no dated cost yet.
+     * Open supplier services whose latest cost is dated in the period or that have no dated cost yet.
      *
-     * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
      */
-    public function suppliedBetween(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array;
+    public function supplierServicesInPeriod(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array;
+
+    /**
+     * Slim supplier-service projections for the requested identifiers, including withdrawn and supplier-less ones.
+     *
+     * @param  list<string>  $serviceIds
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    public function supplierServicesByIds(string $operator, ?string $branchId, array $serviceIds): array;
+
+    /**
+     * Open supplier services with a dated latest cost in the period matching the requested statuses, ordered by date and service.
+     *
+     * @param  list<string>  $statuses
+     * @return list<array<string, mixed>>
+     */
+    public function datedServiceCosts(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId, array $statuses, int $offset, int $limit): array;
+
+    /**
+     * Open supplier services that still have no dated cost row.
+     *
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    public function uncostedSupplierServices(string $operator, ?string $branchId, ?string $supplierId, bool $active): array;
 
     /**
      * @param  list<string>  $serviceIds

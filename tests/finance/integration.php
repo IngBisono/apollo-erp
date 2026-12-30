@@ -480,6 +480,7 @@ require __DIR__.'/treasury.php';
 require __DIR__.'/bank-reconciliations.php';
 require __DIR__.'/supplier-invoices.php';
 require __DIR__.'/supplier-payments.php';
+require __DIR__.'/supplier-volume.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');

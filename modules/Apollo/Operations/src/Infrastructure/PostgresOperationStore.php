@@ -10,6 +10,7 @@ use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Application\OperationStore;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
+use Apollo\Operations\Domain\ServiceCost;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
@@ -148,15 +149,88 @@ final readonly class PostgresOperationStore implements OperationStore
         ];
     }
 
-    public function suppliedBetween(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array
+    /**
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    public function supplierServicesInPeriod(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): array
     {
-        return $this->bundles($operator, $this->services($operator, $branchId)
-            ->where('m.closed', false)
-            ->whereNotNull('m.supplier_id')
-            ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('m.supplier_id', $supplierId))
-            ->whereRaw('COALESCE((SELECT cost.service_date FROM apollo_operations_service_costs AS cost
-                WHERE cost.operator_id = svc.operator_id AND cost.service_id = svc.id
-                ORDER BY cost.revision DESC LIMIT 1) BETWEEN ? AND ?, true)', [$from, $to]));
+        return $this->collectSupplierServices(
+            $operator,
+            $this->datedSupplierQuery($operator, $branchId, $from, $to, $supplierId)
+                ->unionAll($this->uncostedSupplierQuery($operator, $branchId, $supplierId)),
+        );
+    }
+
+    /**
+     * @param  list<string>  $serviceIds
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    public function supplierServicesByIds(string $operator, ?string $branchId, array $serviceIds): array
+    {
+        if ($serviceIds === []) {
+            return ['services' => [], 'undated' => []];
+        }
+
+        return $this->collectSupplierServices(
+            $operator,
+            $this->supplierQuery($operator, $branchId, null, false)
+                ->leftJoinSub(
+                    $this->database->table('apollo_operations_service_costs')
+                        ->where('operator_id', $operator)
+                        ->whereRaw('service_id = ANY (?::uuid[])', ['{'.implode(',', $serviceIds).'}'])
+                        ->selectRaw('DISTINCT ON (service_id) service_id, status, revision, service_date, rate_id, rate_revision, currency, amount, committed_at')
+                        ->orderBy('service_id')
+                        ->orderByDesc('revision'),
+                    'cost',
+                    'cost.service_id',
+                    '=',
+                    'svc.id'
+                )
+                ->whereRaw('svc.id = ANY (?::uuid[])', ['{'.implode(',', $serviceIds).'}'])
+                ->addSelect([
+                    'cost.status as cost_status',
+                    'cost.revision as cost_revision',
+                    'cost.service_date as cost_service_date',
+                    'cost.rate_id as cost_rate_id',
+                    'cost.rate_revision as cost_rate_revision',
+                    'cost.currency as cost_currency',
+                    'cost.amount as cost_amount',
+                ])
+                ->selectRaw('to_char(cost.committed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"+00:00"\') AS cost_committed_at'),
+        );
+    }
+
+    /**
+     * @param  list<string>  $statuses
+     * @return list<array<string, mixed>>
+     */
+    public function datedServiceCosts(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId, array $statuses, int $offset, int $limit): array
+    {
+        if ($statuses === []) {
+            return [];
+        }
+
+        return array_values($this->collectSupplierServices(
+            $operator,
+            $this->datedSupplierQuery($operator, $branchId, $from, $to, $supplierId)
+                ->whereIn('cost.status', $statuses)
+                ->orderBy('cost.service_date')
+                ->orderBy('cost.service_id')
+                ->offset($offset)
+                ->limit($limit),
+        )['services']);
+    }
+
+    /**
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    public function uncostedSupplierServices(string $operator, ?string $branchId, ?string $supplierId, bool $active): array
+    {
+        return $this->collectSupplierServices(
+            $operator,
+            $this->uncostedSupplierQuery($operator, $branchId, $supplierId)
+                ->whereRaw('?::boolean', [$active]),
+        );
     }
 
     public function byServiceIds(string $operator, ?string $branchId, array $serviceIds): array
@@ -426,5 +500,152 @@ final readonly class PostgresOperationStore implements OperationStore
     private function eventQuery(string $operator): Builder
     {
         return $this->database->table('apollo_operations_mission_events')->where('operator_id', $operator);
+    }
+
+    private function supplierQuery(string $operator, ?string $branchId, ?string $supplierId, bool $openOnly): Builder
+    {
+        return $this->database->table('apollo_operations_services as svc')
+            ->join('apollo_operations_mission_services as ms', static function ($join): void {
+                $join->on('ms.operator_id', '=', 'svc.operator_id')
+                    ->on('ms.service_id', '=', 'svc.id');
+            })
+            ->join('apollo_operations_missions as m', static function ($join): void {
+                $join->on('m.operator_id', '=', 'ms.operator_id')
+                    ->on('m.id', '=', 'ms.mission_id');
+            })
+            ->leftJoin('apollo_operations_regularizations as regularization', static function ($join): void {
+                $join->on('regularization.operator_id', '=', 'svc.operator_id')
+                    ->on('regularization.service_id', '=', 'svc.id');
+            })
+            ->leftJoin('apollo_operations_services as linked', static function ($join): void {
+                $join->on('linked.operator_id', '=', 'regularization.operator_id')
+                    ->on('linked.id', '=', 'regularization.linked_service_id');
+            })
+            ->where('svc.operator_id', $operator)
+            ->when($openOnly, static fn (Builder $query): Builder => $query->where('m.closed', false)->whereNotNull('m.supplier_id'))
+            ->when($branchId !== null, static fn (Builder $query): Builder => $query->whereRaw(self::BRANCH.' = ?', [$branchId]))
+            ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('m.supplier_id', $supplierId))
+            ->selectRaw('COALESCE(linked.route_id, svc.route_id) AS route_id,
+                COALESCE(linked.reservation_id, svc.reservation_id) AS reservation_id,
+                '.self::BRANCH.' AS branch_id')
+            ->addSelect([
+                'svc.id as service_id',
+                'svc.service_type',
+                'm.supplier_id',
+                'm.execution_status',
+                'm.closed',
+                'm.closed_scheduled_at',
+            ]);
+    }
+
+    private function datedSupplierQuery(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): Builder
+    {
+        return $this->supplierQuery($operator, $branchId, $supplierId, true)
+            ->join('apollo_operations_service_costs as cost', static function ($join): void {
+                $join->on('cost.operator_id', '=', 'svc.operator_id')
+                    ->on('cost.service_id', '=', 'svc.id');
+            })
+            ->where('cost.operator_id', $operator)
+            ->whereBetween('cost.service_date', [$from, $to])
+            ->when($supplierId !== null, static fn (Builder $query): Builder => $query->where('cost.supplier_id', $supplierId))
+            ->whereNotExists(static function (Builder $query): void {
+                $query->from('apollo_operations_service_costs as newer')
+                    ->whereColumn('newer.operator_id', 'cost.operator_id')
+                    ->whereColumn('newer.service_id', 'cost.service_id')
+                    ->whereColumn('newer.revision', '>', 'cost.revision');
+            })
+            ->addSelect([
+                'cost.status as cost_status',
+                'cost.revision as cost_revision',
+                'cost.service_date as cost_service_date',
+                'cost.rate_id as cost_rate_id',
+                'cost.rate_revision as cost_rate_revision',
+                'cost.currency as cost_currency',
+                'cost.amount as cost_amount',
+            ])
+            ->selectRaw('to_char(cost.committed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"+00:00"\') AS cost_committed_at');
+    }
+
+    private function uncostedSupplierQuery(string $operator, ?string $branchId, ?string $supplierId): Builder
+    {
+        return $this->supplierQuery($operator, $branchId, $supplierId, true)
+            ->whereNotExists(static function (Builder $query): void {
+                $query->from('apollo_operations_service_costs as cost')
+                    ->whereColumn('cost.operator_id', 'svc.operator_id')
+                    ->whereColumn('cost.service_id', 'svc.id')
+                    ->whereNotNull('cost.service_date');
+            })
+            ->selectRaw('NULL::varchar AS cost_status, NULL::integer AS cost_revision, NULL::date AS cost_service_date,
+                NULL::uuid AS cost_rate_id, NULL::integer AS cost_rate_revision, NULL::varchar AS cost_currency,
+                NULL::numeric AS cost_amount, NULL::text AS cost_committed_at');
+    }
+
+    /**
+     * @return array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}
+     */
+    private function collectSupplierServices(string $operator, Builder $query): array
+    {
+        $services = [];
+        $undated = [];
+        foreach ($query->cursor() as $row) {
+            $serviceId = (string) $row->service_id;
+            $supplierId = $row->closed ? null : ($row->supplier_id === null ? null : (string) $row->supplier_id);
+            $index = count($services);
+            $services[] = [
+                'service_id'       => $serviceId,
+                'type'             => (string) $row->service_type,
+                'reservation_id'   => $row->reservation_id === null ? null : (string) $row->reservation_id,
+                'route_id'         => $row->route_id === null ? null : (string) $row->route_id,
+                'branch_id'        => $row->branch_id === null ? null : (string) $row->branch_id,
+                'supplier_id'      => $supplierId,
+                'service_date'     => $row->cost_service_date === null ? null : (string) $row->cost_service_date,
+                'execution_status' => (string) $row->execution_status,
+                'withdrawn'        => (bool) $row->closed,
+                'cost'             => $supplierId === null ? null : [
+                    'status'        => $row->cost_status === null ? ServiceCost::NONE : (string) $row->cost_status,
+                    'revision'      => $row->cost_revision === null ? null : (int) $row->cost_revision,
+                    'rate_id'       => $row->cost_rate_id === null ? null : (string) $row->cost_rate_id,
+                    'rate_revision' => $row->cost_rate_revision === null ? null : (int) $row->cost_rate_revision,
+                    'currency'      => $row->cost_currency === null ? null : (string) $row->cost_currency,
+                    'amount'        => $row->cost_amount === null ? null : (string) $row->cost_amount,
+                    'committed_at'  => $row->cost_committed_at === null ? null : (string) $row->cost_committed_at,
+                ],
+            ];
+            if ($row->cost_service_date === null) {
+                $undated[$index] = [
+                    'service' => [
+                        'id'             => $serviceId,
+                        'service_type'   => (string) $row->service_type,
+                        'route_id'       => $row->route_id === null ? null : (string) $row->route_id,
+                        'reservation_id' => $row->reservation_id === null ? null : (string) $row->reservation_id,
+                        'unplanned'      => null,
+                    ],
+                    'mission' => [
+                        'closed_scheduled_at' => $row->closed_scheduled_at === null ? null : (string) $row->closed_scheduled_at,
+                    ],
+                ];
+            }
+        }
+
+        $unplannedIds = [];
+        foreach ($undated as $meta) {
+            if ($meta['service']['route_id'] === null && $meta['service']['service_type'] !== 'excursion') {
+                $unplannedIds[] = $meta['service']['id'];
+            }
+        }
+        if ($unplannedIds !== []) {
+            $unplanned = [];
+            foreach ($this->database->table('apollo_operations_unplanned_services')
+                ->where('operator_id', $operator)
+                ->whereRaw('service_id = ANY (?::uuid[])', ['{'.implode(',', array_values(array_unique($unplannedIds))).'}'])
+                ->get() as $item) {
+                $unplanned[(string) $item->service_id] = (array) $item;
+            }
+            foreach ($undated as $index => $meta) {
+                $undated[$index]['service']['unplanned'] = $unplanned[$meta['service']['id']] ?? null;
+            }
+        }
+
+        return ['services' => $services, 'undated' => $undated];
     }
 }
