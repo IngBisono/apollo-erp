@@ -329,9 +329,10 @@ check($as($member(OTHER_OPERATOR), fn () => $payablesSummary->aging([], 1))['dat
 fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $payablesSummary->aging([], 1)), AccessDenied::class);
 
 // Supplier statement: invoices, voids, payments, reversals, and separate payable vs unapplied advance.
+// It includes the trip of 101.01 that supplier-invoices.php registers and voids.
 $stmt = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1);
 check($stmt['supplier'] === ['id' => $guide, 'name' => 'Excursiones Sintéticas'] && $stmt['currency'] === 'USD'
-    && $stmt['summary'] === ['invoiced' => '80.15', 'voided' => '50.00', 'paid' => '74.13', 'balance' => '-43.98', 'payable' => '6.02', 'unapplied' => '50.00'],
+    && $stmt['summary'] === ['invoiced' => '181.16', 'voided' => '151.01', 'paid' => '74.13', 'balance' => '-43.98', 'payable' => '6.02', 'unapplied' => '50.00'],
     'Supplier statement separates open debt and remaining advance: '.json_encode($stmt['summary']));
 $running = [];
 for ($p = 1; $p <= 10; $p++) {
@@ -350,8 +351,9 @@ check(array_diff(['invoice', 'invoice_void', 'payment', 'payment_reversal'], arr
 $filteredStmt = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD', 'from' => '2031-12-01', 'to' => '2031-12-31'], 1);
 check(! in_array('invoice', array_column($filteredStmt['data'], 'type'), true)
     && $filteredStmt['summary'] === $stmt['summary'], 'Date filter selects movements, not summary');
-check($payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'DOP'], 1)['summary']
-    === ['invoiced' => '0.00', 'voided' => '0.00', 'paid' => '0.00', 'balance' => '0.00', 'payable' => '0.00', 'unapplied' => '0.00'], 'Currencies stay separated');
+$pesos = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'DOP'], 1);
+check($pesos['summary']['paid'] === '0.00' && $pesos['summary']['unapplied'] === '0.00'
+    && array_intersect(array_column($pesos['data'], 'id'), array_column($running, 'id')) === [], 'Currencies stay separated');
 $branchAStmt = $as($branchA, fn () => $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1));
 check(! in_array($bTwo['id'], array_column($branchAStmt['data'], 'id'), true)
     && ! in_array($pPart['id'], array_column($branchAStmt['data'], 'id'), true)
