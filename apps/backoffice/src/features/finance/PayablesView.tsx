@@ -187,11 +187,19 @@ export function PayablesView({
 
 /** An invoice void goes to its invoice; a payment reversal goes to its payment. */
 function SupplierMovementLink({ movement }: { movement: FinanceSupplierStatementMovement }) {
-  const label = statement.types[movement.type](movement.number);
-  if (movement.type === "invoice" || movement.type === "invoice_void") {
-    return <InvoiceLink id={movement.id}>{label}</InvoiceLink>;
-  }
-  return <PaymentLink id={movement.id}>{label}</PaymentLink>;
+  const label = statement.types[movement.type](movement.document);
+  const link =
+    movement.type === "invoice" || movement.type === "invoice_void" ? (
+      <InvoiceLink id={movement.id}>{label}</InvoiceLink>
+    ) : (
+      <PaymentLink id={movement.id}>{label}</PaymentLink>
+    );
+  return (
+    <div className="place-name-cell">
+      {link}
+      <span className="help">{movement.number}</span>
+    </div>
+  );
 }
 
 /** What is owed to one supplier in one currency and how it came to that. */

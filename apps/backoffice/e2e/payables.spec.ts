@@ -39,19 +39,19 @@ test("payables aging and supplier statement pass axe, keyboard, dark theme, and 
   await expect(
     page.getByRole("heading", { level: 1, name: `Estado de cuenta de ${eastSupplier.name}` }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Anulación de factura, COM/2026/0039" }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Reverso de un pago, BCO/2026/0502" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Anulación de factura, TR-VOID" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Reverso de un pago, TRF-500" })).toBeVisible();
+  await expect(page.getByText("COM/2026/0031")).toBeVisible();
   await inspect(page, "estado-cuenta-proveedor", false, WIDTHS);
 
   await page.getByRole("button", { name: "Dólares" }).press("Enter");
   await expect(
     page.getByRole("region", { name: "Resumen" }).getByText("150.00 USD a favor de la empresa"),
   ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Factura sin número" })).toBeVisible();
   await inspect(page, "estado-cuenta-proveedor-favor", false, WIDTHS);
 
-  await page.getByRole("link", { name: "Pago BCO/2026/0401" }).press("Enter");
+  await page.getByRole("link", { name: "Pago en efectivo" }).press("Enter");
   await expect(
     page.getByRole("heading", { level: 1, name: /Pago a Traslados del Este/ }),
   ).toBeVisible();
@@ -88,6 +88,7 @@ test("single-branch user sees branch notices and reservations user is denied wit
           type: "invoice",
           id: openInvoice1.invoice_id,
           number: "COM/2026/0031",
+          document: openInvoice1.number,
           date: "2026-12-25",
           amount: "1500.00",
           balance: "1500.00",

@@ -120,13 +120,19 @@ describe("supplier statement", () => {
     expect(textOf(summary)).toContain(`${statement.payable}RD$ 1,800.00`);
     expect(textOf(summary)).toContain(`${statement.unapplied}RD$ 200.00`);
 
-    expect(await row(/^Anulación de factura, COM\/2026\/0039/)).toBeTruthy();
-    expect(await row(/^Reverso de un pago, BCO\/2026\/0502/)).toBeTruthy();
-    const invoiceLink = screen.getByRole("link", { name: "Factura COM/2026/0031" });
+    expect(await row(/^Anulación de factura, TR-VOID/)).toBeTruthy();
+    expect(await row(/^Reverso de un pago, TRF-500/)).toBeTruthy();
+    const invoiceRow = await row(/^Factura TR-301/);
+    expect(invoiceRow.querySelectorAll(".help")).toHaveLength(1);
+    expect(invoiceRow.querySelector(".help")?.textContent).toBe("COM/2026/0031");
+    const invoiceLink = within(invoiceRow).getByRole("link", { name: "Factura TR-301" });
     expect(invoiceLink.getAttribute("href")).toBe(
       `/app/finanzas/proveedores/facturas/${openInvoice1.invoice_id}`,
     );
-    const paymentLink = screen.getByRole("link", { name: "Pago BCO/2026/0501" });
+    const paymentRow = await row(/^Pago TRF-501/);
+    expect(paymentRow.querySelectorAll(".help")).toHaveLength(1);
+    expect(paymentRow.querySelector(".help")?.textContent).toBe("BCO/2026/0501");
+    const paymentLink = within(paymentRow).getByRole("link", { name: "Pago TRF-501" });
     expect(paymentLink.getAttribute("href")).toBe(
       `/app/finanzas/proveedores/pagos/${postedPaymentId}`,
     );
@@ -142,8 +148,8 @@ describe("supplier statement", () => {
     await waitFor(() => {
       expect(router.state.location.search).toMatchObject({ from: "2026-12-22" });
     });
-    expect(screen.queryByRole("link", { name: "Factura COM/2026/0031" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Pago BCO/2026/0501" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Factura TR-301" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Pago TRF-501" })).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: "Dólares" }));
     await waitFor(() => {
@@ -152,9 +158,11 @@ describe("supplier statement", () => {
     expect(textOf(await region(statement.summary))).toContain(
       `${statement.balance}150.00 USD a favor de la empresa`,
     );
-    expect(textOf(await row(/^Pago BCO\/2026\/0401/))).toContain(
-      "150.00 USD a favor de la empresa",
-    );
+    const cashRow = await row(/^Pago en efectivo/);
+    expect(cashRow.querySelector(".help")?.textContent).toBe("BCO/2026/0401");
+    expect(textOf(cashRow)).toContain("150.00 USD a favor de la empresa");
+    const noDocRow = await row(/^Factura sin número/);
+    expect(noDocRow.querySelector(".help")?.textContent).toBe("COM/2026/0034");
     expect(textOf(document.body)).not.toContain("-150.00 USD a favor");
   });
 
@@ -200,6 +208,7 @@ describe("supplier statement", () => {
           type: "invoice" as const,
           id: openInvoice1.invoice_id,
           number: "COM/2026/0031",
+          document: openInvoice1.number,
           date: TODAY,
           amount: "1500.00",
           balance: "1500.00",

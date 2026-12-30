@@ -154,15 +154,14 @@ export function useSupplierOptions(
     enabled,
     queryFn: ({ signal }) => loadSuppliersDirectory(partiesApi, membership, signal),
   });
-  const suppliers = (data?.suppliers ?? []).map((supplier) => ({
-    value: supplier.id,
-    label: supplier.name ?? copy.unknown,
-  }));
-  const known = !selected || suppliers.some((supplier) => supplier.value === selected);
+  const names = new Map(data?.suppliers.map((item) => [item.id, item.name ?? copy.unknown]));
+  const options = Array.from(names, ([value, label]) => ({ value, label }));
+  if (selected && !names.has(selected)) {
+    options.unshift({ value: selected, label: selectedName ?? copy.selected });
+  }
   return {
-    options: known
-      ? suppliers
-      : [{ value: selected, label: selectedName ?? copy.selected }, ...suppliers],
+    options,
+    names,
     notice: (isError || data?.truncated) && <p role="alert">{copy.directoryError}</p>,
   };
 }

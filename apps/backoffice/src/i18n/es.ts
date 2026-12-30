@@ -4553,10 +4553,14 @@ export const es = {
           balance: "Saldo después",
         },
         types: {
-          invoice: (number: string) => `Factura ${number}`,
-          invoice_void: (number: string) => `Anulación de factura, ${number}`,
-          payment: (number: string) => `Pago ${number}`,
-          payment_reversal: (number: string) => `Reverso de un pago, ${number}`,
+          invoice: (document: string | null) =>
+            document ? `Factura ${document}` : "Factura sin número",
+          invoice_void: (document: string | null) =>
+            document ? `Anulación de factura, ${document}` : "Anulación de factura sin número",
+          payment: (document: string | null) =>
+            document ? `Pago ${document}` : "Pago en efectivo",
+          payment_reversal: (document: string | null) =>
+            document ? `Reverso de un pago, ${document}` : "Reverso de pago en efectivo",
         },
       },
     },
