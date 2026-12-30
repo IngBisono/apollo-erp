@@ -144,6 +144,14 @@ final readonly class CatalogController
         if (isset($input['zone_assignment'])) {
             $input['zone_assignment'] = (array) $input['zone_assignment'];
         }
+        // Unexpected stdClass values cause Laravel Validator rules to fail with TypeError instead of 422.
+        $hasObject = false;
+        array_walk_recursive($input, static function (mixed $value) use (&$hasObject): void {
+            $hasObject = $hasObject || is_object($value);
+        });
+        if ($hasObject) {
+            throw ValidationException::withMessages(['form' => 'Formato de comando no válido.']);
+        }
         $this->requireKnownFields($input, $rules);
 
         return Validator::make($input, $rules)->validate();
