@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "aea5c2f290d5a11ee5d5d15f0838454b7e15b267f8de9ef09bebcec4219dd513"
+        "value": "15150f5dd5f341e4a6c1993b456bd1c69bb2507c878dfcbd4deb540dc4c31120"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -35,7 +35,7 @@
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "a027c1b8a3ead48979ba2d5a921955ecefbe159b9fc9f006feef21306ac71585"
+        "value": "014ce8d3a2d263f0f644f0cf8db76c9bb2231b14ce58363fdf14f35344e90f60"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "01ff557eacb85618f0ed672ff7d38caed34705335b9fd93bbbc7d58280edac19"
+        "value": "3ff3271addb6160a49eb996617b1e6ed833b6564dd0a622f5f2b5d9d22f8c249"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -14624,8 +14624,8 @@
     {
       "type": "library",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.1.0",
-      "bom-ref": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "version": "1.1.14",
+      "bom-ref": "npm:@isaacs/nonrecursive-glob-match@1.1.14",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -14634,7 +14634,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz"
+          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.14.tgz"
         }
       ],
       "properties": [
@@ -14660,7 +14660,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
+          "value": "sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q=="
         }
       ]
     },
@@ -24089,8 +24089,8 @@
     {
       "type": "library",
       "name": "brace-expansion",
-      "version": "5.1.0",
-      "bom-ref": "npm:brace-expansion@5.1.0",
+      "version": "5.1.6",
+      "bom-ref": "npm:brace-expansion@5.1.6",
       "licenses": [
         {
           "expression": "MIT"
@@ -24099,7 +24099,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz"
+          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz"
         }
       ],
       "properties": [
@@ -24125,7 +24125,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg=="
+          "value": "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="
         }
       ]
     },
@@ -30671,8 +30671,8 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.10",
-      "bom-ref": "npm:minimatch@11.0.10",
+      "version": "11.0.25",
+      "bom-ref": "npm:minimatch@11.0.25",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -30681,7 +30681,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz"
         }
       ],
       "properties": [
@@ -30707,7 +30707,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw=="
+          "value": "sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA=="
         }
       ]
     },
