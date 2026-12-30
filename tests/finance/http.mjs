@@ -813,7 +813,7 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   await warning(false);
   assert.equal((await finance(`${path}/${advance.id}`)).data.status, 'rejected');
   assert.equal((await finance(path, 'POST', cmd(payment), 409)).error.code, 'supplier_invoice_registered_by_payer');
-  for (const fields of [{ amount: 1 }, { method: 'card' }, { reference: undefined }, { reference: '4111 1111 1111 1111' },
+  for (const fields of [{ amount: 1 }, { method: 'card' }, { reference: undefined }, { reference: {} }, { reference: '4111 1111 1111 1111' },
     { allocations: undefined }, { allocations: {} }, { allocations: [allocation, allocation] }, { allocations: [{ ...allocation, amount: '1.01' }] },
     { allocations: [{ ...allocation, rate: '61' }] }, { approval_id: randomUUID() }]) {
     await administrator(path, 'POST', cmd({ ...payment, ...fields }), 422);
