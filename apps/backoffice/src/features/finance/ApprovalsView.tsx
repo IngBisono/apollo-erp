@@ -84,21 +84,31 @@ export function ApprovalsView({
         </div>
       );
     }
-    if (request.kind !== CREDIT_NOTE) {
+    const supplier =
+      request.kind === "supplier_invoice" || request.kind === "supplier_invoice_void";
+    if (!supplier && request.kind !== CREDIT_NOTE) {
       return decision.controls({ ...request, what: describeApproval(request) });
     }
-    // A credit note is only decided with all of it in sight.
+    // Only decide these requests after seeing the complete document.
     const pending = request.status === "pending";
     const waiting = pending && decision.waiting(request);
-    const label = pending && !waiting ? copy.reviewNote : copy.seeNote;
+    const label = supplier
+      ? pending && !waiting
+        ? es.finance.suppliers.reviewRequest
+        : es.finance.suppliers.see
+      : pending && !waiting
+        ? copy.reviewNote
+        : copy.seeNote;
+    const source = supplier
+      ? linkOptions({
+          to: "/app/finanzas/proveedores/facturas/$invoiceId",
+          params: { invoiceId: request.subject_id },
+        })
+      : linkOptions({ to: "/app/finanzas/notas/$noteId", params: { noteId: request.subject_id } });
     return (
       <div className="catalog-row-actions">
         {waiting && <span className="help">{waiting}</span>}
-        <Link
-          to="/app/finanzas/notas/$noteId"
-          params={{ noteId: request.subject_id }}
-          aria-label={`${label}: ${request.subject}`}
-        >
+        <Link {...source} aria-label={`${label}: ${request.subject}`}>
           {label}
         </Link>
       </div>
