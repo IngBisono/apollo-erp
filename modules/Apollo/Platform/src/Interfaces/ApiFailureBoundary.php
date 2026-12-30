@@ -48,6 +48,7 @@ final class ApiFailureBoundary
         'invoice_number_repeated' => 'Ese proveedor ya tiene registrada una factura con ese número.',
         'service_invoiced'        => 'Uno de los servicios ya está en otra factura del proveedor.',
         'service_changed'         => 'Uno de los servicios cambió desde que se consultó. Actualiza la lista.',
+        'supplier_invoice_registered_by_payer' => 'Otra persona debe registrar el pago de las facturas que registraste.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',

@@ -196,6 +196,14 @@ final class FinanceServiceProvider extends ServiceProvider
                 ->middleware('throttle:apollo-business-write');
             Route::post('/bank-reconciliations/{id}/reopening', [BankReconciliationController::class, 'requestReopening'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
+            Route::get('/supplier-payments', [SupplierPaymentController::class, 'index']);
+            Route::post('/supplier-payments', [SupplierPaymentController::class, 'register'])->middleware('throttle:apollo-business-write');
+            Route::get('/supplier-payments/pending-cash', [SupplierPaymentController::class, 'pendingCash']);
+            Route::get('/supplier-payments/{id}', [SupplierPaymentController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/supplier-payments/{id}/reversal', [SupplierPaymentController::class, 'requestReversal'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/approvals/{id}/supplier-applications', [SupplierPaymentController::class, 'affected'])->where('id', FinanceText::UUID);
+
             Route::get('/payable-services', [SupplierInvoiceController::class, 'pending']);
             Route::get('/supplier-invoices', [SupplierInvoiceController::class, 'index']);
             Route::post('/supplier-invoices', [SupplierInvoiceController::class, 'register'])->middleware('throttle:apollo-business-write');
