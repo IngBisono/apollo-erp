@@ -37,7 +37,8 @@ trait HandlesFinanceRequests
             throw new InvalidArgumentException('A JSON command is required.');
         }
         $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
-        if (! $body instanceof stdClass) {
+        // No command has object fields, and the validator cannot measure them.
+        if (! $body instanceof stdClass || array_filter((array) $body, is_object(...)) !== []) {
             throw new InvalidArgumentException('Invalid command body.');
         }
 

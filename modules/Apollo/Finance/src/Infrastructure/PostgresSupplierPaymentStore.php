@@ -64,10 +64,12 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
     public function find(string $operator, ?string $branch, string $id): ?array
     {
         $row = $this->payments($operator, $branch)->where('payment.id', $id)->selectRaw(<<<'SQL'
-            (SELECT jsonb_agg(jsonb_build_object('invoice_id', a.invoice_id, 'amount', a.amount::text,
+            (SELECT jsonb_agg(jsonb_build_object('invoice_id', a.invoice_id, 'invoice_number', i.number, 'invoice_date', i.invoice_date::text,
+                'invoice_total_amount', i.total_amount::text, 'amount', a.amount::text,
                 'settled_before', a.settled_before::text, 'entry_id', app.entry_id, 'release_entry_id', r.entry_id) ORDER BY a.invoice_id)
              FROM apollo_finance_supplier_allocations a
              LEFT JOIN apollo_finance_supplier_applications app USING (operator_id, payment_id, invoice_id)
+             JOIN apollo_finance_supplier_invoices i ON i.operator_id = a.operator_id AND i.id = a.invoice_id
              LEFT JOIN apollo_finance_supplier_releases r ON r.operator_id = a.operator_id AND r.application_id = app.id
              WHERE a.operator_id = payment.operator_id AND a.payment_id = payment.id) AS allocations
             SQL)->first();
@@ -120,8 +122,16 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
         return $this->database->table('apollo_finance_supplier_release_requests as q')
             ->join('apollo_finance_supplier_applications as a', static function ($join): void {
                 $join->on('a.operator_id', '=', 'q.operator_id')->on('a.id', '=', 'q.application_id');
-            })->where('q.operator_id', $operator)->where('q.approval_id', $approvalId)->orderBy('a.id')
-            ->get(['a.id', 'a.invoice_id', 'a.payment_id', 'a.amount', 'a.application_date', 'a.entry_id'])
+            })
+            ->join('apollo_finance_supplier_invoices as i', static function ($join): void {
+                $join->on('i.operator_id', '=', 'a.operator_id')->on('i.id', '=', 'a.invoice_id');
+            })
+            ->join('apollo_finance_supplier_payments as p', static function ($join): void {
+                $join->on('p.operator_id', '=', 'a.operator_id')->on('p.id', '=', 'a.payment_id');
+            })
+            ->where('q.operator_id', $operator)->where('q.approval_id', $approvalId)->orderBy('a.id')
+            ->get(['a.id', 'a.invoice_id', 'i.number as invoice_number', 'i.invoice_date', 'a.payment_id', 'p.payment_date', 'p.amount as payment_amount',
+                'a.amount', 'a.application_date', 'a.entry_id'])
             ->map(static fn (stdClass $row): array => (array) $row)->all();
     }
 

@@ -18,14 +18,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::unprepared(<<<'SQL'
-            LOCK TABLE apollo_finance_supplier_invoices, apollo_finance_supplier_payments IN ACCESS EXCLUSIVE MODE;
-            DO $$ BEGIN
-                IF EXISTS (SELECT 1 FROM apollo_finance_supplier_invoices) OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payments) THEN
-                    RAISE EXCEPTION 'Cannot roll back supplier balance indexes: supplier invoices or payments exist';
-                END IF;
-            END $$;
-            DROP INDEX apollo_finance_supplier_allocations_invoice, apollo_finance_supplier_invoices_supplier, apollo_finance_supplier_payments_supplier;
-            SQL);
+        DB::unprepared('DROP INDEX IF EXISTS apollo_finance_supplier_allocations_invoice, apollo_finance_supplier_invoices_supplier, apollo_finance_supplier_payments_supplier');
     }
 };
