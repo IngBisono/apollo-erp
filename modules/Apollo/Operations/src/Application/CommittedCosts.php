@@ -42,7 +42,7 @@ final readonly class CommittedCosts
 
         $entry = $supplierId === null || $basis === null
             ? ServiceCost::released()
-            : ServiceCost::entry($supplierId, $basis, $this->agreed($operator, $supplierId, $service['service_type'], $basis));
+            : ServiceCost::entry($supplierId, $basis, $this->agreed($operator, $supplierId, $service['service_type'], $basis), $last);
         if (! ServiceCost::repeats($last, $entry)) {
             $this->record($operator, $service, $mission, $last, $entry, $author);
         }

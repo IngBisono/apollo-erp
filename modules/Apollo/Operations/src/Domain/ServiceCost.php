@@ -75,15 +75,29 @@ final class ServiceCost
     /**
      * @param  array<string, mixed>  $basis
      * @param  array{status: string, rates: list<array<string, mixed>>}  $answer  Answer of the agreed rates.
+     * @param  array<string, mixed>|null  $last  When recalculating, keep the choice, never its old quote.
      * @return array<string, mixed>
      */
-    public static function entry(string $supplierId, array $basis, array $answer): array
+    public static function entry(string $supplierId, array $basis, array $answer, ?array $last = null): array
     {
-        $rate = $answer['status'] === self::AGREED ? $answer['rates'][0] : null;
+        $status = $answer['status'];
+        $rate = $status === self::AGREED ? $answer['rates'][0] : null;
+        $choice = [];
+        if (isset($last['choice_revision']) && $last['supplier_id'] === $supplierId) {
+            $rate = array_column($answer['rates'], null, 'id')[$last['rate_id']] ?? null;
+            if ($rate !== null) {
+                $status = self::AGREED;
+                $choice['choice_revision'] = $last['choice_revision'];
+            } elseif ($status === self::AGREED) {
+                // A single alternative is still a different rate. Leave it for somebody to choose.
+                $status = self::NONE;
+            }
+        }
         $total = $rate['quote']['total'] ?? null;
 
         return [
-            'status'        => $rate !== null && $total === null ? self::RULE_PENDING : $answer['status'],
+            ...$choice,
+            'status'        => $rate !== null && $total === null ? self::RULE_PENDING : $status,
             'supplier_id'   => $supplierId,
             'service_date'  => $basis['date'],
             'basis'         => $basis,
@@ -92,7 +106,7 @@ final class ServiceCost
             'currency'      => $rate['currency'] ?? null,
             'amount'        => $total,
             'lines'         => $rate['quote']['lines'] ?? [],
-            'candidates'    => $answer['status'] === self::AMBIGUOUS ? self::options($answer['rates']) : [],
+            'candidates'    => $status === self::AMBIGUOUS ? self::options($answer['rates']) : [],
 
             'quantity_source' => $rate['quantity_source'] ?? null,
         ];
