@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode, RefObject } from "react";
+import { type ReactNode, type RefObject, useMemo } from "react";
 import type {
   FinanceApi,
   FinanceApprovalRequest,
@@ -11,6 +11,7 @@ import type {
   FinanceSupplierPaymentItem,
 } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
+import { createPartiesApi, loadSuppliersDirectory } from "../../api/parties-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { DataTable } from "../../components/DataTable";
 import { StatePanel } from "../../components/StatePanel";
@@ -25,6 +26,7 @@ const links = {
   supplierInvoices: "/app/finanzas/proveedores/facturas",
   supplierChanges: "/app/finanzas/proveedores/cambios",
   supplierPayments: "/app/finanzas/proveedores/pagos",
+  payables: "/app/finanzas/proveedores/por-pagar",
 } as const;
 export type Section = keyof typeof links;
 export type SupplierProps = {
@@ -43,6 +45,7 @@ export function SupplierFrame({
   section: Section;
   children: ReactNode;
   title?: string;
+  subtitle?: string;
 }) {
   return (
     <FinancePageFrame {...frame} current="suppliers" membership={membership}>
@@ -128,6 +131,59 @@ export function InvoiceLink({ id, children }: { id: string; children: ReactNode 
 export function PaymentLink({ id, children }: { id: string; children: ReactNode }) {
   return (
     <Link to="/app/finanzas/proveedores/pagos/$paymentId" params={{ paymentId: id }}>
+      {children}
+    </Link>
+  );
+}
+
+/** Every supplier as options of a filter, with the selected one even when it could not be read. */
+export function useSupplierOptions(
+  membership: Membership,
+  selected: string | undefined,
+  { selectedName, enabled = true }: { selectedName?: string | null; enabled?: boolean } = {},
+) {
+  const partiesApi = useMemo(() => createPartiesApi(), []);
+  const { data, isError } = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "suppliers-directory"),
+    enabled,
+    queryFn: ({ signal }) => loadSuppliersDirectory(partiesApi, membership, signal),
+  });
+  const suppliers = (data?.suppliers ?? []).map((supplier) => ({
+    value: supplier.id,
+    label: supplier.name ?? copy.unknown,
+  }));
+  const known = !selected || suppliers.some((supplier) => supplier.value === selected);
+  return {
+    options: known
+      ? suppliers
+      : [{ value: selected, label: selectedName ?? copy.selected }, ...suppliers],
+    notice: (isError || data?.truncated) && <p role="alert">{copy.directoryError}</p>,
+  };
+}
+
+/** What is owed to one supplier in one currency, from any of its documents. */
+export function SupplierStatementLink({
+  supplierId,
+  currency,
+  children = copy.statement.open,
+}: {
+  supplierId: string;
+  currency: "DOP" | "USD";
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to="/app/finanzas/proveedores/por-pagar/estado"
+      search={{
+        status: "all",
+        from: "",
+        to: "",
+        journal: "",
+        page: 1,
+        supplier: supplierId,
+        currency,
+      }}
+    >
       {children}
     </Link>
   );

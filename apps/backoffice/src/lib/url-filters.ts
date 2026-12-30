@@ -834,6 +834,8 @@ export const FINANCE_STATUSES = {
   supplierInvoices: ["all", "pending", "registered", "rejected", "voided"],
   supplierChanges: ["all"],
   supplierPayments: ["all", "pending", "posted", "rejected", "reversed"],
+  payables: ["all"],
+  supplierStatement: ["all"],
   credits: ["all", "pending", "issued", "rejected"],
   receipts: ["all", "registered", "reversed"],
   receivable: ["all"],
@@ -887,6 +889,8 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     "supplierInvoices",
     "supplierChanges",
     "supplierPayments",
+    "payables",
+    "supplierStatement",
   ].includes(view);
   const text = (value: unknown, pattern: RegExp) =>
     (ofBoxes ||

@@ -27,6 +27,7 @@ import {
   paymentStatus,
   SupplierFrame,
   type SupplierProps,
+  SupplierStatementLink,
 } from "./supplier-shared";
 import { useDetailAction } from "./treasury-shared";
 
@@ -181,6 +182,9 @@ export function SupplierPaymentDetail({
         {payment.status === "pending" && <p>{copy.pendingNotice}</p>}
         {payment.status === "rejected" && <p>{copy.rejectedNotice}</p>}
         {payment.status === "reversed" && <p>{copy.reversedNotice}</p>}
+        <p>
+          <SupplierStatementLink supplierId={payment.supplier.id} currency={payment.currency} />
+        </p>
       </section>
 
       <PagedTable

@@ -13,7 +13,7 @@ import { SupplierChanges, SupplierInvoices } from "./SupplierInvoices";
 import { type Section, SupplierFrame, type SupplierProps } from "./supplier-shared";
 
 const { suppliers: copy, treasury, billing } = es.finance;
-type SupplierListSection = Exclude<Section, "supplierPayments">;
+type SupplierListSection = Exclude<Section, "supplierPayments" | "payables">;
 type Search<K extends SupplierListSection> = FinanceUrlSearch<K>;
 
 export function SupplierView<K extends SupplierListSection>({
