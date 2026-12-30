@@ -23,8 +23,8 @@ final readonly class SupplierPaymentController
         return $this->respond(function () use ($request): array {
             $input = $this->command($request, [
                 ...$this->treasuryRules(), 'supplier_id' => $this->idRules(), 'method' => ['required', 'string', 'in:cash,transfer'],
-                'payment_date' => $this->dateRules(), 'amount' => ['required', 'string', 'max:20'],
-                'reference' => ['sometimes', 'required', 'string', 'max:120'], 'allocations' => ['present', 'array', 'list', 'max:50'],
+                'payment_date'                           => $this->dateRules(), 'amount' => ['required', 'string', 'max:20'],
+                'reference'                              => ['sometimes', 'required', 'string', 'max:120'], 'allocations' => ['present', 'array', 'list', 'max:50'],
             ], creates: true, maxBytes: 16384);
 
             return ['data' => $this->payments->register($input['operation_id'], new SupplierPaymentDraft($input['supplier_id'], $input['branch_id'], $input['currency'],

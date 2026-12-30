@@ -69,7 +69,7 @@ final readonly class SupplierPayments
             }
             $approvalId = FinanceOperation::derived($operationId, 'approval', 'requested', $operationId, 1, [])->operationId;
             $this->store->propose($operator, ['id' => $operationId, ...$draft->fields(), 'supplier_name' => $supplier['name'] ?? throw new FinanceConflict,
-                'cross_branch' => $crossBranch, 'approval_id' => $approvalId, 'registered_by_user_id' => $actor->userId, 'registered_at' => gmdate('c')], $allocations);
+                'cross_branch'                     => $crossBranch, 'approval_id' => $approvalId, 'registered_by_user_id' => $actor->userId, 'registered_at' => gmdate('c')], $allocations);
             $this->approvals->request($approvalId, SupplierPaymentApproval::KIND, $operationId, 1, 'Contabilizar el pago registrado y su distribución.', self::WRITE, operatorWide: false);
             $payment = $this->store->find($operator, null, $operationId) ?? throw new FinanceConflict;
 

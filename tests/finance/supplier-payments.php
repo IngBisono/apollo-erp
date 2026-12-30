@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\SupplierPayments;
+use Apollo\Finance\Application\SupplierPaymentStore;
 use Apollo\Finance\Domain\BusinessDate;
+use Apollo\Finance\Domain\EntryDraft;
+use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Finance\Domain\SupplierPaymentDraft;
 use Apollo\Finance\Domain\TreasuryBox;
@@ -59,6 +63,36 @@ foreach ([$member(OTHER_OPERATOR), $branchB] as $outsider) {
 }
 fails(fn () => $as($member(OPERATOR, null, ['finance.treasury']), fn () => $payments->find($paymentId)), AccessDenied::class);
 check($byA(fn () => $payments->find($paymentId))['approval']['status'] === 'pending', 'Pending for this branch');
+// The ledger also protects a transaction written without the command handlers.
+foreach (['payments', 'allocations', 'payment_postings', 'payment_reversals', 'applications', 'release_requests', 'releases'] as $suffix) {
+    $frozen(fn () => DB::table('apollo_finance_supplier_'.$suffix)->delete());
+    $frozen(fn () => DB::table('apollo_finance_supplier_'.$suffix)->update(['operator_id' => OTHER_OPERATOR]));
+}
+$decisions = $app->make(ApprovalStore::class);
+$paymentStore = $app->make(SupplierPaymentStore::class);
+$unchanged = $ledgerState();
+$frozen(function () use ($decisions, $reviewer, $proposed): void {
+    $decisions->decide($reviewer, $proposed['approval_id'], 1, 'approved');
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+});
+$frozen(function () use ($post, $uuid): void {
+    $post->post($uuid(), new EntryDraft('bank_dop', BusinessDate::on('2031-11-25'), 'DOP', 'Sin aprobar', [
+        EntryLine::debit('supplier_advances', '1.00', 'Anticipo'), EntryLine::credit('bank_dop', '1.00', 'Banco'),
+    ], 'branch-a'));
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+});
+$frozen(function () use ($decisions, $paymentStore, $reviewer, $proposed, $firstDebt): void {
+    $decisions->decide($reviewer, $proposed['approval_id'], 1, 'approved');
+    $paymentStore->post(OPERATOR, $proposed['id'], ['entry_id' => $firstDebt['entry_id'], 'approval_id' => $proposed['approval_id'],
+        'posted_by_user_id'                                    => $reviewer->userId, 'posted_at' => gmdate('c')]);
+});
+$frozen(function () use ($paymentId, $joint): void {
+    DB::table('apollo_finance_supplier_allocations')->insert(['operator_id' => OPERATOR, 'payment_id' => $paymentId,
+        'invoice_id'                                                        => $joint['id'], 'amount' => '1.00', 'settled_before' => '0.00']);
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+});
+check($ledgerState() === $unchanged && $payments->find($paymentId)['status'] === 'pending', 'Invalid payment transactions leave the approval and ledger intact');
+
 $decisionId = $uuid();
 $confirmTwice = static fn (): array => $as($reviewer, fn () => $approvals->decide($decisionId, $proposed['approval_id'], 1, true));
 check($confirmTwice() == $confirmTwice() && $active($proposed) == $split && DB::table('apollo_finance_entries')->count() === $beforeCount + 3, 'One payment and two applications');
@@ -68,11 +102,36 @@ $accountsOf = static fn (string $entry): array => array_map(static fn (array $li
 check($accountsOf($posted['entry_id']) === [['supplier_advances', '120.00', '0.00'], ['bank_dop', '0.00', '120.00']], 'Advance against bank');
 check($accountsOf(array_column($posted['allocations'], 'entry_id', 'invoice_id')[$firstDebt['id']]) === [['supplier_advances', '0.00', '100.00'], ['payable', '100.00', '0.00']], 'Advance applied against debt');
 fails(fn () => $pay([$firstDebt['id'] => '0.01']), FinanceConflict::class);
+$frozen(function () use ($post, $uuid, $posted, $firstDebt): void {
+    $post->settle($uuid(), new EntryDraft('general', BusinessDate::on('2031-11-25'), 'DOP', 'Sin aplicación', [
+        EntryLine::credit('supplier_advances', '0.01', 'Anticipo'), EntryLine::debit('payable', '0.01', 'Factura'),
+    ], 'branch-a'), $posted['entry_id'], 10001, $firstDebt['entry_id'], 10000, supplier: true);
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+});
+$frozen(function () use ($post, $uuid, $firstDebt): void {
+    $post->reverse($uuid(), new EntryDraft('purchases', BusinessDate::on('2031-11-25'), 'DOP', 'Sin anulación', [
+        EntryLine::debit('payable', '100.00', 'Factura'), EntryLine::credit('cost', '100.00', 'Costo'),
+    ], 'branch-a'), $firstDebt['entry_id'], 0);
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+});
 $rollback = $reversePayment($posted);
 check(count($payments->affected($rollback['id'])) === 2, 'Both applications shown before deciding');
 fails(fn () => $byA(fn () => $payments->affected($rollback['id'])), AccessDenied::class);
 fails(fn () => $annul($firstDebt['id']), FinanceConflict::class);
 fails(fn () => $decide($second, $rollback['id'], true), AccessDenied::class);
+$unchanged = $ledgerState();
+$frozen(function () use ($decisions, $paymentStore, $reviewer, $rollback, $posted, $firstDebt): void {
+    $decisions->decide($reviewer, $rollback['id'], 1, 'approved');
+    $paymentStore->reverse(OPERATOR, $posted['id'], ['entry_id' => $firstDebt['entry_id'], 'approval_id' => $rollback['id'],
+        'reversed_by_user_id'                                   => $reviewer->userId, 'reversed_at' => gmdate('c')]);
+});
+$frozen(function () use ($decisions, $paymentStore, $reviewer, $rollback, $payments, $posted): void {
+    $decisions->decide($reviewer, $rollback['id'], 1, 'approved');
+    $line = $payments->affected($rollback['id'])[0];
+    $paymentStore->release(OPERATOR, ['application_id' => $line['id'], 'entry_id' => $posted['entry_id'], 'approval_id' => $rollback['id'],
+        'release_date'                                 => '2031-12-05', 'actor_user_id' => $reviewer->userId, 'created_at' => gmdate('c')]);
+});
+check($ledgerState() === $unchanged && $active($posted) == $split, 'A bad withdrawal or reversal rolls back the decision too');
 $decide($reviewer, $rollback['id'], false);
 check($active($posted) == $split && count($payments->affected($rollback['id'])) === 2, 'Rejecting the reversal keeps the applications and snapshot');
 $decide($reviewer, $reversePayment($posted)['id'], true);

@@ -9,11 +9,11 @@ return new class extends Migration
 {
     // Keep the seal installed by 000005 for customer receipts. Supplier allocations use two different source entries too.
     private const SEAL = [
-        'coalesce(NEW.reverses_entry_id, NEW.receipt_entry_id)' => 'coalesce(NEW.reverses_entry_id, NEW.receipt_entry_id, NEW.payment_entry_id)',
+        'coalesce(NEW.reverses_entry_id, NEW.receipt_entry_id)'        => 'coalesce(NEW.reverses_entry_id, NEW.receipt_entry_id, NEW.payment_entry_id)',
         "NEW.receipt_entry_id IS NULL OR a.role = 'customer_advances'" => "(NEW.receipt_entry_id IS NULL AND NEW.payment_entry_id IS NULL)
                             OR (NEW.receipt_entry_id IS NOT NULL AND a.role = 'customer_advances') OR (NEW.payment_entry_id IS NOT NULL AND a.role = 'supplier_advances')",
-        "WHEN a.role = 'receivable' THEN" => "WHEN (NEW.receipt_entry_id IS NOT NULL AND a.role = 'receivable') OR (NEW.payment_entry_id IS NOT NULL AND a.role = 'payable') THEN",
-        'o.id = NEW.invoice_entry_id' => 'o.id = coalesce(NEW.invoice_entry_id, NEW.supplier_invoice_entry_id)',
+        "WHEN a.role = 'receivable' THEN"               => "WHEN (NEW.receipt_entry_id IS NOT NULL AND a.role = 'receivable') OR (NEW.payment_entry_id IS NOT NULL AND a.role = 'payable') THEN",
+        'o.id = NEW.invoice_entry_id'                   => 'o.id = coalesce(NEW.invoice_entry_id, NEW.supplier_invoice_entry_id)',
         'NEW.receipt_entry_id IS NULL AND totals.debit' => 'NEW.receipt_entry_id IS NULL AND NEW.payment_entry_id IS NULL AND totals.debit',
     ];
 
@@ -190,6 +190,7 @@ return new class extends Migration
                         AND (e.entry_date, e.branch_id, e.currency) = (p.payment_date, p.branch_id, p.currency)
                         AND e.journal = (CASE p.method WHEN 'cash' THEN 'cash_' ELSE 'bank_' END) || lower(p.currency)
                         AND num_nonnulls(e.reverses_entry_id, e.payment_entry_id, e.receipt_entry_id, e.cash_closing_id) = 0
+                        AND (p.method <> 'cash' OR apollo_finance_box_lowest(p.operator_id, p.branch_id, e.journal, p.payment_date) >= 0)
                         AND (ledger.n, ledger.advance, ledger.paid) = (2, p.amount, p.amount)) THEN
                     RAISE EXCEPTION 'Invalid supplier payment posting' USING ERRCODE = '23514';
                 END IF;
@@ -344,10 +345,16 @@ return new class extends Migration
                         OR EXISTS (SELECT 1 FROM apollo_finance_supplier_releases WHERE operator_id = NEW.operator_id AND entry_id = NEW.id) THEN
                         RETURN NULL;
                     END IF;
+                ELSIF NEW.reverses_entry_id IS NOT NULL AND (
+                    EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_postings WHERE operator_id = NEW.operator_id AND entry_id = NEW.reverses_entry_id)
+                    OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_postings WHERE operator_id = NEW.operator_id AND entry_id = NEW.reverses_entry_id)) THEN
+                    IF EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_voids WHERE operator_id = NEW.operator_id AND entry_id = NEW.id)
+                        OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_reversals WHERE operator_id = NEW.operator_id AND entry_id = NEW.id) THEN
+                        RETURN NULL;
+                    END IF;
                 ELSIF NOT EXISTS (SELECT 1 FROM accounts_account_move_lines m JOIN apollo_finance_accounts a ON a.operator_id = NEW.operator_id AND a.account_id = m.account_id
                         WHERE m.move_id = NEW.move_id AND a.role = 'supplier_advances')
-                    OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_postings WHERE operator_id = NEW.operator_id AND entry_id = NEW.id)
-                    OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_reversals WHERE operator_id = NEW.operator_id AND entry_id = NEW.id) THEN
+                    OR EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_postings WHERE operator_id = NEW.operator_id AND entry_id = NEW.id) THEN
                     RETURN NULL;
                 END IF;
                 RAISE EXCEPTION 'Missing supplier payment or application' USING ERRCODE = '23514';

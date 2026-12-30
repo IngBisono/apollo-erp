@@ -148,13 +148,13 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
     private function snapshot(stdClass $row): array
     {
         return [
-            'id' => $row->id, 'status' => $row->status, 'revision' => 1 + (int) ($row->entry_id !== null) + (int) ($row->inverse_id !== null),
-            'supplier' => ['id' => $row->supplier_id, 'name' => $row->supplier_name], 'branch_id' => $row->branch_id, 'method' => $row->method,
-            'payment_date' => $row->payment_date, 'currency' => $row->currency, 'amount' => $row->amount, 'reference' => $row->reference,
-            'approval_id' => $row->approval_id, 'entry_id' => $row->entry_id, 'entry_number' => $row->number, 'rate' => $row->rate,
+            'id'                    => $row->id, 'status' => $row->status, 'revision' => 1 + (int) ($row->entry_id !== null) + (int) ($row->inverse_id !== null),
+            'supplier'              => ['id' => $row->supplier_id, 'name' => $row->supplier_name], 'branch_id' => $row->branch_id, 'method' => $row->method,
+            'payment_date'          => $row->payment_date, 'currency' => $row->currency, 'amount' => $row->amount, 'reference' => $row->reference,
+            'approval_id'           => $row->approval_id, 'entry_id' => $row->entry_id, 'entry_number' => $row->number, 'rate' => $row->rate,
             'registered_by_user_id' => (int) $row->registered_by_user_id, 'registered_at' => SecondPersonRequest::utc($row->registered_at),
-            'approval' => SecondPersonRequest::read($row->supplier_payment, $row->entry_id, $row->number, $row->entry_id === null ? null : $row->payment_date),
-            'reversal' => SecondPersonRequest::read($row->supplier_payment_reversal, $row->inverse_id, $row->inverse_number, $row->inverse_date),
+            'approval'              => SecondPersonRequest::read($row->supplier_payment, $row->entry_id, $row->number, $row->entry_id === null ? null : $row->payment_date),
+            'reversal'              => SecondPersonRequest::read($row->supplier_payment_reversal, $row->inverse_id, $row->inverse_number, $row->inverse_date),
         ];
     }
 }

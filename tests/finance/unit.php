@@ -331,7 +331,7 @@ $firstBill = (object) ['invoice_id' => $idA, 'amount' => '9.99'];
 $lastBill = (object) ['invoice_id' => $idB, 'amount' => '0.01'];
 check($paymentDraft([$lastBill, $firstBill]) == $paymentDraft([$firstBill, $lastBill], reference: 'REF 1'), 'Stable payment intent');
 check($paymentDraft([])->box->role === 'bank_usd' && $paymentDraft([$firstBill], reference: null, method: 'cash')->box->role === 'cash_usd', 'Full and partial advances');
-foreach ([[$lastBill, $lastBill], [(object) ['invoice_id' => $idA, 'amount' => '0.00']], [(object) [...(array) $lastBill, 'other' => 1]],
+foreach ([[$lastBill, $lastBill], [(object) ['invoice_id'                                          => $idA, 'amount' => '0.00']], [(object) [...(array) $lastBill, 'other' => 1]],
     [(object) ['invoice_id' => 'invalid', 'amount' => '1.00']], [$lastBill, (object) ['invoice_id' => $idA, 'amount' => '10.00']], [(array) $lastBill]] as $bad) {
     fails(fn () => $paymentDraft($bad), InvalidArgumentException::class);
 }

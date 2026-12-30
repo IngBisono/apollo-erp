@@ -53,6 +53,6 @@ final readonly class SupplierPaymentDraft
     public function fields(): array
     {
         return ['supplier_id' => $this->supplierId, 'branch_id' => $this->box->branchId, 'currency' => $this->box->currency,
-            'method' => $this->method, 'payment_date' => $this->date->value, 'amount' => $this->amount, 'reference' => $this->reference];
+            'method'          => $this->method, 'payment_date' => $this->date->value, 'amount' => $this->amount, 'reference' => $this->reference];
     }
 }
