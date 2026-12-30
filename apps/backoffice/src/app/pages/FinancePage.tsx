@@ -14,6 +14,8 @@ import { ReceiptDetailView, ReceiptsView } from "../../features/finance/Receipts
 import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
 import { ReconciliationsView } from "../../features/finance/ReconciliationsView";
 import { ReconciliationView } from "../../features/finance/ReconciliationView";
+import { SupplierInvoiceDetail } from "../../features/finance/SupplierInvoiceDetail";
+import { SupplierView } from "../../features/finance/SupplierView";
 import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView";
 import { es } from "../../i18n/es";
 import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
@@ -33,6 +35,7 @@ export type FinancePageView =
   | { kind: "credit"; noteId: string }
   | { kind: "receipt"; receiptId: string }
   | { kind: "treasury" }
+  | { kind: "supplierInvoice"; invoiceId: string }
   | { kind: "deposit"; depositId: string }
   | { kind: "closing"; closingId: string }
   | { kind: "reconciliation"; reconciliationId: string }
@@ -67,6 +70,9 @@ export function FinancePage({
 
 const { treasury } = es.finance;
 const titles = {
+  supplierInvoices: es.finance.suppliers.sections.supplierInvoices,
+  supplierChanges: es.finance.suppliers.sections.supplierChanges,
+  supplierInvoice: es.finance.suppliers.detail,
   entry: es.finance.entries.detailFallback,
   invoice: es.finance.invoices.detailFallback,
   credit: es.finance.credits.detailFallback,
@@ -140,6 +146,23 @@ function FinanceContent({
       )}
       {view.kind === "statement" && (
         <StatementView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "suppliers" && (
+        <SupplierView<"suppliers"> {...shared} {...view} key={actor.membership.revision} />
+      )}
+      {view.kind === "supplierInvoices" && (
+        <SupplierView<"supplierInvoices"> {...shared} {...view} key={actor.membership.revision} />
+      )}
+      {view.kind === "supplierChanges" && (
+        <SupplierView<"supplierChanges"> {...shared} {...view} key={actor.membership.revision} />
+      )}
+      {view.kind === "supplierInvoice" && (
+        <SupplierInvoiceDetail
+          key={view.invoiceId}
+          {...shared}
+          invoiceId={view.invoiceId}
+          userId={userId}
+        />
       )}
       {view.kind === "treasury" && <TreasuryView {...shared} />}
       {view.kind === "movements" && (

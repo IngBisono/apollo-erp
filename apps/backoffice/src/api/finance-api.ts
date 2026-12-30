@@ -7,7 +7,7 @@ import {
   runPlatformCall,
 } from "./platform-call";
 import { createPlatformClient } from "./platform-client";
-import type { components } from "./platform-v1.generated";
+import type { components, operations } from "./platform-v1.generated";
 
 type Schemas = components["schemas"];
 export type FinanceExchangeRate = Schemas["FinanceExchangeRate"];
@@ -29,6 +29,13 @@ export type FinanceInvoiceException = Schemas["FinanceInvoiceException"];
 export type FinanceCreditNote = Schemas["FinanceCreditNote"];
 export type FinanceCreditNoteListItem = Schemas["FinanceCreditNoteListItem"];
 export type FinanceCreditNoteDetail = Schemas["FinanceCreditNoteDetail"];
+
+export type FinancePayableService = Schemas["FinancePayableService"];
+export type FinanceSupplierInvoiceRequest = Schemas["FinanceSupplierInvoiceCreate"];
+export type FinanceSupplierInvoice = Schemas["FinanceSupplierInvoice"];
+export type FinanceSupplierInvoiceDetail = Schemas["FinanceSupplierInvoiceDetail"];
+export type FinanceSupplierInvoiceItem = Schemas["FinanceSupplierInvoiceListItem"];
+export type FinanceSupplierInvoiceException = Schemas["FinanceSupplierInvoiceException"];
 
 export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 
@@ -469,6 +476,95 @@ export function createFinanceApi(
         (signal) =>
           client.POST("/api/apollo/v1/finance/credit-notes", {
             params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listPayableServices(
+      actor: Membership,
+      filters: operations["listFinancePayableServices"]["parameters"]["query"],
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinancePayableServicePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payable-services", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listSupplierInvoices(
+      actor: Membership,
+      filters: operations["listFinanceSupplierInvoices"]["parameters"]["query"] = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceSupplierInvoicePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-invoices", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listSupplierInvoiceExceptions(
+      actor: Membership,
+      filters: operations["listFinanceSupplierInvoiceExceptions"]["parameters"]["query"],
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceSupplierInvoiceExceptionPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-invoices/exceptions", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getSupplierInvoice(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceSupplierInvoiceDetail>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-invoices/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerSupplierInvoice(actor: Membership, csrf: string, body: FinanceSupplierInvoiceRequest) {
+      return data<FinanceSupplierInvoice>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-invoices", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    requestSupplierInvoiceVoid(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-invoices/{id}/void", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,
           }),
