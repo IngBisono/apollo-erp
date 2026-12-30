@@ -95,6 +95,7 @@ export function SupplierPaymentForm({
   const [today] = useBusinessToday();
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<Record<string, ChosenAllocation>>({});
+  const [latestById, setLatestById] = useState<Record<string, FinanceSupplierInvoiceBalance>>({});
   const [prefilledId, setPrefilledId] = useState("");
 
   const scopedBranch = membership.scope.branch_id;
@@ -153,17 +154,18 @@ export function SupplierPaymentForm({
       }
       const allocations: { invoice_id: string; amount: string }[] = [];
       for (const item of entries) {
-        if (item.invoice.invoice_date > values.payment_date) {
+        const latest = latestById[item.invoice.invoice_id] ?? item.invoice;
+        if (latest.invoice_date > values.payment_date) {
           throw explainedConflict(copy.missing.futureInvoice);
         }
         const parsed = readAmount(item.raw);
         if ("error" in parsed) {
-          throw explainedConflict(`${invoiceTitle(item.invoice)}: ${parsed.error}`);
+          throw explainedConflict(`${invoiceTitle(latest)}: ${parsed.error}`);
         }
-        if (compareAmounts(parsed.value, item.invoice.balance) > 0) {
-          throw explainedConflict(`${invoiceTitle(item.invoice)}: ${copy.missing.exceedsBalance}`);
+        if (compareAmounts(parsed.value, latest.balance) > 0) {
+          throw explainedConflict(`${invoiceTitle(latest)}: ${copy.missing.exceedsBalance}`);
         }
-        allocations.push({ invoice_id: item.invoice.invoice_id, amount: parsed.value });
+        allocations.push({ invoice_id: latest.invoice_id, amount: parsed.value });
       }
       const allocatedTotal = sumAmounts(allocations.map((line) => line.amount));
       if (compareAmounts(allocatedTotal, amount.value) > 0) {
@@ -191,6 +193,14 @@ export function SupplierPaymentForm({
         void queryClient.invalidateQueries({
           queryKey: scopedQueryKey(membership, "finance", "supplier-invoice-balances"),
         });
+        const refreshed = await balancesQuery.refetch().catch(() => null);
+        if (refreshed?.data?.data) {
+          setLatestById((current) => {
+            const next = { ...current };
+            for (const row of refreshed.data.data) next[row.invoice_id] = row;
+            return next;
+          });
+        }
         if (error.code === "supplier_invoice_registered_by_payer") {
           throw explainedConflict(copy.conflicts.ownInvoice);
         }
@@ -262,6 +272,16 @@ export function SupplierPaymentForm({
     staleTime: 0,
   });
 
+  useEffect(() => {
+    const rows = balancesQuery.data?.data;
+    if (!rows?.length) return;
+    setLatestById((current) => {
+      const next = { ...current };
+      for (const row of rows) next[row.invoice_id] = row;
+      return next;
+    });
+  }, [balancesQuery.data]);
+
   const initialInvoiceQuery = useQuery({
     queryKey: scopedQueryKey(
       membership,
@@ -288,6 +308,7 @@ export function SupplierPaymentForm({
     if (!values.currency) setValue("currency", inv.currency);
     if (!scopedBranch && inv.branch_id && !values.branch_id) setValue("branch_id", inv.branch_id);
     if (inv.balance !== "0.00" && ownInvoiceRestriction(inv, userId) === null) {
+      setLatestById((current) => ({ ...current, [inv.invoice_id]: inv }));
       setChosen((current) =>
         inv.invoice_id in current
           ? current
@@ -411,7 +432,7 @@ export function SupplierPaymentForm({
             <strong className="tabular-amount">
               {formatAmount(inv.pending_amount, inv.currency)}
             </strong>
-            <span className="help" role="status">
+            <span className="help">
               {copy.pendingWarning(formatAmount(inv.pending_amount, inv.currency))}
             </span>
           </div>
@@ -432,6 +453,7 @@ export function SupplierPaymentForm({
         if (restricted) {
           return <span className="help">{restricted}</span>;
         }
+        const latest = latestById[inv.invoice_id] ?? inv;
         const entry = chosen[inv.invoice_id];
         const selected = Boolean(entry);
         const atLimit = !selected && chosenEntries.length >= MAX_ALLOCATIONS;
@@ -441,11 +463,11 @@ export function SupplierPaymentForm({
         const parsed = entry ? readAmount(entry.raw) : null;
         const rowError = !entry
           ? undefined
-          : day && inv.invoice_date > day
+          : day && latest.invoice_date > day
             ? copy.futureInvoice
             : parsed && "error" in parsed
               ? parsed.error
-              : parsed && compareAmounts(parsed.value, inv.balance) > 0
+              : parsed && compareAmounts(parsed.value, latest.balance) > 0
                 ? copy.missing.exceedsBalance
                 : undefined;
         const label = invoiceTitle(inv);
@@ -491,8 +513,18 @@ export function SupplierPaymentForm({
 
   const resetOnScopeChange = () => {
     setChosen({});
+    setLatestById({});
     setPage(1);
   };
+
+  function removeInvoice(invoiceId: string) {
+    setChosen((current) => {
+      if (!(invoiceId in current)) return current;
+      const next = { ...current };
+      delete next[invoiceId];
+      return next;
+    });
+  }
 
   return (
     <CatalogEditorSection
@@ -567,7 +599,7 @@ export function SupplierPaymentForm({
                 required
                 max={today}
                 error={errors.payment_date?.message}
-                {...register("payment_date")}
+                {...register("payment_date", { onChange: () => setPage(1) })}
               />
             </div>
             <div className="field">
@@ -655,6 +687,44 @@ export function SupplierPaymentForm({
                 <p className="error" role="alert">
                   {copy.summaryExceeded}
                 </p>
+              )}
+              {chosenEntries.length > 0 && (
+                <ul className="reconciliation-items" aria-label={copy.chosenListLabel}>
+                  {chosenEntries.map((item) => {
+                    const latest = latestById[item.invoice.invoice_id] ?? item.invoice;
+                    const parsed = readAmount(item.raw);
+                    const itemError =
+                      day && latest.invoice_date > day
+                        ? copy.futureInvoice
+                        : "error" in parsed
+                          ? parsed.error
+                          : compareAmounts(parsed.value, latest.balance) > 0
+                            ? copy.missing.exceedsBalance
+                            : undefined;
+                    const label = invoiceTitle(latest);
+                    return (
+                      <li key={latest.invoice_id}>
+                        <div className="place-name-cell">
+                          <span>
+                            <strong>{label}</strong> · {formatCalendarDate(latest.invoice_date)} ·{" "}
+                            <span className="tabular-amount">
+                              {"value" in parsed
+                                ? formatAmount(parsed.value, values.currency)
+                                : item.raw || "—"}
+                            </span>
+                          </span>
+                          {itemError && <span className="field-error">{itemError}</span>}
+                        </div>
+                        <Button
+                          aria-label={`${es.finance.suppliers.remove} ${label}`}
+                          onClick={() => removeInvoice(latest.invoice_id)}
+                        >
+                          {es.finance.suppliers.remove}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </div>
           )}

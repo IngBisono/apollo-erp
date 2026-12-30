@@ -158,46 +158,6 @@ export function AffectedApplications({
     staleTime: 0,
   });
   const items = query.data ?? [];
-  const docIds = [
-    ...new Set(items.map((item) => (kind === "invoice_void" ? item.payment_id : item.invoice_id))),
-  ];
-  const docsQuery = useQuery({
-    queryKey: scopedQueryKey(
-      membership,
-      "finance",
-      "supplier-application-docs",
-      kind,
-      approvalId,
-      docIds,
-    ),
-    queryFn: async ({ signal }) => {
-      const entries = await Promise.all(
-        docIds.map(async (id) => {
-          try {
-            if (kind === "invoice_void") {
-              const payment = await financeApi.getSupplierPayment(membership, id, signal);
-              return [
-                id,
-                text.paymentLabel(
-                  formatCalendarDate(payment.payment_date),
-                  formatAmount(payment.amount, payment.currency),
-                ),
-              ] as const;
-            }
-            const invoice = await financeApi.getSupplierInvoice(membership, id, signal);
-            return [
-              id,
-              text.invoiceLabel(invoice.number, formatCalendarDate(invoice.invoice_date)),
-            ] as const;
-          } catch {
-            return [id, id] as const;
-          }
-        }),
-      );
-      return new Map(entries);
-    },
-    enabled: operatorWide && items.length > 0,
-  });
 
   if (!operatorWide) {
     return <p className="help">{text.branchRestricted}</p>;
@@ -244,7 +204,26 @@ export function AffectedApplications({
               isRowHeader: true,
               render: (item) => {
                 const targetId = kind === "invoice_void" ? item.payment_id : item.invoice_id;
-                const label = docsQuery.data?.get(targetId) ?? targetId;
+                const meta = item as typeof item & {
+                  invoice_number?: string | null;
+                  invoice_date?: string;
+                  payment_date?: string;
+                  payment_amount?: string;
+                };
+                const label =
+                  kind === "invoice_void"
+                    ? meta.payment_date && meta.payment_amount
+                      ? text.paymentLabel(
+                          formatCalendarDate(meta.payment_date),
+                          formatAmount(meta.payment_amount, currency),
+                        )
+                      : targetId
+                    : meta.invoice_date
+                      ? text.invoiceLabel(
+                          meta.invoice_number ?? null,
+                          formatCalendarDate(meta.invoice_date),
+                        )
+                      : (meta.invoice_number ?? targetId);
                 return kind === "invoice_void" ? (
                   <PaymentLink id={targetId}>{label}</PaymentLink>
                 ) : (

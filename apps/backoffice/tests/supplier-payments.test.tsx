@@ -91,7 +91,9 @@ describe("registering a supplier payment", () => {
     await userEvent.type(inForm.getByLabelText(formCopy.reference), "TRF-777");
 
     await inForm.findByRole("row", { name: /TR-301/ });
-    expect(inForm.getByText(/Hay RD\$\s200\.00 pendiente de aprobación/)).toBeTruthy();
+    const pendingWarning = inForm.getByText(/Hay RD\$\s200\.00 pendiente de aprobación/);
+    expect(pendingWarning).toBeTruthy();
+    expect(pendingWarning.getAttribute("role")).toBeNull();
     expect(within(inForm.getByRole("row", { name: /TR-303/ })).queryByRole("checkbox")).toBeNull();
     expect(inForm.getByText(formCopy.ownInvoiceBlocked)).toBeTruthy();
 
@@ -178,6 +180,93 @@ describe("registering a supplier payment", () => {
     expect(backend.writes).toHaveLength(2);
     expect(backend.writes[1].body.operation_id).toBe(backend.writes[0].body.operation_id);
   });
+
+  it("allows removing chosen invoices from the summary when date moves earlier or invoice is settled", async () => {
+    const { backend, form } = await openRegisterForm();
+    const inForm = within(form);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.supplier), supplier.id);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.method), "transfer");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.branch), "puj-01");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.currency), "DOP");
+    await userEvent.type(inForm.getByLabelText(formCopy.amount), "1000");
+    await userEvent.type(inForm.getByLabelText(formCopy.reference), "TRF-DATE");
+
+    await inForm.findByRole("row", { name: /TR-301/ });
+    await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-301/ }));
+    const summaryList = inForm.getByRole("list", { name: formCopy.chosenListLabel });
+    expect(within(summaryList).getByRole("button", { name: /Quitar TR-301/ })).toBeTruthy();
+
+    // Case 1: payment_date moves earlier than TR-301's invoice_date (2026-12-20), removing it from table
+    const dateInput = inForm.getByLabelText(formCopy.date);
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, "2026-12-19");
+    await waitFor(() => {
+      expect(inForm.queryByRole("row", { name: /TR-301/ })).toBeNull();
+    });
+    expect(within(summaryList).getByText(formCopy.futureInvoice)).toBeTruthy();
+    await press(form, formCopy.submit);
+    await inForm.findByText(formCopy.missing.futureInvoice);
+    expect(backend.writes).toHaveLength(0);
+
+    await userEvent.click(within(summaryList).getByRole("button", { name: /Quitar TR-301/ }));
+    expect(inForm.queryByRole("list", { name: formCopy.chosenListLabel })).toBeNull();
+
+    // Restore date, pick TR-301 again, then settle it on a 409 so it disappears from open invoices
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, TODAY);
+    await inForm.findByRole("row", { name: /TR-301/ });
+    await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-301/ }));
+    backend.beforeNextWrite(() => {
+      backend.balances.splice(0, 1);
+      return financeFailure(409, "conflict");
+    });
+    await press(form, formCopy.submit);
+    await inForm.findByText(formCopy.conflicts.balanceChanged);
+    await waitFor(() => {
+      expect(inForm.queryByRole("row", { name: /TR-301/ })).toBeNull();
+    });
+    const listAfterSettle = inForm.getByRole("list", { name: formCopy.chosenListLabel });
+    await userEvent.click(within(listAfterSettle).getByRole("button", { name: /Quitar TR-301/ }));
+    await press(form, formCopy.submit);
+    await screen.findByText(/Se registró la propuesta de pago por RD\$\s1,000\.00/);
+  });
+
+  it("validates against the latest balance fetched after a 409 conflict and resets to page 1 on date change", async () => {
+    const { backend, form } = await openRegisterForm();
+    const inForm = within(form);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.supplier), supplier.id);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.method), "transfer");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.branch), "puj-01");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.currency), "DOP");
+    await userEvent.type(inForm.getByLabelText(formCopy.amount), "900");
+    await userEvent.type(inForm.getByLabelText(formCopy.reference), "TRF-BAL");
+
+    await inForm.findByRole("row", { name: /TR-301/ });
+    await press(form, es.patterns.table.nextPage);
+    await inForm.findByRole("row", { name: /TR-302/ });
+
+    // Changing payment_date resets back to page 1
+    const dateInput = inForm.getByLabelText(formCopy.date);
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, "2026-12-24");
+    await inForm.findByRole("row", { name: /TR-301/ });
+
+    await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-301/ }));
+    backend.beforeNextWrite(() => {
+      backend.balances[0] = { ...backend.balances[0], balance: "600.00", paid_amount: "900.00" };
+      return financeFailure(409, "conflict");
+    });
+    await press(form, formCopy.submit);
+    await inForm.findByText(formCopy.conflicts.balanceChanged);
+    expect(
+      (await inForm.findAllByText(formCopy.missing.exceedsBalance)).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    // Subsequent submit before reducing the allocation is blocked client-side using the refreshed 600.00 balance
+    await press(form, formCopy.submit);
+    await inForm.findByText(new RegExp(`TR-301: ${formCopy.missing.exceedsBalance}`));
+    expect(backend.writes).toHaveLength(1);
+  });
 });
 
 describe("approvals, reversals, cash closing warning, invoice balance, and access control", () => {
@@ -195,7 +284,9 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
     await userEvent.click(within(revRow).getByRole("link"));
     await screen.findByText(copy.affectedApplications.pendingReversal);
     const reversalSection = await screen.findByRole("region", { name: payCopy.reversal.title });
-    await within(reversalSection).findByRole("link", { name: /TR-USD-1/ });
+    await within(reversalSection).findByRole("link", {
+      name: new RegExp(postedPayment.allocations[0].invoice_id),
+    });
     expect(textOf(reversalSection)).toContain("40.00 USD");
     expect(within(reversalSection).getByRole("button", { name: "Aprobar" })).toBeTruthy();
 
@@ -215,8 +306,25 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
       userId: MANAGER_ID,
     });
     await screen.findByText(copy.affectedApplications.pendingVoid);
-    await screen.findByRole("link", { name: /24 dic 2026/ });
+    await screen.findByRole("link", { name: new RegExp(postedPaymentId) });
     expect(textOf(document.body)).toContain("RD$ 500.00");
+  });
+
+  it("uses neutral wording for rejected applications without claiming they remain active", async () => {
+    const backend = supplierPaymentBackend({ withReversalPayment: true, userId: MANAGER_ID });
+    const index = backend.payments.findIndex((item) => item.id === postedPaymentId);
+    const payment = index >= 0 ? backend.payments[index] : undefined;
+    if (payment?.reversal) {
+      backend.payments[index] = {
+        ...payment,
+        reversal: { ...payment.reversal, status: "rejected" },
+      };
+    }
+    openFinance(`${paymentsPath}/${postedPaymentId}`, backend, {
+      membership: treasurer,
+      userId: MANAGER_ID,
+    });
+    await screen.findByText(copy.affectedApplications.rejected);
   });
 
   it("requests payment reversal with reason", async () => {
@@ -237,7 +345,7 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
     });
   });
 
-  it("warns blindly when closing cash if pending cash payments exist", async () => {
+  it("warns blindly when closing cash if pending cash payments exist, and reports if the check fails", async () => {
     const backend = supplierPaymentBackend({ pendingCash: true });
     openFinance("/app/finanzas/caja/cierres", backend, {
       membership: treasurer,
@@ -249,6 +357,18 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
     await userEvent.selectOptions(screen.getByLabelText(es.finance.treasury.cashBox), "puj-01|DOP");
     await screen.findByText(es.finance.treasury.closings.form.pendingCashWarning);
     expect(document.body.textContent).not.toMatch(/14,?700|4,?200|600\.00/);
+
+    cleanup();
+    const errorBackend = supplierPaymentBackend({ pendingCashError: true });
+    openFinance("/app/finanzas/caja/cierres", errorBackend, {
+      membership: treasurer,
+      userId: PAYER_ID,
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.finance.treasury.closings.close }),
+    );
+    await userEvent.selectOptions(screen.getByLabelText(es.finance.treasury.cashBox), "puj-01|DOP");
+    await screen.findByText(es.finance.treasury.closings.form.pendingCashError);
   });
 
   it("shows paid and balance on supplier invoice with payment link only when allowed", async () => {

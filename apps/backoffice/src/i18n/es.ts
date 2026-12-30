@@ -4313,7 +4313,7 @@ export const es = {
         pendingReversal: "Al aprobar este reverso se retirarán las siguientes aplicaciones:",
         approved: "Aplicaciones que fueron retiradas al aprobar esta solicitud:",
         rejected:
-          "Aplicaciones que se habrían retirado (la solicitud fue rechazada y siguen activas):",
+          "Aplicaciones que incluía esta solicitud (fue rechazada y no se retiraron por ella):",
         noneVoid: "Esta factura no tiene aplicaciones activas que retirar.",
         noneReversal:
           "Este pago no tiene aplicaciones activas que retirar; solo se invertirá el anticipo.",
@@ -4453,6 +4453,7 @@ export const es = {
           futureInvoice: "La fecha de la factura es posterior a la del pago.",
           chosenCount: (count: number) =>
             count === 1 ? "1 factura elegida" : `${count} facturas elegidas`,
+          chosenListLabel: "Facturas elegidas en este pago",
           summaryPayment: "Importe del pago",
           summaryAllocated: "Total repartido",
           summaryAdvance: "Queda como anticipo",
@@ -4885,6 +4886,8 @@ export const es = {
             "La caja ya está cerrada ese día o uno posterior, y este conteo no se guardó. Para contar otra vez, pide la reapertura de ese cierre.",
           pendingCashWarning:
             "Hay pagos a proveedores en efectivo pendientes de aprobación hasta esta fecha. Si cierras la caja, no se podrán aprobar hasta que se reabra el cierre.",
+          pendingCashError:
+            "No se pudo comprobar si hay pagos a proveedores en efectivo pendientes de aprobación hasta esta fecha.",
           conflict: "No se cerró la caja. Revisa la caja y el día, e inténtalo otra vez.",
           check: {
             hint: "Puede que la caja ya esté cerrada con este conteo. Compruébalo antes de descartar el intento.",

@@ -214,6 +214,14 @@ export function ClosingForm({
               </li>
             </ul>
           </div>
+          {pendingCashQuery.isError && (
+            <div className="error" role="alert">
+              <p>{copy.pendingCashError}</p>
+              <Button onClick={() => void pendingCashQuery.refetch()}>
+                {es.finance.posting.checkAgain}
+              </Button>
+            </div>
+          )}
           {pendingCashQuery.data?.pending && (
             <p className="status lab-notice" role="status">
               {copy.pendingCashWarning}

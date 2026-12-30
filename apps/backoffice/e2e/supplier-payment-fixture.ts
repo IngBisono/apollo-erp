@@ -232,6 +232,7 @@ export function supplierPaymentBackend({
   membership = treasurer,
   userId = PAYER_ID,
   pendingCash = false,
+  pendingCashError = false,
   payments: initialPayments = [pendingPayment, postedPayment],
   balances: initialBalances = [openInvoice1, ownInvoice, openInvoice2, usdInvoice],
   withVoidInvoice = false,
@@ -240,6 +241,7 @@ export function supplierPaymentBackend({
   membership?: ReturnType<typeof financeMembership>;
   userId?: number;
   pendingCash?: boolean;
+  pendingCashError?: boolean;
   payments?: FinanceSupplierPaymentDetail[];
   balances?: FinanceSupplierInvoiceBalance[];
   withVoidInvoice?: boolean;
@@ -376,6 +378,12 @@ export function supplierPaymentBackend({
 
     if (method === "GET") {
       if (path === "finance/supplier-payments/pending-cash") {
+        if (pendingCashError) {
+          return {
+            status: 503,
+            body: { error: { code: "service_unavailable", message: "Servicio no disponible." } },
+          };
+        }
         return { status: 200, body: { data: { pending: pendingCash } } };
       }
       if (path === "finance/supplier-invoice-balances") {

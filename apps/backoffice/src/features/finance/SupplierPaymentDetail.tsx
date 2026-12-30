@@ -53,25 +53,6 @@ export function SupplierPaymentDetail({
   const payment = query.data;
   const missing = query.error instanceof ApiRequestError && [404, 422].includes(query.error.status);
 
-  const invoiceIds = payment?.allocations.map((line) => line.invoice_id) ?? [];
-  const invoicesQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "finance", "payment-invoices", paymentId, invoiceIds),
-    queryFn: async ({ signal }) => {
-      const entries = await Promise.all(
-        invoiceIds.map(async (id) => {
-          try {
-            const invoice = await financeApi.getSupplierInvoice(membership, id, signal);
-            return [id, invoice] as const;
-          } catch {
-            return [id, null] as const;
-          }
-        }),
-      );
-      return new Map(entries);
-    },
-    enabled: invoiceIds.length > 0,
-  });
-
   const canDecidePending =
     Boolean(payment && payment.status === "pending") &&
     canChangeFinance(membership, ...DECIDE) &&
@@ -215,16 +196,20 @@ export function SupplierPaymentDetail({
             header: copy.allocations.invoice,
             isRowHeader: true,
             render: (line) => {
-              const inv = invoicesQuery.data?.get(line.invoice_id);
-              const label = inv
-                ? `${inv.number ?? suppliersCopy.undocumented} · ${formatCalendarDate(inv.invoice_date)}`
-                : line.invoice_id;
+              const meta = line as typeof line & {
+                invoice_number?: string | null;
+                invoice_date?: string;
+                invoice_total_amount?: string;
+              };
+              const label = meta.invoice_date
+                ? `${meta.invoice_number ?? suppliersCopy.undocumented} · ${formatCalendarDate(meta.invoice_date)}`
+                : (meta.invoice_number ?? line.invoice_id);
               return (
                 <div className="place-name-cell">
                   <InvoiceLink id={line.invoice_id}>{label}</InvoiceLink>
-                  {inv && (
+                  {meta.invoice_total_amount && (
                     <span className="help">
-                      {suppliersCopy.total} · {money(inv.total_amount)}
+                      {suppliersCopy.total} · {money(meta.invoice_total_amount)}
                     </span>
                   )}
                 </div>
