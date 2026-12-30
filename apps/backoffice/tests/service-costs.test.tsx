@@ -472,6 +472,23 @@ describe("list of costs", () => {
     expect(list.mock.calls).toHaveLength(asked);
   });
 
+  it("clears invalid dates along with filters, keeping the last valid period", async () => {
+    const { list, user } = showList();
+    await user.click(await screen.findByRole("button", { name: copy.list.showUnresolved }));
+    const from = screen.getByLabelText(copy.list.from) as HTMLInputElement;
+    await user.clear(from);
+    await user.type(from, "2026-12-07");
+    await waitFor(() => expect(list.mock.lastCall?.[1].from).toBe("2026-12-07"));
+    const to = screen.getByLabelText(copy.list.to) as HTMLInputElement;
+    await user.clear(to);
+    await user.type(to, "2026-12-01");
+    await screen.findByText(copy.list.periodErrors.order);
+    await user.click(screen.getByRole("button", { name: es.patterns.filters.clear }));
+    expect([from.value, to.value]).toEqual(["2026-12-07", "2026-12-31"]);
+    await screen.findByRole("table", { name: copy.list.caption });
+    expect(list.mock.lastCall?.[1]).toEqual({ from: "2026-12-07", to: "2026-12-31", page: 1 });
+  });
+
   it("accepts 92 days, both included, like the server", () => {
     expect(costPeriodError("2026-10-01", "2026-12-31")).toBeNull();
     expect(costPeriodError("2026-10-01", "2027-01-01")).toBe(copy.list.periodErrors.tooLong(92));

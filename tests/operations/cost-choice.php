@@ -103,6 +103,55 @@ check($sources() === [['80.00', 'sold', false], ['60.00', 'sold', false]] && $en
     && $operations->findService($rideService)['revision'] === $rideBefore['revision'], 'Another number of units commits another cost and leaves the mission as it was');
 $sell(2, 4);
 check(count($sources()) === 2, 'An edit that sells the same units commits nothing');
+
+// 19e. A second request for the very same choice is not another cost.
+$sameOperation = (string) Str::uuid();
+$sameChoice = $costs->choose($doubtful, $sameOperation, 3, $minivan, 'Sigue la misma tarifa');
+check($sameChoice === $replaced && count($entries($doubtful)) === 3, 'Repeating the chosen rate returns its entry without another revision');
+$agree($third, ['unit' => 'service', 'amount' => '92.00', 'child' => null], $minivan, 1);
+$revised = $costs->choose($doubtful, (string) Str::uuid(), 3, $minivan, 'Importe revisado');
+check([$revised['revision'], $revised['rate_revision'], $revised['amount']] === [4, 2, '92.00'], 'A new revision of the chosen rate is a different cost');
+check($costs->choose($doubtful, $sameOperation, 3, $minivan, 'Sigue la misma tarifa') === $replaced
+    && count($entries($doubtful)) === 4, 'A retry of the repeat still returns the earlier entry');
+fails(fn () => $costs->choose($doubtful, $sameOperation, 4, $bus, 'Otra tarifa'), OperationConflict::class);
+
+// 19f. A manual choice survives successive changes to the service only while that rate still fits.
+$carCompany = $carrier('Costo por pasajero');
+$car = $agree($carCompany, ['max' => 3]);
+$coach = $agree($carCompany, ['vehicle' => 'Autobús', 'amount' => '15.00']);
+$journey = (string) Str::uuid();
+$outbound = $book($journey, 0, [['at' => '2032-01-23T09:00:00-04:00']]);
+[$carService] = $servicesOf($outbound);
+$give($carService, $carCompany);
+$originalChoice = (string) Str::uuid();
+$original = $costs->choose($carService, $originalChoice, 1, $car, null);
+$later = $route($outbound, 0, '2032-01-24T09:00:00-04:00');
+$book($journey, 1, [$later], 3);
+$afterChange = $entries($carService);
+check($afterChange[0]['rate_id'] === $car && $afterChange[0]['amount'] === '30.00' && $afterChange[0]['service_date'] === '2032-01-24'
+    && $afterChange[1] === $original && $original['amount'] === '20.00', 'The chosen rate is quoted again for the new date and passengers, keeping the earlier cost');
+check($costs->choose($carService, (string) Str::uuid(), 3, $car, null) === $afterChange[0], 'The recalculation already carries the choice');
+$return = [...$later, 'origin' => OPS_LODGING, 'destination' => OPS_AIRPORT];
+$book($journey, 2, [$return], 2);
+check($brief($carService) === [['agreed', '20.00', 1], ['agreed', '30.00', 1], ['agreed', '20.00', 1], ['ambiguous', null, null]]
+    && $entries($carService)[0]['rate_id'] === $car, 'The bidirectional choice is still in force on the return route');
+$book($journey, 3, [$return], 4);
+check($entries($carService)[0]['amount'] === null && array_column($costs->options($carService)['rates'], 'rate_id') === [$coach],
+    'Exceeding the chosen capacity leaves the cost unresolved, even with a single alternative');
+check($costs->choose($carService, $originalChoice, 1, $car, null) === $original && count($entries($carService)) === 5, 'An old retry returns the original cost after later changes');
+
+try {
+    DB::table('apollo_operations_cost_repeats')->delete();
+    check(false, 'Cost requests are append-only');
+} catch (QueryException $error) {
+    check($error->getCode() === '23514', 'Cost requests refuse changes');
+}
+try {
+    $retainedCostsMigration->down();
+    check(false, 'Rollback must preserve retained and repeated choices');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back retained or repeated service cost choices'), 'Retained choice rollback explains its refusal');
+}
 try {
     $chosenCostsMigration->down();
     check(false, 'Rollback must reject chosen costs');

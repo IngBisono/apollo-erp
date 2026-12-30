@@ -92,8 +92,7 @@ function rateFilters(search: CatalogUrlSearch, kind: SupplierRateKind): Supplier
 }
 
 /** The filters of the service that sent the user here, as the start of a rate that would cover it. */
-function presetFromService(search: CatalogUrlSearch): Partial<SupplierRateDraft> | undefined {
-  if (!search.return_service) return undefined;
+function presetFromService(search: CatalogUrlSearch): Partial<SupplierRateDraft> {
   const today = todayInSantoDomingo();
   const chosen = (value: string) => (value === "all" ? "" : value);
   return {
@@ -147,6 +146,9 @@ export function SupplierRatesSection({
 }) {
   const queryClient = useQueryClient();
   const canWrite = hasCapability(membership, "operations.costs");
+  const returnService = hasCapability(membership, "operations.view")
+    ? search.return_service
+    : undefined;
   const kind: SupplierRateKind = search.service === "excursion" ? "excursion" : "transfer";
   const [editor, setEditor] = useState<EditorState>(null);
   const [historyRate, setHistoryRate] = useState<SupplierRate | null>(null);
@@ -496,12 +498,12 @@ export function SupplierRatesSection({
 
   return (
     <div className="catalog-section supplier-filters">
-      {search.return_service && hasCapability(membership, "operations.view") && (
+      {returnService && (
         <div className="status lab-notice">
           <p>{copy.returnToService.notice}</p>
           <Link
             to="/app/operaciones/$serviceId"
-            params={{ serviceId: search.return_service }}
+            params={{ serviceId: returnService }}
             className="button-link"
           >
             <ArrowLeft aria-hidden="true" />
@@ -604,7 +606,7 @@ export function SupplierRatesSection({
           membership={membership}
           csrfToken={csrfToken}
           editingRate={editor.rate}
-          preset={presetFromService(search)}
+          preset={returnService ? presetFromService(search) : undefined}
           directories={directories}
           onSaved={(rate) => finish(editor.rate ? copy.updatedNotice : copy.createdNotice, rate)}
           onCancel={() => unsaved.requestLeaveConfirmation(closeEditor)}

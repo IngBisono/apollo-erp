@@ -107,8 +107,14 @@ export function ServiceCostsListView({
 }) {
   const id = useId();
   // Dates that do not make a valid period stay here: the address and the query keep the last valid one.
-  const [draft, setDraft] = useState<{ from: string; to: string } | null>(null);
-  const period = draft ?? { from: search.from, to: search.to };
+  const [draft, setDraft] = useState<{
+    source: ServiceCostsUrlSearch;
+    period: Pick<ServiceCostsUrlSearch, "from" | "to">;
+  } | null>(null);
+  if (draft && (draft.source.from !== search.from || draft.source.to !== search.to)) {
+    setDraft(null);
+  }
+  const period = draft?.period ?? { from: search.from, to: search.to };
   const periodError = costPeriodError(period.from, period.to);
 
   const suppliers = useQuery({
@@ -146,7 +152,7 @@ export function ServiceCostsListView({
   function changeDate(patch: Partial<typeof period>) {
     const next = { ...period, ...patch };
     if (costPeriodError(next.from, next.to)) {
-      setDraft(next);
+      setDraft({ source: search, period: next });
       return;
     }
     setDraft(null);
@@ -215,7 +221,10 @@ export function ServiceCostsListView({
           </div>
         ))}
         onChange={(next) => change({ status: next.status as ServiceCostsUrlSearch["status"] })}
-        onClearAll={() => change({ status: "all", supplier_id: undefined })}
+        onClearAll={() => {
+          setDraft(null);
+          change({ status: "all", supplier_id: undefined });
+        }}
       />
       {suppliers.isError && (
         <div className="zone-picker-error" role="alert">
