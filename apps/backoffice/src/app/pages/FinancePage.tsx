@@ -15,6 +15,8 @@ import { ReceivableView, StatementView } from "../../features/finance/Receivable
 import { ReconciliationsView } from "../../features/finance/ReconciliationsView";
 import { ReconciliationView } from "../../features/finance/ReconciliationView";
 import { SupplierInvoiceDetail } from "../../features/finance/SupplierInvoiceDetail";
+import { SupplierPaymentDetail } from "../../features/finance/SupplierPaymentDetail";
+import { SupplierPaymentsView } from "../../features/finance/SupplierPaymentsView";
 import { SupplierView } from "../../features/finance/SupplierView";
 import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView";
 import { es } from "../../i18n/es";
@@ -36,6 +38,7 @@ export type FinancePageView =
   | { kind: "receipt"; receiptId: string }
   | { kind: "treasury" }
   | { kind: "supplierInvoice"; invoiceId: string }
+  | { kind: "supplierPayment"; paymentId: string }
   | { kind: "deposit"; depositId: string }
   | { kind: "closing"; closingId: string }
   | { kind: "reconciliation"; reconciliationId: string }
@@ -72,7 +75,9 @@ const { treasury } = es.finance;
 const titles = {
   supplierInvoices: es.finance.suppliers.sections.supplierInvoices,
   supplierChanges: es.finance.suppliers.sections.supplierChanges,
+  supplierPayments: es.finance.suppliers.payments.title,
   supplierInvoice: es.finance.suppliers.detail,
+  supplierPayment: es.finance.suppliers.payments.detailFallback,
   entry: es.finance.entries.detailFallback,
   invoice: es.finance.invoices.detailFallback,
   credit: es.finance.credits.detailFallback,
@@ -161,6 +166,22 @@ function FinanceContent({
           key={view.invoiceId}
           {...shared}
           invoiceId={view.invoiceId}
+          userId={userId}
+        />
+      )}
+      {view.kind === "supplierPayments" && (
+        <SupplierPaymentsView
+          {...shared}
+          {...view}
+          userId={userId}
+          key={actor.membership.revision}
+        />
+      )}
+      {view.kind === "supplierPayment" && (
+        <SupplierPaymentDetail
+          key={view.paymentId}
+          {...shared}
+          paymentId={view.paymentId}
           userId={userId}
         />
       )}

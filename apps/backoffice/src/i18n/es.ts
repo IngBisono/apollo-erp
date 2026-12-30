@@ -4165,6 +4165,7 @@ export const es = {
         suppliers: "Por liquidar",
         supplierInvoices: "Facturas recibidas",
         supplierChanges: "Cambios tras registrar",
+        supplierPayments: "Pagos",
       },
       detail: "Factura de proveedor",
       readOnly: "Puedes consultar los servicios y las facturas de proveedores.",
@@ -4284,6 +4285,220 @@ export const es = {
       voidRequested:
         "Se pidió la anulación. La deuda sigue registrada hasta que otra persona la apruebe.",
       voidEntry: "Asiento inverso",
+      reviewPayment: "Revisar pago",
+      reviewPaymentReversal: "Revisar reverso",
+      seePayment: "Ver pago",
+      balanceSection: {
+        title: "Estado de pago",
+        loading: "Consultando el saldo de la factura…",
+        error: "No se pudo consultar el saldo de la factura.",
+        total: "Total de la factura",
+        paid: "Pagado",
+        pendingDecision: "En pagos pendientes de aprobación",
+        balance: "Se debe",
+        settled: "Esta factura ya está saldada.",
+        pendingHint:
+          "El importe pendiente de aprobación aún no se descuenta del saldo hasta que otra persona lo apruebe.",
+        registerPayment: "Registrar pago",
+        ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
+      },
+      affectedApplications: {
+        title: "Aplicaciones vinculadas",
+        loading: "Consultando aplicaciones vinculadas…",
+        error: "No se pudieron consultar las aplicaciones afectadas.",
+        branchRestricted:
+          "El detalle de las aplicaciones afectadas solo está disponible para el alcance de todo el operador.",
+        pendingVoid:
+          "Al aprobar esta anulación se retirarán las siguientes aplicaciones y su importe quedará como anticipo al proveedor:",
+        pendingReversal: "Al aprobar este reverso se retirarán las siguientes aplicaciones:",
+        approved: "Aplicaciones que fueron retiradas al aprobar esta solicitud:",
+        rejected:
+          "Aplicaciones que incluía esta solicitud (fue rechazada y no se retiraron por ella):",
+        noneVoid: "Esta factura no tiene aplicaciones activas que retirar.",
+        noneReversal:
+          "Este pago no tiene aplicaciones activas que retirar; solo se invertirá el anticipo.",
+        columns: {
+          document: "Documento",
+          date: "Fecha de aplicación",
+          amount: "Importe",
+          entry: "Asiento",
+        },
+        seeEntry: "Ver asiento",
+        paymentLabel: (date: string, amount: string) => `Pago del ${date} (${amount})`,
+        invoiceLabel: (number: string | null, date: string) =>
+          `${number ?? "Sin documento"} · ${date}`,
+      },
+      payments: {
+        title: "Pagos a proveedores",
+        subtitle: "Lo que se pagó a cada proveedor y a qué facturas se aplicó.",
+        detailFallback: "Detalle del pago",
+        detailTitle: (supplierName: string, date: string) => `Pago a ${supplierName} · ${date}`,
+        back: "Volver a los pagos",
+        loading: "Cargando pagos a proveedores…",
+        loadingDetail: "Cargando el detalle del pago…",
+        missing: "El pago no está disponible en tu perfil.",
+        empty: "No hay pagos registrados con estos filtros.",
+        dateHelp: "Filtra por la fecha en que se realizó el pago.",
+        register: "Registrar pago",
+        statuses: {
+          pending: "Pendiente de aprobación",
+          posted: "Contabilizado",
+          rejected: "Rechazado",
+          reversed: "Reversado",
+        },
+        reversalPending: "Reverso pendiente",
+        methods: {
+          cash: "Caja (efectivo)",
+          transfer: "Transferencia bancaria",
+        },
+        columns: {
+          payment: "Pago",
+          status: "Estado",
+          method: "Medio",
+          recorded: "Registrado por",
+          decided: "Decidido por",
+          amount: "Importe",
+        },
+        summary: "Resumen del pago",
+        branch: "Sucursal",
+        method: "Medio de pago",
+        reference: "Referencia",
+        noReference: "Sin referencia",
+        date: "Fecha del pago",
+        amount: "Importe del pago",
+        appliedTotal: "Repartido entre facturas",
+        advanceLeft: "Anticipo que queda",
+        advanceProposed: "Quedará como anticipo",
+        entry: "Asiento del pago",
+        recordedBy: "Quién lo registró",
+        decidedBy: "Quién decidió",
+        pendingNotice:
+          "Este pago sigue pendiente: aún no se ha contabilizado ningún asiento ni se han reducido saldos.",
+        rejectedNotice:
+          "Este pago fue rechazado: no se contabilizó ni se aplicó a ninguna factura.",
+        reversedNotice:
+          "Este pago fue reversado: se retiraron sus aplicaciones y se invirtió el asiento original.",
+        allocations: {
+          title: "Reparto entre facturas",
+          caption: "Facturas incluidas en este pago y sus asientos",
+          empty:
+            "No se asignó a facturas específicas: todo el importe corresponde a anticipo al proveedor.",
+          invoice: "Factura",
+          settledBefore: "Pagado antes",
+          amount: "Importe asignado",
+          status: "Asientos y estado",
+          pending: "Pendiente de aprobación",
+          rejected: "No aplicada (rechazado)",
+          withdrawn: "Retirada",
+          applicationEntry: "Asiento de aplicación",
+          releaseEntry: "Asiento de retiro",
+        },
+        approval: {
+          title: "Aprobación del pago",
+          blocked: "Para aprobar este pago, resuelve lo siguiente y vuelve a comprobarlo.",
+          conflict:
+            "No se pudo decidir el pago: cambió un saldo, la factura tiene una anulación pendiente, falta la tasa o el mes o la caja están cerrados. Actualiza para revisar o rechaza si ya no procede.",
+        },
+        reversal: {
+          title: "Reverso del pago",
+          ask: "Pedir reverso",
+          dialogTitle: (supplierName: string, amount: string) =>
+            `Pedir reverso del pago a ${supplierName} (${amount})`,
+          description:
+            "Otra persona debe aprobar el reverso. Al aprobarlo se retirarán todas las aplicaciones activas y se invertirá el asiento original. Apollo no envía dinero.",
+          hint: "Si el pago se registró por error, pide su reverso con el motivo. Otra persona deberá aprobarlo.",
+          reasonMissing: "Explica por qué hay que reversar este pago.",
+          conflict:
+            "No se pudo pedir el reverso: el pago cambió o ya tiene un reverso pendiente. Consulta el estado actualizado.",
+          requested:
+            "Se pidió el reverso del pago. Otra persona debe aprobarlo antes de revertir los asientos.",
+          pendingHelp: "Espera la decisión de otra persona. Mientras tanto el pago sigue vigente.",
+          rejectedHelp: "Otra persona rechazó el reverso y el pago sigue vigente.",
+          entry: "Asiento del reverso",
+        },
+        form: {
+          heading: "Registrar pago a proveedor",
+          help: "Registra un pago que ya realizaste al proveedor en efectivo o por transferencia.",
+          choose: "Elige una opción",
+          supplier: "Proveedor",
+          method: "Medio de pago",
+          branch: "Sucursal",
+          currency: "Moneda",
+          date: "Fecha del pago",
+          amount: "Importe del pago",
+          amountHint: "Usa punto para los decimales, por ejemplo 1500.50.",
+          reference: "Referencia",
+          referenceRequiredHint: "Obligatoria en transferencias. No escribas números de tarjeta.",
+          referenceOptionalHint: "Opcional en efectivo.",
+          invoicesTitle: "Facturas con saldo pendiente",
+          invoicesCaption:
+            "Facturas registradas de este proveedor y moneda que todavía tienen saldo",
+          invoicesHint:
+            "Elige hasta 50 facturas e indica cuánto del pago va a cada una. Tu selección y los importes se conservan al cambiar de página.",
+          invoicesNeedSelection:
+            "Elige primero el proveedor y la moneda para ver sus facturas con saldo.",
+          invoicesLoading: "Consultando facturas con saldo…",
+          invoicesEmpty:
+            "Este proveedor no tiene facturas abiertas en esta moneda hasta la fecha elegida.",
+          invoiceCol: "Factura",
+          totalCol: "Total",
+          paidCol: "Pagado",
+          pendingCol: "Pendiente de decisión",
+          balanceCol: "Saldo",
+          applyCol: "Aplicar",
+          pendingWarning: (amount: string) =>
+            `Hay ${amount} pendiente de aprobación: quizá este pago ya está registrado.`,
+          ownInvoiceBlocked:
+            "La registraste tú: no puedes pagarla. Otra persona debe registrar este pago.",
+          limitReached: "Máximo 50 facturas por pago.",
+          futureInvoice: "La fecha de la factura es posterior a la del pago.",
+          settledNoBalance: "Ya no tiene saldo: quítala.",
+          chosenCount: (count: number) =>
+            count === 1 ? "1 factura elegida" : `${count} facturas elegidas`,
+          chosenListLabel: "Facturas elegidas en este pago",
+          summaryPayment: "Importe del pago",
+          summaryAllocated: "Total repartido",
+          summaryAdvance: "Queda como anticipo",
+          summaryExceeded: "El reparto supera el importe del pago.",
+          beforeSendTitle: "Antes de enviar",
+          beforeSendNoPosting:
+            "Nada se contabiliza ni reduce saldos hasta que otra persona de Finanzas apruebe este pago.",
+          beforeSendNoMoney:
+            "Apollo no transfiere ni envía dinero: solo registra un pago ya realizado.",
+          submit: "Registrar pago para aprobación",
+          savedNotice: (amount: string) =>
+            `Se registró la propuesta de pago por ${amount}. Queda pendiente de aprobación.`,
+          seeSaved: "Ver pago",
+          missing: {
+            supplier: "Elige el proveedor.",
+            method: "Elige si el pago fue por caja o por transferencia.",
+            branch: "Elige la sucursal.",
+            currency: "Elige la moneda.",
+            date: "Indica una fecha de pago válida que no esté en el futuro.",
+            reference: "Escribe la referencia de la transferencia.",
+            card: "Parece el número de una tarjeta. Bórralo y escribe la referencia.",
+            exceedsBalance: "El importe no puede superar el saldo de la factura.",
+            exceedsPayment: "La suma repartida no puede superar el importe del pago.",
+            futureInvoice: "Quita las facturas cuya fecha es posterior a la del pago.",
+            tooManyInvoices: "Solo puedes elegir hasta 50 facturas en un mismo pago.",
+          },
+          conflicts: {
+            ownInvoice:
+              "No puedes incluir una factura que registraste tú. Quítala de la selección y conserva lo demás.",
+            balanceChanged:
+              "Cambió el saldo o el estado de una factura elegida, o no coincide la información. Revisa los saldos actualizados sin perder lo escrito.",
+            generic:
+              "No se pudo registrar el pago. Revisa los saldos, la tasa, el mes y el cierre de caja.",
+          },
+          check: {
+            hint: "Puede que este pago ya haya quedado registrado. Compruébalo antes de reintentar para no duplicarlo.",
+            action: "Comprobar pago",
+            pending: "Comprobando…",
+            missing:
+              "El pago aún no aparece. Reintenta el envío original para conservar la misma operación.",
+          },
+        },
+      },
     },
     treasury: {
       nav: "Caja y banco",
@@ -4671,6 +4886,10 @@ export const es = {
           },
           dayClosed:
             "La caja ya está cerrada ese día o uno posterior, y este conteo no se guardó. Para contar otra vez, pide la reapertura de ese cierre.",
+          pendingCashWarning:
+            "Hay pagos a proveedores en efectivo pendientes de aprobación hasta esta fecha. Si cierras la caja, no se podrán aprobar hasta que se reabra el cierre.",
+          pendingCashError:
+            "No se pudo comprobar si hay pagos a proveedores en efectivo pendientes de aprobación hasta esta fecha.",
           conflict: "No se cerró la caja. Revisa la caja y el día, e inténtalo otra vez.",
           check: {
             hint: "Puede que la caja ya esté cerrada con este conteo. Compruébalo antes de descartar el intento.",

@@ -1272,6 +1272,12 @@ export function createFinanceBackend({
           .sort((one, other) => one.service_date.localeCompare(other.service_date)),
       );
     }
+    if (resource === "supplier-payments" && id === "pending-cash") {
+      return reply({ data: { pending: false } });
+    }
+    if (resource === "approvals" && action === "supplier-applications") {
+      return reply({ data: [] });
+    }
     if (resource === "exchange-rates") {
       if (action === "history") {
         return page(
