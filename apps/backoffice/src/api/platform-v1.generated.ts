@@ -5387,6 +5387,10 @@ export interface components {
         };
         readonly FinanceSupplierAllocation: {
             readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly invoice_total_amount: string;
             readonly amount: string;
             readonly settled_before: string;
             readonly entry_id: components["schemas"]["Uuid"] | null;
@@ -5427,8 +5431,14 @@ export interface components {
         };
         readonly FinanceSupplierApplication: {
             readonly id: components["schemas"]["Uuid"];
-            readonly payment_id: components["schemas"]["Uuid"];
             readonly invoice_id: components["schemas"]["Uuid"];
+            readonly invoice_number: string | null;
+            /** Format: date */
+            readonly invoice_date: string;
+            readonly payment_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly payment_date: string;
+            readonly payment_amount: string;
             readonly amount: string;
             /** Format: date */
             readonly application_date: string;

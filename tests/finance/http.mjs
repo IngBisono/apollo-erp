@@ -831,7 +831,10 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   assert.deepEqual((await administrator(path, 'POST', create)).data, proposed);
   await administrator(path, 'POST', { ...create, amount: '2.00' }, 409);
   await administrator(verdict(proposed.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
-  assert.deepEqual((await finance(detail)).data.allocations, [{ ...allocation, settled_before: '0.00', entry_id: null, release_entry_id: null }]);
+  assert.deepEqual((await finance(detail)).data.allocations, [{
+    ...allocation, invoice_number: owed.number, invoice_date: owed.invoice_date, invoice_total_amount: owed.total_amount,
+    settled_before: '0.00', entry_id: null, release_entry_id: null,
+  }]);
   await decision(proposed.approval_id);
   const posted = (await finance(detail)).data;
   const [owedAfterPay] = (await finance(`${balancesPath}?supplier_id=${supplier.id}&currency=USD&status=open&from=${today}&to=${today}&page=1`)).data.filter(row => row.invoice_id === owed.id);
@@ -849,7 +852,8 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   assert.deepEqual((await administrator(undo, 'POST', ask)).data, reversal);
   const releases = `/finance/approvals/${reversal.id}/supplier-applications`;
   const lines = (await finance(releases)).data;
-  assert.deepEqual(lines.map(row => [row.payment_id, row.invoice_id, row.entry_id]), [[posted.id, owed.id, posted.allocations[0].entry_id]]);
+  assert.deepEqual(lines.map(row => [row.payment_id, row.invoice_id, row.invoice_number, row.invoice_date, row.payment_date, row.payment_amount, row.entry_id]),
+    [[posted.id, owed.id, owed.number, owed.invoice_date, payment.payment_date, payment.amount, posted.allocations[0].entry_id]]);
   await administrator(verdict(reversal.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
   await decision(reversal.id);
   const reversed = (await administrator(detail)).data;

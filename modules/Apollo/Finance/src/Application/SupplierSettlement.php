@@ -66,7 +66,8 @@ final readonly class SupplierSettlement
         $operator = $actor->operatorId;
         $void = $approval['kind'] === SupplierInvoiceVoid::KIND;
         $lines = $this->holdForRelease($operator, $void ? $approval['subject_id'] : null, $void ? null : $approval['subject_id']);
-        if ($lines !== $this->store->affected($operator, $approval['id'])) {
+        $keys = array_flip(['id', 'invoice_id', 'payment_id', 'amount', 'application_date', 'entry_id']);
+        if ($lines !== array_map(static fn (array $row): array => array_intersect_key($row, $keys), $this->store->affected($operator, $approval['id']))) {
             throw new FinanceConflict('The release no longer matches the request.');
         }
         foreach ($lines as $line) {

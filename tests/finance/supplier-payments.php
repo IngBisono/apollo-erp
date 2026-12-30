@@ -99,6 +99,10 @@ $confirmTwice = static fn (): array => $as($reviewer, fn () => $approvals->decid
 check($confirmTwice() == $confirmTwice() && $active($proposed) == $split && DB::table('apollo_finance_entries')->count() === $beforeCount + 3, 'One payment and two applications');
 $posted = $payments->find($paymentId);
 check($posted['revision'] === 2 && $posted['status'] === 'posted' && $posted['approval']['decided_by_user_id'] === $user, 'Posted by another person');
+$byInvoice = array_column($posted['allocations'], null, 'invoice_id');
+check($byInvoice[$firstDebt['id']]['invoice_number'] === $firstDebt['number']
+    && $byInvoice[$firstDebt['id']]['invoice_date'] === $firstDebt['invoice_date']
+    && $byInvoice[$firstDebt['id']]['invoice_total_amount'] === $firstDebt['total_amount'], 'Allocation includes invoice metadata');
 $accountsOf = static fn (string $entry): array => array_map(static fn (array $line): array => [$line['account']['role'], $line['debit'], $line['credit']], $entries->find($entry)['lines']);
 check($accountsOf($posted['entry_id']) === [['supplier_advances', '120.00', '0.00'], ['bank_dop', '0.00', '120.00']], 'Advance against bank');
 check($accountsOf(array_column($posted['allocations'], 'entry_id', 'invoice_id')[$firstDebt['id']]) === [['supplier_advances', '0.00', '100.00'], ['payable', '100.00', '0.00']], 'Advance applied against debt');
@@ -116,7 +120,11 @@ $frozen(function () use ($post, $uuid, $firstDebt): void {
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
 });
 $rollback = $reversePayment($posted);
-check(count($payments->affected($rollback['id'])) === 2, 'Both applications shown before deciding');
+$affectedRows = array_column($payments->affected($rollback['id']), null, 'invoice_id');
+check(count($affectedRows) === 2 && $affectedRows[$firstDebt['id']]['invoice_number'] === $firstDebt['number']
+    && $affectedRows[$firstDebt['id']]['invoice_date'] === '2031-11-20'
+    && $affectedRows[$firstDebt['id']]['payment_date'] === '2031-11-25'
+    && $affectedRows[$firstDebt['id']]['payment_amount'] === '120.00', 'Both applications shown with invoice and payment details before deciding');
 fails(fn () => $byA(fn () => $payments->affected($rollback['id'])), AccessDenied::class);
 fails(fn () => $annul($firstDebt['id']), FinanceConflict::class);
 fails(fn () => $decide($second, $rollback['id'], true), AccessDenied::class);
@@ -250,6 +258,8 @@ check($rBefore['number'] === null && str_starts_with($rBefore['entry_number'], '
 $confirmPayment($pPart);
 $rAfter = $balRow($bOne['id']);
 check($rAfter['paid_amount'] === '4.03' && $rAfter['pending_amount'] === '6.02' && $rAfter['balance'] === '6.02' && $rAfter['status'] === 'open', 'Partial payment: '.json_encode($rAfter));
+$pPartByInv = array_column($payments->find($pPart['id'])['allocations'], null, 'invoice_id');
+check($pPartByInv[$bOne['id']]['invoice_number'] === null && $pPartByInv[$bOne['id']]['invoice_total_amount'] === '10.05', 'Allocation preserves null invoice_number without document');
 check($balRow($bTwo['id'])['balance'] === '0.00' && $balRow($bTwo['id'])['status'] === 'settled', 'Settled invoice');
 $confirmPayment($pPending);
 check($balRow($bOne['id'])['balance'] === '0.00' && $balRow($bOne['id'])['pending_amount'] === '0.00' && $balRow($bOne['id'])['status'] === 'settled', 'Fully paid');
