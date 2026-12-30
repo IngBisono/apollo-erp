@@ -235,13 +235,13 @@ $bPendingInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'c
 $bRejInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '40.00'])], ['amounts' => ['41.00'], 'reason' => 'Rechazada']);
 $decide($second, $bRejInv['approval_id'], false);
 $bVoidInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '50.00'])]);
-$bVoidPay = $pay([$bVoidInv['id'] => '50.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '50.00']);
+$bVoidPay = $payCarrier([$bVoidInv['id'] => '50.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '50.00']);
 $confirmPayment($bVoidPay);
 $decide($second, $annul($bVoidInv['id'])['id'], true);
 check($balRow($bPendingInv['id']) === null && $balRow($bRejInv['id']) === null && $balRow($bVoidInv['id']) === null, 'Pending, rejected and voided invoices are excluded from balances');
-$pPart = $pay([$bOne['id'] => '4.03', $bTwo['id'] => '20.10'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '24.13']);
-$pPending = $pay([$bOne['id'] => '6.02'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '6.02']);
-$pRej = $pay([$bOne['id'] => '1.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '1.00']);
+$pPart = $payCarrier([$bOne['id'] => '4.03', $bTwo['id'] => '20.10'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '24.13']);
+$pPending = $payCarrier([$bOne['id'] => '6.02'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '6.02']);
+$pRej = $payCarrier([$bOne['id'] => '1.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '1.00']);
 $confirmPayment($pRej, false);
 $rBefore = $balRow($bOne['id']);
 check($rBefore['number'] === null && str_starts_with($rBefore['entry_number'], 'COM/2031/') && $rBefore['paid_amount'] === '0.00'
