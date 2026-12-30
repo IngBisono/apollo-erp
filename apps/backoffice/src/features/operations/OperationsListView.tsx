@@ -539,7 +539,7 @@ export function OperationsListView({
         </div>
       </div>
 
-      <OperationsViewNav current="board" />
+      <OperationsViewNav current="board" membership={membership} />
 
       <section className="operations-date-bar" aria-label={es.operations.filters.dateNavLabel}>
         <div className="actions">

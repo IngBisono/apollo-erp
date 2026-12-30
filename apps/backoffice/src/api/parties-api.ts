@@ -374,7 +374,7 @@ export function createPartiesApi(
 
 export type PartiesApi = ReturnType<typeof createPartiesApi>;
 
-const MAX_AGENCY_DIRECTORY_PAGES = 20;
+const MAX_PARTY_DIRECTORY_PAGES = 20;
 
 export type AgencyDirectory = {
   agencies: readonly PartyAgencyRead[];
@@ -396,7 +396,7 @@ export async function loadAgenciesDirectory(
   let page = 1;
   let hasMore = true;
 
-  while (hasMore && page <= MAX_AGENCY_DIRECTORY_PAGES) {
+  while (hasMore && page <= MAX_PARTY_DIRECTORY_PAGES) {
     const response = await partiesApi.listAgencies(actor, { page }, signal);
     for (const agency of response.data) {
       if (!byId.has(agency.id)) {
@@ -413,4 +413,28 @@ export async function loadAgenciesDirectory(
     byId,
     truncated: hasMore,
   };
+}
+
+export type SupplierDirectory = {
+  suppliers: readonly PartySupplierRead[];
+  byId: ReadonlyMap<string, PartySupplierRead>;
+  truncated: boolean;
+};
+
+/** Every supplier, retired ones included, so what they charged stays readable. */
+export async function loadSuppliersDirectory(
+  partiesApi: PartiesApi,
+  actor: Membership,
+  signal?: AbortSignal,
+): Promise<SupplierDirectory> {
+  const byId = new Map<string, PartySupplierRead>();
+  let page = 1;
+  let hasMore = true;
+  while (hasMore && page <= MAX_PARTY_DIRECTORY_PAGES) {
+    const response = await partiesApi.listSuppliers(actor, { page }, signal);
+    for (const supplier of response.data) byId.set(supplier.id, supplier);
+    hasMore = response.has_more;
+    page += 1;
+  }
+  return { suppliers: [...byId.values()], byId, truncated: hasMore };
 }

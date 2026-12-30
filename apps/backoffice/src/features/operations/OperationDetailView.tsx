@@ -12,6 +12,7 @@ import {
 import { type RefObject, useCallback, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { OperationService, OperationsApi } from "../../api/operations-api";
+import { createServiceCostsApi } from "../../api/service-costs-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -39,6 +40,7 @@ import {
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
 import { PendingRouteChange } from "./PendingRouteChange";
+import { ServiceCostPanel } from "./ServiceCostPanel";
 import { UnplannedServicePanel } from "./UnplannedServicePanel";
 import { formatOperationOrigin } from "./unplanned-helpers";
 
@@ -60,6 +62,7 @@ export function OperationDetailView({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const queryClient = useQueryClient();
+  const costsApi = useMemo(() => createServiceCostsApi(), []);
   const canDispatch = hasCapability(membership, "operations.dispatch");
   const canTransition = hasCapability(membership, "operations.transition");
   const canViewReservations = hasCapability(membership, "reservations.view");
@@ -612,6 +615,16 @@ export function OperationDetailView({
           csrfToken={csrfToken}
           service={service}
           onCompleted={handleMutationCompleted}
+        />
+      )}
+
+      {hasCapability(membership, "operations.costs") && (
+        <ServiceCostPanel
+          key={`cost-${service.id}`}
+          costsApi={costsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          service={service}
         />
       )}
 

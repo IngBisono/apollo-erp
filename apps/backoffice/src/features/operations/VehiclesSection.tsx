@@ -558,7 +558,7 @@ export function VehiclesSection({
         </div>
       </div>
 
-      <OperationsViewNav current="vehicles" />
+      <OperationsViewNav current="vehicles" membership={membership} />
 
       {!canDispatch && (
         <p className="status lab-notice" role="status">
