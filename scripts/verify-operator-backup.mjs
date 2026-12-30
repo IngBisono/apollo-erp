@@ -152,9 +152,12 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000022','10000000-0000-4000-a000-000000000021',1);" +
     "INSERT INTO apollo_operations_mission_events (operator_id,operation_id,mission_id,event_type,actor_user_id,actor_membership_id,fingerprint,changed_fields,after,occurred_at) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000073','10000000-0000-4000-a000-000000000017','mission_created',1,'10000000-0000-4000-a000-000000000003',repeat('a',64),'[]','{\"revision\":1}'::jsonb,now());" +
-    "INSERT INTO apollo_operations_service_costs (operator_id,service_id,revision,mission_id,mission_revision,status,supplier_id,service_date,basis,rate_id,rate_revision,currency,amount,lines,candidates,committed_at) VALUES " +
+    "INSERT INTO apollo_operations_service_costs (operator_id,service_id,revision,mission_id,mission_revision,status,supplier_id,service_date,basis,rate_id,rate_revision,currency,amount,lines,candidates,committed_at,operation_id,actor_user_id,actor_membership_id,fingerprint) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000016',1,'10000000-0000-4000-a000-000000000017',1,'agreed','10000000-0000-4000-a000-000000000072','2031-01-01'," +
-    "'{\"date\":\"2031-01-01\"}','10000000-0000-4000-a000-000000000071',1,'USD',40.00,'[]','[]',now());");
+    "'{\"date\":\"2031-01-01\"}','10000000-0000-4000-a000-000000000071',1,'USD',40.00,'[]','[]',now()," +
+    "'10000000-0000-4000-a000-000000000075',1,'10000000-0000-4000-a000-000000000003',repeat('a',64));" +
+    "INSERT INTO apollo_operations_cost_repeats (operator_id,operation_id,service_id,revision,actor_user_id,actor_membership_id,fingerprint) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000074','10000000-0000-4000-a000-000000000016',1,1,'10000000-0000-4000-a000-000000000003',repeat('b',64));");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -537,7 +540,11 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_operations_service_costs','SELECT') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_service_costs','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_service_costs','UPDATE') " +
-    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_service_costs','DELETE,TRUNCATE')"), 't');
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_service_costs','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_cost_repeats','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_cost_repeats','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_cost_repeats','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_cost_repeats','DELETE,TRUNCATE')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   stage = 'activated-http-and-worker';
   target.sql('ALTER ROLE i21_runtime LOGIN;');
