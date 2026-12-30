@@ -1210,6 +1210,34 @@ for (const [method, tail, body, query = ''] of [['get', ''], ['patch', '', () =>
     expect(await admin(local, method, path, body?.()), 404, 'not_found');
   }, foreignActor(method, path, body), { changesState: false });
 }
+const payablePath = financePath + '/payable-services';
+const payableIn = `${payablePath}?from=2031-01-01&to=2031-01-31`;
+route('get', payablePath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', payableIn), 200), []);
+}, async (local, other) => {
+  await foreignActor('get', payableIn)(local, other);
+  await equivalent(id => admin(local, 'get', `${payableIn}&supplier_id=${id}`), other.excursions.supplierId, absent.membership, 200);
+});
+const billPath = financePath + '/supplier-invoices';
+const billBody = (supplierId, serviceId) => exchangeRateBody({ supplier_id: supplierId, number: 'AIS-1', invoice_date: '2026-01-02', currency: 'USD', total_amount: '10.00',
+  lines: [{ service_id: serviceId, amount: '10.00', cost_revision: 1, no_show: false }] });
+route('post', billPath, async local => {
+  // The own service was done with the own fleet, so no supplier is owed for it.
+  expect(await admin(local, 'post', billPath, billBody(local.excursions.supplierId, local.operations.serviceId)), 409, 'service_changed');
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'post', billPath, billBody(id, local.operations.serviceId)), other.excursions.supplierId, absent.membership, 404, 'not_found');
+  await equivalent(id => admin(local, 'post', billPath, billBody(local.excursions.supplierId, id)), other.operations.serviceId, absent.membership, 404, 'not_found');
+}, { changesState: false });
+route('get', billPath, async local => assert.deepEqual(expect(await admin(local, 'get', billPath), 200), []), foreignActor('get', billPath));
+const billExceptions = `${billPath}/exceptions?from=2031-01-01&to=2031-01-31`;
+route('get', billPath + '/exceptions', async local => assert.deepEqual(expect(await admin(local, 'get', billExceptions), 200), []), foreignActor('get', billExceptions));
+route('get', billPath + '/{id}', async local => {
+  expect(await admin(local, 'get', `${billPath}/${absent.membership}`), 404, 'not_found');
+}, foreignActor('get', `${billPath}/${absent.membership}`));
+const billVoid = `${billPath}/${absent.membership}/void`;
+route('post', billPath + '/{id}/void', async local => {
+  expect(await admin(local, 'post', billVoid, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+}, foreignActor('post', billVoid, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 const statementPath = financePath + '/customer-statement';
 const statementOf = id => `${statementPath}?agency_id=${id}&currency=DOP`;
 route('get', statementPath, async local => {

@@ -90,7 +90,8 @@ foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/priva
     'GET deposits', 'POST deposits', 'GET deposits/private', 'POST deposits/private/reversal', 'GET cash-closings', 'POST cash-closings', 'GET cash-closings/private',
     'POST cash-closings/private/difference', 'POST cash-closings/private/reopening', 'GET treasury-boxes', 'GET treasury-movements',
     'GET bank-reconciliations', 'POST bank-reconciliations', 'GET bank-reconciliations/private', 'PATCH bank-reconciliations/private', 'GET bank-reconciliations/private/movements',
-    'POST bank-reconciliations/private/closure', 'POST bank-reconciliations/private/discard', 'POST bank-reconciliations/private/reopening'] as $endpoint) {
+    'POST bank-reconciliations/private/closure', 'POST bank-reconciliations/private/discard', 'POST bank-reconciliations/private/reopening',
+    'GET payable-services', 'GET supplier-invoices', 'POST supplier-invoices', 'GET supplier-invoices/exceptions', 'GET supplier-invoices/private', 'POST supplier-invoices/private/void'] as $endpoint) {
     [$method, $path] = explode(' ', $endpoint);
     telemetryCheck(RedMetrics::route('api/apollo/v1/finance/'.$path, $method) === 'catalog');
 }

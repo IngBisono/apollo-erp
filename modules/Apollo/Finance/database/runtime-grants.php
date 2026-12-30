@@ -18,6 +18,8 @@ return [
     'SELECT, INSERT ON TABLE public.apollo_finance_deposits, public.apollo_finance_deposit_reversals',
     'SELECT ON TABLE public.apollo_finance_bank_sheets',
     'SELECT, INSERT, UPDATE (statement_date, statement_balance, entry_ids, items, status, revision, closed_by_user_id, closed_at, book_balance, transit_ids) ON TABLE public.apollo_finance_bank_reconciliations',
+    'SELECT, INSERT ON TABLE public.apollo_finance_supplier_invoices, public.apollo_finance_supplier_invoice_lines',
+    'SELECT, INSERT ON TABLE public.apollo_finance_supplier_invoice_postings, public.apollo_finance_supplier_invoice_voids',
     'SELECT, INSERT, UPDATE (rate, status, revision) ON TABLE public.apollo_finance_exchange_rates',
     'SELECT, INSERT, UPDATE (status, revision) ON TABLE public.apollo_finance_periods',
     'SELECT, INSERT, UPDATE (status, decided_by_user_id, decided_by_membership_id, decided_at, revision) ON TABLE public.apollo_finance_approvals',
