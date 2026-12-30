@@ -279,3 +279,67 @@ foreach (['DOP', 'USD'] as $curr) {
         SQL, [OPERATOR, $curr])->owed);
     check($sumCents === $ledgerCents, "Supplier invoice balances match payable ledger in {$curr}: {$sumCents} === {$ledgerCents}");
 }
+
+// Payables aging by invoice date at both edges of every bucket.
+$agedPayable = static function (string $day) use ($clock, $payablesSummary, $guide): array {
+    $clock->day = $day;
+    $result = $payablesSummary->aging(['supplier_id' => $guide, 'currency' => 'USD'], 1);
+    $clock->day = '2031-12-05';
+    check($result['as_of'] === $day && count($result['data']) === 1 && $result['data'][0]['total'] === '6.02'
+        && $result['totals'][0]['total'] === '6.02', 'Payables aging: '.json_encode($result));
+
+    return array_keys(array_filter(array_diff_key($result['data'][0], ['supplier' => 1, 'currency' => 1, 'total' => 1]),
+        static fn (string $amount): bool => $amount === '6.02'));
+};
+foreach (['2031-11-20' => 'days_0_30', '2031-12-20' => 'days_0_30', '2031-12-21' => 'days_31_60', '2032-01-19' => 'days_31_60',
+    '2032-01-20'       => 'days_61_90', '2032-02-18' => 'days_61_90', '2032-02-19' => 'days_over_90'] as $day => $bucket) {
+    check($agedPayable($day) === [$bucket], $day.' is '.$bucket.': '.json_encode($agedPayable($day)));
+}
+$allAging = $payablesSummary->aging([], 1);
+check(array_column($allAging['totals'], 'currency') === ['DOP', 'USD'], 'Payables aging totals by currency');
+foreach ($allAging['totals'] as $currencyTotal) {
+    $ledgerCents = Cents::signed((string) DB::selectOne(<<<'SQL'
+        SELECT coalesce(-sum(m.amount_currency), 0)::numeric(20,2)::text AS owed
+        FROM apollo_finance_entries e
+        JOIN accounts_account_move_lines m ON m.move_id = e.move_id
+        JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = m.account_id AND a.role = 'payable'
+        WHERE e.operator_id = ? AND e.currency = ?
+        SQL, [OPERATOR, $currencyTotal['currency']])->owed);
+    check(Cents::parse($currencyTotal['total']) === $ledgerCents, 'Aging total matches payable ledger in '.$currencyTotal['currency']);
+}
+check(array_column($as($branchB, fn () => $payablesSummary->aging([], 1))['data'], 'currency') === [], 'Branch B sees no open payables here');
+check($as($member(OTHER_OPERATOR), fn () => $payablesSummary->aging([], 1))['data'] === [], 'Other operator aging is empty');
+fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $payablesSummary->aging([], 1)), AccessDenied::class);
+
+// Supplier statement: invoices, voids, payments, reversals, and separate payable vs unapplied advance.
+$stmt = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1);
+check($stmt['supplier'] === ['id' => $guide, 'name' => 'Excursiones Sintéticas'] && $stmt['currency'] === 'USD'
+    && $stmt['summary'] === ['invoiced' => '80.15', 'voided' => '50.00', 'paid' => '74.13', 'balance' => '-43.98', 'payable' => '6.02', 'unapplied' => '50.00'],
+    'Supplier statement separates open debt and remaining advance: '.json_encode($stmt['summary']));
+$running = [];
+for ($p = 1; $p <= 10; $p++) {
+    $chunk = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], $p);
+    array_push($running, ...$chunk['data']);
+    if (! $chunk['has_more']) {
+        break;
+    }
+}
+$acc = 0;
+foreach (array_reverse($running) as $movement) {
+    $acc += Cents::signed($movement['amount']);
+    check(Cents::signed($movement['balance']) === $acc, 'Supplier running balance: '.json_encode($movement));
+}
+check(array_diff(['invoice', 'invoice_void', 'payment', 'payment_reversal'], array_column($running, 'type')) === [], 'Every movement type in supplier statement');
+$filteredStmt = $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD', 'from' => '2031-12-01', 'to' => '2031-12-31'], 1);
+check(! in_array('invoice', array_column($filteredStmt['data'], 'type'), true)
+    && $filteredStmt['summary'] === $stmt['summary'], 'Date filter selects movements, not summary');
+check($payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'DOP'], 1)['summary']
+    === ['invoiced' => '0.00', 'voided' => '0.00', 'paid' => '0.00', 'balance' => '0.00', 'payable' => '0.00', 'unapplied' => '0.00'], 'Currencies stay separated');
+$branchAStmt = $as($branchA, fn () => $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1));
+check(! in_array($bTwo['id'], array_column($branchAStmt['data'], 'id'), true)
+    && ! in_array($pPart['id'], array_column($branchAStmt['data'], 'id'), true)
+    && $branchAStmt['summary']['unapplied'] === '50.00', 'Branch statement excludes other branch invoices and cross-branch payments');
+check($as($branchB, fn () => $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1))['summary']['paid'] === '0.00', 'Branch B sees none of branch A payments');
+fails(fn () => $as($member(OTHER_OPERATOR), fn () => $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1)), FinanceNotFound::class);
+fails(fn () => $payablesSummary->statement(['supplier_id' => $uuid(), 'currency' => 'USD'], 1), FinanceNotFound::class);
+fails(fn () => $as($member(OPERATOR, null, ['sales.view']), fn () => $payablesSummary->statement(['supplier_id' => $guide, 'currency' => 'USD'], 1)), AccessDenied::class);

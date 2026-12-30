@@ -1265,6 +1265,52 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/payables-aging": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the open supplier balances by age
+         * @description Requires finance.view. A member of one branch only gets its own branch invoices, never joint ones or those of other branches. By days since the date of each invoice: no due date is agreed yet. The largest balance first, up to 25 items per page.
+         */
+        readonly get: operations["getFinancePayablesAging"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/supplier-statement": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the statement of a supplier in one currency
+         * @description Requires finance.view. A member of one branch only sees its own branch invoices and its own non-cross-branch payments. The summary covers every date; the movements, the chosen ones. Open debt and remaining advance stay separate without netting. Newest first, up to 25 items per page.
+         */
+        readonly get: operations["getFinanceSupplierStatement"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/bank-reconciliations": {
         readonly parameters: {
             readonly query?: never;
@@ -5685,6 +5731,67 @@ export interface components {
             readonly data: readonly components["schemas"]["FinanceSupplierInvoiceBalance"][];
             readonly page: number;
             readonly has_more: boolean;
+        };
+        readonly FinancePayablesAgingRow: {
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly days_0_30: string;
+            readonly days_31_60: string;
+            readonly days_61_90: string;
+            readonly days_over_90: string;
+            readonly total: string;
+        };
+        readonly FinancePayablesAgingPage: {
+            readonly data: readonly components["schemas"]["FinancePayablesAgingRow"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            /** @description Of every supplier, by currency. */
+            readonly totals: readonly components["schemas"]["FinanceAgingTotal"][];
+            /**
+             * Format: date
+             * @description Today in America/Santo_Domingo.
+             */
+            readonly as_of: string;
+        };
+        readonly FinanceSupplierStatementMovement: {
+            /** @enum {string} */
+            readonly type: "invoice" | "invoice_void" | "payment" | "payment_reversal";
+            /** @description Supplier invoice or supplier payment. */
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** Format: date */
+            readonly date: string;
+            /** @description Positive when more is owed to the supplier. */
+            readonly amount: string;
+            /** @description What was owed to the supplier after it. Negative when an unapplied advance remains. */
+            readonly balance: string;
+        };
+        readonly FinanceSupplierStatementPage: {
+            readonly data: readonly components["schemas"]["FinanceSupplierStatementMovement"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly summary: {
+                readonly invoiced: string;
+                readonly voided: string;
+                /** @description Without the reversed payments. */
+                readonly paid: string;
+                /** @description Invoiced less voided and paid. */
+                readonly balance: string;
+                /** @description Open balance of the registered supplier invoices. */
+                readonly payable: string;
+                /** @description Paid and not applied to any invoice: remaining advance in favor of the operator. */
+                readonly unapplied: string;
+            };
         };
         readonly FinanceApprovalRequest: {
             readonly id: components["schemas"]["Uuid"];
@@ -11265,6 +11372,72 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceSupplierInvoiceBalancePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinancePayablesAging: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only this supplier. */
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Filter by currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Payables aging */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinancePayablesAgingPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceSupplierStatement: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Supplier. */
+                readonly supplier_id: components["schemas"]["Uuid"];
+                /** @description Currency of the statement. */
+                readonly currency: "DOP" | "USD";
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Supplier statement */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierStatementPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

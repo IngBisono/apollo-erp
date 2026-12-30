@@ -1249,6 +1249,12 @@ route('post', supplierPayments, async local => {
 }, { changesState: false });
 route('get', supplierPayments, async local => assert.deepEqual(expect(await admin(local, 'get', supplierPayments), 200), []), foreignActor('get', supplierPayments));
 route('get', financePath + '/supplier-invoice-balances', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/supplier-invoice-balances'), 200), []), foreignActor('get', financePath + '/supplier-invoice-balances'));
+route('get', financePath + '/payables-aging', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/payables-aging'), 200), []), foreignActor('get', financePath + '/payables-aging'));
+const supplierStatement = financePath + '/supplier-statement';
+const supplierStatementOf = id => `${supplierStatement}?supplier_id=${id}&currency=DOP`;
+route('get', supplierStatement, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', supplierStatementOf(local.excursions.supplierId)), 200), []);
+}, (local, other) => equivalent(id => admin(local, 'get', supplierStatementOf(id)), other.excursions.supplierId, absent.membership, 404, 'not_found'));
 const cashWarning = supplierPayments + '/pending-cash?branch_id=branch-a&currency=DOP&through=2026-01-02';
 route('get', supplierPayments + '/pending-cash', async local => assert.deepEqual(expect(await admin(local, 'get', cashWarning), 200), { pending: false }), foreignActor('get', cashWarning));
 for (const path of [supplierPayments + '/{id}', financePath + '/approvals/{id}/supplier-applications']) {

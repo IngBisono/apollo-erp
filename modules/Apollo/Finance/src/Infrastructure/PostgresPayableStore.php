@@ -44,6 +44,65 @@ final readonly class PostgresPayableStore implements PayableStore
         ])->all(), $page);
     }
 
+    public function movements(string $operator, ?string $branchId, array $filters, int $page): array
+    {
+        [$source, $bindings] = $this->documents($operator, $branchId, $filters);
+        $query = $this->database->table(static fn (Builder $documents): Builder => $documents->fromRaw("({$source}) document", $bindings)
+            ->select('*')->selectRaw('sum(amount) OVER (ORDER BY movement_date, move_id)::text AS balance'), 'movement');
+        PostgresOperationLog::betweenDates($query, 'movement_date', $filters);
+        $rows = $query->orderByDesc('movement_date')->orderByDesc('move_id')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
+
+        return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [
+            'type' => $row->type, 'id' => $row->id, 'number' => $row->number, 'date' => $row->movement_date, 'amount' => $row->amount, 'balance' => $row->balance,
+        ])->all(), $page);
+    }
+
+    public function summary(string $operator, ?string $branchId, array $filters): array
+    {
+        [$source, $bindings] = $this->documents($operator, $branchId, $filters);
+        $totals = (array) $this->database->selectOne(<<<SQL
+            SELECT coalesce(sum(amount) FILTER (WHERE type = 'invoice'), 0)::numeric(20,2)::text AS invoiced,
+                coalesce(-sum(amount) FILTER (WHERE type = 'invoice_void'), 0)::numeric(20,2)::text AS voided,
+                coalesce(-sum(amount) FILTER (WHERE type IN ('payment', 'payment_reversal')), 0)::numeric(20,2)::text AS paid,
+                coalesce(sum(amount), 0)::numeric(20,2)::text AS balance
+                FROM ({$source}) document
+            SQL, $bindings);
+        $unapplied = $this->database->table('apollo_finance_supplier_payments as payment')
+            ->join('apollo_finance_supplier_payment_postings as posting', static function ($join): void {
+                $join->on('posting.operator_id', '=', 'payment.operator_id')->on('posting.payment_id', '=', 'payment.id');
+            })
+            ->leftJoin('apollo_finance_supplier_payment_reversals as reversal', static function ($join): void {
+                $join->on('reversal.operator_id', '=', 'payment.operator_id')->on('reversal.payment_id', '=', 'payment.id');
+            })
+            ->where('payment.operator_id', $operator)->where('payment.supplier_id', $filters['supplier_id'])->where('payment.currency', $filters['currency'])
+            ->whereNull('reversal.entry_id')
+            ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('payment.branch_id', $branchId)->where('payment.cross_branch', false))
+            ->selectRaw(<<<'SQL'
+                coalesce(sum(payment.amount - coalesce((SELECT sum(a.amount) FROM apollo_finance_supplier_active a
+                    WHERE a.operator_id = payment.operator_id AND a.payment_id = payment.id), 0)), 0)::numeric(20,2)::text AS total
+                SQL)
+            ->value('total');
+
+        return [...$totals, 'payable'    => $this->balances($operator, $branchId, $filters)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
+            'unapplied'                  => $unapplied];
+    }
+
+    public function aging(string $operator, ?string $branchId, string $today, array $filters, int $page): array
+    {
+        [$sums, $days, $amounts] = PostgresReceivableStore::agingParts($today);
+        $open = fn (): Builder => $this->balances($operator, $branchId, $filters)->where('balance', '>', 0);
+        $rows = $open()->groupBy('supplier_id', 'currency')
+            ->selectRaw('supplier_id, currency, (array_agg(supplier_name ORDER BY invoice_date DESC, registered_at DESC, id))[1] AS supplier_name, '.$sums, $days)
+            ->orderBy('currency')->orderByRaw('sum(balance) DESC')->orderBy('supplier_id')
+            ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
+
+        return [...PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [
+            'supplier' => ['id' => $row->supplier_id, 'name' => $row->supplier_name], 'currency' => $row->currency, ...$amounts($row),
+        ])->all(), $page),
+            'totals' => $open()->groupBy('currency')->orderBy('currency')->selectRaw('currency, '.$sums, $days)->get()
+                ->map(static fn (stdClass $row): array => ['currency' => $row->currency, ...$amounts($row)])->all()];
+    }
+
     /** Registered, non-voided supplier invoices with paid, pending decision and open balance. */
     private function balances(string $operator, ?string $branchId, array $filters): Builder
     {
@@ -77,5 +136,26 @@ final readonly class PostgresPayableStore implements PayableStore
         }
 
         return $this->database->table($this->database->table($parts, 'part')->select('*')->selectRaw('total_amount - paid AS balance'), 'payable');
+    }
+
+    /** What changes the debt to one supplier in one currency. Applying a payment does not. @return array{string, list<string>} */
+    private function documents(string $operator, ?string $branchId, array $filters): array
+    {
+        $invoiceBranch = $branchId === null ? '' : ' AND d.branch_id = ?';
+        $paymentBranch = $branchId === null ? '' : ' AND d.branch_id = ? AND d.cross_branch = false';
+        $own = [$operator, $filters['supplier_id'], $filters['currency'], ...($branchId === null ? [] : [$branchId])];
+        $where = static fn (string $branch): string => "WHERE d.operator_id = ? AND d.supplier_id = ? AND d.currency = ?{$branch}";
+        $entry = static fn (string $record): string => "JOIN apollo_finance_entries e ON e.operator_id = {$record}.operator_id AND e.id = {$record}.entry_id";
+
+        return [<<<SQL
+            SELECT 'invoice' AS type, d.id, e.number, e.move_id, d.invoice_date AS movement_date, d.total_amount AS amount
+                FROM apollo_finance_supplier_invoices d JOIN apollo_finance_supplier_invoice_postings p ON p.operator_id = d.operator_id AND p.invoice_id = d.id {$entry('p')} {$where($invoiceBranch)}
+            UNION ALL SELECT 'invoice_void', d.id, e.number, e.move_id, v.void_date, -d.total_amount
+                FROM apollo_finance_supplier_invoices d JOIN apollo_finance_supplier_invoice_voids v ON v.operator_id = d.operator_id AND v.invoice_id = d.id {$entry('v')} {$where($invoiceBranch)}
+            UNION ALL SELECT 'payment', d.id, e.number, e.move_id, d.payment_date, -d.amount
+                FROM apollo_finance_supplier_payments d JOIN apollo_finance_supplier_payment_postings p ON p.operator_id = d.operator_id AND p.payment_id = d.id {$entry('p')} {$where($paymentBranch)}
+            UNION ALL SELECT 'payment_reversal', d.id, e.number, e.move_id, e.entry_date, d.amount
+                FROM apollo_finance_supplier_payments d JOIN apollo_finance_supplier_payment_reversals r ON r.operator_id = d.operator_id AND r.payment_id = d.id {$entry('r')} {$where($paymentBranch)}
+            SQL, [...$own, ...$own, ...$own, ...$own]];
     }
 }

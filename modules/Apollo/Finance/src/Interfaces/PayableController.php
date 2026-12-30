@@ -9,7 +9,7 @@ use Apollo\Finance\Domain\EntryDraft;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** What is left to pay to suppliers. */
+/** What is left to pay to suppliers, by invoice, age and statement. */
 final readonly class PayableController
 {
     use HandlesFinanceRequests;
@@ -24,6 +24,24 @@ final readonly class PayableController
                 ...$this->dateRangeRules(), ...$this->pageRules()]);
 
             return $this->payables->invoices($params, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function statement(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, ['supplier_id' => $this->idRules(), 'currency' => $this->currencyRules(), ...$this->dateRangeRules(), ...$this->pageRules()]);
+
+            return $this->payables->statement($params, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function aging(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, ['supplier_id' => ['sometimes', ...$this->idRules()], 'currency' => ['sometimes', ...$this->currencyRules()], ...$this->pageRules()]);
+
+            return $this->payables->aging($params, (int) ($params['page'] ?? 1));
         });
     }
 

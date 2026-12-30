@@ -505,7 +505,12 @@ check($runtimeBilled['status'] === 'registered' && $payables->pending($november,
 $runtimePayment = $pay([$runtimeBilled['id'] => '9.99']);
 $confirmPayment($runtimePayment);
 $decide($reviewer, $reversePayment($runtimePayment)['id'], true);
-check($payments->find($runtimePayment['id'])['status'] === 'reversed' && $app->make(Payables::class)->invoices([], 1)['data'] !== [], 'The runtime role applies, reverses and reads supplier invoice balances');
+$payablesQuery = $app->make(Payables::class);
+check($payments->find($runtimePayment['id'])['status'] === 'reversed'
+    && $payablesQuery->invoices([], 1)['data'] !== []
+    && $payablesQuery->aging([], 1)['data'] !== []
+    && $payablesQuery->statement(['supplier_id' => $carrier, 'currency' => 'DOP'], 1)['data'] !== [],
+    'The runtime role applies, reverses and reads supplier balances, aging and statement');
 $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $approve($ask($runtimeInvoice['id']));
@@ -546,6 +551,12 @@ foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance
 DB::statement('RESET ROLE');
 
 foreach ($migrations as $file) {
+    if (str_contains(basename($file), '_index_apollo_finance_supplier_allocations')) {
+        (require $file)->down();
+        (require $file)->up();
+
+        continue;
+    }
     $refuses($file);
 }
 

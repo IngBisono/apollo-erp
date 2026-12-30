@@ -856,14 +856,30 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   assert.equal(reversed.status, 'reversed');
   assert.ok(reversed.reversal.entry_id && reversed.allocations[0].release_entry_id);
   assert.equal((await finance(`${balancesPath}?invoice_id=${owed.id}`)).data[0].balance, '41.37');
-  assert.deepEqual((await branch(`${balancesPath}?invoice_id=${owed.id}`)).data, [(await finance(`${balancesPath}?invoice_id=${owed.id}`)).data[0]]);
+  assert.deepEqual((await branch(`${balancesPath}?invoice_id=${owed.id}`)).data, []);
   for (const query of ['status=voided', 'supplier_id=1', 'currency=EUR', 'page=0']) await finance(`${balancesPath}?${query}`, 'GET', undefined, 422);
+  const agingPath = '/finance/payables-aging';
+  const agingRes = await finance(`${agingPath}?supplier_id=${supplier.id}&currency=USD`);
+  assert.equal(agingRes.data.length, 1);
+  assert.equal(agingRes.totals[0].currency, 'USD');
+  assert.ok(agingRes.as_of);
+  assert.deepEqual((await branch(`${agingPath}?supplier_id=${supplier.id}&currency=USD`)).data, []);
+  for (const query of ['supplier_id=1', 'currency=EUR', 'page=0']) await finance(`${agingPath}?${query}`, 'GET', undefined, 422);
+  const stmtPath = '/finance/supplier-statement';
+  const stmtRes = await finance(`${stmtPath}?supplier_id=${supplier.id}&currency=USD`);
+  assert.deepEqual([stmtRes.supplier, stmtRes.currency, stmtRes.summary.payable, stmtRes.summary.unapplied], [owed.supplier, 'USD', agingRes.totals[0].total, '0.00']);
+  assert.deepEqual(stmtRes.data.map(row => row.type).sort(), ['invoice', 'invoice', 'payment', 'payment_reversal']);
+  assert.deepEqual((await branch(`${stmtPath}?supplier_id=${supplier.id}&currency=USD`)).summary, { invoiced: '0.00', voided: '0.00', paid: '0.00', balance: '0.00', payable: '0.00', unapplied: '0.00' });
+  await finance(`${stmtPath}?supplier_id=${randomUUID()}&currency=USD`, 'GET', undefined, 404);
+  for (const query of ['', `supplier_id=${supplier.id}`, 'currency=USD', `supplier_id=1&currency=USD`, `supplier_id=${supplier.id}&currency=EUR`, `supplier_id=${supplier.id}&currency=USD&page=0`]) {
+    await finance(`${stmtPath}?${query}`, 'GET', undefined, 422);
+  }
   await branch(detail, 'GET', undefined, 404);
   await branch(pending, 'GET', undefined, 403);
   await branch(releases, 'GET', undefined, 403);
   await branch(path, 'POST', cmd(payment), 403);
   await branch(undo, 'POST', ask, 404);
-  for (const url of [path, detail, releases, pending, balancesPath]) {
+  for (const url of [path, detail, releases, pending, balancesPath, agingPath, `${stmtPath}?supplier_id=${supplier.id}&currency=USD`]) {
     await guest.request(url, 'GET', undefined, 401);
     for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) await requests[role](url, 'GET', undefined, 403);
   }

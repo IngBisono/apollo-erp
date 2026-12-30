@@ -216,6 +216,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/supplier-invoices/{id}/void', [SupplierInvoiceController::class, 'requestVoid'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/supplier-invoice-balances', [PayableController::class, 'balances']);
+            Route::get('/payables-aging', [PayableController::class, 'aging']);
+            Route::get('/supplier-statement', [PayableController::class, 'statement']);
             Route::get('/entries', [EntryController::class, 'index']);
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
         });
