@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-// Volume benchmark for Operations ServiceCosts::list over 92 days. By default runs 500 and 1,000 services (~3s);
-// set APOLLO_SUPPLIER_VOLUME_FULL=1 to run 1,000, 5,000, 10,000 and 20,000 (with -d memory_limit=512M because
-// 10,000 and 20,000 exceed PHP's default 128 MB limit). Loaded by tests/operations/integration.php.
+// Volume benchmark for Operations ServiceCosts::list over 92 days (with equal out-of-period history and ANALYZE).
+// By default runs 500 and 1,000 services (~3s); set APOLLO_SUPPLIER_VOLUME_FULL=1 to run 1,000, 5,000, 10,000 and 20,000
+// within PHP's default 128 MB memory limit. Loaded by tests/operations/integration.php.
 
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
@@ -25,10 +25,7 @@ use Webkul\Security\Models\User;
 
 if (($argv[1] ?? '') !== 'worker') {
     $full = getenv('APOLLO_SUPPLIER_VOLUME_FULL') === '1';
-    $command = $full
-        ? [PHP_BINARY, '-d', 'memory_limit=512M', __FILE__, 'worker']
-        : [PHP_BINARY, __FILE__, 'worker'];
-    $process = new Process($command, timeout: $full ? 300 : 120);
+    $process = new Process([PHP_BINARY, __FILE__, 'worker'], timeout: $full ? 300 : 120);
     $process->run();
     echo $process->getOutput();
     if (! $process->isSuccessful()) {
@@ -42,6 +39,10 @@ if (($argv[1] ?? '') !== 'worker') {
 require dirname(__DIR__).'/identity/support.php';
 $app = require $root.'/apps/apollo/bootstrap.php';
 $app->make(Kernel::class)->bootstrap();
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, $error::class.': '.$error->getMessage().' at '.basename($error->getFile()).':'.$error->getLine().PHP_EOL);
+    exit(1);
+});
 
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-')
     && DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable PostgreSQL required');
@@ -96,23 +97,23 @@ foreach (range(1, 5) as $index) {
 }
 $suppliersSql = '{'.implode(',', $suppliers).'}';
 
-$seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, $lodgingId, $excursionId, $shiftId, $suppliersSql, $actorUserId, $membershipId): void {
-    DB::transaction(static function () use ($fromN, $toN, $operator, $airportId, $lodgingId, $excursionId, $shiftId, $suppliersSql, $actorUserId, $membershipId): void {
+$seedBatch = static function (int $fromN, int $toN, string $startDate = '2033-01-01', string $tag = '0', int $codeBase = 800000) use ($operator, $airportId, $lodgingId, $excursionId, $shiftId, $suppliersSql, $actorUserId, $membershipId): void {
+    DB::transaction(static function () use ($fromN, $toN, $startDate, $tag, $codeBase, $operator, $airportId, $lodgingId, $excursionId, $shiftId, $suppliersSql, $actorUserId, $membershipId): void {
         DB::insert(<<<'SQL'
             INSERT INTO apollo_reservations (
                 operator_id, id, branch_id, code, type, holder_name, phone, adults, children, infants, source, revision, status
             )
             SELECT
                 ?,
-                ('10000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('1' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 CASE WHEN n % 2 = 0 THEN 'branch-a' ELSE 'branch-b' END,
-                'R-' || lpad((800000 + n)::text, 6, '0'),
+                'R-' || lpad((? + n)::text, 6, '0'),
                 CASE WHEN n % 7 = 0 THEN 'excursion' ELSE 'transfer' END,
                 'Titular Ops Volumen ' || n,
                 '809-555-0100',
                 2, 1, 0, 'office', 1, 'active'
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $fromN, $toN]);
+            SQL, [$operator, $tag, $codeBase, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_reservation_routes (
@@ -121,20 +122,20 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-                ('10000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('1' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 1,
                 ?::uuid,
                 ?::uuid,
                 'arrival',
                 'private',
-                (('2033-01-01'::date + (n % 92)) + time '09:00:00') AT TIME ZONE 'America/Santo_Domingo',
-                '2033-01-01'::date + (n % 92),
+                ((?::date + (n % 92)) + time '09:00:00') AT TIME ZONE 'America/Santo_Domingo',
+                ?::date + (n % 92),
                 'pending',
                 'rate_pending'
             FROM generate_series(?::int, ?::int) AS gs(n)
             WHERE n % 7 <> 0
-            SQL, [$operator, $airportId, $lodgingId, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $airportId, $lodgingId, $startDate, $startDate, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_reservation_excursions (
@@ -143,10 +144,10 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('10000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('1' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 ?::uuid,
                 'Excursión Ops Volumen',
-                '2033-01-01'::date + (n % 92),
+                ?::date + (n % 92),
                 ?::uuid,
                 'Mañana',
                 '08:00:00'::time,
@@ -156,7 +157,7 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
                 'rate_pending'
             FROM generate_series(?::int, ?::int) AS gs(n)
             WHERE n % 7 = 0
-            SQL, [$operator, $excursionId, $shiftId, $fromN, $toN]);
+            SQL, [$operator, $tag, $excursionId, $startDate, $shiftId, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_services (
@@ -164,14 +165,14 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 CASE WHEN n % 7 = 0 THEN 'excursion' ELSE 'transfer' END,
                 'reservation',
-                CASE WHEN n % 7 = 0 THEN NULL ELSE ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid END,
-                ('10000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                CASE WHEN n % 7 = 0 THEN NULL ELSE ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid END,
+                ('1' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 CASE WHEN n % 2 = 0 THEN 'branch-a' ELSE 'branch-b' END
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $tag, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_missions (
@@ -180,7 +181,7 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 CASE WHEN n % 7 = 0 THEN 'excursion' ELSE 'transfer' END,
                 CASE WHEN n % 2 = 0 THEN 'branch-a' ELSE 'branch-b' END,
                 'assigned',
@@ -190,31 +191,31 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
                 1,
                 false
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $suppliersSql, $fromN, $toN]);
+            SQL, [$operator, $tag, $suppliersSql, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_mission_services (operator_id, mission_id, service_id, position)
             SELECT
                 ?,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 1
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_mission_stops (operator_id, id, mission_id, service_id, position, stop_type)
             SELECT
                 ?,
-                ('3000000' || s.pos || '-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('3' || ? || '00000' || s.pos || '-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 s.pos,
                 s.stop_type
             FROM generate_series(?::int, ?::int) AS gs(n)
             CROSS JOIN (VALUES (1, 'pickup'), (2, 'dropoff')) AS s(pos, stop_type)
             WHERE n % 7 <> 0
-            SQL, [$operator, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $tag, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_mission_events (
@@ -223,8 +224,8 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('40000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('4' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 'mission_created',
                 ?,
                 ?::uuid,
@@ -233,7 +234,7 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
                 '{"revision": 1}'::jsonb,
                 now()
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $actorUserId, $membershipId, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $actorUserId, $membershipId, $fromN, $toN]);
 
         DB::insert(<<<'SQL'
             INSERT INTO apollo_operations_service_costs (
@@ -242,9 +243,9 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
             )
             SELECT
                 ?,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 1,
-                ('20000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+                ('2' || ? || '000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
                 1,
                 CASE
                     WHEN n % 20 = 0 THEN 'none'
@@ -253,8 +254,8 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
                     ELSE 'agreed'
                 END,
                 (?::uuid[])[1 + (n % 5)],
-                '2033-01-01'::date + (n % 92),
-                '{"date":"2033-01-01","kind":"arrival","mode":"private","adults":2,"children":1,"infants":0}'::jsonb,
+                ?::date + (n % 92),
+                jsonb_build_object('date', (?::date + (n % 92))::text, 'kind', 'arrival', 'mode', 'private', 'adults', 2, 'children', 1, 'infants', 0),
                 CASE WHEN n % 20 IN (0, 2) THEN NULL ELSE ('50000000-0000-4000-8000-' || lpad(to_hex(1 + (n % 5)), 12, '0'))::uuid END,
                 CASE WHEN n % 20 IN (0, 2) THEN NULL ELSE 1 END,
                 CASE WHEN n % 20 IN (0, 2) THEN NULL ELSE 'DOP' END,
@@ -263,7 +264,7 @@ $seedBatch = static function (int $fromN, int $toN) use ($operator, $airportId, 
                 CASE WHEN n % 20 = 2 THEN '[{"rate_id":"1"},{"rate_id":"2"}]'::jsonb ELSE '[]'::jsonb END,
                 now()
             FROM generate_series(?::int, ?::int) AS gs(n)
-            SQL, [$operator, $suppliersSql, $fromN, $toN]);
+            SQL, [$operator, $tag, $tag, $suppliersSql, $startDate, $startDate, $fromN, $toN]);
     });
 };
 
@@ -296,7 +297,9 @@ $seededUntil = 0;
 
 foreach ($volumes as $index => $volume) {
     $seedStart = hrtime(true);
-    $seedBatch($seededUntil + 1, $volume);
+    $seedBatch($seededUntil + 1, $volume, '2033-01-01', '0', 800000);
+    $seedBatch($seededUntil + 1, $volume, '2032-01-01', '9', 100000);
+    DB::statement('ANALYZE apollo_reservations, apollo_reservation_routes, apollo_reservation_excursions, apollo_operations_services, apollo_operations_missions, apollo_operations_mission_services, apollo_operations_mission_stops, apollo_operations_mission_events, apollo_operations_service_costs');
     $seedMs = (int) ((hrtime(true) - $seedStart) / 1e6);
     $seededUntil = $volume;
 
@@ -321,6 +324,7 @@ foreach ($volumes as $index => $volume) {
         check($pLast['queries'] === $baselineQueries['last'], "ServiceCosts last page query count constant at {$volume}: {$pLast['queries']} vs {$baselineQueries['last']}");
         check($pSup['queries'] === $baselineQueries['sup'], "ServiceCosts supplier query count constant at {$volume}: {$pSup['queries']} vs {$baselineQueries['sup']}");
     }
+    check($p1['delta_mb'] < 10.0 && $pLast['delta_mb'] < 10.0 && $pSup['delta_mb'] < 10.0, "ServiceCosts memory bounded at {$volume}");
 
     if ($index === 0) {
         $allIds = [];
@@ -358,10 +362,33 @@ foreach ($volumes as $index => $volume) {
     }
 
     echo sprintf(
-        "ServiceCosts volume %d: seed %d ms | p1 %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB) | last(%d) %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB) | supplier %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB)\n",
-        $volume, $seedMs,
+        "ServiceCosts volume %d (history %d): seed %d ms | p1 %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB) | last(%d) %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB) | supplier %d q, %d ms (sql %d ms), peak %.2f MB (+%.2f MB)\n",
+        $volume, $volume, $seedMs,
         $p1['queries'], $p1['ms'], $p1['sql_ms'], $p1['peak_mb'], $p1['delta_mb'],
         $lastPage, $pLast['queries'], $pLast['ms'], $pLast['sql_ms'], $pLast['peak_mb'], $pLast['delta_mb'],
         $pSup['queries'], $pSup['ms'], $pSup['sql_ms'], $pSup['peak_mb'], $pSup['delta_mb'],
     );
+
+    if ($volume === 5000) {
+        $planSupplied = DB::select(<<<'SQL'
+            EXPLAIN (ANALYZE, BUFFERS)
+            SELECT svc.id AS service_id, svc.service_type, m.supplier_id, cost.status AS cost_status, cost.service_date AS cost_service_date
+            FROM apollo_operations_services AS svc
+            JOIN apollo_operations_mission_services AS ms ON ms.operator_id = svc.operator_id AND ms.service_id = svc.id
+            JOIN apollo_operations_missions AS m ON m.operator_id = ms.operator_id AND m.id = ms.mission_id
+            LEFT JOIN apollo_operations_regularizations AS regularization ON regularization.operator_id = svc.operator_id AND regularization.service_id = svc.id
+            LEFT JOIN apollo_operations_services AS linked ON linked.operator_id = regularization.operator_id AND linked.id = regularization.linked_service_id
+            JOIN apollo_operations_service_costs AS cost ON cost.operator_id = svc.operator_id AND cost.service_id = svc.id
+            WHERE svc.operator_id = ? AND m.closed = false AND m.supplier_id IS NOT NULL
+              AND cost.operator_id = ? AND cost.service_date BETWEEN ? AND ?
+              AND cost.status IN ('agreed', 'rule_pending', 'ambiguous', 'none')
+              AND NOT EXISTS (
+                  SELECT 1 FROM apollo_operations_service_costs AS newer
+                  WHERE newer.operator_id = cost.operator_id AND newer.service_id = cost.service_id AND newer.revision > cost.revision
+              )
+            ORDER BY cost.service_date, cost.service_id
+            LIMIT 51
+            SQL, [$operator, $operator, $from, $to]);
+        echo "EXPLAIN ServiceCosts datedServiceCosts (5000+5000):\n".implode("\n", array_column($planSupplied, 'QUERY PLAN'))."\n";
+    }
 }
