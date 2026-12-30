@@ -19,6 +19,9 @@ use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
 use Apollo\Finance\Domain\InvoiceRequest;
 use Apollo\Finance\Domain\ReceiptDraft;
+use Apollo\Finance\Domain\ServicePeriod;
+use Apollo\Finance\Domain\SupplierInvoiceDraft;
+use Apollo\Finance\Domain\SupplierInvoiceRequest;
 use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
 use Apollo\Platform\Documents\PdfPrinter;
 
@@ -290,5 +293,34 @@ check(count($pages) === 1 && preg_match('/SECRETO|Quincena|ANULADA/', $text) ===
 $local = $plain(implode(pdfPages($renderer->render(InvoiceDocument::ofNote($note(['currency' => 'DOP', 'rate' => null]), $company), null))));
 check(str_contains($local, $plain('Total RD$ 1,234.50')) && ! preg_match('/Tasa|Equivalente/', $local), 'A note in pesos has no rate');
 check(InvoiceDocument::filename('nota-de-credito', 'NCR/2026/00001') === 'nota-de-credito-NCR-2026-00001.pdf', 'File name of the note');
+
+// Supplier invoices: what is charged next to what was agreed.
+$supplied = static fn (string $id, array $change = [], array $cost = []): array => [...['service_id' => $id, 'type' => 'transfer', 'reservation_id' => null, 'route_id' => null, 'branch_id' => 'branch-a', 'supplier_id' => $id, 'service_date' => '2031-01-05',
+    'execution_status'                                                                               => 'completed', 'withdrawn' => false], ...$change, 'cost' => $cost === ['none'] ? null : [...['status' => 'agreed', 'revision' => 1, 'currency' => 'DOP', 'amount' => '100.00'], ...$cost]];
+[$idA, $idB] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+$asked = static fn (array $amounts, ?string $number = 'F-1', ?string $reason = null, array $noShows = [], ?string $total = null, string $currency = 'DOP'): SupplierInvoiceRequest => new SupplierInvoiceRequest($idA, $number, BusinessDate::on('2031-01-20'), $currency,
+    $total ?? Cents::format(array_sum(array_map(Cents::parse(...), $amounts))), SupplierInvoiceRequest::lines(array_map(static fn (string $id, string $amount): object => (object) ['service_id' => $id, 'amount' => $amount, 'cost_revision' => 1, 'no_show' => in_array($id, $noShows, true)], array_keys($amounts), $amounts)), $reason);
+$pair = [$supplied($idA), $supplied($idB, [], ['amount' => '0.00'])];
+$draft = new SupplierInvoiceDraft($asked([$idB => '0.00', $idA => '100.00']), $pair);
+check($draft->needsApproval === false && $draft->base === 10000 && $draft->committed === 10000 && $draft->tax === 0 && $draft->branchId === 'branch-a' && array_column($draft->lines, 'tax_treatment') === ['exempt', 'exempt'], 'What was agreed');
+// The same total with another split is a difference too.
+check((new SupplierInvoiceDraft($asked([$idA => '99.00', $idB => '1.00'], reason: 'Motivo'), $pair))->needsApproval, 'Service by service');
+check((new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], null, 'Motivo'), $pair))->needsApproval && (new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], 'F-1', 'Motivo', [$idA]), $pair))->needsApproval, 'Without a document, or a no-show');
+check((new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00']), [$pair[0], [...$pair[1], 'branch_id' => 'branch-b']]))->branchId === null, 'Several branches');
+foreach ([fn () => new SupplierInvoiceDraft($asked([$idA => '99.00', $idB => '1.00']), $pair), fn ()             => new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], reason: 'Motivo'), $pair),
+    fn () => new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], total: '100.01'), $pair), fn () => new SupplierInvoiceDraft($asked([$idA => '100.00', $idB => '0.00'], currency: 'USD'), $pair),
+    fn () => $asked([$idA => '0.00']), fn ()                                                                     => $asked([$idA => '1.00'], ' '), fn () => $asked([$idA => '1.00'], "\u{200B}"), fn () => SupplierInvoiceRequest::lines([]), fn () => SupplierInvoiceRequest::lines([(object) ['service_id' => $idA]]),
+    fn () => SupplierInvoiceRequest::lines(array_fill(0, 2, (object) ['service_id' => $idA, 'amount' => '1.00', 'cost_revision' => 1, 'no_show' => false])),
+    fn () => SupplierInvoiceRequest::lines([(object) ['service_id' => $idA, 'amount' => '1.00', 'cost_revision' => 2_147_483_648, 'no_show' => false]]),
+    fn () => $asked([$idA => '1.00'], null, "\u{200B}"),
+    fn () => new ServicePeriod(BusinessDate::on('2031-01-01'), BusinessDate::on('2031-04-03')), fn () => new ServicePeriod(BusinessDate::on('2031-01-02'), BusinessDate::on('2031-01-01'))] as $invalid) {
+    fails($invalid, InvalidArgumentException::class);
+}
+new ServicePeriod(BusinessDate::on('2031-01-01'), BusinessDate::on('2031-04-02'));
+check(SupplierInvoiceRequest::key(' fá c-0 1 ') === 'FÁC-01' && SupplierInvoiceRequest::key("f\u{00A0}\u{200B}1") === 'F1' && SupplierInvoiceRequest::key('F-1') !== SupplierInvoiceRequest::key('F1'), 'Capitals and spaces do not make another number');
+check(array_map(SupplierInvoiceDraft::obstacle(...), [$pair[0], $supplied($idA, [], ['status' => 'none', 'amount' => null]), $supplied($idA, [], ['status' => 'rule_pending', 'amount' => null]), $supplied($idA, [], ['status' => 'ambiguous', 'amount' => null]),
+    $supplied($idA, [], ['amount' => '10000000000.00']), $supplied($idA, [], ['none'])]) === [null, 'cost_none', 'cost_rule_pending', 'cost_ambiguous', 'cost_out_of_range', 'cost_none'], 'Why it waits');
+check(array_map(SupplierInvoiceDraft::isPerformed(...), [$pair[0], $supplied($idA, ['execution_status' => 'no_show']), $supplied($idA, ['execution_status' => 'pending']), $supplied($idA, ['execution_status' => 'in_progress']), $supplied($idA, ['withdrawn' => true]),
+    $supplied($idA, ['supplier_id' => null])]) === [true, true, false, false, false, false], 'Only what was performed, or a no-show');
 
 echo "Apollo finance domain verified\n";

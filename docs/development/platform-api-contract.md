@@ -176,11 +176,19 @@ Si se mantiene el proveedor y cambia el servicio, se vuelve a calcular el import
 
 Si una tarifa se cobra por unidad y la venta también, con la misma unidad, el costo usa las unidades vendidas. En los demás casos, o si las vendidas no alcanzan, usa el mínimo que cubre a los pasajeros. `quantity_source` dice cuál (`sold` o `minimum`). La regla está solo en `SupplierExcursionSearch` y `ResolveSupplierCosts`. Reservaciones publica el número y el nombre de las unidades, nunca el precio de venta.
 
-Con `operations.costs` se puede elegir la tarifa a mano. `GET /operations/services/{id}/cost-options` da las que encajan y `POST /operations/services/{id}/costs` fija una. Sirve para un costo `ambiguous`, para una tarifa acordada después y para un servicio ya completado. Nunca se escribe un importe ni cambia la asignación o el estado operativo. Exige la revisión esperada del costo y pide `reason` para sustituir un importe. Finanzas todavía no puede bloquear un costo liquidado. Cuando exista esa liquidación, la comprobación va en `CommittedCosts::record`, la única vía de escritura del costo.
+Con `operations.costs` se puede elegir la tarifa a mano. `GET /operations/services/{id}/cost-options` da las que encajan y `POST /operations/services/{id}/costs` fija una. Sirve para un costo `ambiguous`, para una tarifa acordada después y para un servicio ya completado. Nunca se escribe un importe ni cambia la asignación o el estado operativo. Exige la revisión esperada del costo y pide `reason` para sustituir un importe. Una factura de proveedor no bloquea los cambios en Operaciones.
 
 La primera confirmación manual de una tarifa automática queda registrada. Volver a elegir la misma tarifa sin cambios devuelve el costo vigente sin añadir una revisión. La solicitud queda vinculada a esa revisión para que sus reintentos devuelvan el mismo resultado incluso después de otros cambios.
 
 Finanzas lee los servicios por proveedor, con su estado operativo y su costo, por el contrato interno `Apollo\Operations\Contracts\SupplierServices`. Es de solo lectura y no tiene ruta HTTP.
+
+## Facturas de proveedores
+
+Con `finance.view`, `GET /finance/payable-services` lista los servicios completados por liquidar en un intervalo de hasta 92 días. Los no-show se consultan aparte con `execution_status=no_show`. Los servicios sin costo acordado indican el motivo y quedan fuera del registro hasta que Operaciones lo fije.
+
+Con `finance.payable`, `POST /finance/supplier-invoices` admite hasta 1.000 servicios. Cada línea incluye la revisión del costo, el indicador de no-show y el importe cobrado. Solo un miembro de todo el operador puede combinar sucursales. Las diferencias por línea, los no-show y la ausencia expresa de documento (`without_document: true`) requieren motivo y aprobación de otra persona antes de contabilizar. La deuda se registra exenta y en USD usa la tasa aprobada del día de la factura.
+
+Mientras esté pendiente o registrada, la factura reserva los servicios y el número del proveedor sin distinguir mayúsculas ni espacios. El rechazo o la anulación los libera. `POST /finance/supplier-invoices/{id}/void` pide la anulación con motivo. Otra persona la aprueba y genera el asiento inverso a la tasa original. El detalle y `GET /finance/supplier-invoices/exceptions` señalan cambios posteriores sin modificar la factura.
 
 ## Errores y límites del contrato inicial
 
