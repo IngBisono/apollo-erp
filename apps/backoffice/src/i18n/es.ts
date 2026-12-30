@@ -4451,6 +4451,7 @@ export const es = {
             "La registraste tú: no puedes pagarla. Otra persona debe registrar este pago.",
           limitReached: "Máximo 50 facturas por pago.",
           futureInvoice: "La fecha de la factura es posterior a la del pago.",
+          settledNoBalance: "Ya no tiene saldo: quítala.",
           chosenCount: (count: number) =>
             count === 1 ? "1 factura elegida" : `${count} facturas elegidas`,
           chosenListLabel: "Facturas elegidas en este pago",

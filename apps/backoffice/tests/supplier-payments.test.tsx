@@ -23,6 +23,7 @@ import {
   reader,
   supplierPaymentBackend,
   treasurer,
+  usdInvoice,
 } from "../e2e/supplier-payment-fixture";
 import { es } from "../src/i18n/es";
 import { openFinance, press, row, textOf } from "./finance-harness";
@@ -62,6 +63,8 @@ describe("supplier payments list and detail", () => {
     expect(textOf(document.body)).toContain("RD$ 60.95000000");
     expect(textOf(document.body)).toContain("40.00 USD");
     expect(textOf(document.body)).toContain("60.00 USD");
+    expect(screen.getByRole("link", { name: "TR-USD-1 · 24 dic 2026" })).toBeTruthy();
+    expect(textOf(document.body)).toContain(`${copy.total} · 100.00 USD`);
     expect(
       screen.getAllByRole("link", { name: postedPayment.entry_number ?? "" }).length,
     ).toBeGreaterThanOrEqual(1);
@@ -267,6 +270,56 @@ describe("registering a supplier payment", () => {
     await inForm.findByText(new RegExp(`TR-301: ${formCopy.missing.exceedsBalance}`));
     expect(backend.writes).toHaveLength(1);
   });
+
+  it("refreshes each chosen invoice by id after a 409 and flags settled or missing ones to remove", async () => {
+    const { backend, form } = await openRegisterForm();
+    const inForm = within(form);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.supplier), supplier.id);
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.method), "transfer");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.branch), "puj-01");
+    await userEvent.selectOptions(inForm.getByLabelText(formCopy.currency), "DOP");
+    await userEvent.type(inForm.getByLabelText(formCopy.amount), "1800");
+    await userEvent.type(inForm.getByLabelText(formCopy.reference), "TRF-SET");
+
+    await inForm.findByRole("row", { name: /TR-301/ });
+    await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-301/ }));
+    await press(form, es.patterns.table.nextPage);
+    await inForm.findByRole("row", { name: /TR-302/ });
+    await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-302/ }));
+
+    // TR-301 (not on page 2) comes back settled with 0.00 balance; TR-302 disappears completely
+    backend.beforeNextWrite(() => {
+      backend.balances[0] = {
+        ...backend.balances[0],
+        status: "settled",
+        paid_amount: backend.balances[0].total_amount,
+        balance: "0.00",
+      };
+      backend.balances.splice(2, 1);
+      return financeFailure(409, "conflict");
+    });
+
+    await press(form, formCopy.submit);
+    await inForm.findByText(formCopy.conflicts.balanceChanged);
+    const summaryList = inForm.getByRole("list", { name: formCopy.chosenListLabel });
+    await within(summaryList).findAllByText(formCopy.settledNoBalance);
+    expect(within(summaryList).getAllByText(formCopy.settledNoBalance)).toHaveLength(2);
+    expect(backend.observed).toContain(
+      `finance/supplier-invoice-balances?invoice_id=${openInvoice1.invoice_id}`,
+    );
+    expect(backend.observed).toContain(
+      `finance/supplier-invoice-balances?invoice_id=${openInvoice2.invoice_id}`,
+    );
+
+    await press(form, formCopy.submit);
+    await inForm.findByText(new RegExp(`TR-301: ${formCopy.settledNoBalance}`));
+    expect(backend.writes).toHaveLength(1);
+
+    await userEvent.click(within(summaryList).getByRole("button", { name: /Quitar TR-301/ }));
+    await userEvent.click(within(summaryList).getByRole("button", { name: /Quitar TR-302/ }));
+    await press(form, formCopy.submit);
+    await screen.findByText(/Se registró la propuesta de pago por RD\$\s1,800\.00/);
+  }, 15_000);
 });
 
 describe("approvals, reversals, cash closing warning, invoice balance, and access control", () => {
@@ -285,7 +338,7 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
     await screen.findByText(copy.affectedApplications.pendingReversal);
     const reversalSection = await screen.findByRole("region", { name: payCopy.reversal.title });
     await within(reversalSection).findByRole("link", {
-      name: new RegExp(postedPayment.allocations[0].invoice_id),
+      name: `${usdInvoice.number} · 24 dic 2026`,
     });
     expect(textOf(reversalSection)).toContain("40.00 USD");
     expect(within(reversalSection).getByRole("button", { name: "Aprobar" })).toBeTruthy();
@@ -306,7 +359,7 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
       userId: MANAGER_ID,
     });
     await screen.findByText(copy.affectedApplications.pendingVoid);
-    await screen.findByRole("link", { name: new RegExp(postedPaymentId) });
+    await screen.findByRole("link", { name: /Pago del 20 dic 2026 \(RD\$\s500\.00\)/ });
     expect(textOf(document.body)).toContain("RD$ 500.00");
   });
 

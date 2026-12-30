@@ -196,22 +196,13 @@ export function SupplierPaymentDetail({
             header: copy.allocations.invoice,
             isRowHeader: true,
             render: (line) => {
-              const meta = line as typeof line & {
-                invoice_number?: string | null;
-                invoice_date?: string;
-                invoice_total_amount?: string;
-              };
-              const label = meta.invoice_date
-                ? `${meta.invoice_number ?? suppliersCopy.undocumented} · ${formatCalendarDate(meta.invoice_date)}`
-                : (meta.invoice_number ?? line.invoice_id);
+              const label = `${line.invoice_number ?? suppliersCopy.undocumented} · ${formatCalendarDate(line.invoice_date)}`;
               return (
                 <div className="place-name-cell">
                   <InvoiceLink id={line.invoice_id}>{label}</InvoiceLink>
-                  {meta.invoice_total_amount && (
-                    <span className="help">
-                      {suppliersCopy.total} · {money(meta.invoice_total_amount)}
-                    </span>
-                  )}
+                  <span className="help">
+                    {suppliersCopy.total} · {money(line.invoice_total_amount)}
+                  </span>
                 </div>
               );
             },

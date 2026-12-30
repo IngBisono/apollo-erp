@@ -176,6 +176,9 @@ export const pendingPayment: FinanceSupplierPaymentDetail = {
   allocations: [
     {
       invoice_id: openInvoice1.invoice_id,
+      invoice_number: openInvoice1.number,
+      invoice_date: openInvoice1.invoice_date,
+      invoice_total_amount: openInvoice1.total_amount,
       amount: "200.00",
       settled_before: "500.00",
       entry_id: null,
@@ -220,6 +223,9 @@ export const postedPayment: FinanceSupplierPaymentDetail = {
   allocations: [
     {
       invoice_id: usdInvoice.invoice_id,
+      invoice_number: usdInvoice.number,
+      invoice_date: usdInvoice.invoice_date,
+      invoice_total_amount: usdInvoice.total_amount,
       amount: "40.00",
       settled_before: "0.00",
       entry_id: uuid("44444444", 402),
@@ -335,7 +341,11 @@ export function supplierPaymentBackend({
         {
           id: uuid("74dddddd", 1),
           payment_id: postedPaymentId,
+          payment_date: postedPayment.payment_date,
+          payment_amount: postedPayment.amount,
           invoice_id: usdInvoice.invoice_id,
+          invoice_number: usdInvoice.number,
+          invoice_date: usdInvoice.invoice_date,
           amount: "40.00",
           application_date: usedRate.rate_date,
           entry_id: uuid("44444444", 402),
@@ -348,7 +358,11 @@ export function supplierPaymentBackend({
         {
           id: uuid("74dddddd", 2),
           payment_id: postedPaymentId,
+          payment_date: "2026-12-20",
+          payment_amount: "500.00",
           invoice_id: openInvoice1.invoice_id,
+          invoice_number: openInvoice1.number,
+          invoice_date: openInvoice1.invoice_date,
           amount: "500.00",
           application_date: "2026-12-20",
           entry_id: uuid("44444444", 403),
@@ -491,13 +505,20 @@ export function supplierPaymentBackend({
             reversal: null,
             allocations: (
               (payload.allocations as { invoice_id: string; amount: string }[]) ?? []
-            ).map((a) => ({
-              invoice_id: a.invoice_id,
-              amount: a.amount,
-              settled_before: "0.00",
-              entry_id: null,
-              release_entry_id: null,
-            })),
+            ).map((a) => {
+              const inv =
+                balances.find((b) => b.invoice_id === a.invoice_id) ?? invoices.get(a.invoice_id);
+              return {
+                invoice_id: a.invoice_id,
+                invoice_number: inv?.number ?? null,
+                invoice_date: inv?.invoice_date ?? String(payload.payment_date),
+                invoice_total_amount: inv?.total_amount ?? a.amount,
+                amount: a.amount,
+                settled_before: "0.00",
+                entry_id: null,
+                release_entry_id: null,
+              };
+            }),
           };
           payments.unshift(created);
           result = { status: 200, body: { data: created } };

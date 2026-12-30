@@ -203,31 +203,20 @@ export function AffectedApplications({
               header: text.columns.document,
               isRowHeader: true,
               render: (item) => {
-                const targetId = kind === "invoice_void" ? item.payment_id : item.invoice_id;
-                const meta = item as typeof item & {
-                  invoice_number?: string | null;
-                  invoice_date?: string;
-                  payment_date?: string;
-                  payment_amount?: string;
-                };
-                const label =
-                  kind === "invoice_void"
-                    ? meta.payment_date && meta.payment_amount
-                      ? text.paymentLabel(
-                          formatCalendarDate(meta.payment_date),
-                          formatAmount(meta.payment_amount, currency),
-                        )
-                      : targetId
-                    : meta.invoice_date
-                      ? text.invoiceLabel(
-                          meta.invoice_number ?? null,
-                          formatCalendarDate(meta.invoice_date),
-                        )
-                      : (meta.invoice_number ?? targetId);
-                return kind === "invoice_void" ? (
-                  <PaymentLink id={targetId}>{label}</PaymentLink>
-                ) : (
-                  <InvoiceLink id={targetId}>{label}</InvoiceLink>
+                if (kind === "invoice_void") {
+                  return (
+                    <PaymentLink id={item.payment_id}>
+                      {text.paymentLabel(
+                        formatCalendarDate(item.payment_date),
+                        formatAmount(item.payment_amount, currency),
+                      )}
+                    </PaymentLink>
+                  );
+                }
+                return (
+                  <InvoiceLink id={item.invoice_id}>
+                    {text.invoiceLabel(item.invoice_number, formatCalendarDate(item.invoice_date))}
+                  </InvoiceLink>
                 );
               },
             },

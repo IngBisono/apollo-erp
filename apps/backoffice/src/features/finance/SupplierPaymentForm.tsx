@@ -96,6 +96,7 @@ export function SupplierPaymentForm({
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<Record<string, ChosenAllocation>>({});
   const [latestById, setLatestById] = useState<Record<string, FinanceSupplierInvoiceBalance>>({});
+  const [settledIds, setSettledIds] = useState<ReadonlySet<string>>(() => new Set());
   const [prefilledId, setPrefilledId] = useState("");
 
   const scopedBranch = membership.scope.branch_id;
@@ -155,6 +156,13 @@ export function SupplierPaymentForm({
       const allocations: { invoice_id: string; amount: string }[] = [];
       for (const item of entries) {
         const latest = latestById[item.invoice.invoice_id] ?? item.invoice;
+        if (
+          settledIds.has(latest.invoice_id) ||
+          latest.status !== "open" ||
+          compareAmounts(latest.balance, "0.00") <= 0
+        ) {
+          throw explainedConflict(`${invoiceTitle(latest)}: ${copy.settledNoBalance}`);
+        }
         if (latest.invoice_date > values.payment_date) {
           throw explainedConflict(copy.missing.futureInvoice);
         }
@@ -193,14 +201,56 @@ export function SupplierPaymentForm({
         void queryClient.invalidateQueries({
           queryKey: scopedQueryKey(membership, "finance", "supplier-invoice-balances"),
         });
-        const refreshed = await balancesQuery.refetch().catch(() => null);
-        if (refreshed?.data?.data) {
+        const chosenIds = Object.keys(chosen);
+        const [refreshed, perInvoice] = await Promise.all([
+          balancesQuery.refetch().catch(() => null),
+          Promise.all(
+            chosenIds.map(async (invoiceId) => {
+              try {
+                const res = await financeApi.listSupplierInvoiceBalances(membership, {
+                  invoice_id: invoiceId,
+                });
+                return { invoiceId, row: res.data[0] ?? null };
+              } catch {
+                return { invoiceId, row: undefined };
+              }
+            }),
+          ),
+        ]);
+        const updatedRows: FinanceSupplierInvoiceBalance[] = [
+          ...(refreshed?.data?.data ?? []),
+          ...perInvoice.flatMap((entry) => (entry.row ? [entry.row] : [])),
+        ];
+        if (updatedRows.length > 0) {
           setLatestById((current) => {
             const next = { ...current };
-            for (const row of refreshed.data.data) next[row.invoice_id] = row;
+            for (const row of updatedRows) next[row.invoice_id] = row;
             return next;
           });
         }
+        setSettledIds((current) => {
+          const next = new Set(current);
+          for (const row of refreshed?.data?.data ?? []) {
+            if (row.status === "open" && compareAmounts(row.balance, "0.00") > 0) {
+              next.delete(row.invoice_id);
+            } else {
+              next.add(row.invoice_id);
+            }
+          }
+          for (const entry of perInvoice) {
+            if (entry.row === undefined) continue;
+            if (
+              entry.row === null ||
+              entry.row.status !== "open" ||
+              compareAmounts(entry.row.balance, "0.00") <= 0
+            ) {
+              next.add(entry.invoiceId);
+            } else {
+              next.delete(entry.invoiceId);
+            }
+          }
+          return next;
+        });
         if (error.code === "supplier_invoice_registered_by_payer") {
           throw explainedConflict(copy.conflicts.ownInvoice);
         }
@@ -278,6 +328,16 @@ export function SupplierPaymentForm({
     setLatestById((current) => {
       const next = { ...current };
       for (const row of rows) next[row.invoice_id] = row;
+      return next;
+    });
+    setSettledIds((current) => {
+      if (current.size === 0) return current;
+      const next = new Set(current);
+      for (const row of rows) {
+        if (row.status === "open" && compareAmounts(row.balance, "0.00") > 0) {
+          next.delete(row.invoice_id);
+        }
+      }
       return next;
     });
   }, [balancesQuery.data]);
@@ -367,6 +427,14 @@ export function SupplierPaymentForm({
     paymentValid && !exceedsPayment ? subtractAmount(parsedPayment.value, allocatedTotal) : null;
 
   function toggleInvoice(invoice: FinanceSupplierInvoiceBalance) {
+    if (invoice.invoice_id in chosen) {
+      setSettledIds((current) => {
+        if (!current.has(invoice.invoice_id)) return current;
+        const next = new Set(current);
+        next.delete(invoice.invoice_id);
+        return next;
+      });
+    }
     setChosen((current) => {
       if (invoice.invoice_id in current) {
         const next = { ...current };
@@ -461,15 +529,22 @@ export function SupplierPaymentForm({
           return <span className="help">{copy.limitReached}</span>;
         }
         const parsed = entry ? readAmount(entry.raw) : null;
+        const rowSettled =
+          Boolean(entry) &&
+          (settledIds.has(inv.invoice_id) ||
+            latest.status !== "open" ||
+            compareAmounts(latest.balance, "0.00") <= 0);
         const rowError = !entry
           ? undefined
-          : day && latest.invoice_date > day
-            ? copy.futureInvoice
-            : parsed && "error" in parsed
-              ? parsed.error
-              : parsed && compareAmounts(parsed.value, latest.balance) > 0
-                ? copy.missing.exceedsBalance
-                : undefined;
+          : rowSettled
+            ? copy.settledNoBalance
+            : day && latest.invoice_date > day
+              ? copy.futureInvoice
+              : parsed && "error" in parsed
+                ? parsed.error
+                : parsed && compareAmounts(parsed.value, latest.balance) > 0
+                  ? copy.missing.exceedsBalance
+                  : undefined;
         const label = invoiceTitle(inv);
         return (
           <div className="place-name-cell">
@@ -514,10 +589,17 @@ export function SupplierPaymentForm({
   const resetOnScopeChange = () => {
     setChosen({});
     setLatestById({});
+    setSettledIds(new Set());
     setPage(1);
   };
 
   function removeInvoice(invoiceId: string) {
+    setSettledIds((current) => {
+      if (!current.has(invoiceId)) return current;
+      const next = new Set(current);
+      next.delete(invoiceId);
+      return next;
+    });
     setChosen((current) => {
       if (!(invoiceId in current)) return current;
       const next = { ...current };
@@ -693,8 +775,13 @@ export function SupplierPaymentForm({
                   {chosenEntries.map((item) => {
                     const latest = latestById[item.invoice.invoice_id] ?? item.invoice;
                     const parsed = readAmount(item.raw);
-                    const itemError =
-                      day && latest.invoice_date > day
+                    const isSettled =
+                      settledIds.has(latest.invoice_id) ||
+                      latest.status !== "open" ||
+                      compareAmounts(latest.balance, "0.00") <= 0;
+                    const itemError = isSettled
+                      ? copy.settledNoBalance
+                      : day && latest.invoice_date > day
                         ? copy.futureInvoice
                         : "error" in parsed
                           ? parsed.error
