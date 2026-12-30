@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Operations\Infrastructure;
 
+use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Application\ServiceCostStore;
 use DateTimeImmutable;
@@ -28,7 +29,11 @@ final readonly class PostgresServiceCostStore implements ServiceCostStore
             WHERE operator_id = ? AND service_id = ANY (?::uuid[]) ORDER BY service_id, revision DESC',
             [$operator, '{'.implode(',', $serviceIds).'}']);
 
-        return array_column(array_map(self::entry(...), $rows), null, 'service_id');
+        // A recalculation points to the original decision, but is signed by whoever changed the service.
+        return array_column(array_map(static fn (stdClass $row): array => [
+            ...self::entry($row),
+            'choice_revision' => $row->fingerprint !== null ? (int) $row->revision : $row->choice_revision,
+        ], $rows), null, 'service_id');
     }
 
     public function append(string $operator, string $serviceId, int $revision, string $missionId, int $missionRevision, array $entry, ?array $author = null): void
@@ -49,9 +54,27 @@ final readonly class PostgresServiceCostStore implements ServiceCostStore
         ]);
     }
 
+    public function recordRepeat(AuthorizedActor $actor, string $operationId, string $serviceId, int $revision, string $fingerprint): void
+    {
+        $this->database->table('apollo_operations_cost_repeats')->insert([
+            'operator_id'         => $actor->operatorId,
+            'operation_id'        => $operationId,
+            'service_id'          => $serviceId,
+            'revision'            => $revision,
+            'actor_user_id'       => $actor->userId,
+            'actor_membership_id' => $actor->membershipId,
+            'fingerprint'         => $fingerprint,
+        ]);
+    }
+
     public function recorded(string $operator, string $serviceId, string $operationId): ?array
     {
-        $row = $this->signed($operator, $serviceId)->where('cost.operation_id', $operationId)->first();
+        $repeat = $this->database->table('apollo_operations_cost_repeats')
+            ->where('operator_id', $operator)->where('service_id', $serviceId)->where('operation_id', $operationId)
+            ->select('revision');
+        $row = $this->signed($operator, $serviceId)
+            ->where(static fn (Builder $query) => $query->where('cost.operation_id', $operationId)->orWhere('cost.revision', '=', $repeat))
+            ->first();
 
         return $row === null ? null : self::signedEntry($row);
     }

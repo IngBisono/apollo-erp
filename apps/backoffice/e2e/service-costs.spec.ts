@@ -249,6 +249,35 @@ test("the list reaches the unresolved costs and refuses a long period", async ({
   await expect(table.getByRole("row")).toHaveCount(3);
 });
 
+test("the address replaces an invalid draft on navigation in either direction", async ({
+  page,
+}) => {
+  const server = backend(new CostLedger([], []));
+  const errors = await start(page, server, "/app/operaciones/costos?from=2026-11-01&to=2026-11-30");
+  const from = page.getByLabel("Desde");
+  const to = page.getByLabel("Hasta");
+  const table = page.getByRole("table");
+  await expect(from).toHaveValue("2026-11-01");
+  await from.fill("2026-01-01");
+  await expect(table).toBeHidden();
+  await page.getByRole("link", { name: "Costos", exact: true }).click();
+  await expect(page).toHaveURL(/from=2026-12-01/);
+  await expect(from).toHaveValue("2026-12-01");
+  await expect(table).toBeVisible();
+
+  await to.fill("2026-11-01");
+  await expect(table).toBeHidden();
+  await page.goBack();
+  await expect(to).toHaveValue("2026-11-30");
+  await expect(table).toBeVisible();
+  await from.fill("");
+  await expect(table).toBeHidden();
+  await page.goForward();
+  await expect(from).toHaveValue("2026-12-01");
+  await expect(table).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("without the costs permission nothing is shown or asked for", async ({ page }) => {
   const server = backend(new CostLedger([costEntry()], [vanOption]), { membership: opsMembership });
   await start(page, server, detail);

@@ -10,10 +10,14 @@ use Apollo\Catalog\Domain\CatalogConflict;
 use Apollo\Catalog\Domain\CatalogResource;
 use Apollo\Catalog\Domain\PlaceType;
 use Apollo\Catalog\Domain\ZoneAssignment;
+use Apollo\Catalog\Interfaces\CatalogController;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Catalog\\', $root.'/modules/Apollo/Catalog/src');
@@ -141,4 +145,39 @@ fails(fn () => $catalog->apply(new CatalogCommand(CatalogResource::Zone, 'zone-a
 fails(fn () => $catalog->apply(new CatalogCommand(CatalogResource::Zone, 'zone-a', 'deactivate-a', 1, $details)), CatalogConflict::class);
 $store->records['operator-b']['zones']['foreign'] = ['id' => 'foreign'];
 fails(fn () => $catalog->find(CatalogResource::Zone, 'foreign'), CatalogNotFound::class);
+
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+$catalogController = $app->make(CatalogController::class);
+$commandBody = new ReflectionMethod($catalogController, 'commandBody');
+$placeRules = [
+    'operation_id'              => ['required', 'string'],
+    'expected_revision'         => ['required', 'integer:strict'],
+    'name'                      => ['required', 'string', 'max:120'],
+    'active'                    => ['required', 'boolean:strict'],
+    'aliases'                   => ['sometimes', 'array', 'list'],
+    'aliases.*'                 => ['required', 'string', 'max:80'],
+    'zone_assignment'           => ['sometimes', 'array:zone_id,starts_on', 'required_array_keys:zone_id,starts_on'],
+    'zone_assignment.zone_id'   => ['required_with:zone_assignment', 'string'],
+    'zone_assignment.starts_on' => ['required_with:zone_assignment', 'date_format:Y-m-d'],
+];
+$catalogRequest = static fn (array $payload): Request => Request::create(
+    '/api/apollo/v1/catalog/places', 'POST', [], [], [],
+    ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+    json_encode($payload, JSON_THROW_ON_ERROR),
+);
+$validPlace = ['operation_id' => '00000000-0000-4000-8000-000000000001', 'expected_revision' => 0, 'name' => 'Synthetic place', 'active' => true];
+foreach ([
+    [...$validPlace, 'name' => new stdClass],
+    [...$validPlace, 'aliases' => [new stdClass]],
+    [...$validPlace, 'zone_assignment' => ['zone_id' => new stdClass, 'starts_on' => '2026-01-01']],
+] as $badPayload) {
+    fails(fn () => $commandBody->invoke($catalogController, $catalogRequest($badPayload), $placeRules), ValidationException::class);
+}
+$parsedPlace = $commandBody->invoke($catalogController, $catalogRequest([
+    ...$validPlace,
+    'zone_assignment' => ['zone_id' => 'zone-a', 'starts_on' => '2026-01-01'],
+]), $placeRules);
+check(($parsedPlace['zone_assignment']['zone_id'] ?? null) === 'zone-a', 'Valid zone_assignment object remains accepted');
+
 echo "Apollo catalog domain and application verified\n";

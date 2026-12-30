@@ -139,12 +139,12 @@ export async function checkFinanceHttp(client, users, fixture) {
     await requests[role](`${path}/approval`, 'POST', cmd({}, 3), 403);
   }
   assert.equal((await finance(path)).data.revision, 3);
-  await checkInvoicesHttp(guest, requests, fixture);
+  await checkInvoicesHttp(guest, requests, fixture, users);
   console.log('Apollo finance HTTP, idempotency, permissions, branch scope and entries verified');
 }
 
 /** From a confirmed reservation to its invoice, and what happens when the reservation changes afterwards. */
-async function checkInvoicesHttp(guest, requests, fixture) {
+async function checkInvoicesHttp(guest, requests, fixture, users) {
   fixture('clear-limits');
   const { administrator, finance, 'mfa-admin-branch': branch } = requests;
   const invoices = '/finance/invoices';
@@ -626,7 +626,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
   const largeAsked = (await finance(credits, 'POST', cmd({ invoice_id: largeIssued.id, service_ids: chosen, reason: 'Motivo' }))).data;
   assert.deepEqual([largeIssued.total_amount, largeAsked.total_amount, largeAsked.voids_invoice], ['7800.00', '7800.00', true]);
 
-  await checkSupplierInvoicesHttp({ guest, requests, fixture, make, reserve, branchReserve: day => reserve(day, { actor: branch }), airport, zone, verdict, today, period: shut });
+  await checkSupplierInvoicesHttp({ guest, requests, fixture, users, make, reserve, branchReserve: day => reserve(day, { actor: branch }), airport, zone, verdict, today, period: shut });
 
   const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
@@ -640,7 +640,7 @@ async function checkInvoicesHttp(guest, requests, fixture) {
 }
 
 /** From a service that a supplier completed to what is owed for it, and what happens when Operations changes it afterwards. */
-async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reserve, branchReserve, airport, zone, verdict, today, period }) {
+async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make, reserve, branchReserve, airport, zone, verdict, today, period }) {
   fixture('clear-limits');
   const { administrator, finance, operations, 'mfa-admin-branch': branch } = requests;
   const missing = randomUUID();
@@ -738,7 +738,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
   assert.deepEqual((await branch(exceptions)).data, []);
   await finance(`${bills}/exceptions`, 'GET', undefined, 422);
 
-  await checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, owed, today, verdict });
+  await checkSupplierPaymentsHttp({ guest, requests, fixture, users, supplier, owed, waiting, today, verdict });
 
   // Voiding it needs another person, and with the month closed it waits.
   const voiding = `${bills}/${owed.id}/void`;
@@ -765,6 +765,19 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
   assert.deepEqual((await listed()).map(row => [row.service_id, row.committed_amount, row.cost_revision]), [[one, '50.00', 2], [ofBranch, '41.37', 1]]);
   // Its number and its service are free again.
   await finance(bills, 'POST', cmd({ ...bill, total_amount: '50.00', lines: [line(one, { amount: '50.00', cost_revision: 2 })] }));
+  const noDocBill = (await finance(bills, 'POST', cmd({
+    supplier_id: supplier.id, without_document: true, invoice_date: today, currency: 'USD', total_amount: '41.37',
+    lines: [line(ofBranch)], reason: 'Sin factura impresa',
+  }))).data;
+  await administrator(verdict(noDocBill.approval_id), 'POST', cmd({ decision: 'approved' }, 1));
+  const usdMoves = (await finance(`/finance/supplier-statement?supplier_id=${supplier.id}&currency=USD`)).data;
+  assert.equal(usdMoves.find(row => row.type === 'invoice' && row.id === noDocBill.id)?.document, null);
+  const cashPay = (await finance('/finance/supplier-payments', 'POST', cmd({
+    supplier_id: supplier.id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', payment_date: today, amount: '1.00', allocations: [],
+  }))).data;
+  await administrator(verdict(cashPay.approval_id), 'POST', cmd({ decision: 'approved' }, 1));
+  const dopMoves = (await finance(`/finance/supplier-statement?supplier_id=${supplier.id}&currency=DOP`)).data;
+  assert.equal(dopMoves.find(row => row.type === 'payment' && row.id === cashPay.id)?.document, null);
 
   // Nobody who sells or books reads any of it, and agreeing prices does not register invoices.
   fixture('clear-limits');
@@ -795,7 +808,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, make, reser
   }
 }
 
-async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, owed, today, verdict }) {
+async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supplier, owed, waiting, today, verdict }) {
   fixture('clear-limits');
   const { administrator, finance, 'mfa-admin-branch': branch } = requests;
   const path = '/finance/supplier-payments';
@@ -873,6 +886,12 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   const stmtRes = await finance(`${stmtPath}?supplier_id=${supplier.id}&currency=USD`);
   assert.deepEqual([stmtRes.supplier, stmtRes.currency, stmtRes.summary.payable, stmtRes.summary.unapplied], [owed.supplier, 'USD', agingRes.totals[0].total, '0.00']);
   assert.deepEqual(stmtRes.data.map(row => row.type).sort(), ['invoice', 'invoice', 'payment', 'payment_reversal']);
+  assert.deepEqual(Object.fromEntries(stmtRes.data.map(row => [`${row.type}:${row.id}`, row.document])), {
+    [`invoice:${owed.id}`]: owed.number,
+    [`invoice:${waiting.id}`]: waiting.number,
+    [`payment:${posted.id}`]: payment.reference,
+    [`payment_reversal:${posted.id}`]: payment.reference,
+  });
   assert.deepEqual((await branch(`${stmtPath}?supplier_id=${supplier.id}&currency=USD`)).summary, { invoiced: '0.00', voided: '0.00', paid: '0.00', balance: '0.00', payable: '0.00', unapplied: '0.00' });
   await finance(`${stmtPath}?supplier_id=${randomUUID()}&currency=USD`, 'GET', undefined, 404);
   for (const query of ['', `supplier_id=${supplier.id}`, 'currency=USD', `supplier_id=1&currency=USD`, `supplier_id=${supplier.id}&currency=EUR`, `supplier_id=${supplier.id}&currency=USD&page=0`]) {

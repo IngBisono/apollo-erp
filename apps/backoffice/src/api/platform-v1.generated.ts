@@ -5773,6 +5773,8 @@ export interface components {
             /** @description Supplier invoice or supplier payment. */
             readonly id: components["schemas"]["Uuid"];
             readonly number: string;
+            /** @description Supplier invoice number or payment reference. Null when absent. */
+            readonly document: string | null;
             /** Format: date */
             readonly date: string;
             /** @description Positive when more is owed to the supplier. */

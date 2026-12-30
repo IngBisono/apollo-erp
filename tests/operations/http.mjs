@@ -674,6 +674,11 @@ export async function checkOperationsHttp(client, users, fixture) {
   const { data: fixed } = await choose(choice);
   assert.deepEqual([fixed.revision, fixed.chosen, fixed.reason, fixed.amount], [2, true, 'Confirmado con el proveedor', committed.amount]);
   assert.deepEqual((await choose(choice)).data, fixed);
+  const repeated = cmd({ rate_id: committed.rate_id, reason: 'Misma tarifa' }, fixed.revision);
+  assert.deepEqual((await choose(repeated)).data, fixed);
+  assert.deepEqual((await choose(repeated)).data, fixed);
+  assert.deepEqual((await ops(costPath)).data.map(cost => cost.revision), [2, 1]);
+  await choose({ ...repeated, reason: 'Otro motivo' }, 409);
   await choose({ ...choice, reason: 'Distinto' }, 409);
   await branchActor(costPath, 'POST', cmd({ rate_id: committed.rate_id }), 404);
   await branchActor(`${base}/services/${excAssignedRow.id}/cost-options`, 'GET', undefined, 404);

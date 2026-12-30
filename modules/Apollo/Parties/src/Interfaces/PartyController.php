@@ -101,6 +101,14 @@ final readonly class PartyController
         if (isset($input['partner'])) {
             $input['partner'] = (array) $input['partner'];
         }
+        // Unexpected stdClass values cause Laravel Validator rules to fail with TypeError instead of 422.
+        $hasObject = false;
+        array_walk_recursive($input, static function (mixed $value) use (&$hasObject): void {
+            $hasObject = $hasObject || is_object($value);
+        });
+        if ($hasObject) {
+            throw ValidationException::withMessages(['form' => 'Formato de comando no válido.']);
+        }
         if ($creating ? isset($input['partner']) === isset($input['partner_id'])
             : isset($input['partner']) !== isset($input['expected_partner_version'])) {
             throw ValidationException::withMessages(['partner' => 'Se requiere una fuente canónica y su versión al editar.']);

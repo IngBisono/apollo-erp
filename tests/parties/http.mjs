@@ -196,6 +196,11 @@ export async function checkPartiesHttp(client, users, fixture) {
     delete partner[field];
     await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner, expected_partner_version: read.partner_version }, 1), 422);
   }
+  for (const partner of [{ ...revisedCompany, name: {} }, { ...revisedCompany, email: {} }]) {
+    await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner, expected_partner_version: read.partner_version }, 1), 422);
+  }
+  await admin(suppliers + '/' + shared.id, 'PATCH', command({ services: [{}],
+    partner: revisedCompany, expected_partner_version: read.partner_version }, 1), 422);
   await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: revisedCompany }, 1), 422);
   await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: revisedCompany,
     expected_partner_version: read.partner_version }, 1));

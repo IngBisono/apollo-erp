@@ -98,7 +98,7 @@ final readonly class ServiceCosts
      * Commits one of the rates that fit the service, whatever its operational status. It changes neither the assignment
      * nor that status. Replacing a cost that already has an amount needs a reason.
      *
-     * @return array<string, mixed> The entry recorded by this operation.
+     * @return array<string, mixed> The recorded entry, reused when the same choice is still in force.
      */
     public function choose(string $serviceId, string $operationId, int $expectedRevision, string $rateId, ?string $reason): array
     {
@@ -140,10 +140,17 @@ final readonly class ServiceCosts
             if ($chosen === []) {
                 throw new InvalidArgumentException('The rate does not belong to this supplier and service.');
             }
+            $entry = ServiceCost::entry($mission['supplier_id'], $basis, ['status' => ServiceCost::AGREED, 'rates' => $chosen]);
+            // Confirming an automatic rate for the first time is itself a decision.
+            if (isset($last['choice_revision']) && ServiceCost::repeats($last, $entry)) {
+                $this->costs->recordRepeat($actor, $operationId, $serviceId, $expectedRevision, $fingerprint);
+
+                return $this->costs->recorded($operator, $serviceId, $operationId) ?? throw new OperationConflict;
+            }
             if (($last['status'] ?? null) === ServiceCost::AGREED && $reason === null) {
                 throw new InvalidArgumentException('Replacing a committed cost needs a reason.');
             }
-            $this->committed->record($operator, $service, $mission, $last, ServiceCost::entry($mission['supplier_id'], $basis, ['status' => ServiceCost::AGREED, 'rates' => $chosen]), [
+            $this->committed->record($operator, $service, $mission, $last, $entry, [
                 'operation_id'        => $operationId,
                 'actor_user_id'       => $actor->userId,
                 'actor_membership_id' => $actor->membershipId,

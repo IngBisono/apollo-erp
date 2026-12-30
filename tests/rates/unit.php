@@ -15,6 +15,10 @@ use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\RatePriority;
 use Apollo\Rates\Domain\SupplierTerms;
 use Apollo\Rates\Domain\TransferTerms;
+use Apollo\Rates\Interfaces\HandlesRateRequests;
+use Apollo\Rates\Interfaces\TransferRateController;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
@@ -205,5 +209,29 @@ fails(fn () => new SupplierExcursionSearch($id, $id, $id, '2030-03-01', 3, 0, 0,
 $supplierRate = fn (string $key, ?string $shift, string $currency = 'USD'): array => ['id' => $key, 'charge_unit' => 'person', 'normalized_unit_name' => null, 'currency' => $currency, 'shift_id' => $shift];
 check(array_column(RatePriority::forShift([$supplierRate('all', null), $supplierRate('shift', 's')]), 'id') === ['shift'], 'A supplier shift rate hides its all-shift rate');
 check(count(RatePriority::forShift([$supplierRate('all', null, 'DOP'), $supplierRate('shift', 's')])) === 2, 'The sale rule does not decide between currencies');
+
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+$rateController = $app->make(TransferRateController::class);
+$rateRequest = static fn (array $payload): Request => Request::create(
+    '/api/apollo/v1/rates/transfers', 'POST', [], [], [],
+    ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+    json_encode($payload, JSON_THROW_ON_ERROR),
+);
+$badRateResponse = $rateController->change($rateRequest([
+    'operation_id'            => $id, 'expected_revision' => 0, 'origin_id' => $id, 'zone_id' => $id,
+    'mode'                    => 'private', 'vehicle' => new stdClass, 'max_passengers' => 4, 'charge_unit' => 'service',
+    'currency'                => 'USD', 'amount' => '10.00', 'starts_on' => '2030-03-01', 'ends_on' => null,
+    'agency_id'               => null, 'active' => true, 'applies_both_directions' => false,
+]));
+check($badRateResponse->getStatusCode() === 422 && ($badRateResponse->getData(true)['error']['code'] ?? null) === 'validation_failed',
+    'Unexpected object field in a rate command returns 422');
+$rateHandler = new class
+{
+    use HandlesRateRequests { command as public;
+        validate as public; }
+};
+$parsedRate = $rateHandler->command($rateRequest(['vehicle' => 'SUV']), ['vehicle' => ['required', 'string', 'max:40']]);
+check($parsedRate === ['vehicle' => 'SUV'], 'Valid scalar rate command remains accepted');
 
 echo "Apollo transfer rates domain verified\n";
