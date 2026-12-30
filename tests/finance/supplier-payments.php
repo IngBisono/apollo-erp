@@ -263,6 +263,10 @@ check($rAfter['paid_amount'] === '4.03' && $rAfter['pending_amount'] === '6.02' 
 $pPartByInv = array_column($payments->find($pPart['id'])['allocations'], null, 'invoice_id');
 check($pPartByInv[$bOne['id']]['invoice_number'] === null && $pPartByInv[$bOne['id']]['invoice_total_amount'] === '10.05', 'Allocation preserves null invoice_number without document');
 check($balRow($bTwo['id'])['balance'] === '0.00' && $balRow($bTwo['id'])['status'] === 'settled', 'Settled invoice');
+// The second proposal was made before the first payment: it must be recorded again.
+fails(fn () => $confirmPayment($pPending), FinanceConflict::class);
+$confirmPayment($pPending, false);
+$pPending = $payCarrier([$bOne['id'] => '6.02'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '6.02']);
 $confirmPayment($pPending);
 check($balRow($bOne['id'])['balance'] === '0.00' && $balRow($bOne['id'])['pending_amount'] === '0.00' && $balRow($bOne['id'])['status'] === 'settled', 'Fully paid');
 $decide($reviewer, $reversePayment($pPending)['id'], true);
