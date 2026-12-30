@@ -17,7 +17,7 @@ final readonly class SupplierPaymentDraft
     /** @var list<array{invoice_id: string, amount: string}> */
     public array $allocations;
 
-    /** @param list<stdClass> $allocations */
+    /** @param  array<mixed>  $allocations  Unvalidated items from the payment request. */
     public function __construct(
         public string $supplierId,
         string $branchId,
