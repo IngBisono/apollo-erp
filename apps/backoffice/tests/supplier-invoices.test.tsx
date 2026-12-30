@@ -157,6 +157,24 @@ describe("services awaiting a supplier invoice", () => {
     expect(backend.writes).toHaveLength(2);
     expect(backend.writes[1]).toEqual(backend.writes[0]);
   });
+  it("shows a rejection that happened before a lost reply was checked", async () => {
+    const backend = supplierBackend({ invoice: { ...bill, status: "rejected" } });
+    openFinance(payables, backend, { membership: accountant });
+    await choose(1);
+    await userEvent.type(screen.getByLabelText(copy.number), bill.number ?? "");
+    await setCharge(1, bill.total_amount);
+    await userEvent.type(screen.getByLabelText("Motivo"), "Espera");
+    backend.beforeNextWrite(() => financeFailure(503, "service_unavailable"));
+    await press(document.body, copy.propose);
+    await screen.findByText(es.patterns.form.uncertainTitle);
+    await press(document.body, copy.check.action);
+    await screen.findByText(copy.status.rejected);
+    expect(screen.queryByText(copy.saved)).toBeNull();
+    expect(backend.writes).toHaveLength(1);
+    expect(backend.observed).toContain(
+      `finance/supplier-invoices/${backend.writes[0].body.operation_id}`,
+    );
+  });
 });
 
 describe("supplier invoice access and decisions", () => {

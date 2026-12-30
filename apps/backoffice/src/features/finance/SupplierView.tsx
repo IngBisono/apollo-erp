@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { createPartiesApi } from "../../api/parties-api";
+import { createPartiesApi, loadSuppliersDirectory } from "../../api/parties-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { es } from "../../i18n/es";
 import { addCalendarDays } from "../../lib/calendar-date";
 import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { useBusinessToday } from "../reservations/useBusinessToday";
-import { readPages } from "./finance-helpers";
 import { FinanceDateRange } from "./finance-shared";
 import { PayableServices } from "./PayableServices";
 import { SelectField } from "./SelectField";
@@ -30,13 +29,8 @@ export function SupplierView<K extends Section>({
   const [today] = useBusinessToday();
   const parties = useMemo(() => createPartiesApi(), []);
   const suppliers = useQuery({
-    queryKey: scopedQueryKey(membership, "finance", "supplier-names"),
-    queryFn: async ({ signal }) => {
-      const records = await readPages((page) =>
-        parties.listSuppliers(membership, { page }, signal),
-      );
-      return new Map(records.map((item) => [item.id, item.name ?? copy.unknown]));
-    },
+    queryKey: scopedQueryKey(membership, "catalog", "suppliers-directory"),
+    queryFn: ({ signal }) => loadSuppliersDirectory(parties, membership, signal),
   });
   const branch = membership.scope.branch_id ?? search.branch;
   const payable = kind === "suppliers";
@@ -46,7 +40,9 @@ export function SupplierView<K extends Section>({
     queryFn: ({ signal }) => financeApi.listReceiptBranches(membership, signal),
     enabled: payable && !membership.scope.branch_id,
   });
-  const names = suppliers.data ?? new Map<string, string>();
+  const names = new Map(
+    suppliers.data?.suppliers.map((item) => [item.id, item.name ?? copy.unknown]),
+  );
   const options = Array.from(names, ([value, label]) => ({ value, label }));
   if (search.supplier && !names.has(search.supplier))
     options.unshift({ value: search.supplier, label: copy.selected });
@@ -70,9 +66,9 @@ export function SupplierView<K extends Section>({
 
   return (
     <SupplierFrame section={kind} {...props}>
-      <div className="filter-bar">
+      <div className="filter-bar supplier-filters">
         <div className="filter-bar-fields">
-          <div className="filter-field filter-date">
+          <div className="filter-field filter-status">
             <SelectField
               label={copy.supplier}
               value={search.supplier ?? ""}
@@ -132,7 +128,9 @@ export function SupplierView<K extends Section>({
           )}
         </div>
         <p className="help">{invoices ? copy.invoiceDates : copy.range}</p>
-        {suppliers.isError && <p role="alert">{copy.directoryError}</p>}
+        {(suppliers.isError || suppliers.data?.truncated) && (
+          <p role="alert">{copy.directoryError}</p>
+        )}
         {payable && branches.isError && <p role="alert">{es.finance.errors.read}</p>}
         {invalid && (
           <p className="error" role="alert">

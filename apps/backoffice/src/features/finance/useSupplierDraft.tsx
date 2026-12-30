@@ -197,7 +197,11 @@ export function useSupplierDraft(
     locked,
     notice: saved && (
       <p ref={savedRef} tabIndex={-1} role="status" className="status lab-notice">
-        {saved.status === "pending" ? copy.proposed : copy.saved}{" "}
+        {saved.status === "pending"
+          ? copy.proposed
+          : saved.status === "registered"
+            ? copy.saved
+            : copy.status[saved.status]}{" "}
         <InvoiceLink id={saved.id}>{copy.see}</InvoiceLink>
       </p>
     ),
