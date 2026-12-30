@@ -86,7 +86,9 @@ export function ApprovalsView({
     }
     const supplier =
       request.kind === "supplier_invoice" || request.kind === "supplier_invoice_void";
-    if (!supplier && request.kind !== CREDIT_NOTE) {
+    const supplierPayment =
+      request.kind === "supplier_payment" || request.kind === "supplier_payment_reversal";
+    if (!supplier && !supplierPayment && request.kind !== CREDIT_NOTE) {
       return decision.controls({ ...request, what: describeApproval(request) });
     }
     // Only decide these requests after seeing the complete document.
@@ -96,15 +98,29 @@ export function ApprovalsView({
       ? pending && !waiting
         ? es.finance.suppliers.reviewRequest
         : es.finance.suppliers.see
-      : pending && !waiting
-        ? copy.reviewNote
-        : copy.seeNote;
+      : supplierPayment
+        ? pending && !waiting
+          ? request.kind === "supplier_payment_reversal"
+            ? es.finance.suppliers.reviewPaymentReversal
+            : es.finance.suppliers.reviewPayment
+          : es.finance.suppliers.seePayment
+        : pending && !waiting
+          ? copy.reviewNote
+          : copy.seeNote;
     const source = supplier
       ? linkOptions({
           to: "/app/finanzas/proveedores/facturas/$invoiceId",
           params: { invoiceId: request.subject_id },
         })
-      : linkOptions({ to: "/app/finanzas/notas/$noteId", params: { noteId: request.subject_id } });
+      : supplierPayment
+        ? linkOptions({
+            to: "/app/finanzas/proveedores/pagos/$paymentId",
+            params: { paymentId: request.subject_id },
+          })
+        : linkOptions({
+            to: "/app/finanzas/notas/$noteId",
+            params: { noteId: request.subject_id },
+          });
     return (
       <div className="catalog-row-actions">
         {waiting && <span className="help">{waiting}</span>}

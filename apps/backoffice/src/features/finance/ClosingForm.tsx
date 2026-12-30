@@ -1,10 +1,11 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   FinanceApi,
   FinanceCashClosing,
   FinanceCashClosingRequest,
 } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
+import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { FormField } from "../../components/FormField";
@@ -102,6 +103,29 @@ export function ClosingForm({
   useUnsavedChangesRegistry("finance-closing-editor", isDirty);
   const values = watch();
   const box = boxes.find((option) => option.value === values.box)?.box;
+  const validDate = isFinanceDate(values.closing_date) && values.closing_date <= today;
+  const pendingCashQuery = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "finance",
+      "pending-cash",
+      box?.branch_id,
+      box?.currency,
+      values.closing_date,
+    ),
+    queryFn: ({ signal }) =>
+      financeApi.getPendingCashPayments(
+        membership,
+        {
+          branch_id: box?.branch_id ?? "",
+          currency: box?.currency ?? "DOP",
+          through: values.closing_date,
+        },
+        signal,
+      ),
+    enabled: Boolean(box && validDate),
+    staleTime: 0,
+  });
 
   if (boxesQuery.isError || (boxesQuery.data && boxes.length === 0)) {
     return (
@@ -190,6 +214,11 @@ export function ClosingForm({
               </li>
             </ul>
           </div>
+          {pendingCashQuery.data?.pending && (
+            <p className="status lab-notice" role="status">
+              {copy.pendingCashWarning}
+            </p>
+          )}
           <div className="actions catalog-form-actions">
             <Button
               type="submit"

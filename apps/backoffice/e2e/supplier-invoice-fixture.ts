@@ -155,6 +155,26 @@ export function supplierBackend({ invoice = bill, membership = accountant, userI
       if (path === "finance/supplier-invoices/exceptions") return reply([change]);
       if (path.startsWith("finance/supplier-invoices/"))
         return { status: 200, body: { data: invoice } };
+      if (path === "finance/supplier-invoice-balances")
+        return reply([
+          {
+            invoice_id: invoice.id,
+            number: invoice.number,
+            entry_number: invoice.entry_number ?? "COM/2026/0001",
+            invoice_date: invoice.invoice_date,
+            branch_id: invoice.branch_id,
+            supplier: invoice.supplier,
+            currency: invoice.currency,
+            total_amount: invoice.total_amount,
+            paid_amount: "0.00",
+            pending_amount: "0.00",
+            balance: invoice.total_amount,
+            status: "open",
+            registered_by_user_id: invoice.registered_by_user_id,
+          },
+        ]);
+      if (/^finance\/approvals\/[^/]+\/supplier-applications$/.test(path))
+        return { status: 200, body: { data: [] } };
     }
     return handle(method, url, body);
   };

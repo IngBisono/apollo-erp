@@ -14,8 +14,10 @@ import { PagedTable } from "./finance-shared";
 import { ReasonDialog } from "./ReasonDialog";
 import { RequestDetails } from "./RequestDetails";
 import {
+  AffectedApplications,
   difference,
   invoiceStatus,
+  ownInvoiceRestriction,
   SupplierFrame,
   type SupplierProps,
   serviceCell,
@@ -26,6 +28,7 @@ const copy = es.finance.suppliers;
 
 export function SupplierInvoiceDetail({
   invoiceId,
+  userId,
   ...props
 }: SupplierProps & { invoiceId: string; userId: number }) {
   const { financeApi, membership, headingRef, csrfToken } = props;
@@ -33,9 +36,26 @@ export function SupplierInvoiceDetail({
     queryKey: scopedQueryKey(membership, "finance", "supplier-invoice", invoiceId),
     queryFn: ({ signal }) => financeApi.getSupplierInvoice(membership, invoiceId, signal),
   });
-  const action = useDetailAction<"void">(membership, headingRef);
-  const decision = useApprovalDecision({ ...props, conflictMessage: copy.decisionConflict });
   const invoice = query.data;
+  const balanceQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "finance", "supplier-invoice-balance", invoiceId),
+    queryFn: async ({ signal }) => {
+      const res = await financeApi.listSupplierInvoiceBalances(
+        membership,
+        { invoice_id: invoiceId },
+        signal,
+      );
+      return res.data[0] ?? null;
+    },
+    enabled: invoice?.status === "registered",
+    staleTime: 0,
+  });
+  const action = useDetailAction<"void">(membership, headingRef);
+  const decision = useApprovalDecision({
+    ...props,
+    userId,
+    conflictMessage: copy.decisionConflict,
+  });
   const missing = query.error instanceof ApiRequestError && [404, 422].includes(query.error.status);
   if (!invoice || query.isError)
     return (
@@ -102,6 +122,74 @@ export function SupplierInvoiceDetail({
         </dl>
         {invoice.status === "pending" && <p>{copy.needsApproval}</p>}
       </section>
+      {invoice.status === "registered" && (
+        <section className="editor" aria-label={copy.balanceSection.title}>
+          <h2>{copy.balanceSection.title}</h2>
+          {balanceQuery.isPending ? (
+            <StatePanel kind="loading" title={copy.balanceSection.loading} />
+          ) : balanceQuery.isError ? (
+            <StatePanel
+              kind="error"
+              title={copy.balanceSection.error}
+              description={balanceQuery.error.message}
+              onRetry={() => void balanceQuery.refetch()}
+            />
+          ) : (
+            balanceQuery.data && (
+              <>
+                <dl className="context-details amounts">
+                  <dt>{copy.balanceSection.total}</dt>
+                  <dd>{money(balanceQuery.data.total_amount)}</dd>
+                  <dt>{copy.balanceSection.paid}</dt>
+                  <dd>{money(balanceQuery.data.paid_amount)}</dd>
+                  <dt>{copy.balanceSection.pendingDecision}</dt>
+                  <dd>{money(balanceQuery.data.pending_amount)}</dd>
+                  <dt>{copy.balanceSection.balance}</dt>
+                  <dd>
+                    <strong>{money(balanceQuery.data.balance)}</strong>
+                  </dd>
+                </dl>
+                {balanceQuery.data.pending_amount !== "0.00" && (
+                  <p className="help">{copy.balanceSection.pendingHint}</p>
+                )}
+                {balanceQuery.data.status === "settled" ? (
+                  <p>{copy.balanceSection.settled}</p>
+                ) : (
+                  hasCapability(membership, "finance.treasury") &&
+                  invoice.void?.status !== "pending" &&
+                  (() => {
+                    const restricted = ownInvoiceRestriction(balanceQuery.data, userId);
+                    if (restricted) {
+                      return <p className="help">{copy.balanceSection.ownInvoiceBlocked}</p>;
+                    }
+                    return (
+                      <div className="actions">
+                        <Link
+                          to="/app/finanzas/proveedores/pagos"
+                          search={{
+                            status: "all",
+                            from: "",
+                            to: "",
+                            journal: "",
+                            page: 1,
+                            invoice: invoice.id,
+                            supplier: invoice.supplier.id,
+                            currency: invoice.currency,
+                            ...(invoice.branch_id ? { branch: invoice.branch_id } : {}),
+                          }}
+                          className="button-link"
+                        >
+                          {copy.balanceSection.registerPayment}
+                        </Link>
+                      </div>
+                    );
+                  })()
+                )}
+              </>
+            )
+          )}
+        </section>
+      )}
       <PagedTable
         rows={invoice.lines}
         title={es.finance.invoices.services}
@@ -153,7 +241,19 @@ export function SupplierInvoiceDetail({
               request={request}
               entryLabel={kind === "void" ? copy.voidEntry : undefined}
             />
-            {kind === "void" && request.status === "pending" && <p>{copy.voidHint}</p>}
+            {kind === "void" && (
+              <>
+                {request.status === "pending" && <p>{copy.voidHint}</p>}
+                <AffectedApplications
+                  financeApi={financeApi}
+                  membership={membership}
+                  approvalId={request.approval_id}
+                  status={request.status}
+                  kind="invoice_void"
+                  currency={invoice.currency}
+                />
+              </>
+            )}
             {obstacles.length > 0 && (
               <div role="status">
                 <p>{copy.approvalBlocked}</p>
