@@ -32,7 +32,7 @@ final readonly class ReceiptDraft
         }
         $this->reference = $reference === null ? null : FinanceText::line($reference, 120);
         // Without it a transfer or a terminal payment could not be found in the bank.
-        if (($this->reference === null && $method !== 'cash') || self::isCardNumber($this->reference ?? '')) {
+        if (($this->reference === null && $method !== 'cash') || FinanceText::isCardNumber($this->reference ?? '')) {
             throw new InvalidArgumentException('Invalid reference.');
         }
     }
@@ -61,23 +61,5 @@ final readonly class ReceiptDraft
     {
         return ['agency_id' => $this->agencyId, 'reservation_id' => $this->reservationId, 'branch_id' => $this->branchId, 'method' => $this->method,
             'currency'      => $this->currency, 'amount' => $this->amount, 'receipt_date' => $this->date->value, 'reference' => $this->reference];
-    }
-
-    /** A whole card number must never be kept: thirteen to nineteen digits of a card network that satisfy its check digit. */
-    private static function isCardNumber(string $reference): bool
-    {
-        preg_match_all('/(?<!\d)[3-6](?:[ -]?\d){12,18}(?!\d)/', $reference, $matches);
-        foreach ($matches[0] as $candidate) {
-            $sum = 0;
-            foreach (array_reverse(str_split((string) preg_replace('/\D/', '', $candidate))) as $index => $digit) {
-                $value = (int) $digit * ($index % 2 === 0 ? 1 : 2);
-                $sum += $value > 9 ? $value - 9 : $value;
-            }
-            if ($sum % 10 === 0) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

@@ -192,17 +192,17 @@ check($provision(OPERATOR, $company, ['branch-a']) === 0 && $provision(OTHER_OPE
 $catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('accounts_journals')->count(),
     DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
 $before = $catalog();
-check($before === [22, 18, 11, 9], 'Minimum catalog: '.json_encode($before));
+check($before === [24, 18, 12, 9], 'Minimum catalog: '.json_encode($before));
 $refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
-check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [26, 22, 15, 13], 'A new branch only adds its own');
+check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [28, 22, 16, 13], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
 $provisionings = static fn (): array => DB::table('apollo_finance_provisionings')->where('operator_id', OPERATOR)->orderBy('id')->get()
     ->map(static fn (stdClass $row): array => [...(array) $row, ...array_map(static fn (string $list): array => json_decode($list, true, flags: JSON_THROW_ON_ERROR),
         array_intersect_key((array) $row, array_flip(['branches', 'created_accounts', 'created_journals', 'changed_accounts'])))])->all();
 $log = $provisionings();
 check(array_map(static fn (array $row): array => [$row['branches'], count($row['created_accounts']), count($row['created_journals']), $row['changed_accounts']], $log)
-    === [[['branch-a'], 11, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
+    === [[['branch-a'], 12, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
 check((int) $log[0]['company_id'] === $company && $log[0]['database_role'] === DB::selectOne('SELECT session_user AS role')->role
     && abs(time() - strtotime($log[0]['occurred_at'])) < 300, 'Company, database role and time');
 check(in_array(['role' => 'cash_dop', 'branch_id' => 'branch-b', 'code' => '1101-BRANCH-B', 'name' => 'Caja DOP · branch-b'],
@@ -215,7 +215,7 @@ config(['apollo-finance.journals.sales.code' => 'VEN']);
 $log = $provisionings();
 check(count($log) === 3 && $log[2]['changed_accounts'] == [['role' => 'income', 'branch_id' => '', 'before' => ['code' => '4101'], 'after' => ['code' => '4999']]]
     && $log[2]['created_accounts'] === [] && $log[2]['created_journals'] === [], 'Before and after of what changed: '.json_encode($log[2] ?? null));
-check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 26, 'Every code is marked as provisional');
+check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 28, 'Every code is marked as provisional');
 
 // Daily rate: one per day, approved apart, with history.
 $rateId = $uuid();

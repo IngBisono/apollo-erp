@@ -22,6 +22,7 @@ use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\ServicePeriod;
 use Apollo\Finance\Domain\SupplierInvoiceDraft;
 use Apollo\Finance\Domain\SupplierInvoiceRequest;
+use Apollo\Finance\Domain\SupplierPaymentDraft;
 use Apollo\Finance\Infrastructure\DompdfInvoiceRenderer;
 use Apollo\Platform\Documents\PdfPrinter;
 
@@ -147,7 +148,7 @@ check($derived->operationId !== $id && $derived == FinanceOperation::derived($id
 // The provisional catalog creates cash and banks per branch.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
 $catalog = new LedgerCatalog($chart, ['punta-cana', 'santo-domingo']);
-check(count($catalog->accounts) === 7 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
+check(count($catalog->accounts) === 8 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);
@@ -322,5 +323,20 @@ check(array_map(SupplierInvoiceDraft::obstacle(...), [$pair[0], $supplied($idA, 
     $supplied($idA, [], ['amount' => '10000000000.00']), $supplied($idA, [], ['none'])]) === [null, 'cost_none', 'cost_rule_pending', 'cost_ambiguous', 'cost_out_of_range', 'cost_none'], 'Why it waits');
 check(array_map(SupplierInvoiceDraft::isPerformed(...), [$pair[0], $supplied($idA, ['execution_status' => 'no_show']), $supplied($idA, ['execution_status' => 'pending']), $supplied($idA, ['execution_status' => 'in_progress']), $supplied($idA, ['withdrawn' => true]),
     $supplied($idA, ['supplier_id' => null])]) === [true, true, false, false, false, false], 'Only what was performed, or a no-show');
+
+// A payment can leave an advance. The allocation order does not change the command.
+$paymentDraft = static fn (array $lines, string $amount = '10.00', ?string $reference = ' REF 1 ', string $method = 'transfer'): SupplierPaymentDraft => new SupplierPaymentDraft(
+    $idA, 'branch-a', 'USD', $method, BusinessDate::on('2031-01-20'), $amount, $reference, $lines);
+$firstBill = (object) ['invoice_id' => $idA, 'amount' => '9.99'];
+$lastBill = (object) ['invoice_id' => $idB, 'amount' => '0.01'];
+check($paymentDraft([$lastBill, $firstBill]) == $paymentDraft([$firstBill, $lastBill], reference: 'REF 1'), 'Stable payment intent');
+check($paymentDraft([])->box->role === 'bank_usd' && $paymentDraft([$firstBill], reference: null, method: 'cash')->box->role === 'cash_usd', 'Full and partial advances');
+foreach ([[$lastBill, $lastBill], [(object) ['invoice_id' => $idA, 'amount' => '0.00']], [(object) [...(array) $lastBill, 'other' => 1]],
+    [(object) ['invoice_id' => 'invalid', 'amount' => '1.00']], [$lastBill, (object) ['invoice_id' => $idA, 'amount' => '10.00']], [(array) $lastBill]] as $bad) {
+    fails(fn () => $paymentDraft($bad), InvalidArgumentException::class);
+}
+foreach ([['0.00', 'A', 'transfer'], ['0.001', 'A', 'cash'], ['1.00', null, 'transfer'], ['1.00', '4111 1111 1111 1111', 'transfer'], ['1.00', 'A', 'card']] as $bad) {
+    fails(fn () => $paymentDraft([], ...$bad), InvalidArgumentException::class);
+}
 
 echo "Apollo finance domain verified\n";

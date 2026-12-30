@@ -56,16 +56,19 @@ final readonly class PostEntry
     }
 
     /**
-     * Moves an amount between an advance, at the rate of its receipt, and a receivable, at the one of its invoice.
+     * Settles a receivable or payable at the invoice rate against an advance at the receipt or payment rate.
      * The difference in pesos is not worth any dollar.
      *
-     * @param  EntryDraft  $draft  The line of the advance and then the one of the receivable.
-     * @param  int  $used  Cents of the receipt that precede the amount.
+     * @param  EntryDraft  $draft  The line of the advance and then the one of the debt.
+     * @param  int  $used  Cents of the receipt or payment that precede the amount.
      * @param  int  $settled  Cents of the invoice that precede the amount.
      */
-    public function settle(string $operationId, EntryDraft $draft, string $receiptEntryId, int $used, string $invoiceEntryId, int $settled): array
+    public function settle(string $operationId, EntryDraft $draft, string $receiptEntryId, int $used, string $invoiceEntryId, int $settled, bool $supplier = false): array
     {
-        return $this->write($operationId, $draft, ['receipt_entry_id' => $receiptEntryId, 'invoice_entry_id' => $invoiceEntryId],
+        $links = $supplier ? ['payment_entry_id' => $receiptEntryId, 'supplier_invoice_entry_id' => $invoiceEntryId]
+            : ['receipt_entry_id' => $receiptEntryId, 'invoice_entry_id' => $invoiceEntryId];
+
+        return $this->write($operationId, $draft, $links,
             function (string $operator) use ($draft, $receiptEntryId, $used, $invoiceEntryId, $settled): array {
                 $rate = $this->rateOf($operator, $receiptEntryId, $draft->currency);
                 $pesos = static fn (?array $rate, int $index, int $preceding): int => self::rate($rate)?->allocate([$draft->lines[$index]->cents], $preceding)[0] ?? $draft->lines[$index]->cents;
