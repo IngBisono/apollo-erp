@@ -1,10 +1,13 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
 import { createOperationsApi } from "../../api/operations-api";
+import { createPartiesApi } from "../../api/parties-api";
+import { createServiceCostsApi } from "../../api/service-costs-api";
 import { StatePanel } from "../../components/StatePanel";
 import { DriversSection } from "../../features/operations/DriversSection";
 import { OperationDetailView } from "../../features/operations/OperationDetailView";
 import { OperationsListView } from "../../features/operations/OperationsListView";
+import { ServiceCostsListView } from "../../features/operations/ServiceCostsListView";
 import { UnplannedListView } from "../../features/operations/UnplannedListView";
 import { UnplannedRegisterView } from "../../features/operations/UnplannedRegisterView";
 import { VehiclesSection } from "../../features/operations/VehiclesSection";
@@ -12,6 +15,7 @@ import { es } from "../../i18n/es";
 import type {
   FleetUrlSearch,
   OperationsUrlSearch,
+  ServiceCostsUrlSearch,
   UnplannedUrlSearch,
 } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
@@ -31,6 +35,11 @@ export type OperationsPageView =
       onNavigateSearch: (next: UnplannedUrlSearch) => void;
     }
   | { kind: "register" }
+  | {
+      kind: "costs";
+      search: ServiceCostsUrlSearch;
+      onNavigateSearch: (next: ServiceCostsUrlSearch) => void;
+    }
   | {
       kind: "drivers";
       search: FleetUrlSearch;
@@ -54,7 +63,12 @@ export function OperationsPage({
     authGateway.getSnapshot,
     authGateway.getSnapshot,
   );
-  const requiredCapability = view.kind === "register" ? "operations.dispatch" : "operations.view";
+  const requiredCapability =
+    view.kind === "register"
+      ? "operations.dispatch"
+      : view.kind === "costs"
+        ? "operations.costs"
+        : "operations.view";
   const authorized =
     snapshot.status === "ready" && hasCapability(snapshot.membership, requiredCapability);
   const title =
@@ -66,11 +80,15 @@ export function OperationsPage({
           ? es.routes.operations.driversTitle
           : view.kind === "vehicles"
             ? es.routes.operations.vehiclesTitle
-            : es.routes.operations.title;
+            : view.kind === "costs"
+              ? es.routes.operations.costsTitle
+              : es.routes.operations.title;
   const headingRef = useRouteMetadata(authorized ? title : es.routes.forbidden.title);
 
   const operationsApi = useMemo(() => createOperationsApi(), []);
   const catalogApi = useMemo(() => createCatalogApi(), []);
+  const partiesApi = useMemo(() => createPartiesApi(), []);
+  const costsApi = useMemo(() => createServiceCostsApi(), []);
 
   if (snapshot.status !== "ready") return null;
 
@@ -92,12 +110,16 @@ export function OperationsPage({
           title={
             view.kind === "register"
               ? es.operations.unplanned.register.deniedTitle
-              : es.operations.accessDeniedTitle
+              : view.kind === "costs"
+                ? es.operations.costs.list.deniedTitle
+                : es.operations.accessDeniedTitle
           }
           description={
             view.kind === "register"
               ? es.operations.unplanned.register.deniedDescription
-              : es.operations.accessDeniedDescription
+              : view.kind === "costs"
+                ? es.operations.costs.list.deniedDescription
+                : es.operations.accessDeniedDescription
           }
         />
       </div>
@@ -128,6 +150,17 @@ export function OperationsPage({
       {view.kind === "unplanned" && (
         <UnplannedListView
           operationsApi={operationsApi}
+          membership={membership}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+          headingRef={headingRef}
+        />
+      )}
+      {view.kind === "costs" && (
+        <ServiceCostsListView
+          key={membership.id}
+          costsApi={costsApi}
+          partiesApi={partiesApi}
           membership={membership}
           search={view.search}
           onSearchChange={view.onNavigateSearch}

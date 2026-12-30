@@ -1,11 +1,21 @@
 import { Link } from "@tanstack/react-router";
-import { Banknote, Building2, Compass, Handshake, MapPin, Tickets, Truck } from "lucide-react";
+import {
+  Banknote,
+  Building2,
+  Compass,
+  HandCoins,
+  Handshake,
+  MapPin,
+  Tickets,
+  Truck,
+} from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
 import { createExcursionRatesApi } from "../../api/excursion-rates-api";
 import { createExcursionsApi } from "../../api/excursions-api";
 import { createPartiesApi } from "../../api/parties-api";
 import { createRatesApi } from "../../api/rates-api";
+import { createSupplierRatesApi } from "../../api/supplier-rates-api";
 import { StatePanel } from "../../components/StatePanel";
 import { AgenciesSection } from "../../features/catalog/AgenciesSection";
 import { ExcursionRatesSection } from "../../features/catalog/ExcursionRatesSection";
@@ -14,6 +24,7 @@ import { PlacesSection } from "../../features/catalog/PlacesSection";
 import { SuppliersSection } from "../../features/catalog/SuppliersSection";
 import { TransferRatesSection } from "../../features/catalog/TransferRatesSection";
 import { ZonesSection } from "../../features/catalog/ZonesSection";
+import { SupplierRatesSection } from "../../features/supplier-rates/SupplierRatesSection";
 import { es } from "../../i18n/es";
 import {
   type CatalogUrlSearch,
@@ -45,6 +56,7 @@ export function CatalogPage({
   const ratesApi = useMemo(() => createRatesApi(), []);
   const excursionRatesApi = useMemo(() => createExcursionRatesApi(), []);
   const excursionsApi = useMemo(() => createExcursionsApi(), []);
+  const supplierRatesApi = useMemo(() => createSupplierRatesApi(), []);
 
   if (snapshot.status !== "ready") {
     return null;
@@ -60,6 +72,7 @@ export function CatalogPage({
   const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
   const canReadRates = hasCatalogTabAccess(membership, "tarifas");
   const canReadExcursionRates = hasCatalogTabAccess(membership, "tarifas-excursion");
+  const canReadSupplierRates = hasCatalogTabAccess(membership, "tarifas-proveedor");
   const canReadExcursions = hasCatalogTabAccess(membership, "excursiones");
   const canReadActiveTab = hasCatalogTabAccess(membership, search.tab);
 
@@ -151,6 +164,21 @@ export function CatalogPage({
             <span>{es.catalog.tabs["tarifas-excursion"]}</span>
           </Link>
         )}
+        {canReadSupplierRates && (
+          <Link
+            to="/app/catalogo"
+            search={serializeCatalogUrlSearch({
+              ...defaultCatalogUrlSearch,
+              tab: "tarifas-proveedor",
+            })}
+            className="catalog-subnav-link"
+            activeOptions={{ exact: true, includeSearch: true }}
+            aria-current={search.tab === "tarifas-proveedor" ? "page" : undefined}
+          >
+            <HandCoins aria-hidden="true" />
+            <span>{es.catalog.tabs["tarifas-proveedor"]}</span>
+          </Link>
+        )}
         {canReadExcursions && (
           <Link
             to="/app/catalogo"
@@ -233,6 +261,19 @@ export function CatalogPage({
             ratesApi={excursionRatesApi}
             excursionsApi={excursionsApi}
             partiesApi={partiesApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            search={search}
+            onSearchChange={updateSearch}
+          />
+        </section>
+      ) : search.tab === "tarifas-proveedor" ? (
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs["tarifas-proveedor"]}>
+          <SupplierRatesSection
+            ratesApi={supplierRatesApi}
+            catalogApi={catalogApi}
+            partiesApi={partiesApi}
+            excursionsApi={excursionsApi}
             membership={membership}
             csrfToken={csrfToken}
             search={search}

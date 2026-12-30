@@ -1,7 +1,13 @@
 import type { ExcursionChargeUnit, ExcursionRateCurrency } from "../api/excursion-rates-api";
 import type { OperationAssignee, OperationIndicator } from "../api/operations-api";
 import type { ReservationSearchCriterion } from "../api/reservations-api";
-import { isValidCalendarDate, isValidCalendarMonth, todayInSantoDomingo } from "./calendar-date";
+import {
+  addCalendarDays,
+  addCalendarMonths,
+  isValidCalendarDate,
+  isValidCalendarMonth,
+  todayInSantoDomingo,
+} from "./calendar-date";
 
 export type UrlListFilters = {
   q: string;
@@ -16,6 +22,7 @@ export type CatalogTab =
   | "proveedores"
   | "tarifas"
   | "tarifas-excursion"
+  | "tarifas-proveedor"
   | "excursiones";
 
 export type CatalogUrlSearch = {
@@ -29,12 +36,17 @@ export type CatalogUrlSearch = {
   origin_id: string;
   mode: "all" | "private" | "shared";
   agency_id: string;
+  supplier_id?: string;
   valid_on: string;
   excursion_id?: string;
   /** Only meaningful together with `excursion_id`. */
   shift_id?: string;
   charge_unit?: ExcursionChargeUnit;
   currency?: ExcursionRateCurrency;
+  /** Service whose cost sent somebody to the supplier rates, to go back to it. */
+  return_service?: string;
+  /** That service is a departure, which only the rates of both directions cover. */
+  return_departure?: 1;
   page: number;
 };
 
@@ -134,6 +146,7 @@ export function parseCatalogUrlSearch(
     rawTab === "proveedores" ||
     rawTab === "tarifas" ||
     rawTab === "tarifas-excursion" ||
+    rawTab === "tarifas-proveedor" ||
     rawTab === "excursiones"
       ? rawTab
       : "zonas";
@@ -159,6 +172,8 @@ export function parseCatalogUrlSearch(
     : "all";
   const rawAgencyId = (get("agency_id") ?? "").trim();
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
+  const rawSupplierId = (get("supplier_id") ?? "").trim().toLowerCase();
+  const supplier_id = UUID_RE.test(rawSupplierId) ? rawSupplierId : "";
   const rawValidOn = (get("valid_on") ?? "").trim();
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
   const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
@@ -167,6 +182,8 @@ export function parseCatalogUrlSearch(
   const shift_id = excursion_id && UUID_RE.test(rawShiftId) ? rawShiftId : "";
   const charge_unit = EXCURSION_CHARGE_UNITS.find((unit) => unit === get("charge_unit"));
   const currency = RATE_CURRENCIES.find((item) => item === get("currency"));
+  const rawReturn = tab === "tarifas-proveedor" ? (get("return_service") ?? "") : "";
+  const return_service = UUID_RE.test(rawReturn) ? rawReturn : "";
 
   return {
     tab,
@@ -179,11 +196,14 @@ export function parseCatalogUrlSearch(
     origin_id,
     mode,
     agency_id,
+    ...(supplier_id ? { supplier_id } : {}),
     valid_on,
     ...(excursion_id ? { excursion_id } : {}),
     ...(shift_id ? { shift_id } : {}),
     ...(charge_unit ? { charge_unit } : {}),
     ...(currency ? { currency } : {}),
+    ...(return_service ? { return_service } : {}),
+    ...(return_service && get("return_departure") === "1" ? { return_departure: 1 as const } : {}),
     page: base.page,
   };
 }
@@ -195,7 +215,13 @@ export function serializeCatalogUrlSearch(
   if (search.tab !== "zonas") {
     out.tab = search.tab;
   }
-  if (search.q.trim() && search.tab !== "tarifas" && search.tab !== "tarifas-excursion") {
+  const saleRates = search.tab === "tarifas" || search.tab === "tarifas-excursion";
+  const supplierRates = search.tab === "tarifas-proveedor";
+  const transferRates =
+    search.tab === "tarifas" || (supplierRates && search.service !== "excursion");
+  const excursionRates =
+    search.tab === "tarifas-excursion" || (supplierRates && search.service === "excursion");
+  if (search.q.trim() && !saleRates && !supplierRates) {
     out.q = search.q.trim().slice(0, 100);
   }
   if (search.status !== "all") {
@@ -204,24 +230,27 @@ export function serializeCatalogUrlSearch(
   if (search.tab === "lugares" && search.type !== "all") {
     out.type = search.type;
   }
-  if ((search.tab === "lugares" || search.tab === "tarifas") && search.zone_id !== "all") {
+  if ((search.tab === "lugares" || transferRates) && search.zone_id !== "all") {
     out.zone_id = search.zone_id;
   }
   if (search.tab === "agencias" && search.reference_policy !== "all") {
     out.reference_policy = search.reference_policy;
   }
-  if (search.tab === "proveedores" && search.service !== "all") {
+  if ((search.tab === "proveedores" || supplierRates) && search.service !== "all") {
     out.service = search.service;
   }
-  if (search.tab === "tarifas") {
+  if (transferRates) {
     if (search.origin_id !== "all") out.origin_id = search.origin_id;
     if (search.mode !== "all") out.mode = search.mode;
   }
-  if (search.tab === "tarifas" || search.tab === "tarifas-excursion") {
-    if (search.agency_id !== "all") out.agency_id = search.agency_id;
-    if (search.valid_on) out.valid_on = search.valid_on;
+  if (saleRates && search.agency_id !== "all") out.agency_id = search.agency_id;
+  if (supplierRates && search.supplier_id) out.supplier_id = search.supplier_id;
+  if (supplierRates && search.return_service) {
+    out.return_service = search.return_service;
+    if (search.return_departure) out.return_departure = 1;
   }
-  if (search.tab === "tarifas-excursion") {
+  if ((saleRates || supplierRates) && search.valid_on) out.valid_on = search.valid_on;
+  if (excursionRates) {
     if (search.excursion_id) out.excursion_id = search.excursion_id;
     if (search.excursion_id && search.shift_id) out.shift_id = search.shift_id;
     if (search.charge_unit) out.charge_unit = search.charge_unit;
@@ -682,6 +711,64 @@ export function serializeUnplannedUrlSearch(
     ...(search.regularization_status !== "all"
       ? { regularization_status: search.regularization_status }
       : {}),
+    ...(search.page > 1 ? { page: search.page } : {}),
+  };
+}
+
+export const SERVICE_COST_STATUSES = [
+  "unresolved",
+  "agreed",
+  "rule_pending",
+  "ambiguous",
+  "none",
+] as const;
+/** Both days included; the API refuses a longer period. */
+export const MAX_COST_PERIOD_DAYS = 92;
+
+export type ServiceCostsUrlSearch = {
+  from: string;
+  to: string;
+  supplier_id?: string;
+  status: "all" | (typeof SERVICE_COST_STATUSES)[number];
+  page: number;
+};
+
+export function periodDays(from: string, to: string): number {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+}
+
+/** The current month, unless the address says another valid period. */
+export function parseServiceCostsUrlSearch(
+  search: Record<string, unknown>,
+  today = todayInSantoDomingo(),
+): ServiceCostsUrlSearch {
+  const page = Number(search.page ?? 1);
+  const from = String(search.from ?? "");
+  const to = String(search.to ?? "");
+  const valid =
+    isValidCalendarDate(from) &&
+    isValidCalendarDate(to) &&
+    from <= to &&
+    periodDays(from, to) <= MAX_COST_PERIOD_DAYS;
+  const firstDay = `${today.slice(0, 7)}-01`;
+  const supplier = String(search.supplier_id ?? "");
+  return {
+    from: valid ? from : firstDay,
+    to: valid ? to : addCalendarDays(addCalendarMonths(firstDay, 1), -1),
+    ...(UUID_RE.test(supplier) ? { supplier_id: supplier } : {}),
+    status: SERVICE_COST_STATUSES.find((status) => status === search.status) ?? "all",
+    page: Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
+  };
+}
+
+export function serializeServiceCostsUrlSearch(
+  search: ServiceCostsUrlSearch,
+): Record<string, string | number> {
+  return {
+    from: search.from,
+    to: search.to,
+    ...(search.supplier_id ? { supplier_id: search.supplier_id } : {}),
+    ...(search.status !== "all" ? { status: search.status } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }

@@ -31,12 +31,14 @@ import {
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
   parseReservationType,
+  parseServiceCostsUrlSearch,
   parseUnplannedUrlSearch,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
   serializeFinanceUrlSearch,
   serializeFleetUrlSearch,
   serializeReservationsRouteSearch,
+  serializeServiceCostsUrlSearch,
   serializeUnplannedUrlSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
@@ -427,6 +429,37 @@ export function createBusinessRouter(options: {
               void navigate({
                 to: "/app/operaciones/sin-regularizar",
                 search: serializeUnplannedUrlSearch(next) as never,
+                replace: true,
+              }),
+          })}
+        />
+      );
+    },
+  });
+
+  const operationsCostsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/costos",
+    validateSearch: (search: Record<string, unknown>) => parseServiceCostsUrlSearch(search),
+    search: {
+      middlewares: [
+        ({ search, next }) =>
+          serializeServiceCostsUrlSearch(parseServiceCostsUrlSearch(next(search))) as never,
+      ],
+    },
+    component: function OperationsCostsRouteComp() {
+      const search = operationsCostsRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <OperationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({
+            kind: "costs",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/operaciones/costos",
+                search: serializeServiceCostsUrlSearch(next) as never,
                 replace: true,
               }),
           })}
@@ -972,6 +1005,7 @@ export function createBusinessRouter(options: {
       reservationsReactivateRoute,
       operationsRoute,
       operationsUnplannedRoute,
+      operationsCostsRoute,
       operationsRegisterRoute,
       operationsDriversRoute,
       operationsVehiclesRoute,
