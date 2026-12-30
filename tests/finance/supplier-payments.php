@@ -9,6 +9,7 @@ use Apollo\Finance\Application\Payables;
 use Apollo\Finance\Application\SupplierPayments;
 use Apollo\Finance\Application\SupplierPaymentStore;
 use Apollo\Finance\Domain\BusinessDate;
+use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
