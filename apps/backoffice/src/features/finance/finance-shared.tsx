@@ -24,19 +24,21 @@ import {
   useRef,
   useState,
 } from "react";
+import type { FinanceAgingTotal } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { createPartiesApi, loadAgenciesDirectory } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesController } from "../../app/unsaved-changes";
-import { DataTable } from "../../components/DataTable";
+import { Button } from "../../components/Button";
+import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { Input } from "../../components/Input";
 import { UncertainOperationBanner } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
 import { isRevisionConflictError } from "../../lib/server-errors";
 import { isFinanceDate } from "../../lib/url-filters";
 import { useCatalogActivationToggle } from "../catalog/catalog-shared";
-import { canChangeFinance, explainedConflict } from "./finance-helpers";
+import { canChangeFinance, explainedConflict, formatAmount } from "./finance-helpers";
 
 const copy = es.finance;
 
@@ -393,6 +395,51 @@ export function ReservationCode({
     </Link>
   ) : (
     code
+  );
+}
+
+export const FINANCE_CURRENCIES = ["DOP", "USD"] as const;
+const AGING_BUCKETS = ["days_0_30", "days_31_60", "days_61_90", "days_over_90", "total"] as const;
+
+/** One column for each range of days; every row holds a single currency. */
+export function agingBucketColumns<T extends FinanceAgingTotal>(): readonly DataTableColumn<T>[] {
+  return AGING_BUCKETS.map((bucket) => ({
+    key: bucket,
+    header: copy.receivable.columns[bucket],
+    align: "right",
+    className: "tabular-amount",
+    render: (row) =>
+      bucket === "total" ? (
+        <strong>{formatAmount(row.total, row.currency)}</strong>
+      ) : (
+        formatAmount(row[bucket], row.currency)
+      ),
+  }));
+}
+
+export function CurrencySwitch({
+  currency,
+  label,
+  onChange,
+}: {
+  currency: "DOP" | "USD";
+  label: string;
+  onChange: (next: "DOP" | "USD") => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would add a form control group to view buttons
+    <div className="actions" role="group" aria-label={label}>
+      {FINANCE_CURRENCIES.map((option) => (
+        <Button
+          key={option}
+          variant={currency === option ? "primary" : "default"}
+          aria-pressed={currency === option}
+          onClick={() => onChange(option)}
+        >
+          {copy.billing.currencies[option]}
+        </Button>
+      ))}
+    </div>
   );
 }
 

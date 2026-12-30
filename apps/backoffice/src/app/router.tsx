@@ -804,6 +804,71 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const supplierPaymentsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/pagos",
+    ...financeSearchOptions("supplierPayments"),
+    component: function SupplierPaymentsRoute() {
+      const search = supplierPaymentsRoute.useSearch();
+      const navigate = supplierPaymentsRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "supplierPayments", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierPaymentRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/pagos/$paymentId",
+    component: function SupplierPaymentRoute() {
+      const { paymentId } = supplierPaymentRoute.useParams();
+      return (
+        <FinanceRouteView authGateway={authGateway} view={{ kind: "supplierPayment", paymentId }} />
+      );
+    },
+  });
+
+  const payablesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/por-pagar",
+    ...financeSearchOptions("payables"),
+    component: function PayablesRoute() {
+      const search = payablesRoute.useSearch();
+      const navigate = payablesRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "payables", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierStatementRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/por-pagar/estado",
+    ...financeSearchOptions("supplierStatement"),
+    component: function SupplierStatementRoute() {
+      const search = supplierStatementRoute.useSearch();
+      const navigate = supplierStatementRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "supplierStatement", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
   const financeTreasuryRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/caja",
@@ -1027,6 +1092,10 @@ export function createBusinessRouter(options: {
       supplierInvoicesRoute,
       supplierChangesRoute,
       supplierInvoiceRoute,
+      supplierPaymentsRoute,
+      supplierPaymentRoute,
+      payablesRoute,
+      supplierStatementRoute,
       financeTreasuryRoute,
       financeMovementsRoute,
       financeDepositsRoute,
