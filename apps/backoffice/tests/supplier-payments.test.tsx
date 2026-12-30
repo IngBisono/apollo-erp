@@ -52,6 +52,8 @@ describe("supplier payments list and detail", () => {
     openFinance(paymentsPath, backend, { membership: treasurer, userId: PAYER_ID });
     expect(textOf(await row(/25 dic 2026/))).toContain(payCopy.statuses.pending);
     expect(textOf(await row(/24 dic 2026/))).toContain(payCopy.statuses.posted);
+    expect(textOf(document.body)).toContain(payCopy.subtitle);
+    expect(textOf(document.body)).not.toContain(copy.subtitle);
 
     await userEvent.selectOptions(screen.getByLabelText(es.patterns.filters.statusLabel), "posted");
     await waitFor(() => {
@@ -60,6 +62,8 @@ describe("supplier payments list and detail", () => {
 
     await userEvent.click(screen.getByRole("link", { name: /24 dic 2026/ }));
     await screen.findByRole("heading", { name: /Pago a Traslados del Este/ });
+    expect(textOf(document.body)).toContain(payCopy.subtitle);
+    expect(textOf(document.body)).not.toContain(copy.subtitle);
     expect(textOf(document.body)).toContain("RD$ 60.95000000");
     expect(textOf(document.body)).toContain("40.00 USD");
     expect(textOf(document.body)).toContain("60.00 USD");
@@ -94,6 +98,8 @@ describe("registering a supplier payment", () => {
     await userEvent.type(inForm.getByLabelText(formCopy.reference), "TRF-777");
 
     await inForm.findByRole("row", { name: /TR-301/ });
+    expect(inForm.getAllByText(formCopy.invoicesTitle)).toHaveLength(1);
+    expect(inForm.getByRole("table", { name: formCopy.invoicesCaption })).toBeTruthy();
     const pendingWarning = inForm.getByText(/Hay RD\$\s200\.00 pendiente de aprobación/);
     expect(pendingWarning).toBeTruthy();
     expect(pendingWarning.getAttribute("role")).toBeNull();

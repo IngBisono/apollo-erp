@@ -716,7 +716,7 @@ export function SupplierPaymentForm({
           {obstacles.notice}
 
           <section className="story-stack" aria-label={copy.invoicesTitle}>
-            <h3>{copy.invoicesTitle}</h3>
+            {(!values.supplier_id || !values.currency) && <h3>{copy.invoicesTitle}</h3>}
             <p className="help">{copy.invoicesHint}</p>
             {!values.supplier_id || !values.currency ? (
               <p className="help">{copy.invoicesNeedSelection}</p>
@@ -724,6 +724,7 @@ export function SupplierPaymentForm({
               <DataTable
                 title={copy.invoicesTitle}
                 caption={copy.invoicesCaption}
+                ariaLabel={copy.invoicesTitle}
                 columns={invoiceColumns}
                 rows={balancesQuery.data?.data ?? []}
                 getRowKey={(inv) => inv.invoice_id}

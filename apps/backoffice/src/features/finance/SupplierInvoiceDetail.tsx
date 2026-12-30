@@ -265,10 +265,12 @@ export function SupplierInvoiceDetail({
                 <Button onClick={action.refresh}>{es.finance.posting.checkAgain}</Button>
               </div>
             )}
-            {decision.controls(
-              { ...request, id: request.approval_id, revision: request.approval_revision, what },
-              { blocked: obstacles.length > 0 },
-            )}
+            <div className="catalog-form-actions">
+              {decision.controls(
+                { ...request, id: request.approval_id, revision: request.approval_revision, what },
+                { blocked: obstacles.length > 0 },
+              )}
+            </div>
           </section>
         );
       })}

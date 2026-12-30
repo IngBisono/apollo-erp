@@ -4330,6 +4330,7 @@ export const es = {
       },
       payments: {
         title: "Pagos a proveedores",
+        subtitle: "Lo que se pagó a cada proveedor y a qué facturas se aplicó.",
         detailFallback: "Detalle del pago",
         detailTitle: (supplierName: string, date: string) => `Pago a ${supplierName} · ${date}`,
         back: "Volver a los pagos",
