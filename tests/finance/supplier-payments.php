@@ -98,7 +98,10 @@ check($payments->find($onePayment['id'])['status'] === 'posted' && $active($oneP
 $decide($reviewer, $reversePayment($onePayment)['id'], true);
 
 $branchPayer = new AuthorizedActor($colleague, $uuid(), OPERATOR, 'branch-a', ['finance.treasury']);
-$jointSplit = [$joint['id'] => '10.00'];
+// The joint invoice from the previous case is still awaiting a void decision.
+fails(fn () => $pay([$joint['id'] => '10.00']), FinanceConflict::class);
+$sharedDebt = $charge([$serve(), $serve(['branch' => 'branch-b'])]);
+$jointSplit = [$sharedDebt['id'] => '10.00'];
 fails(fn () => $as($branchPayer, fn () => $payments->register($uuid(), $draftPayment($jointSplit))), FinanceNotFound::class);
 fails(fn () => $as($branchPayer, fn () => $payments->register($uuid(), $draftPayment([], ['branchId' => 'branch-b']))), AccessDenied::class);
 $sharedPayment = $pay($jointSplit);
