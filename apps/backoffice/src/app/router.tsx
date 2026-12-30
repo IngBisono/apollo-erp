@@ -804,6 +804,35 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const supplierPaymentsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/pagos",
+    ...financeSearchOptions("supplierPayments"),
+    component: function SupplierPaymentsRoute() {
+      const search = supplierPaymentsRoute.useSearch();
+      const navigate = supplierPaymentsRoute.useNavigate();
+      const onNavigateSearch = (next: typeof search) =>
+        void navigate({ search: next, replace: true });
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{ kind: "supplierPayments", search, onNavigateSearch }}
+        />
+      );
+    },
+  });
+
+  const supplierPaymentRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/proveedores/pagos/$paymentId",
+    component: function SupplierPaymentRoute() {
+      const { paymentId } = supplierPaymentRoute.useParams();
+      return (
+        <FinanceRouteView authGateway={authGateway} view={{ kind: "supplierPayment", paymentId }} />
+      );
+    },
+  });
+
   const financeTreasuryRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/caja",
@@ -1027,6 +1056,8 @@ export function createBusinessRouter(options: {
       supplierInvoicesRoute,
       supplierChangesRoute,
       supplierInvoiceRoute,
+      supplierPaymentsRoute,
+      supplierPaymentRoute,
       financeTreasuryRoute,
       financeMovementsRoute,
       financeDepositsRoute,

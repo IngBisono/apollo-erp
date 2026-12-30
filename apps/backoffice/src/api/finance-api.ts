@@ -36,6 +36,13 @@ export type FinanceSupplierInvoice = Schemas["FinanceSupplierInvoice"];
 export type FinanceSupplierInvoiceDetail = Schemas["FinanceSupplierInvoiceDetail"];
 export type FinanceSupplierInvoiceItem = Schemas["FinanceSupplierInvoiceListItem"];
 export type FinanceSupplierInvoiceException = Schemas["FinanceSupplierInvoiceException"];
+export type FinanceSupplierInvoiceBalance = Schemas["FinanceSupplierInvoiceBalance"];
+export type FinanceSupplierPaymentRequest = Schemas["FinanceSupplierPaymentCreate"];
+export type FinanceSupplierPayment = Schemas["FinanceSupplierPayment"];
+export type FinanceSupplierPaymentItem = Schemas["FinanceSupplierPaymentListItem"];
+export type FinanceSupplierPaymentDetail = Schemas["FinanceSupplierPaymentDetail"];
+export type FinanceSupplierAllocation = Schemas["FinanceSupplierAllocation"];
+export type FinanceSupplierApplication = Schemas["FinanceSupplierApplication"];
 
 export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 
@@ -569,6 +576,107 @@ export function createFinanceApi(
             signal,
           }),
         errors.write,
+      );
+    },
+
+    listSupplierInvoiceBalances(
+      actor: Membership,
+      filters: operations["listFinanceSupplierInvoiceBalances"]["parameters"]["query"] = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceSupplierInvoiceBalancePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-invoice-balances", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listSupplierPayments(
+      actor: Membership,
+      filters: operations["listFinanceSupplierPayments"]["parameters"]["query"] = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceSupplierPaymentPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-payments", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getSupplierPayment(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceSupplierPaymentDetail>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-payments/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerSupplierPayment(actor: Membership, csrf: string, body: FinanceSupplierPaymentRequest) {
+      return data<FinanceSupplierPayment>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-payments", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    requestSupplierPaymentReversal(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-payments/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getPendingCashPayments(
+      actor: Membership,
+      filters: operations["getFinancePendingCashPayments"]["parameters"]["query"],
+      signal?: AbortSignal,
+    ) {
+      return data<Schemas["FinancePendingCashResponse"]["data"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-payments/pending-cash", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getSupplierApplications(actor: Membership, approvalId: string, signal?: AbortSignal) {
+      return data<readonly FinanceSupplierApplication[]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/approvals/{id}/supplier-applications", {
+            params: { header: requireMembershipHeader(actor), path: { id: approvalId } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
       );
     },
 
