@@ -255,7 +255,7 @@ $pRej = $payCarrier([$bOne['id'] => '1.00'], ['supplierId' => $guide, 'currency'
 $confirmPayment($pRej, false);
 $rBefore = $balRow($bOne['id']);
 check($rBefore['number'] === null && str_starts_with($rBefore['entry_number'], 'COM/2031/') && $rBefore['paid_amount'] === '0.00'
-    && $rBefore['pending_amount'] === '30.15' && $rBefore['balance'] === '10.05' && $rBefore['status'] === 'open'
+    && $rBefore['pending_amount'] === '10.05' && $rBefore['balance'] === '10.05' && $rBefore['status'] === 'open'
     && $rBefore['registered_by_user_id'] === $user, 'Pending payments do not reduce balance: '.json_encode($rBefore));
 $confirmPayment($pPart);
 $rAfter = $balRow($bOne['id']);
