@@ -20,11 +20,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
     public function invoices(string $operator, ?string $branchId, array $filters, int $page): array
     {
         $query = $this->balances($operator, $branchId, $filters);
-        foreach (['from' => '>=', 'to' => '<='] as $bound => $comparison) {
-            if (isset($filters[$bound])) {
-                $query->where('invoice_date', $comparison, $filters[$bound]);
-            }
-        }
+        PostgresOperationLog::betweenDates($query, 'invoice_date', $filters);
         if (isset($filters['invoice_id'])) {
             $query->where('id', $filters['invoice_id']);
         }
@@ -45,11 +41,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
         [$source, $bindings] = $this->documents($operator, $branchId, $filters);
         $query = $this->database->table(static fn (Builder $documents): Builder => $documents->fromRaw("({$source}) document", $bindings)
             ->select('*')->selectRaw('sum(amount) OVER (ORDER BY movement_date, move_id)::text AS balance'), 'movement');
-        foreach (['from' => '>=', 'to' => '<='] as $bound => $comparison) {
-            if (isset($filters[$bound])) {
-                $query->where('movement_date', $comparison, $filters[$bound]);
-            }
-        }
+        PostgresOperationLog::betweenDates($query, 'movement_date', $filters);
         $rows = $query->orderByDesc('movement_date')->orderByDesc('move_id')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [
@@ -75,11 +67,8 @@ final readonly class PostgresReceivableStore implements ReceivableStore
 
     public function aging(string $operator, ?string $branchId, string $today, array $filters, int $page): array
     {
-        $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - invoice_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
-            array_keys(self::BUCKETS), self::BUCKETS)).', sum(balance)::numeric(20,2)::text AS total';
-        $days = array_fill(0, count(self::BUCKETS), $today);
+        [$sums, $days, $amounts] = self::agingParts($today);
         $open = fn (): Builder => $this->balances($operator, $branchId, $filters)->where('balance', '>', 0);
-        $amounts = static fn (stdClass $row): array => array_intersect_key((array) $row, [...self::BUCKETS, 'total' => true]);
         $rows = $open()->groupBy('agency_id', 'reservation_id', 'currency')
             ->selectRaw('agency_id, reservation_id, currency, (array_agg(customer_name ORDER BY invoice_date DESC, number DESC))[1] AS customer_name, '.$sums, $days)
             ->orderBy('currency')->orderByRaw('sum(balance) DESC')->orderByRaw('coalesce(agency_id, reservation_id)')
@@ -87,6 +76,17 @@ final readonly class PostgresReceivableStore implements ReceivableStore
 
         return [...PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => ['customer' => self::customer($row), 'currency' => $row->currency, ...$amounts($row)])->all(), $page),
             'totals' => $open()->groupBy('currency')->orderBy('currency')->selectRaw('currency, '.$sums, $days)->get()->map(static fn (stdClass $row): array => ['currency' => $row->currency, ...$amounts($row)])->all()];
+    }
+
+    /** @return array{string, list<string>, callable(stdClass): array<string, string>} */
+    public static function agingParts(string $today): array
+    {
+        $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - invoice_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
+            array_keys(self::BUCKETS), self::BUCKETS)).', sum(balance)::numeric(20,2)::text AS total';
+        $days = array_fill(0, count(self::BUCKETS), $today);
+        $amounts = static fn (stdClass $row): array => array_intersect_key((array) $row, [...self::BUCKETS, 'total' => true]);
+
+        return [$sums, $days, $amounts];
     }
 
     /** Every invoice with what was credited, what was paid and what is left. */

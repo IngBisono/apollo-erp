@@ -190,6 +190,18 @@ Con `finance.payable`, `POST /finance/supplier-invoices` admite hasta 1.000 serv
 
 Mientras esté pendiente o registrada, la factura reserva los servicios y el número del proveedor sin distinguir mayúsculas ni espacios. El rechazo o la anulación los libera. `POST /finance/supplier-invoices/{id}/void` pide la anulación con motivo. Otra persona la aprueba y genera el asiento inverso a la tasa original. El detalle y `GET /finance/supplier-invoices/exceptions` señalan cambios posteriores sin modificar la factura.
 
+## Pagos a proveedores
+
+Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura recibe `supplier_invoice_registered_by_payer` si intenta incluirla. Combinar sucursales exige alcance de todo el operador.
+
+Otra persona con `finance.refund` o `approvals.manager` y alcance de todo el operador decide por la ruta habitual de aprobaciones. Al aprobar se vuelven a comprobar saldos, periodo y caja. Si algo impide contabilizar, la solicitud sigue pendiente. El pago usa la tasa aprobada de su fecha y cada deuda conserva la suya. Hay que volver a ejecutar `apollo:finance:provision` para añadir la cuenta de activo Anticipos a proveedores, con código provisional en `config/finance.php`.
+
+Con `finance.view`, la lista y el detalle de pagos muestran las decisiones. Para el conteo a ciegas, `GET /finance/supplier-payments/pending-cash` con `branch_id`, `currency` y `through` solo indica si hay pagos de caja pendientes hasta ese día. Cerrar el día o mes impide aprobar esos pagos hasta la reapertura correspondiente.
+
+`POST /finance/supplier-payments/{id}/reversal` pide el reverso con motivo. Antes de decidir un reverso o una anulación de factura, `GET /finance/approvals/{id}/supplier-applications` muestra a quien consulta todo el operador las aplicaciones que se retirarán. Al aprobar se retiran juntas y se invierte el asiento original. Anular una factura deja el importe retirado como anticipo. Estas operaciones no envían dinero.
+
+Con `finance.view`, `GET /finance/supplier-invoice-balances` lista el saldo pendiente de cada factura de proveedor registrada, junto con el importe ya pagado, lo propuesto en pagos pendientes de decisión (sin descontarlo del saldo) y quién registró la factura (`registered_by_user_id`). `GET /finance/payables-aging` agrupa por proveedor y moneda los saldos abiertos según la antigüedad desde la fecha de la factura, sin vencimientos acordados. `GET /finance/supplier-statement` muestra los movimientos de un proveedor en una moneda (facturas, anulaciones, pagos y reversos) junto con la deuda abierta y el anticipo restante por separado, sin compensarlos. Un miembro de una sucursal solo ve las facturas de su sucursal y los pagos de esa sucursal que no incluyan otras.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`

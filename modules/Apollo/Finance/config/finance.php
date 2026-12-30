@@ -12,6 +12,7 @@ declare(strict_types=1);
 return [
     'accounts' => [
         'receivable'          => ['code' => '1201', 'name' => 'Cuentas por cobrar', 'type' => 'asset_receivable'],
+        'supplier_advances'   => ['code' => '1202', 'name' => 'Anticipos a proveedores', 'type' => 'asset_current'],
         'payable'             => ['code' => '2101', 'name' => 'Cuentas por pagar', 'type' => 'liability_payable'],
         'customer_advances'   => ['code' => '2102', 'name' => 'Anticipos de clientes', 'type' => 'liability_current'],
         'income'              => ['code' => '4101', 'name' => 'Ingresos por servicios', 'type' => 'income'],

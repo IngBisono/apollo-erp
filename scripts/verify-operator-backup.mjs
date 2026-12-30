@@ -170,6 +170,13 @@ try {
     INSERT INTO apollo_finance_approvals (operator_id,id,kind,subject_id,subject_revision,subject,reason,status,requested_by_user_id,requested_by_membership_id,requested_at,revision)
     SELECT operator_id,'10000000-0000-4000-a000-000000000075','supplier_invoice',id,1,'Synthetic invoice','Synthetic difference','pending',
       registered_by_user_id,'10000000-0000-4000-a000-000000000003',now(),1 FROM apollo_finance_supplier_invoices WHERE number_key='B7';
+    INSERT INTO apollo_finance_supplier_payments (operator_id,id,approval_id,supplier_id,supplier_name,branch_id,cross_branch,payment_date,
+      currency,method,reference,amount,allocation_count,registered_by_user_id,registered_at)
+    SELECT operator_id,'10000000-0000-4000-a000-000000000076','10000000-0000-4000-a000-000000000077',supplier_id,supplier_name,
+      'branch-a',false,'2031-01-03','DOP','transfer','Synthetic advance',9.01,0,registered_by_user_id,now() FROM apollo_finance_supplier_invoices WHERE number_key='B7';
+    INSERT INTO apollo_finance_approvals (operator_id,id,kind,subject_id,subject_revision,subject,reason,status,requested_by_user_id,requested_by_membership_id,requested_at,revision)
+    SELECT operator_id,approval_id,'supplier_payment',id,1,'Synthetic advance','Synthetic payment','pending',
+      registered_by_user_id,'10000000-0000-4000-a000-000000000003',now(),1 FROM apollo_finance_supplier_payments;
     COMMIT;`);
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
@@ -574,6 +581,17 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_operations_cost_repeats','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_cost_repeats','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_cost_repeats','DELETE,TRUNCATE')"), 't');
+  for (const suffix of ['payments', 'allocations', 'payment_postings', 'payment_reversals', 'applications', 'release_requests', 'releases']) {
+    const table = 'apollo_finance_supplier_' + suffix;
+    assert.equal(target.sql(`SELECT has_table_privilege('i21_runtime','public.${table}','SELECT')
+      AND has_table_privilege('i21_runtime','public.${table}','INSERT')
+      AND NOT has_any_column_privilege('i21_runtime','public.${table}','UPDATE')
+      AND NOT has_table_privilege('i21_runtime','public.${table}','DELETE,TRUNCATE')
+      AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='public.${table}'::regclass AND tgname='${table}_append_only' AND tgenabled='O')`), 't', table);
+  }
+  assert.equal(target.sql(`SELECT p.amount, p.currency, p.reference, q.status, (SELECT count(*) FROM apollo_finance_supplier_active)
+    FROM apollo_finance_supplier_payments p JOIN apollo_finance_approvals q ON (q.operator_id,q.id,q.subject_id)=(p.operator_id,p.approval_id,p.id)
+    WHERE p.operator_id='operator-i21' AND q.kind='supplier_payment'`), '9.01|DOP|Synthetic advance|pending|0');
   assert.equal(target.sql(`SELECT i.number_key, l.committed_amount, l.total_amount, p.status, apollo_finance_supplier_invoice_stands(i.operator_id,i.id)
     FROM apollo_finance_supplier_invoices i JOIN apollo_finance_supplier_invoice_lines l ON (l.operator_id,l.invoice_id)=(i.operator_id,i.id)
     JOIN apollo_finance_approvals p ON (p.operator_id,p.subject_id)=(i.operator_id,i.id)

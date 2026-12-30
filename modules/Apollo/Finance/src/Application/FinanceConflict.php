@@ -22,6 +22,8 @@ final class FinanceConflict extends RuntimeException
 
     public const SERVICE_INVOICED = 'service_invoiced';
 
+    public const OWN_INVOICE = 'supplier_invoice_registered_by_payer';
+
     public const SERVICE_CHANGED = 'service_changed';
 
     /** @param string $errorCode What the caller can act on. Only the operations that publish it show it. */

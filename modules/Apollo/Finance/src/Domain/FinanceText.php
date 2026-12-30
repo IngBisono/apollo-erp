@@ -40,4 +40,22 @@ final class FinanceText
 
         return $line;
     }
+
+    /** A whole card number must never be kept: thirteen to nineteen digits of a card network that satisfy its check digit. */
+    public static function isCardNumber(string $reference): bool
+    {
+        preg_match_all('/(?<!\d)[3-6](?:[ -]?\d){12,18}(?!\d)/', $reference, $matches);
+        foreach ($matches[0] as $candidate) {
+            $sum = 0;
+            foreach (array_reverse(str_split((string) preg_replace('/\D/', '', $candidate))) as $index => $digit) {
+                $value = (int) $digit * ($index % 2 === 0 ? 1 : 2);
+                $sum += $value > 9 ? $value - 9 : $value;
+            }
+            if ($sum % 10 === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
