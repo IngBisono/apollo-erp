@@ -6,13 +6,12 @@ namespace Apollo\Operations\Application;
 
 use Apollo\Operations\Contracts\SupplierServices;
 use Apollo\Operations\Domain\OperationText;
-use Apollo\Operations\Domain\ServiceCost;
 use InvalidArgumentException;
 
 /** @phpstan-import-type SupplierService from SupplierServices */
 final readonly class ResolveSupplierServices implements SupplierServices
 {
-    public function __construct(private OperationStore $missions, private ServiceCostStore $costs, private ServicePresenter $services) {}
+    public function __construct(private OperationStore $missions, private ServicePresenter $services) {}
 
     public function inPeriod(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId = null): array
     {
@@ -20,10 +19,7 @@ final readonly class ResolveSupplierServices implements SupplierServices
             throw new InvalidArgumentException('Invalid supplier services period.');
         }
 
-        return array_values(array_filter(
-            $this->present($operator, $this->missions->suppliedBetween($operator, $branchId, $from, $to, $supplierId)),
-            static fn (array $service): bool => $service['service_date'] >= $from && $service['service_date'] <= $to,
-        ));
+        return $this->resolve($operator, $this->missions->supplierServicesInPeriod($operator, $branchId, $from, $to, $supplierId), $from, $to);
     }
 
     public function byIds(string $operator, ?string $branchId, array $serviceIds): array
@@ -32,52 +28,38 @@ final readonly class ResolveSupplierServices implements SupplierServices
             throw new InvalidArgumentException('Invalid supplier service ids.');
         }
 
-        return $this->present($operator, $this->missions->byServiceIds($operator, $branchId, $serviceIds));
+        return $this->resolve($operator, $this->missions->supplierServicesByIds($operator, $branchId, $serviceIds));
     }
 
     /**
-     * @param  list<array<string, mixed>>  $bundles
+     * @param  array{services: array<int, array<string, mixed>>, undated: array<int, array<string, mixed>>}  $collected
      * @return list<SupplierService>
      */
-    private function present(string $operator, array $bundles): array
+    private function resolve(string $operator, array $collected, ?string $from = null, ?string $to = null): array
     {
-        $costs = $this->costs->current($operator, array_map(static fn (array $bundle): string => $bundle['service']['id'], $bundles));
-        $dated = static fn (array $bundle): bool => isset($costs[$bundle['service']['id']]['service_date']);
-        // Only services without a dated cost, such as those assigned before costs existed, need their detail.
-        $details = [];
-        foreach ($this->services->withDetails($operator, null, array_values(array_filter($bundles, static fn (array $bundle): bool => ! $dated($bundle)))) as $item) {
-            $details[$item['service']['id']] = $item['detail']['business_date'];
-        }
-
-        $services = [];
-        foreach ($bundles as ['service' => $service, 'mission' => $mission]) {
-            $cost = $costs[$service['id']] ?? null;
-            $date = $cost['service_date'] ?? $details[$service['id']] ?? null;
-            if ($date === null) {
-                continue;
+        ['services' => $services, 'undated' => $undated] = $collected;
+        if ($undated !== []) {
+            $dates = [];
+            foreach ($this->services->withDetails($operator, null, array_values($undated)) as $item) {
+                $dates[$item['service']['id']] = $item['detail']['business_date'];
             }
-            $supplierId = $mission['closed'] ? null : $mission['supplier_id'];
-            $services[] = [
-                'service_id'       => $service['id'],
-                'type'             => $service['service_type'],
-                'reservation_id'   => $service['reservation_id'],
-                'route_id'         => $service['route_id'],
-                'branch_id'        => $service['branch_id'],
-                'supplier_id'      => $supplierId,
-                'service_date'     => $date,
-                'execution_status' => $mission['execution_status'],
-                'withdrawn'        => $mission['closed'],
-                'cost'             => $supplierId === null ? null : [
-                    'status'        => $cost['status'] ?? ServiceCost::NONE,
-                    'revision'      => $cost['revision'] ?? null,
-                    'rate_id'       => $cost['rate_id'] ?? null,
-                    'rate_revision' => $cost['rate_revision'] ?? null,
-                    'currency'      => $cost['currency'] ?? null,
-                    'amount'        => $cost['amount'] ?? null,
-                    'committed_at'  => $cost['committed_at'] ?? null,
-                ],
-            ];
+            foreach ($undated as $index => $meta) {
+                $date = $dates[$meta['service']['id']] ?? null;
+                if ($date === null) {
+                    unset($services[$index]);
+                } else {
+                    $services[$index]['service_date'] = $date;
+                }
+            }
         }
+        if ($from !== null && $to !== null) {
+            foreach ($services as $index => $service) {
+                if ($service['service_date'] < $from || $service['service_date'] > $to) {
+                    unset($services[$index]);
+                }
+            }
+        }
+        $services = array_values($services);
         usort($services, static fn (array $one, array $other): int => [$one['service_date'], $one['service_id']] <=> [$other['service_date'], $other['service_id']]);
 
         return $services;
