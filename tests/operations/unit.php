@@ -579,6 +579,18 @@ check(! array_key_exists('units', ServiceCost::basis('excursion', [...$excursion
 $noCost = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'none', 'rates' => []]);
 $severalCosts = ServiceCost::entry($supplierId, $transferBasis, ['status' => 'ambiguous', 'rates' => [$agreedRate, [...$agreedRate, 'revision' => 4]]]);
 check([$severalCosts['status'], $severalCosts['amount'], $severalCosts['rate_id'], count($severalCosts['candidates'])] === ['ambiguous', null, null, 2], 'Several rates are listed and none chosen');
+$changedBasis = [...$transferBasis, 'adults' => 3];
+$alternative = [...$agreedRate, 'id' => $missionId];
+$revised = [...$agreedRate, 'revision' => 4, 'quote' => ['total' => '95.00', 'lines' => [['concept' => 'service', 'subtotal' => '95.00']]]];
+$options = ['status' => 'ambiguous', 'rates' => [$alternative, $revised]];
+$manual = [...$agreedCost, 'choice_revision' => 2];
+$recalculated = ServiceCost::entry($supplierId, $changedBasis, $options, $manual);
+check([$recalculated['rate_id'], $recalculated['rate_revision'], $recalculated['amount'], $recalculated['lines'], $recalculated['candidates']]
+    === [$id, 4, '95.00', $revised['quote']['lines'], []], 'Changed basis uses the fresh quote of the manually chosen rate among all options');
+check(ServiceCost::entry($supplierId, $changedBasis, $options, $agreedCost)['status'] === 'ambiguous'
+    && ServiceCost::entry($id, $changedBasis, $options, $manual)['status'] === 'ambiguous', 'Neither an automatic rate nor a different supplier carries a choice forward');
+check(ServiceCost::entry($supplierId, $changedBasis, ['status' => 'agreed', 'rates' => [$alternative]], $manual)['status'] === 'none',
+    'A different rate cannot silently replace a choice');
 $storedBasis = array_reverse($transferBasis, true);
 check(ServiceCost::stands([...$agreedCost, 'basis' => $storedBasis], $supplierId, $transferBasis, true) && ! ServiceCost::stands($agreedCost, $id, $transferBasis, false)
     && ! ServiceCost::stands($agreedCost, $supplierId, [...$transferBasis, 'adults' => 3], false), 'An agreed cost stands until the supplier or the service change');

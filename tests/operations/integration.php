@@ -519,7 +519,11 @@ $fleetMigration = require $root.'/modules/Apollo/Operations/database/migrations/
 $unplannedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_29_000001_support_unplanned_services.php';
 $serviceCostsMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_31_000001_create_operations_service_costs.php';
 $chosenCostsMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_31_000002_choose_operations_service_costs.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $unassignedSvcId, $operations, $reapply): void {
+$retainedCostsMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_31_000003_retain_operations_cost_choices.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $retainedCostsMigration, $unassignedSvcId, $operations, $reapply): void {
+    $retainedCostsMigration->down();
+    check(! DB::getSchemaBuilder()->hasTable('apollo_operations_cost_repeats') && ! DB::getSchemaBuilder()->hasColumn('apollo_operations_service_costs', 'choice_revision'),
+        'Retained choices rollback removes the request table and the link to the choice');
     $chosenCostsMigration->down();
     $serviceCostsMigration->down();
     check(! DB::getSchemaBuilder()->hasTable('apollo_operations_service_costs'), 'Service costs rollback removes its table');
@@ -546,12 +550,13 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $reapply($unplannedMigration, 'Unplanned services');
     $reapply($serviceCostsMigration, 'Service costs');
     $reapply($chosenCostsMigration, 'Chosen service costs');
+    $reapply($retainedCostsMigration, 'Retained service cost choices');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unplannedMigration, $serviceCostsMigration, $chosenCostsMigration, $retainedCostsMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -570,6 +575,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $retainedCostsMigration->down();
             $chosenCostsMigration->down();
             $serviceCostsMigration->down();
             $unplannedMigration->down();

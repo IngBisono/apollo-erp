@@ -12,6 +12,7 @@ import {
   Hourglass,
   Landmark,
   ReceiptText,
+  Truck,
 } from "lucide-react";
 import {
   type ComponentProps,
@@ -49,6 +50,7 @@ const views = [
   { id: "exceptions", to: "/app/finanzas/facturas/cambios", icon: FileDiff },
   { id: "receipts", to: "/app/finanzas/cobros", icon: HandCoins },
   { id: "receivable", to: "/app/finanzas/por-cobrar", icon: Hourglass },
+  { id: "suppliers", to: "/app/finanzas/proveedores", icon: Truck },
   { id: "treasury", to: "/app/finanzas/caja", icon: Landmark },
   { id: "entries", to: "/app/finanzas/asientos", icon: BookOpenText },
 ] as const;
