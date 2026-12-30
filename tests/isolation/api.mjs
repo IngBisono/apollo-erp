@@ -1238,6 +1238,26 @@ const billVoid = `${billPath}/${absent.membership}/void`;
 route('post', billPath + '/{id}/void', async local => {
   expect(await admin(local, 'post', billVoid, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', billVoid, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+const supplierPayments = financePath + '/supplier-payments';
+const paymentBody = (supplier_id, allocations = []) => exchangeRateBody({ supplier_id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '5.00', payment_date: '2026-01-02', allocations });
+route('post', supplierPayments, async local => {
+  // The isolation ledger has no provisioned branches. A local supplier reaches this check.
+  expect(await admin(local, 'post', supplierPayments, paymentBody(local.excursions.supplierId)), 409, 'conflict');
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'post', supplierPayments, paymentBody(id)), other.excursions.supplierId, absent.membership, 404, 'not_found');
+  await equivalent(id => admin(local, 'post', supplierPayments, paymentBody(local.excursions.supplierId, [{ invoice_id: id, amount: '1.00' }])), other.exchangeRate, absent.membership, 404, 'not_found');
+}, { changesState: false });
+route('get', supplierPayments, async local => assert.deepEqual(expect(await admin(local, 'get', supplierPayments), 200), []), foreignActor('get', supplierPayments));
+const cashWarning = supplierPayments + '/pending-cash?branch_id=branch-a&currency=DOP&through=2026-01-02';
+route('get', supplierPayments + '/pending-cash', async local => assert.deepEqual(expect(await admin(local, 'get', cashWarning), 200), { pending: false }), foreignActor('get', cashWarning));
+for (const path of [supplierPayments + '/{id}', financePath + '/approvals/{id}/supplier-applications']) {
+  const missing = path.replace('{id}', absent.membership);
+  route('get', path, async local => expect(await admin(local, 'get', missing), 404, 'not_found'), foreignActor('get', missing));
+}
+const reverseSupplierPayment = `${supplierPayments}/${absent.membership}/reversal`;
+route('post', supplierPayments + '/{id}/reversal', async local => {
+  expect(await admin(local, 'post', reverseSupplierPayment, exchangeRateBody({ reason: 'Motivo' }, 2)), 404, 'not_found');
+}, foreignActor('post', reverseSupplierPayment, () => exchangeRateBody({ reason: 'Motivo' }, 2)), { changesState: false });
 const statementPath = financePath + '/customer-statement';
 const statementOf = id => `${statementPath}?agency_id=${id}&currency=DOP`;
 route('get', statementPath, async local => {
