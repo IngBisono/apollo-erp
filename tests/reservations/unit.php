@@ -39,6 +39,10 @@ use Apollo\Reservations\Domain\VoucherProjection;
 use Apollo\Reservations\Infrastructure\ConfiguredVoucherDefaults;
 use Apollo\Reservations\Infrastructure\DompdfVoucherRenderer;
 use Apollo\Reservations\Infrastructure\GdVoucherLogos;
+use Apollo\Reservations\Interfaces\HandlesReservationRequests;
+use Apollo\Reservations\Interfaces\ReservationController;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 
 require dirname(__DIR__).'/identity/support.php';
 require dirname(__DIR__).'/core/pdf-pages.php';
@@ -644,5 +648,40 @@ check($excursionOps === [
     'type'           => 'excursion',
     'operational'    => ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
 ], 'OperationalStatusProjection formats excursion status without private fields');
+
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+$reservationController = $app->make(ReservationController::class);
+$reservationRequest = static fn (array $payload): Request => Request::create(
+    '/api/apollo/v1/reservations', 'POST', [], [], [],
+    ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+    json_encode($payload, JSON_THROW_ON_ERROR),
+);
+$baseReservation = [
+    'operation_id' => $id, 'expected_revision' => 0, 'holder_name' => 'Synthetic holder',
+    'adults'       => 1, 'children' => 0, 'infants' => 0, 'source' => 'office',
+    'routes'       => [['origin_id' => $id, 'destination_id' => $otherId, 'scheduled_at' => '2030-01-15T14:30:00-04:00', 'mode' => 'private', 'rate' => ['choice' => 'pending']]],
+];
+foreach ([
+    [...$baseReservation, 'holder_name' => new stdClass],
+    [...$baseReservation, 'members' => [new stdClass]],
+    [...$baseReservation, 'routes' => [['origin_id' => $id, 'destination_id' => $otherId, 'scheduled_at' => new stdClass, 'mode' => 'private', 'rate' => ['choice' => 'pending']]]],
+    [
+        'operation_id' => $id, 'expected_revision' => 0, 'holder_name' => 'Synthetic holder', 'email' => 'excursion@example.invalid',
+        'adults'       => 1, 'children' => 0, 'infants' => 0, 'source' => 'office', 'type' => 'excursion',
+        'excursion'    => ['excursion_id' => $id, 'service_date' => '2031-01-01', 'shift_id' => $otherId, 'pickup' => ['time' => null, 'location' => new stdClass], 'rate' => ['choice' => 'pending']],
+    ],
+] as $badPayload) {
+    $badResponse = $reservationController->change($reservationRequest($badPayload));
+    check($badResponse->getStatusCode() === 422 && ($badResponse->getData(true)['error']['code'] ?? null) === 'validation_failed',
+        'Unexpected object field in a reservation command returns 422');
+}
+$reservationHandler = new class
+{
+    use HandlesReservationRequests { validate as public; }
+};
+$excursionObj = new stdClass;
+$validatedReservation = $reservationHandler->validate(['excursion' => $excursionObj], ['excursion' => ['required']]);
+check($validatedReservation['excursion'] === $excursionObj, 'Explicit nested object rules remain accepted');
 
 echo "Apollo reservations domain verified\n";

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Apollo\Operations\Application;
 
+use Apollo\Identity\Contracts\AuthorizedActor;
+
 interface ServiceCostStore
 {
     /**
-     * Last entry of each service. Services that never had a cost are absent.
+     * Last entry of each service, including the revision of the manual choice still in effect, if any.
+     * Services that never had a cost are absent.
      *
      * @param  list<string>  $serviceIds
      * @return array<string, array<string, mixed>>
@@ -23,8 +26,11 @@ interface ServiceCostStore
      */
     public function append(string $operator, string $serviceId, int $revision, string $missionId, int $missionRevision, array $entry, ?array $author = null): void;
 
+    /** Bind a repeated choice to the existing revision without adding another cost. */
+    public function recordRepeat(AuthorizedActor $actor, string $operationId, string $serviceId, int $revision, string $fingerprint): void;
+
     /**
-     * Entry recorded with this operation identifier.
+     * Entry returned for this operation identifier, even if it reused an earlier cost.
      *
      * @return array<string, mixed>|null
      */

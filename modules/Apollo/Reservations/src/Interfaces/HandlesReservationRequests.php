@@ -57,6 +57,15 @@ trait HandlesReservationRequests
         if (array_diff_key($input, $topLevel) !== []) {
             throw new InvalidArgumentException('Unknown fields.');
         }
+        // Only explicit nested-object fields (`['required']`) may arrive as stdClass; scalar/list-item objects break Validator rules.
+        foreach ($input as $key => $value) {
+            if (is_object($value) && ($rules[$key] ?? null) !== ['required']) {
+                throw new InvalidArgumentException('Invalid command field.');
+            }
+            if (is_array($value) && isset($rules[$key.'.*']) && array_filter($value, is_object(...)) !== []) {
+                throw new InvalidArgumentException('Invalid command field.');
+            }
+        }
 
         return Validator::make($input, $rules)->validate();
     }

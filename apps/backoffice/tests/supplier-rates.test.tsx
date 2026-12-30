@@ -373,6 +373,25 @@ describe("list", () => {
     );
   });
 
+  it("ignores a service preset when the rate editor cannot view operations", async () => {
+    setup({
+      actor: membership("operations.costs"),
+      search: {
+        return_service: "aaaa1111-1111-4111-8111-111111111112",
+        supplier_id: supplierIds.transport,
+        origin_id: airport.id,
+        zone_id: zone.id,
+        return_departure: 1,
+      },
+    });
+    await screen.findByText("30.00 USD por vehículo");
+    expect(screen.queryByRole("link", { name: copy.returnToService.action })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: copy.create }));
+    const form = await editor(/^Nueva tarifa de proveedor/);
+    expect((form.getByLabelText(copy.fields.supplier_id) as HTMLSelectElement).value).toBe("");
+    expect((form.getByLabelText(/^Origen/) as HTMLSelectElement).value).toBe("");
+  });
+
   it("lets finance read and look at the history without changing anything", async () => {
     setup({ actor: finance });
     const row = await rowOf("30.00 USD por vehículo");

@@ -52,6 +52,8 @@ final readonly class PostgresOperationStore implements OperationStore
         $row = $this->database->table('apollo_operations_regularization_events')
             ->where('operator_id', $operator)->where('operation_id', $operationId)->first()
             ?? $this->database->table('apollo_operations_service_costs')
+                ->where('operator_id', $operator)->where('operation_id', $operationId)->first()
+            ?? $this->database->table('apollo_operations_cost_repeats')
                 ->where('operator_id', $operator)->where('operation_id', $operationId)->first();
 
         return $row === null ? null : [

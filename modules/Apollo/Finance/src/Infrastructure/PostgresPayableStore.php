@@ -53,7 +53,7 @@ final readonly class PostgresPayableStore implements PayableStore
         $rows = $query->orderByDesc('movement_date')->orderByDesc('move_id')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [
-            'type' => $row->type, 'id' => $row->id, 'number' => $row->number, 'date' => $row->movement_date, 'amount' => $row->amount, 'balance' => $row->balance,
+            'type' => $row->type, 'id' => $row->id, 'number' => $row->number, 'document' => $row->document, 'date' => $row->movement_date, 'amount' => $row->amount, 'balance' => $row->balance,
         ])->all(), $page);
     }
 
@@ -148,13 +148,13 @@ final readonly class PostgresPayableStore implements PayableStore
         $entry = static fn (string $record): string => "JOIN apollo_finance_entries e ON e.operator_id = {$record}.operator_id AND e.id = {$record}.entry_id";
 
         return [<<<SQL
-            SELECT 'invoice' AS type, d.id, e.number, e.move_id, d.invoice_date AS movement_date, d.total_amount AS amount
+            SELECT 'invoice' AS type, d.id, e.number, d.number AS document, e.move_id, d.invoice_date AS movement_date, d.total_amount AS amount
                 FROM apollo_finance_supplier_invoices d JOIN apollo_finance_supplier_invoice_postings p ON p.operator_id = d.operator_id AND p.invoice_id = d.id {$entry('p')} {$where($invoiceBranch)}
-            UNION ALL SELECT 'invoice_void', d.id, e.number, e.move_id, v.void_date, -d.total_amount
+            UNION ALL SELECT 'invoice_void', d.id, e.number, d.number AS document, e.move_id, v.void_date, -d.total_amount
                 FROM apollo_finance_supplier_invoices d JOIN apollo_finance_supplier_invoice_voids v ON v.operator_id = d.operator_id AND v.invoice_id = d.id {$entry('v')} {$where($invoiceBranch)}
-            UNION ALL SELECT 'payment', d.id, e.number, e.move_id, d.payment_date, -d.amount
+            UNION ALL SELECT 'payment', d.id, e.number, d.reference AS document, e.move_id, d.payment_date, -d.amount
                 FROM apollo_finance_supplier_payments d JOIN apollo_finance_supplier_payment_postings p ON p.operator_id = d.operator_id AND p.payment_id = d.id {$entry('p')} {$where($paymentBranch)}
-            UNION ALL SELECT 'payment_reversal', d.id, e.number, e.move_id, e.entry_date, d.amount
+            UNION ALL SELECT 'payment_reversal', d.id, e.number, d.reference AS document, e.move_id, e.entry_date, d.amount
                 FROM apollo_finance_supplier_payments d JOIN apollo_finance_supplier_payment_reversals r ON r.operator_id = d.operator_id AND r.payment_id = d.id {$entry('r')} {$where($paymentBranch)}
             SQL, [...$own, ...$own, ...$own, ...$own]];
     }
