@@ -73,6 +73,7 @@ export async function checkRatesHttp(client, users, fixture) {
   assert.equal(overlap.error.code, 'rate_overlap');
   assert.equal(overlap.error.existing_id, generic.id);
   for (const amount of [0.1, '0.00', '10000000000.00']) await admin(base, 'POST', cmd({ ...terms, amount }), 422);
+  await admin(base, 'POST', cmd({ ...terms, vehicle: {} }), 422);
 
   const choice = async (date, passengers, id, mode, direction) => (await admin(options(date, passengers, id, mode, direction))).data;
   assert.deepEqual(await choice('2030-01-01', 4, agency), [{
