@@ -43,6 +43,8 @@ export type FinanceSupplierPaymentItem = Schemas["FinanceSupplierPaymentListItem
 export type FinanceSupplierPaymentDetail = Schemas["FinanceSupplierPaymentDetail"];
 export type FinanceSupplierAllocation = Schemas["FinanceSupplierAllocation"];
 export type FinanceSupplierApplication = Schemas["FinanceSupplierApplication"];
+export type FinancePayablesAgingRow = Schemas["FinancePayablesAgingRow"];
+export type FinanceSupplierStatementMovement = Schemas["FinanceSupplierStatementMovement"];
 
 export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 
@@ -1157,6 +1159,44 @@ export function createFinanceApi(
       return runPlatformCall<Schemas["FinanceAgingPage"]>(
         (bounded) =>
           client.GET("/api/apollo/v1/finance/receivables-aging", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getPayablesAging(
+      actor: Membership,
+      filters: { supplier_id?: string; currency?: "DOP" | "USD"; page?: number } = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinancePayablesAgingPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payables-aging", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getSupplierStatement(
+      actor: Membership,
+      filters: {
+        supplier_id: string;
+        currency: "DOP" | "USD";
+        from?: string;
+        to?: string;
+        page?: number;
+      },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<Schemas["FinanceSupplierStatementPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-statement", {
             params: { header: requireMembershipHeader(actor), query: query(filters) },
             signal: bounded,
           }),

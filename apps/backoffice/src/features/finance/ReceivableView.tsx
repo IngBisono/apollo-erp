@@ -10,7 +10,6 @@ import type {
 } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
-import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
 import { StatePanel } from "../../components/StatePanel";
@@ -20,6 +19,9 @@ import { ApiRequestError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
 import { formatAmount } from "./finance-helpers";
 import {
+  agingBucketColumns,
+  CurrencySwitch,
+  FINANCE_CURRENCIES,
   FinanceDateRange,
   FinancePageFrame,
   StatementLink,
@@ -29,8 +31,6 @@ import {
 const copy = es.finance.receivable;
 const statement = es.finance.statement;
 const billing = es.finance.billing;
-const CURRENCIES = ["DOP", "USD"] as const;
-const BUCKETS = ["days_0_30", "days_31_60", "days_61_90", "days_over_90", "total"] as const;
 const NO_FILTERS = { status: "all", from: "", to: "", journal: "", page: 1 } as const;
 
 type ViewProps<TView extends "receivable" | "statement"> = {
@@ -43,21 +43,6 @@ type ViewProps<TView extends "receivable" | "statement"> = {
 
 const nameOf = (customer: FinanceAgingRow["customer"]) =>
   customer.type === "holder" ? billing.preview.direct(customer.name) : customer.name;
-
-/** One column for each range of days; every row holds a single currency. */
-const bucketColumns = <T extends FinanceAgingTotal>(): readonly DataTableColumn<T>[] =>
-  BUCKETS.map((bucket) => ({
-    key: bucket,
-    header: copy.columns[bucket],
-    align: "right",
-    className: "tabular-amount",
-    render: (row) =>
-      bucket === "total" ? (
-        <strong>{formatAmount(row.total, row.currency)}</strong>
-      ) : (
-        formatAmount(row[bucket], row.currency)
-      ),
-  }));
 
 const rowColumns: readonly DataTableColumn<FinanceAgingRow>[] = [
   {
@@ -75,7 +60,7 @@ const rowColumns: readonly DataTableColumn<FinanceAgingRow>[] = [
     header: copy.columns.currency,
     render: ({ currency }) => billing.currencies[currency],
   },
-  ...bucketColumns<FinanceAgingRow>(),
+  ...agingBucketColumns<FinanceAgingRow>(),
 ];
 const totalColumns: readonly DataTableColumn<FinanceAgingTotal>[] = [
   {
@@ -84,7 +69,7 @@ const totalColumns: readonly DataTableColumn<FinanceAgingTotal>[] = [
     isRowHeader: true,
     render: ({ currency }) => billing.currencies[currency],
   },
-  ...bucketColumns<FinanceAgingTotal>(),
+  ...agingBucketColumns<FinanceAgingTotal>(),
 ];
 
 /** Who owes, how much and since when. */
@@ -123,7 +108,7 @@ export function ReceivableView({
         values={{ q: "", status: search.currency ?? "all", page: search.page }}
         statusOptions={[
           { value: "all", label: billing.situations.all },
-          ...CURRENCIES.map((value) => ({ value, label: billing.currencies[value] })),
+          ...FINANCE_CURRENCIES.map((value) => ({ value, label: billing.currencies[value] })),
         ]}
         extraSelects={[
           {
@@ -315,19 +300,11 @@ export function StatementView({
         />
       ) : (
         <>
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add a form control group to view buttons */}
-          <div className="actions" role="group" aria-label={statement.currencyLabel}>
-            {CURRENCIES.map((option) => (
-              <Button
-                key={option}
-                variant={currency === option ? "primary" : "default"}
-                aria-pressed={currency === option}
-                onClick={() => onSearchChange({ ...search, currency: option, page: 1 })}
-              >
-                {billing.currencies[option]}
-              </Button>
-            ))}
-          </div>
+          <CurrencySwitch
+            currency={currency}
+            label={statement.currencyLabel}
+            onChange={(option) => onSearchChange({ ...search, currency: option, page: 1 })}
+          />
           {statementQuery.isPending ? (
             <StatePanel kind="loading" title={statement.loading} />
           ) : !data ? (

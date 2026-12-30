@@ -1,6 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { createPartiesApi, loadSuppliersDirectory } from "../../api/parties-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { es } from "../../i18n/es";
 import { addCalendarDays } from "../../lib/calendar-date";
@@ -10,10 +8,15 @@ import { FinanceDateRange } from "./finance-shared";
 import { PayableServices } from "./PayableServices";
 import { SelectField } from "./SelectField";
 import { SupplierChanges, SupplierInvoices } from "./SupplierInvoices";
-import { type Section, SupplierFrame, type SupplierProps } from "./supplier-shared";
+import {
+  type Section,
+  SupplierFrame,
+  type SupplierProps,
+  useSupplierOptions,
+} from "./supplier-shared";
 
 const { suppliers: copy, treasury, billing } = es.finance;
-type SupplierListSection = Exclude<Section, "supplierPayments">;
+type SupplierListSection = Exclude<Section, "supplierPayments" | "payables">;
 type Search<K extends SupplierListSection> = FinanceUrlSearch<K>;
 
 export function SupplierView<K extends SupplierListSection>({
@@ -28,11 +31,7 @@ export function SupplierView<K extends SupplierListSection>({
 }) {
   const { membership, financeApi } = props;
   const [today] = useBusinessToday();
-  const parties = useMemo(() => createPartiesApi(), []);
-  const suppliers = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "suppliers-directory"),
-    queryFn: ({ signal }) => loadSuppliersDirectory(parties, membership, signal),
-  });
+  const suppliers = useSupplierOptions(membership, search.supplier);
   const branch = membership.scope.branch_id ?? search.branch;
   const payable = kind === "suppliers";
   const invoices = kind === "supplierInvoices";
@@ -41,12 +40,6 @@ export function SupplierView<K extends SupplierListSection>({
     queryFn: ({ signal }) => financeApi.listReceiptBranches(membership, signal),
     enabled: payable && !membership.scope.branch_id,
   });
-  const names = new Map(
-    suppliers.data?.suppliers.map((item) => [item.id, item.name ?? copy.unknown]),
-  );
-  const options = Array.from(names, ([value, label]) => ({ value, label }));
-  if (search.supplier && !names.has(search.supplier))
-    options.unshift({ value: search.supplier, label: copy.selected });
   const change = (patch: Partial<Search<K>>) => onNavigateSearch({ ...search, page: 1, ...patch });
   const onPageChange = (page: number) => change({ page });
   const from = search.from || (invoices ? "" : addCalendarDays(today, -29));
@@ -73,7 +66,7 @@ export function SupplierView<K extends SupplierListSection>({
             <SelectField
               label={copy.supplier}
               value={search.supplier ?? ""}
-              options={[{ value: "", label: copy.all }, ...options]}
+              options={[{ value: "", label: copy.all }, ...suppliers.options]}
               onChange={(e) => change({ supplier: e.target.value || undefined })}
             />
           </div>
@@ -129,9 +122,7 @@ export function SupplierView<K extends SupplierListSection>({
           )}
         </div>
         <p className="help">{invoices ? copy.invoiceDates : copy.range}</p>
-        {(suppliers.isError || suppliers.data?.truncated) && (
-          <p role="alert">{copy.directoryError}</p>
-        )}
+        {suppliers.notice}
         {payable && branches.isError && <p role="alert">{es.finance.errors.read}</p>}
         {invalid && (
           <p className="error" role="alert">
@@ -169,7 +160,12 @@ export function SupplierView<K extends SupplierListSection>({
             onPageChange={onPageChange}
           />
         ) : (
-          <SupplierChanges {...props} filters={filters} names={names} onPageChange={onPageChange} />
+          <SupplierChanges
+            {...props}
+            filters={filters}
+            names={suppliers.names}
+            onPageChange={onPageChange}
+          />
         ))
       )}
     </SupplierFrame>

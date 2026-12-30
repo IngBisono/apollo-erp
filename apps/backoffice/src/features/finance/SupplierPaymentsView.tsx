@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Wallet } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FinanceSupplierPayment, FinanceSupplierPaymentItem } from "../../api/finance-api";
-import { createPartiesApi, loadSuppliersDirectory } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesController } from "../../app/unsaved-changes";
@@ -23,6 +22,7 @@ import {
   paymentStatus,
   SupplierFrame,
   type SupplierProps,
+  useSupplierOptions,
 } from "./supplier-shared";
 
 const { suppliers: copy, treasury, billing } = es.finance;
@@ -58,24 +58,12 @@ export function SupplierPaymentsView({
     if (saved) noticeRef.current?.focus();
   }, [saved]);
 
-  const parties = useMemo(() => createPartiesApi(), []);
-  const suppliers = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "suppliers-directory"),
-    queryFn: ({ signal }) => loadSuppliersDirectory(parties, membership, signal),
-  });
+  const suppliers = useSupplierOptions(membership, search.supplier);
   const branches = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "receipt-branches"),
     queryFn: ({ signal }) => financeApi.listReceiptBranches(membership, signal),
     enabled: !membership.scope.branch_id,
   });
-
-  const names = new Map(
-    suppliers.data?.suppliers.map((item) => [item.id, item.name ?? copy.unknown]),
-  );
-  const options = Array.from(names, ([value, label]) => ({ value, label }));
-  if (search.supplier && !names.has(search.supplier)) {
-    options.unshift({ value: search.supplier, label: copy.selected });
-  }
 
   const branch = membership.scope.branch_id ?? search.branch;
   const invalid = Boolean(search.from && search.to && search.from > search.to);
@@ -175,7 +163,7 @@ export function SupplierPaymentsView({
           membership={membership}
           csrfToken={csrfToken}
           userId={userId}
-          suppliers={options}
+          suppliers={suppliers.options}
           initialInvoiceId={search.invoice}
           initialSupplier={search.supplier}
           initialCurrency={search.currency}
@@ -202,7 +190,7 @@ export function SupplierPaymentsView({
             <SelectField
               label={copy.supplier}
               value={search.supplier ?? ""}
-              options={[{ value: "", label: copy.all }, ...options]}
+              options={[{ value: "", label: copy.all }, ...suppliers.options]}
               onChange={(e) => change({ supplier: e.target.value || undefined })}
             />
           </div>
@@ -255,9 +243,7 @@ export function SupplierPaymentsView({
           )}
         </div>
         <p className="help">{paymentsCopy.dateHelp}</p>
-        {(suppliers.isError || suppliers.data?.truncated) && (
-          <p role="alert">{copy.directoryError}</p>
-        )}
+        {suppliers.notice}
         {!membership.scope.branch_id && branches.isError && (
           <p role="alert">{es.finance.errors.read}</p>
         )}

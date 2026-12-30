@@ -20,6 +20,7 @@ import {
   ownInvoiceRestriction,
   SupplierFrame,
   type SupplierProps,
+  SupplierStatementLink,
   serviceCell,
 } from "./supplier-shared";
 import { useDetailAction } from "./treasury-shared";
@@ -121,6 +122,9 @@ export function SupplierInvoiceDetail({
           )}
         </dl>
         {invoice.status === "pending" && <p>{copy.needsApproval}</p>}
+        <p>
+          <SupplierStatementLink supplierId={invoice.supplier.id} currency={invoice.currency} />
+        </p>
       </section>
       {invoice.status === "registered" && (
         <section className="editor" aria-label={copy.balanceSection.title}>

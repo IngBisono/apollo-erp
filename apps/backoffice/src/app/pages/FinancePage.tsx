@@ -9,6 +9,7 @@ import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
+import { PayablesView, SupplierStatementView } from "../../features/finance/PayablesView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
 import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
@@ -76,6 +77,8 @@ const titles = {
   supplierInvoices: es.finance.suppliers.sections.supplierInvoices,
   supplierChanges: es.finance.suppliers.sections.supplierChanges,
   supplierPayments: es.finance.suppliers.payments.title,
+  payables: es.finance.suppliers.payables.title,
+  supplierStatement: es.finance.suppliers.statement.title,
   supplierInvoice: es.finance.suppliers.detail,
   supplierPayment: es.finance.suppliers.payments.detailFallback,
   entry: es.finance.entries.detailFallback,
@@ -183,6 +186,16 @@ function FinanceContent({
           {...shared}
           paymentId={view.paymentId}
           userId={userId}
+        />
+      )}
+      {view.kind === "payables" && (
+        <PayablesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "supplierStatement" && (
+        <SupplierStatementView
+          {...shared}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
         />
       )}
       {view.kind === "treasury" && <TreasuryView {...shared} />}
