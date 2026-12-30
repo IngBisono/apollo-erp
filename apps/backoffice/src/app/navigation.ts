@@ -97,6 +97,7 @@ const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
   ],
   tarifas: RATE_CAPABILITIES,
   "tarifas-excursion": RATE_CAPABILITIES,
+  "tarifas-proveedor": ["operations.costs", "finance.payable"],
   excursiones: [
     "reservations.view",
     "operations.view",

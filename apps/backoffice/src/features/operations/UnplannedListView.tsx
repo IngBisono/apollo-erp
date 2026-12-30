@@ -153,7 +153,7 @@ export function UnplannedListView({
         </div>
       </div>
 
-      <OperationsViewNav current="unplanned" />
+      <OperationsViewNav current="unplanned" membership={membership} />
 
       <FilterBar
         hideSearch
