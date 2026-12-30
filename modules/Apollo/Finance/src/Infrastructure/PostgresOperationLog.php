@@ -66,6 +66,16 @@ final readonly class PostgresOperationLog implements OperationLog
             'has_more' => $page < self::MAX_PAGE && count($rows) > self::PAGE_SIZE];
     }
 
+    /** @param array{from?: string, to?: string} $filters */
+    public static function betweenDates(Builder $query, string $column, array $filters): void
+    {
+        foreach (['from' => '>=', 'to' => '<='] as $bound => $comparison) {
+            if (isset($filters[$bound])) {
+                $query->where($column, $comparison, $filters[$bound]);
+            }
+        }
+    }
+
     private function decode(string $snapshot): array
     {
         return json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR);

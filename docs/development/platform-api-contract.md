@@ -196,6 +196,8 @@ Con `finance.view`, la lista y el detalle de pagos muestran las decisiones. Para
 
 `POST /finance/supplier-payments/{id}/reversal` pide el reverso con motivo. Antes de decidir un reverso o una anulación de factura, `GET /finance/approvals/{id}/supplier-applications` muestra a quien consulta todo el operador las aplicaciones que se retirarán. Al aprobar se retiran juntas y se invierte el asiento original. Anular una factura deja el importe retirado como anticipo. Estas operaciones no envían dinero.
 
+Con `finance.view`, `GET /finance/supplier-invoice-balances` lista el saldo pendiente de cada factura de proveedor registrada, junto con el importe ya pagado, lo propuesto en pagos pendientes de decisión (sin descontarlo del saldo) y quién registró la factura (`registered_by_user_id`). Un miembro de una sucursal solo ve las facturas de su sucursal.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`

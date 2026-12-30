@@ -14,6 +14,7 @@ use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
+use Apollo\Finance\Application\Payables;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Application\Receipts;
@@ -504,7 +505,7 @@ check($runtimeBilled['status'] === 'registered' && $payables->pending($november,
 $runtimePayment = $pay([$runtimeBilled['id'] => '9.99']);
 $confirmPayment($runtimePayment);
 $decide($reviewer, $reversePayment($runtimePayment)['id'], true);
-check($payments->find($runtimePayment['id'])['status'] === 'reversed', 'The runtime role applies and reverses a supplier payment');
+check($payments->find($runtimePayment['id'])['status'] === 'reversed' && $app->make(Payables::class)->invoices([], 1)['data'] !== [], 'The runtime role applies, reverses and reads supplier invoice balances');
 $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $approve($ask($runtimeInvoice['id']));

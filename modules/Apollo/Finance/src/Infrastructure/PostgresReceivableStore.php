@@ -20,11 +20,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
     public function invoices(string $operator, ?string $branchId, array $filters, int $page): array
     {
         $query = $this->balances($operator, $branchId, $filters);
-        foreach (['from' => '>=', 'to' => '<='] as $bound => $comparison) {
-            if (isset($filters[$bound])) {
-                $query->where('invoice_date', $comparison, $filters[$bound]);
-            }
-        }
+        PostgresOperationLog::betweenDates($query, 'invoice_date', $filters);
         if (isset($filters['invoice_id'])) {
             $query->where('id', $filters['invoice_id']);
         }
@@ -45,11 +41,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
         [$source, $bindings] = $this->documents($operator, $branchId, $filters);
         $query = $this->database->table(static fn (Builder $documents): Builder => $documents->fromRaw("({$source}) document", $bindings)
             ->select('*')->selectRaw('sum(amount) OVER (ORDER BY movement_date, move_id)::text AS balance'), 'movement');
-        foreach (['from' => '>=', 'to' => '<='] as $bound => $comparison) {
-            if (isset($filters[$bound])) {
-                $query->where('movement_date', $comparison, $filters[$bound]);
-            }
-        }
+        PostgresOperationLog::betweenDates($query, 'movement_date', $filters);
         $rows = $query->orderByDesc('movement_date')->orderByDesc('move_id')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [

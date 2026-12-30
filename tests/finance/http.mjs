@@ -823,6 +823,10 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   const create = cmd(payment);
   const proposed = (await administrator(path, 'POST', create)).data;
   const detail = `${path}/${proposed.id}`;
+  const balancesPath = '/finance/supplier-invoice-balances';
+  const [owedBal] = (await finance(`${balancesPath}?invoice_id=${owed.id}`)).data;
+  assert.deepEqual([owedBal.invoice_id, owedBal.number, owedBal.entry_number, owedBal.total_amount, owedBal.paid_amount, owedBal.pending_amount, owedBal.balance, owedBal.status, owedBal.registered_by_user_id],
+    [owed.id, owed.number, owed.entry_number, '41.37', '0.00', '0.01', '41.37', 'open', users.finance.id]);
   assert.deepEqual([proposed.id, proposed.status, proposed.entry_id, proposed.rate], [create.operation_id, 'pending', null, null]);
   assert.deepEqual((await administrator(path, 'POST', create)).data, proposed);
   await administrator(path, 'POST', { ...create, amount: '2.00' }, 409);
@@ -830,6 +834,8 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   assert.deepEqual((await finance(detail)).data.allocations, [{ ...allocation, settled_before: '0.00', entry_id: null, release_entry_id: null }]);
   await decision(proposed.approval_id);
   const posted = (await finance(detail)).data;
+  const [owedAfterPay] = (await finance(`${balancesPath}?supplier_id=${supplier.id}&currency=USD&status=open&from=${today}&to=${today}&page=1`)).data.filter(row => row.invoice_id === owed.id);
+  assert.deepEqual([owedAfterPay.paid_amount, owedAfterPay.pending_amount, owedAfterPay.balance, owedAfterPay.status], ['0.01', '0.00', '41.36', 'open']);
   assert.deepEqual([posted.status, posted.revision, posted.rate, posted.approval.status], ['posted', 2, '61.50000000', 'approved']);
   assert.ok(posted.entry_id && posted.allocations[0].entry_id);
   const filters = `supplier_id=${supplier.id}&currency=USD&branch_id=branch-b&status=posted&from=${today}&to=${today}&page=1`;
@@ -849,12 +855,15 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, supplier, o
   const reversed = (await administrator(detail)).data;
   assert.equal(reversed.status, 'reversed');
   assert.ok(reversed.reversal.entry_id && reversed.allocations[0].release_entry_id);
+  assert.equal((await finance(`${balancesPath}?invoice_id=${owed.id}`)).data[0].balance, '41.37');
+  assert.deepEqual((await branch(`${balancesPath}?invoice_id=${owed.id}`)).data, [(await finance(`${balancesPath}?invoice_id=${owed.id}`)).data[0]]);
+  for (const query of ['status=voided', 'supplier_id=1', 'currency=EUR', 'page=0']) await finance(`${balancesPath}?${query}`, 'GET', undefined, 422);
   await branch(detail, 'GET', undefined, 404);
   await branch(pending, 'GET', undefined, 403);
   await branch(releases, 'GET', undefined, 403);
   await branch(path, 'POST', cmd(payment), 403);
   await branch(undo, 'POST', ask, 404);
-  for (const url of [path, detail, releases, pending]) {
+  for (const url of [path, detail, releases, pending, balancesPath]) {
     await guest.request(url, 'GET', undefined, 401);
     for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) await requests[role](url, 'GET', undefined, 403);
   }

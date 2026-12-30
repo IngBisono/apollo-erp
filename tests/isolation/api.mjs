@@ -1248,6 +1248,7 @@ route('post', supplierPayments, async local => {
   await equivalent(id => admin(local, 'post', supplierPayments, paymentBody(local.excursions.supplierId, [{ invoice_id: id, amount: '1.00' }])), other.exchangeRate, absent.membership, 404, 'not_found');
 }, { changesState: false });
 route('get', supplierPayments, async local => assert.deepEqual(expect(await admin(local, 'get', supplierPayments), 200), []), foreignActor('get', supplierPayments));
+route('get', financePath + '/supplier-invoice-balances', async local => assert.deepEqual(expect(await admin(local, 'get', financePath + '/supplier-invoice-balances'), 200), []), foreignActor('get', financePath + '/supplier-invoice-balances'));
 const cashWarning = supplierPayments + '/pending-cash?branch_id=branch-a&currency=DOP&through=2026-01-02';
 route('get', supplierPayments + '/pending-cash', async local => assert.deepEqual(expect(await admin(local, 'get', cashWarning), 200), { pending: false }), foreignActor('get', cashWarning));
 for (const path of [supplierPayments + '/{id}', financePath + '/approvals/{id}/supplier-applications']) {

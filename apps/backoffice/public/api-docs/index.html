@@ -2612,6 +2612,7 @@ pre {
 <li><a href="#listFinanceSupplierInvoiceExceptions"><span class="api-method">GET</span> /api/apollo/v1/finance/supplier-invoices/exceptions</a></li>
 <li><a href="#getFinanceSupplierInvoice"><span class="api-method">GET</span> /api/apollo/v1/finance/supplier-invoices/{id}</a></li>
 <li><a href="#requestFinanceSupplierInvoiceVoid"><span class="api-method">POST</span> /api/apollo/v1/finance/supplier-invoices/{id}/void</a></li>
+<li><a href="#listFinanceSupplierInvoiceBalances"><span class="api-method">GET</span> /api/apollo/v1/finance/supplier-invoice-balances</a></li>
 <li><a href="#listFinanceBankReconciliations"><span class="api-method">GET</span> /api/apollo/v1/finance/bank-reconciliations</a></li>
 <li><a href="#openFinanceBankReconciliation"><span class="api-method">POST</span> /api/apollo/v1/finance/bank-reconciliations</a></li>
 <li><a href="#getFinanceBankReconciliation"><span class="api-method">GET</span> /api/apollo/v1/finance/bank-reconciliations/{id}</a></li>
@@ -6149,6 +6150,108 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceApprovalRequestResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listFinanceSupplierInvoiceBalances">
+<h2 id="listFinanceSupplierInvoiceBalances" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/supplier-invoice-balances</h2>
+<p><code>listFinanceSupplierInvoiceBalances</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Only posted, non-voided supplier invoices appear. A member of one branch only gets its own branch invoices, never joint ones or those of other branches. The balance ignores pending payment proposals, which are shown apart in pending_amount. Newest first, up to 25 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;invoice_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;description&quot;: &quot;Only this invoice.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;description&quot;: &quot;Only this supplier.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;currency&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Filter by currency.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;open&quot;,
+        &quot;settled&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Open while something is left to pay.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day of the invoice, included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day of the invoice, included.&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceSupplierInvoiceBalancePage">FinanceSupplierInvoiceBalancePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Supplier invoice balances&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceSupplierInvoiceBalancePage&quot;
       }
     }
   }
@@ -22100,6 +22203,146 @@ pre {
       &quot;maxItems&quot;: 25,
       &quot;items&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceSupplierInvoiceException&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceSupplierInvoiceBalance" tabindex="-1"><details><summary>FinanceSupplierInvoiceBalance</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceSupplierInvoiceBalance: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;invoice_id&quot;,
+    &quot;number&quot;,
+    &quot;entry_number&quot;,
+    &quot;invoice_date&quot;,
+    &quot;branch_id&quot;,
+    &quot;supplier&quot;,
+    &quot;currency&quot;,
+    &quot;total_amount&quot;,
+    &quot;paid_amount&quot;,
+    &quot;pending_amount&quot;,
+    &quot;balance&quot;,
+    &quot;status&quot;,
+    &quot;registered_by_user_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;invoice_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;number&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 60
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;The one of the supplier. Null when it gave no document.&quot;
+    },
+    &quot;entry_number&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 120,
+      &quot;description&quot;: &quot;Number of the entry of the registered debt.&quot;
+    },
+    &quot;invoice_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the invoice joins services of several branches.&quot;
+    },
+    &quot;supplier&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;id&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        }
+      }
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;total_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;paid_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+    },
+    &quot;pending_amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Proposed in payments awaiting approval. Not deducted from balance.&quot;
+    },
+    &quot;balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Total less paid. Never negative.&quot;
+    },
+    &quot;status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;open&quot;,
+        &quot;settled&quot;
+      ]
+    },
+    &quot;registered_by_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceSupplierInvoiceBalancePage" tabindex="-1"><details><summary>FinanceSupplierInvoiceBalancePage</summary><p>Referencias: <a href="#schemas-FinanceSupplierInvoiceBalance">FinanceSupplierInvoiceBalance</a></p>
+<pre tabindex="0" aria-label="FinanceSupplierInvoiceBalancePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceSupplierInvoiceBalance&quot;
       }
     },
     &quot;page&quot;: {

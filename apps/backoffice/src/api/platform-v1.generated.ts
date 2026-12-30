@@ -1242,6 +1242,29 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/supplier-invoice-balances": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the balance of every registered supplier invoice
+         * @description Requires finance.view. Only posted, non-voided supplier invoices appear. A member of one branch only gets its own branch invoices, never joint ones or those of other branches. The balance ignores pending payment proposals, which are shown apart in pending_amount. Newest first, up to 25 items per page.
+         */
+        readonly get: operations["listFinanceSupplierInvoiceBalances"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/bank-reconciliations": {
         readonly parameters: {
             readonly query?: never;
@@ -5629,6 +5652,37 @@ export interface components {
         };
         readonly FinanceSupplierInvoiceExceptionPage: {
             readonly data: readonly components["schemas"]["FinanceSupplierInvoiceException"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceSupplierInvoiceBalance: {
+            readonly invoice_id: components["schemas"]["Uuid"];
+            /** @description The one of the supplier. Null when it gave no document. */
+            readonly number: string | null;
+            /** @description Number of the entry of the registered debt. */
+            readonly entry_number: string;
+            /** Format: date */
+            readonly invoice_date: string;
+            /** @description Null when the invoice joins services of several branches. */
+            readonly branch_id: string | null;
+            readonly supplier: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly name: string;
+            };
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            readonly total_amount: string;
+            readonly paid_amount: string;
+            /** @description Proposed in payments awaiting approval. Not deducted from balance. */
+            readonly pending_amount: string;
+            /** @description Total less paid. Never negative. */
+            readonly balance: string;
+            /** @enum {string} */
+            readonly status: "open" | "settled";
+            readonly registered_by_user_id: number;
+        };
+        readonly FinanceSupplierInvoiceBalancePage: {
+            readonly data: readonly components["schemas"]["FinanceSupplierInvoiceBalance"][];
             readonly page: number;
             readonly has_more: boolean;
         };
@@ -11172,6 +11226,45 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceSupplierInvoiceBalances: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only this invoice. */
+                readonly invoice_id?: components["schemas"]["Uuid"];
+                /** @description Only this supplier. */
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                /** @description Filter by currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Open while something is left to pay. */
+                readonly status?: "open" | "settled";
+                /** @description First day of the invoice, included. */
+                readonly from?: string;
+                /** @description Last day of the invoice, included. */
+                readonly to?: string;
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Supplier invoice balances */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceSupplierInvoiceBalancePage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

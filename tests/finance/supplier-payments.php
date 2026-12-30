@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Apollo\Finance\Application\ApprovalStore;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
+use Apollo\Finance\Application\Payables;
 use Apollo\Finance\Application\SupplierPayments;
 use Apollo\Finance\Application\SupplierPaymentStore;
 use Apollo\Finance\Domain\BusinessDate;
@@ -223,3 +224,58 @@ $lost = $contend('decide', ['id' => $monthEnd['approval_id'], 'decider' => $user
 check($lost === ['conflict' => true] && $refusal(fn () => $confirmPayment($monthEnd)) === FinanceConflict::PERIOD_NOT_OPEN
     && $payments->find($monthEnd['id'])['status'] === 'pending', 'The closed month keeps the payment pending');
 $clock->day = '2031-12-05';
+
+// Supplier invoice balances: unpaid, partial, settled, pending decision, rejected, reversed, voided, currencies, branches and ledger reconciliation.
+$payablesSummary = $app->make(Payables::class);
+$balRow = static fn (string $invoiceId): ?array => ($rows = $payablesSummary->invoices(['invoice_id' => $invoiceId], 1)['data']) === [] ? null : $rows[0];
+$bOne = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '10.05'])], ['number' => null, 'reason' => 'Sin documento']);
+$decide($second, $bOne['approval_id'], true);
+$bTwo = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-b', 'currency' => 'USD', 'amount' => '20.10'])], ['date' => '2031-11-21']);
+$bPendingInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '30.00'])], ['amounts' => ['31.00'], 'reason' => 'Pendiente']);
+$bRejInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '40.00'])], ['amounts' => ['41.00'], 'reason' => 'Rechazada']);
+$decide($second, $bRejInv['approval_id'], false);
+$bVoidInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '50.00'])]);
+$bVoidPay = $pay([$bVoidInv['id'] => '50.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '50.00']);
+$confirmPayment($bVoidPay);
+$decide($second, $annul($bVoidInv['id'])['id'], true);
+check($balRow($bPendingInv['id']) === null && $balRow($bRejInv['id']) === null && $balRow($bVoidInv['id']) === null, 'Pending, rejected and voided invoices are excluded from balances');
+$pPart = $pay([$bOne['id'] => '4.03', $bTwo['id'] => '20.10'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '24.13']);
+$pPending = $pay([$bOne['id'] => '6.02'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '6.02']);
+$pRej = $pay([$bOne['id'] => '1.00'], ['supplierId' => $guide, 'currency' => 'USD', 'amount' => '1.00']);
+$confirmPayment($pRej, false);
+$rBefore = $balRow($bOne['id']);
+check($rBefore['number'] === null && str_starts_with($rBefore['entry_number'], 'COM/2031/') && $rBefore['paid_amount'] === '0.00'
+    && $rBefore['pending_amount'] === '30.15' && $rBefore['balance'] === '10.05' && $rBefore['status'] === 'open'
+    && $rBefore['registered_by_user_id'] === $user, 'Pending payments do not reduce balance: '.json_encode($rBefore));
+$confirmPayment($pPart);
+$rAfter = $balRow($bOne['id']);
+check($rAfter['paid_amount'] === '4.03' && $rAfter['pending_amount'] === '6.02' && $rAfter['balance'] === '6.02' && $rAfter['status'] === 'open', 'Partial payment: '.json_encode($rAfter));
+check($balRow($bTwo['id'])['balance'] === '0.00' && $balRow($bTwo['id'])['status'] === 'settled', 'Settled invoice');
+$confirmPayment($pPending);
+check($balRow($bOne['id'])['balance'] === '0.00' && $balRow($bOne['id'])['pending_amount'] === '0.00' && $balRow($bOne['id'])['status'] === 'settled', 'Fully paid');
+$decide($reviewer, $reversePayment($pPending)['id'], true);
+check($balRow($bOne['id'])['balance'] === '6.02' && $balRow($bOne['id'])['status'] === 'open', 'Reversed payment restores open balance');
+check(array_column($payablesSummary->invoices(['supplier_id' => $guide, 'currency' => 'USD', 'status' => 'open', 'from' => '2031-11-20', 'to' => '2031-11-20'], 1)['data'], 'invoice_id') === [$bOne['id']], 'Balance filters');
+check(array_diff(array_column($as($branchA, fn () => $payablesSummary->invoices([], 1))['data'], 'branch_id'), ['branch-a']) === [], 'Branch sees only its own invoices');
+check($as($branchA, fn () => $payablesSummary->invoices(['invoice_id' => $sharedDebt['id']], 1))['data'] === [], 'Branch does not see joint invoice');
+check($as($member(OTHER_OPERATOR), fn () => $payablesSummary->invoices([], 1))['data'] === [], 'Other operator sees nothing');
+fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $payablesSummary->invoices([], 1)), AccessDenied::class);
+foreach (['DOP', 'USD'] as $curr) {
+    $allBalances = [];
+    for ($p = 1; $p <= 20; $p++) {
+        $chunk = $payablesSummary->invoices(['currency' => $curr], $p);
+        array_push($allBalances, ...$chunk['data']);
+        if (! $chunk['has_more']) {
+            break;
+        }
+    }
+    $sumCents = array_sum(array_map(Cents::parse(...), array_column($allBalances, 'balance')));
+    $ledgerCents = Cents::signed((string) DB::selectOne(<<<'SQL'
+        SELECT coalesce(-sum(m.amount_currency), 0)::numeric(20,2)::text AS owed
+        FROM apollo_finance_entries e
+        JOIN accounts_account_move_lines m ON m.move_id = e.move_id
+        JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = m.account_id AND a.role = 'payable'
+        WHERE e.operator_id = ? AND e.currency = ?
+        SQL, [OPERATOR, $curr])->owed);
+    check($sumCents === $ledgerCents, "Supplier invoice balances match payable ledger in {$curr}: {$sumCents} === {$ledgerCents}");
+}
