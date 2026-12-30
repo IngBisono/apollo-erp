@@ -108,10 +108,9 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
 
     public function active(string $operator, ?string $invoice, ?string $payment): array
     {
-        return $this->database->table('apollo_finance_supplier_applications as a')->where('a.operator_id', $operator)
+        return $this->database->table('apollo_finance_supplier_active as a')->where('a.operator_id', $operator)
             ->when($invoice !== null, static fn (Builder $q): Builder => $q->where('a.invoice_id', $invoice))
             ->when($payment !== null, static fn (Builder $q): Builder => $q->where('a.payment_id', $payment))
-            ->whereRaw('NOT EXISTS (SELECT 1 FROM apollo_finance_supplier_releases r WHERE (r.operator_id, r.application_id) = (a.operator_id, a.id))')
             ->orderBy('a.id')->get(['a.id', 'a.invoice_id', 'a.payment_id', 'a.amount', 'a.application_date', 'a.entry_id'])
             ->map(static fn (stdClass $row): array => (array) $row)->all();
     }

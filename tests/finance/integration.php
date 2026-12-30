@@ -478,6 +478,7 @@ require __DIR__.'/applications.php';
 require __DIR__.'/treasury.php';
 require __DIR__.'/bank-reconciliations.php';
 require __DIR__.'/supplier-invoices.php';
+require __DIR__.'/supplier-payments.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -500,6 +501,10 @@ $decide($second, $annul($charge([$runtimeRide])['id'])['id'], true);
 $runtimeBilled = $charge([$runtimeRide]);
 $decide($second, $charge([$runtimeOdd], ['amounts' => ['41.00'], 'reason' => 'Motivo'])['approval_id'], true);
 check($runtimeBilled['status'] === 'registered' && $payables->pending($november, [], 1)['data'] !== [] && is_array($payables->exceptions($november, null, 1)['data']), 'The runtime role registers, approves and voids supplier invoices');
+$runtimePayment = $pay([$runtimeBilled['id'] => '9.99']);
+$confirmPayment($runtimePayment);
+$decide($reviewer, $reversePayment($runtimePayment)['id'], true);
+check($payments->find($runtimePayment['id'])['status'] === 'reversed', 'The runtime role applies and reverses a supplier payment');
 $runtimeInvoice = $issue($byHand([$runtimeSale['service']]));
 check($runtimeInvoice['total_amount'] === '12.00' && $invoices->exceptions(1)['data'] !== [], 'The runtime role invoices');
 $approve($ask($runtimeInvoice['id']));
@@ -534,7 +539,7 @@ check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The run
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_supplier_payments', 'apollo_finance_supplier_allocations', 'apollo_finance_supplier_payment_postings', 'apollo_finance_supplier_payment_reversals', 'apollo_finance_supplier_applications', 'apollo_finance_supplier_release_requests', 'apollo_finance_supplier_releases', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');
