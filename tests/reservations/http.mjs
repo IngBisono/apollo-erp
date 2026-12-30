@@ -135,6 +135,8 @@ export async function checkReservationsHttp(client, users, fixture) {
     basePayload({ holder_name: '' }),
     basePayload({ holder_name: '   ' }),
     basePayload({ holder_name: 'Ana\u0085' }),
+    basePayload({ holder_name: {} }),
+    basePayload({ members: [{}] }),
     basePayload({ adults: 0, children: 0, infants: 0 }),
     basePayload({ source: 'office', agency_id: agencyOpt }),
     basePayload({ source: 'office', representative_user_id: users.reservations.id }),
@@ -144,6 +146,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     basePayload({ routes: [baseRoute({ origin_id: airport, destination_id: airport })] }),
     basePayload({ routes: [baseRoute({ origin_id: inactiveAirport, rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '2030-01-15T14:30:00' })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: {} })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '0001-01-01T00:00:00Z', rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '9999-12-31T23:59:59-12:00', rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ rate: { choice: 'keep' } })] }),
@@ -760,6 +763,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   assert.equal((await create({ email: null }, 422)).error.field, 'email');
   assert.equal((await create({ excursion: { ...excursion, supplier_id: unassignedSupplier } }, 422)).error.field, 'excursion.supplier_id');
   await create({ routes: [] }, 422);
+  await create({ excursion: { ...excursion, pickup: { time: null, location: {} } } }, 422);
   await create({ excursion: { ...excursion, rate: { choice: 'keep' } } }, 422);
   await resActor(base, 'POST', cmd({ ...payload, type: undefined }), 422);
   const manualPickupIds = [];

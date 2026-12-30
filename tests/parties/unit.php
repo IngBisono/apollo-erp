@@ -7,6 +7,10 @@ use Apollo\Parties\Domain\Partner;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Domain\PartyProfile;
+use Apollo\Parties\Interfaces\PartyController;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
@@ -47,4 +51,28 @@ $same = new PartyCommand(PartyKind::Agency, null, 'target', 'operation', 0, true
 $different = new PartyCommand(PartyKind::Agency, null, 'target', 'operation', 0, true, 'optional', [], null, $details, null);
 check($first->fingerprint() === $same->fingerprint() && $first->fingerprint() !== $different->fingerprint(),
     'The fingerprint is based on normalized command intent.');
+
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+$partyController = $app->make(PartyController::class);
+$readBody = new ReflectionMethod($partyController, 'body');
+$partyRequest = static fn (string $path, array $payload): Request => Request::create(
+    $path, 'POST', [], [], [],
+    ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+    json_encode($payload, JSON_THROW_ON_ERROR),
+);
+$agencyId = '00000000-0000-4000-8000-000000000011';
+foreach ([
+    ['/api/apollo/v1/parties/agencies', PartyKind::Agency, ['operation_id' => $agencyId, 'expected_revision' => 0, 'active' => true, 'reference_policy' => 'optional', 'partner' => ['name' => new stdClass]]],
+    ['/api/apollo/v1/parties/agencies', PartyKind::Agency, ['operation_id' => $agencyId, 'expected_revision' => 0, 'active' => true, 'reference_policy' => 'optional', 'partner' => ['name' => 'Agency', 'email' => new stdClass]]],
+    ['/api/apollo/v1/parties/suppliers', PartyKind::Supplier, ['operation_id' => $agencyId, 'expected_revision' => 0, 'active' => true, 'services' => [new stdClass], 'partner' => ['name' => 'Supplier']]],
+] as [$path, $kind, $badPayload]) {
+    fails(fn () => $readBody->invoke($partyController, $partyRequest($path, $badPayload), $kind, true), ValidationException::class);
+}
+$parsedAgency = $readBody->invoke($partyController, $partyRequest('/api/apollo/v1/parties/agencies', [
+    'operation_id'     => $agencyId, 'expected_revision' => 0, 'active' => true, 'reference_policy' => 'optional',
+    'partner'          => ['name' => 'Synthetic Agency'],
+]), PartyKind::Agency, true);
+check(($parsedAgency['partner']['name'] ?? null) === 'Synthetic Agency', 'Valid partner object remains accepted');
+
 echo "Apollo parties domain and command intent verified\n";

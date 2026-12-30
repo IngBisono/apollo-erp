@@ -86,7 +86,9 @@ export async function checkCatalogHttp(client, users, fixture) {
     { ...airport, type: 'seaport', iata_code: null, zone_assignment: hotel.zone_assignment },
     { ...airport, type: 'point_of_interest' },
     { ...hotel, active: 1 }, { ...hotel, expected_revision: '0' },
-    { ...hotel, aliases: { 0: 'Not a list' } }, { ...hotel, zone_assignment: { ...hotel.zone_assignment, extra: true } },
+    { ...hotel, aliases: { 0: 'Not a list' } }, { ...hotel, aliases: [{}] }, { ...hotel, name: {} },
+    { ...hotel, zone_assignment: { ...hotel.zone_assignment, extra: true } },
+    { ...hotel, zone_assignment: { ...hotel.zone_assignment, zone_id: {} } },
     { ...hotel, zone_assignment: { ...hotel.zone_assignment, starts_on: '2024-02-30' } },
   ]) {
     await send(places, 'POST', { ...invalid, operation_id: randomUUID() }, 422);
