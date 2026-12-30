@@ -502,7 +502,7 @@ $decide($second, $annul($charge([$runtimeRide])['id'])['id'], true);
 $runtimeBilled = $charge([$runtimeRide]);
 $decide($second, $charge([$runtimeOdd], ['amounts' => ['41.00'], 'reason' => 'Motivo'])['approval_id'], true);
 check($runtimeBilled['status'] === 'registered' && $payables->pending($november, [], 1)['data'] !== [] && is_array($payables->exceptions($november, null, 1)['data']), 'The runtime role registers, approves and voids supplier invoices');
-$runtimePayment = $pay([$runtimeBilled['id'] => '9.99']);
+$runtimePayment = $payCarrier([$runtimeBilled['id'] => '9.99']);
 $confirmPayment($runtimePayment);
 $decide($reviewer, $reversePayment($runtimePayment)['id'], true);
 $payablesQuery = $app->make(Payables::class);
