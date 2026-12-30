@@ -238,6 +238,8 @@ $payablesSummary = $app->make(Payables::class);
 $balRow = static fn (string $invoiceId): ?array => ($rows = $payablesSummary->invoices(['invoice_id' => $invoiceId], 1)['data']) === [] ? null : $rows[0];
 $bOne = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '10.05'])], ['number' => null, 'reason' => 'Sin documento']);
 $decide($second, $bOne['approval_id'], true);
+$nextRate = $rates->propose($uuid(), BusinessDate::on('2031-11-21'), new ExchangeRate('59'));
+$rates->approve($uuid(), $nextRate['id'], 1);
 $bTwo = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-b', 'currency' => 'USD', 'amount' => '20.10'])], ['date' => '2031-11-21']);
 $bPendingInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '30.00'])], ['amounts' => ['31.00'], 'reason' => 'Pendiente']);
 $bRejInv = $charge([$serve(['supplier' => $guide, 'branch' => 'branch-a', 'currency' => 'USD', 'amount' => '40.00'])], ['amounts' => ['41.00'], 'reason' => 'Rechazada']);

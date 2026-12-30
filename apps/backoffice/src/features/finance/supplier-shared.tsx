@@ -40,6 +40,7 @@ export function SupplierFrame({
   section,
   membership,
   children,
+  subtitle,
   ...frame
 }: Pick<SupplierProps, "membership" | "headingRef"> & {
   section: Section;
@@ -48,7 +49,12 @@ export function SupplierFrame({
   subtitle?: string;
 }) {
   return (
-    <FinancePageFrame {...frame} current="suppliers" membership={membership}>
+    <FinancePageFrame
+      {...frame}
+      subtitle={subtitle ?? (section === "supplierPayments" ? copy.payments.subtitle : undefined)}
+      current="suppliers"
+      membership={membership}
+    >
       <nav className="catalog-subnav" aria-label={copy.sectionsLabel}>
         {(Object.keys(links) as Section[]).map((key) => (
           <Link

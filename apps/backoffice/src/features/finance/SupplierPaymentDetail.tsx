@@ -268,15 +268,17 @@ export function SupplierPaymentDetail({
             {obstaclesQuery.notice}
           </div>
         )}
-        {decision.controls(
-          {
-            ...payment.approval,
-            id: payment.approval_id,
-            revision: payment.approval.approval_revision,
-            what: approvalWhat,
-          },
-          { blocked: hasObstacles },
-        )}
+        <div className="catalog-form-actions">
+          {decision.controls(
+            {
+              ...payment.approval,
+              id: payment.approval_id,
+              revision: payment.approval.approval_revision,
+              what: approvalWhat,
+            },
+            { blocked: hasObstacles },
+          )}
+        </div>
       </section>
 
       {(payment.reversal || canAskReversal) && (
@@ -305,12 +307,14 @@ export function SupplierPaymentDetail({
                 kind="payment_reversal"
                 currency={payment.currency}
               />
-              {decision.controls({
-                ...payment.reversal,
-                id: payment.reversal.approval_id,
-                revision: payment.reversal.approval_revision,
-                what: `${copy.reversal.title} · ${approvalWhat}`,
-              })}
+              <div className="catalog-form-actions">
+                {decision.controls({
+                  ...payment.reversal,
+                  id: payment.reversal.approval_id,
+                  revision: payment.reversal.approval_revision,
+                  what: `${copy.reversal.title} · ${approvalWhat}`,
+                })}
+              </div>
             </>
           )}
           {canAskReversal && (
