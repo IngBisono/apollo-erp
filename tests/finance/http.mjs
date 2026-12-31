@@ -368,6 +368,28 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   await branch(receipts, 'POST', cmd(money), 403);
   await branch(`${receipt}/reversal`, 'POST', cmd({ reason: 'Motivo' }, 1), 404);
 
+  // Its PDF: USD agency, DOP direct sale, branch scope, audit and reversal.
+  const receiptPdf = `${receipt}/pdf`;
+  const receiptDownload = { operation_id: randomUUID() };
+  const printedReceipt = await finance(receiptPdf, 'POST', receiptDownload);
+  assert.equal(printedReceipt.disposition, `attachment; filename="recibo-${paid.number.replaceAll('/', '-')}.pdf"`);
+  const receiptText = pdfText(printedReceipt.pdf);
+  for (const part of [paid.number, 'Recibo de cobro', 'Agencia Facturas', 'Transferencia', 'TRX-77', 'branch-b', 'Synthetic session user', '100.00 USD', '6,150.00', 'Documento interno']) {
+    assert.ok(receiptText.includes(part), `The receipt PDF must print ${part}`);
+  }
+  assert.doesNotMatch(receiptText, /REVERSADO|NOTA-INTERNA|555-0177|SUV Facturas|supplier|cost/i);
+  assert.ok((await finance(receiptPdf, 'POST', receiptDownload)).pdf.equals(printedReceipt.pdf));
+  assert.ok((await administrator(receiptPdf, 'POST', { operation_id: randomUUID() })).pdf.equals(printedReceipt.pdf));
+  await administrator(receiptPdf, 'POST', receiptDownload, 409);
+  await finance(`${receipts}/${missing}/pdf`, 'POST', { operation_id: randomUUID() }, 404);
+  await branch(receiptPdf, 'POST', { operation_id: randomUUID() }, 404);
+  for (const body of [{}, { operation_id: '1' }, { ...receiptDownload, reason: 'Otro' }]) await finance(receiptPdf, 'POST', body, 422);
+  const directPaid = (await finance(receipts, 'POST', cmd({ agency_id: undefined, reservation_id: direct.id, branch_id: 'branch-b', method: 'cash', currency: 'DOP', amount: '250.00', receipt_date: today }))).data;
+  const directPdf = pdfText((await finance(`${receipts}/${directPaid.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf);
+  for (const part of [directPaid.number, direct.holder_name, direct.code, 'Efectivo', 'Sin referencia', 'RD$ 250.00']) assert.ok(directPdf.includes(part), `Direct receipt PDF must print ${part}`);
+  assert.doesNotMatch(directPdf, /Tasa|Equivalente|REVERSADO/);
+  assert.match((await branch(`${receipts}/${ownPaid.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf.toString('latin1'), /^%PDF-/);
+
   // Taking it back needs another person and compensates it.
   for (const reason of ['', undefined]) await finance(`${receipt}/reversal`, 'POST', cmd({ reason }, 1), 422);
   await finance(`${receipt}/reversal`, 'POST', cmd({ reason: 'Motivo' }, 2), 409);
@@ -380,12 +402,17 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   const gone = (await finance(receipt)).data;
   assert.deepEqual([gone.status, gone.revision, gone.reversal.status, gone.reversal.reversal_date, gone.reversal.reason], ['reversed', 2, 'issued', today, 'Se registró dos veces']);
   assert.deepEqual((await finance(`${entries}/${gone.reversal.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['customer_advances', '6150.00', '0.00'], ['bank_usd', '0.00', '6150.00']]);
-  for (const url of [receipts, `${receipt}/reversal`]) await guest.request(url, 'POST', {}, 419);
+  const reversedReceiptPdf = await finance(receiptPdf, 'POST', { operation_id: randomUUID() });
+  const reversedReceiptText = pdfText(reversedReceiptPdf.pdf);
+  assert.ok(reversedReceiptText.includes('REVERSADO el ') && !reversedReceiptText.includes('Se registró dos veces') && !reversedReceiptPdf.pdf.equals(printedReceipt.pdf));
+  assert.ok((await finance(receiptPdf, 'POST', receiptDownload)).pdf.equals(printedReceipt.pdf));
+  for (const url of [receipts, `${receipt}/reversal`, receiptPdf]) await guest.request(url, 'POST', {}, 419);
   for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await guest.request(url, 'GET', undefined, 401);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await requests[role](url, 'GET', undefined, 403);
     await requests[role](receipts, 'POST', paying, 403);
     await requests[role](`${receipt}/reversal`, 'POST', taking, 403);
+    await requests[role](receiptPdf, 'POST', { operation_id: randomUUID() }, 403);
   }
 
   // Paying an invoice with what was received, and what is left to collect.

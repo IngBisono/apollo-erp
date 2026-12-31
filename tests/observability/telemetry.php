@@ -85,7 +85,7 @@ foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/priva
     'GET periods', 'POST periods', 'GET periods/private/history', 'POST periods/private/closure', 'POST periods/private/reopening',
     'GET approvals', 'POST approvals/private/decision', 'GET billable-services', 'GET invoices', 'POST invoices', 'POST invoices/preview',
     'GET invoices/exceptions', 'GET invoices/private', 'POST invoices/private/pdf', 'GET credit-notes', 'POST credit-notes', 'GET credit-notes/private', 'POST credit-notes/private/pdf',
-    'GET receipt-branches', 'GET direct-sales', 'GET receipts', 'POST receipts', 'GET receipts/private', 'POST receipts/private/reversal',
+    'GET receipt-branches', 'GET direct-sales', 'GET receipts', 'POST receipts', 'GET receipts/private', 'POST receipts/private/pdf', 'POST receipts/private/reversal',
     'POST receipts/private/applications', 'GET receipt-applications', 'POST receipt-applications/private/release', 'GET invoice-balances', 'GET customer-statement', 'GET receivables-aging',
     'GET deposits', 'POST deposits', 'GET deposits/private', 'POST deposits/private/reversal', 'GET cash-closings', 'POST cash-closings', 'GET cash-closings/private',
     'POST cash-closings/private/difference', 'POST cash-closings/private/reopening', 'GET treasury-boxes', 'GET treasury-movements',

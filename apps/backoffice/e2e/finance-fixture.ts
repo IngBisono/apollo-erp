@@ -1366,6 +1366,11 @@ export function createFinanceBackend({
       if (!id) return register(body);
       const receipt = state.receipts.find((item) => item.id === id);
       if (!receipt) return failure(404, "not_found");
+      if (action === "pdf") {
+        return [null, receipt.branch_id].includes(ownBranch)
+          ? reply("%PDF-1.7\n")
+          : failure(404, "not_found");
+      }
       return action === "applications" ? applyTo(receipt, body) : askReversal(receipt, body);
     }
     if (resource === "receipt-applications") {

@@ -50,7 +50,7 @@ interface BillableServices
     /**
      * Who a reservation belongs to: its agency or, in a direct sale, its holder.
      *
-     * @return ?array{agency_id: ?string, holder_name: string}
+     * @return ?array{agency_id: ?string, reservation_code: string, holder_name: string}
      */
     public function customer(string $operator, ?string $branchId, string $reservationId): ?array;
 

@@ -355,5 +355,36 @@ describe("the detail and its reversal", () => {
     openFinance(DETAIL, backend, { userId: MANAGER_ID });
     expect(await screen.findByText(copy.reversedHelp)).toBeTruthy();
     expect(textOf(await region(copy.reversal.title))).toContain("BCU/2026/0099");
+    expect(screen.getByRole("button", { name: copy.download })).toBeTruthy();
+  });
+
+  it("downloads the receipt PDF and retries a lost answer with the same operation id", async () => {
+    const saved: string[] = [];
+    Object.assign(URL, { createObjectURL: () => "blob:receipt", revokeObjectURL: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    try {
+      const backend = createFinanceBackend();
+      backend.beforeNextWrite(() => "lose-reply");
+      openFinance(DETAIL, backend, { membership: viewer });
+      const downloadButton = await screen.findByRole("button", { name: copy.download });
+      await userEvent.click(downloadButton);
+      expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+      expect(saved).toEqual([]);
+      await userEvent.click(downloadButton);
+      await waitFor(() => expect(saved).toEqual(["recibo-BCU-2026-0001.pdf"]));
+      expect(screen.queryByRole("alert")).toBeNull();
+      await userEvent.click(downloadButton);
+      await waitFor(() => expect(saved).toHaveLength(2));
+      const [first, second, third] = backend.writes.map((write) => write.body.operation_id);
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+      expect(backend.writes[0].path).toBe(`receipts/${dollarReceipt.id}/pdf`);
+    } finally {
+      click.mockRestore();
+    }
   });
 });

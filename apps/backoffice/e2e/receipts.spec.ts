@@ -128,6 +128,36 @@ test("receipts: another person approves the reversal", async ({ page }) => {
   await expect(page.getByText(/^Se aprobó: Reversar el cobro/)).toBeVisible();
   await page.goto(`${LIST}/${dollarReceipt.id}`);
   await expect(page.getByText(/^Este cobro se reversó/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Descargar recibo" })).toBeVisible();
   await inspect(page, "cobro-reversado", false, WIDTHS);
   expect(errors).toEqual([]);
+});
+
+test("receipt download: file, loading, error and reversed", async ({ page }) => {
+  const backend = createFinanceBackend();
+  const errors = await start(page, backend, `${LIST}/${dollarReceipt.id}`, finance);
+  const button = page.getByRole("button", { name: "Descargar recibo" });
+  await expect(button).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await button.press("Enter");
+  expect((await saved).suggestedFilename()).toBe("recibo-BCU-2026-0001.pdf");
+  await inspect(page, "cobro-pdf", false, WIDTHS);
+  expect(errors).toEqual([]);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/finance/receipts/*/pdf", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  backend.beforeNextWrite(() => "lose-reply");
+  await button.click();
+  await expect(page.getByRole("button", { name: "Preparando recibo…" })).toBeDisabled();
+  await inspect(page, "cobro-pdf-preparando", false, WIDTHS);
+  release();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await inspect(page, "cobro-pdf-error", false, WIDTHS);
+  await expect(button).toBeEnabled();
 });

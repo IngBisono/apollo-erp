@@ -8,14 +8,18 @@ import { ApiRequestError } from "../../lib/server-errors";
 
 const copy = es.finance.invoices;
 
-/** Saves the PDF of an invoice or a credit note. The server records every download. */
+/** Saves the PDF of an invoice, a credit note or a receipt. The server records every download. */
 export function DocumentDownload({
   kind,
   number,
+  label = copy.download,
+  pendingLabel = copy.downloading,
   request,
 }: {
-  kind: "factura" | "nota-de-credito";
+  kind: "factura" | "nota-de-credito" | "recibo";
   number: string;
+  label?: string;
+  pendingLabel?: string;
   request: (body: { operation_id: string }) => Promise<Blob>;
 }) {
   // Kept after a failure so that retrying is not recorded as another download.
@@ -36,11 +40,11 @@ export function DocumentDownload({
     <>
       <Button
         pending={download.isPending}
-        pendingLabel={copy.downloading}
+        pendingLabel={pendingLabel}
         onClick={() => download.mutate()}
       >
         <Download aria-hidden="true" />
-        {copy.download}
+        {label}
       </Button>
       {download.isError && (
         <p className="field-error" role="alert">

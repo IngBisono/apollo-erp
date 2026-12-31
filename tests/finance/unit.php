@@ -18,6 +18,7 @@ use Apollo\Finance\Domain\Fortnight;
 use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\ReceiptDocument;
 use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\ServicePeriod;
 use Apollo\Finance\Domain\SupplierInvoiceDraft;
@@ -294,6 +295,43 @@ check(count($pages) === 1 && preg_match('/SECRETO|Quincena|ANULADA/', $text) ===
 $local = $plain(implode(pdfPages($renderer->render(InvoiceDocument::ofNote($note(['currency' => 'DOP', 'rate' => null]), $company), null))));
 check(str_contains($local, $plain('Total RD$ 1,234.50')) && ! preg_match('/Tasa|Equivalente/', $local), 'A note in pesos has no rate');
 check(InvoiceDocument::filename('nota-de-credito', 'NCR/2026/00001') === 'nota-de-credito-NCR-2026-00001.pdf', 'File name of the note');
+
+// Receipt PDF: USD agency, DOP direct sale with accents and long name, and reversed without reason.
+$receiptSample = static fn (array $changes = []): array => [
+    'id'                    => 'SECRETO-ID', 'number' => 'BCU/2026/00007', 'status' => 'registered', 'revision' => 1, 'entry_id' => 'SECRETO-ENTRY', 'branch_id' => 'branch-a',
+    'customer'              => ['type' => 'agency', 'agency_id' => 'SECRETO-AGENCY', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
+    'method'                => 'transfer', 'currency' => 'USD', 'rate' => '60.50000000', 'amount' => '1234.50', 'unapplied_amount' => '0.00',
+    'receipt_date'          => '2026-02-28', 'reference' => 'TRX-2026-001', 'registered_by_user_id' => 1, 'registered_by_name' => 'Íñigo Registrador', 'reversal' => null, ...$changes,
+];
+$receiptDoc = ReceiptDocument::of($receiptSample(), $company);
+check(array_keys($receiptDoc) === ['title', 'company', 'number', 'date', 'customer_type', 'customer_name', 'reservation_code', 'branch_id', 'method', 'reference', 'currency', 'amount', 'rate', 'total_pesos', 'registered_by_name', 'reversal_date', 'notice']
+    && $receiptDoc['total_pesos'] === '74687.25' && $receiptDoc['reversal_date'] === null, 'Exact fields of the receipt document');
+$receiptUsdPages = pdfPages($renderer->renderReceipt($receiptDoc, null));
+$receiptUsdText = $plain(implode($receiptUsdPages));
+check(count($receiptUsdPages) === 1, 'A USD receipt is one page');
+foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-0100', 'Recibo de cobro', 'BCU/2026/00007', 'Fecha: 28 feb 2026', 'Moneda: USD', 'Agencia & Cía',
+    'Transferencia', 'TRX-2026-001', 'branch-a', 'Íñigo Registrador', '1,234.50 USD', 'RD$ 60.50 por USD', 'Equivalente en pesos RD$ 74,687.25', InvoiceDraft::NOTICE] as $expected) {
+    check(str_contains($receiptUsdText, $plain($expected)), 'The USD receipt prints: '.$expected);
+}
+check(preg_match('/SECRETO|REVERSADO|factura-que-salde/ui', $receiptUsdText) === 0, 'No secrets or reversal on a registered receipt');
+
+$longHolder = 'Ángel María Ñúñez de la Concepción y Altagracia '.str_repeat('TildeÁÉÍÓÚÑ', 6);
+$directReceipt = $receiptSample([
+    'number'    => 'CJD/2026/00009', 'method' => 'cash', 'currency' => 'DOP', 'rate' => null, 'amount' => '9999999999.99', 'reference' => null,
+    'customer'  => ['type' => 'holder', 'agency_id' => null, 'reservation_id' => 'SECRETO-RES', 'name' => $longHolder],
+]);
+$receiptDopPages = pdfPages($renderer->renderReceipt(ReceiptDocument::of($directReceipt, $company, 'R-000103'), null));
+$receiptDopText = $plain(implode($receiptDopPages));
+foreach (['Recibo de cobro', 'CJD/2026/00009', $longHolder, 'R-000103', 'Efectivo', 'Sin referencia', 'RD$ 9,999,999,999.99', InvoiceDraft::NOTICE] as $expected) {
+    check(str_contains($receiptDopText, $plain($expected)), 'The DOP direct-sale receipt prints: '.$expected);
+}
+check(! preg_match('/SECRETO|Tasa|Equivalente|REVERSADO/', $receiptDopText), 'A DOP receipt has no rate and no reversal');
+
+$reversedReceipt = $receiptSample(['status' => 'reversed', 'revision' => 2, 'reversal' => ['status' => 'issued', 'reversal_date' => '2026-03-02', 'reason' => 'SECRETO-MOTIVO-REVERSO']]);
+$reversedPages = pdfPages($renderer->renderReceipt(ReceiptDocument::of($reversedReceipt, $company), null));
+$reversedText = $plain(implode($reversedPages));
+check(str_contains($reversedText, $plain('REVERSADO el 2 mar 2026')) && substr_count($reversedPages[0], 'REVERSADO') === 2 && ! str_contains($reversedText, 'SECRETO'), 'Reversed receipt prints date without reason');
+check(InvoiceDocument::filename('recibo', 'BCU/2026/00007') === 'recibo-BCU-2026-00007.pdf', 'File name of the receipt');
 
 // Supplier invoices: what is charged next to what was agreed.
 $supplied = static fn (string $id, array $change = [], array $cost = []): array => [...['service_id' => $id, 'type' => 'transfer', 'reservation_id' => null, 'route_id' => null, 'branch_id' => 'branch-a', 'supplier_id' => $id, 'service_date' => '2031-01-05',

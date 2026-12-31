@@ -3541,6 +3541,7 @@ export const es = {
       write: "No se pudo guardar el cambio.",
       downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
       downloadCreditNote: "No se pudo preparar el PDF de la nota de crédito. Inténtalo de nuevo.",
+      downloadReceipt: "No se pudo preparar el PDF del recibo. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
@@ -4176,6 +4177,8 @@ export const es = {
       detailFallback: "Detalle del cobro",
       detailTitle: (number: string) => `Cobro ${number}`,
       back: "Volver a los cobros",
+      download: "Descargar recibo",
+      downloading: "Preparando recibo…",
       missingTitle: "No encontramos este cobro",
       missingDescription: "No existe o pertenece a otra sucursal.",
       summary: "Resumen del cobro",
@@ -4368,6 +4371,8 @@ export const es = {
           payment: "Aplicaciones de este pago",
           invoice: "Pagos aplicados",
         },
+        releaseSubject: (amount: string, payment: string, invoice: string, supplier: string) =>
+          `Retirar ${amount} del pago ${payment} · ${invoice} · ${supplier}`,
         caption: {
           payment:
             "Aplicaciones del reparto original y posteriores, de la más reciente a la más antigua",

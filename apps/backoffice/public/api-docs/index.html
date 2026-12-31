@@ -2574,6 +2574,7 @@ pre {
 <li><a href="#listFinanceReceipts"><span class="api-method">GET</span> /api/apollo/v1/finance/receipts</a></li>
 <li><a href="#registerFinanceReceipt"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts</a></li>
 <li><a href="#getFinanceReceipt"><span class="api-method">GET</span> /api/apollo/v1/finance/receipts/{id}</a></li>
+<li><a href="#downloadFinanceReceipt"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts/{id}/pdf</a></li>
 <li><a href="#requestFinanceReceiptReversal"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts/{id}/reversal</a></li>
 <li><a href="#applyFinanceReceipt"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts/{id}/applications</a></li>
 <li><a href="#listFinanceReceiptApplications"><span class="api-method">GET</span> /api/apollo/v1/finance/receipt-applications</a></li>
@@ -3867,6 +3868,63 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceReceiptDetailResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="downloadFinanceReceipt">
+<h2 id="downloadFinanceReceipt" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/receipts/{id}/pdf</h2>
+<p><code>downloadFinanceReceipt</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. A member of one branch only downloads receipts of its own branch; another branch&#39;s or operator&#39;s id returns the same 404 as a missing one. The first download fixes the company details and the logo; every later download returns the same bytes until the receipt is reversed, when the next download fixes a second version marked as reversed without printing the internal reason. Never lists applied invoices. Each request is recorded with its actor and instant; an identical retry is recorded once and returns the version it took. The file name only carries the receipt entry number.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceInvoiceDownload">FinanceInvoiceDownload</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceDownload&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Receipt document&quot;,
+  &quot;headers&quot;: {
+    &quot;Content-Disposition&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    }
+  },
+  &quot;content&quot;: {
+    &quot;application/pdf&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;binary&quot;
       }
     }
   }
