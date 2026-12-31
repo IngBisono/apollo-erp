@@ -1,8 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, BookOpenText, Scale } from "lucide-react";
+import { ArrowLeft, BookOpenText, Landmark, Scale, TrendingUp } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
-import type { FinanceApi, FinanceEntry, FinanceTrialBalanceRow } from "../../api/finance-api";
+import type {
+  FinanceApi,
+  FinanceEntry,
+  FinanceReportAccount,
+  FinanceReportSection,
+  FinanceTrialBalanceRow,
+} from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
@@ -12,7 +18,9 @@ import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import {
+  type BalanceSheetUrlSearch,
   type FinanceUrlSearch,
+  type IncomeStatementUrlSearch,
   periodDays,
   type TrialBalanceUrlSearch,
 } from "../../lib/url-filters";
@@ -25,10 +33,12 @@ import {
   formatMoney,
   sumAmounts,
 } from "./finance-helpers";
-import { FinanceDateRange, FinancePageFrame } from "./finance-shared";
+import { FinanceDateFilter, FinanceDateRange, FinancePageFrame } from "./finance-shared";
 
 const copy = es.finance.entries;
 const tbCopy = copy.trialBalance;
+const isCopy = copy.incomeStatement;
+const bsCopy = copy.balanceSheet;
 
 type Search = FinanceUrlSearch<"entries">;
 type ViewProps = {
@@ -38,8 +48,47 @@ type ViewProps = {
 };
 
 const pesos = (amount: string) => formatAmount(amount, "DOP");
-const accountLabel = (account: FinanceEntry["lines"][number]["account"]) =>
+const accountLabel = (account: { code: string | null; name: string }) =>
   account.code ? `${account.code} · ${account.name}` : account.name;
+
+type ReportKind = "trialBalance" | "incomeStatement" | "balanceSheet";
+
+function ReportsToolbar({ current }: { current: ReportKind }) {
+  return (
+    <div className="actions">
+      <Link to="/app/finanzas/asientos" className="button-link">
+        <ArrowLeft aria-hidden="true" />
+        {tbCopy.back}
+      </Link>
+      <nav className="catalog-subnav" aria-label={copy.reports.navLabel}>
+        <Link
+          to="/app/finanzas/asientos/balance"
+          aria-current={current === "trialBalance" ? "page" : undefined}
+          className="catalog-subnav-link"
+        >
+          <Scale aria-hidden="true" />
+          <span>{tbCopy.open}</span>
+        </Link>
+        <Link
+          to="/app/finanzas/asientos/resultados"
+          aria-current={current === "incomeStatement" ? "page" : undefined}
+          className="catalog-subnav-link"
+        >
+          <TrendingUp aria-hidden="true" />
+          <span>{isCopy.open}</span>
+        </Link>
+        <Link
+          to="/app/finanzas/asientos/balance-general"
+          aria-current={current === "balanceSheet" ? "page" : undefined}
+          className="catalog-subnav-link"
+        >
+          <Landmark aria-hidden="true" />
+          <span>{bsCopy.open}</span>
+        </Link>
+      </nav>
+    </div>
+  );
+}
 
 function EntriesFrame({
   membership,
@@ -137,6 +186,14 @@ export function EntriesView({
         <Link to="/app/finanzas/asientos/balance" className="button-link">
           <Scale aria-hidden="true" />
           {tbCopy.open}
+        </Link>
+        <Link to="/app/finanzas/asientos/resultados" className="button-link">
+          <TrendingUp aria-hidden="true" />
+          {isCopy.open}
+        </Link>
+        <Link to="/app/finanzas/asientos/balance-general" className="button-link">
+          <Landmark aria-hidden="true" />
+          {bsCopy.open}
         </Link>
         <DocumentDownload
           filename={`asientos-${search.from || "inicio"}-${search.to || "fin"}${search.journal ? `-${search.journal}` : ""}.csv`}
@@ -276,12 +333,7 @@ export function TrialBalanceView({
       title={tbCopy.title}
       subtitle={tbCopy.subtitle}
     >
-      <div className="actions">
-        <Link to="/app/finanzas/asientos" className="button-link">
-          <ArrowLeft aria-hidden="true" />
-          {tbCopy.back}
-        </Link>
-      </div>
+      <ReportsToolbar current="trialBalance" />
 
       <form
         className="filter-bar"
@@ -348,6 +400,391 @@ export function TrialBalanceView({
       )}
 
       <p className="help">{tbCopy.signHelp}</p>
+    </EntriesFrame>
+  );
+}
+
+type StatementRow = FinanceReportAccount & { calculated?: boolean };
+
+function StatementSectionTable({
+  title,
+  icon,
+  caption,
+  itemHeader,
+  amountHeader,
+  subtotalLabel,
+  emptyTitle,
+  section,
+  calculatedTag,
+  extraRows = [],
+  subtotal,
+}: {
+  title: string;
+  icon?: ReactNode;
+  caption: string;
+  itemHeader: string;
+  amountHeader: string;
+  subtotalLabel: string;
+  emptyTitle: string;
+  section: Pick<FinanceReportSection, "accounts">;
+  calculatedTag?: string;
+  extraRows?: readonly StatementRow[];
+  subtotal: string;
+}) {
+  const rows: readonly StatementRow[] = [...section.accounts, ...extraRows];
+  const columns: readonly DataTableColumn<StatementRow>[] = [
+    {
+      key: "item",
+      header: itemHeader,
+      isRowHeader: true,
+      render: (row) =>
+        row.calculated ? (
+          <span>
+            {row.name}{" "}
+            {calculatedTag && <span className="badge badge-active">{calculatedTag}</span>}
+          </span>
+        ) : (
+          accountLabel(row)
+        ),
+    },
+    {
+      key: "amount",
+      header: amountHeader,
+      align: "right",
+      className: "tabular-amount",
+      render: (row) => pesos(row.amount),
+    },
+  ];
+
+  return (
+    <DataTable
+      title={title}
+      icon={icon}
+      toolbarActions={<strong className="tabular-amount">{pesos(subtotal)}</strong>}
+      caption={caption}
+      columns={columns}
+      rows={rows}
+      getRowKey={(row) =>
+        `${row.calculated ? "calc" : (row.role ?? "")}-${row.code ?? ""}-${row.name}`
+      }
+      status="ready"
+      emptyTitle={emptyTitle}
+      footer={
+        rows.length > 0 ? (
+          <tr>
+            <th scope="row" data-label={itemHeader}>
+              {subtotalLabel}
+            </th>
+            <td className="tabular-amount align-right" data-label={amountHeader}>
+              <strong>{pesos(subtotal)}</strong>
+            </td>
+          </tr>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function StatementSummaryRow({ label, amount }: { label: string; amount: string }) {
+  return (
+    <section className="list-panel" aria-label={label}>
+      <div className="list-toolbar">
+        <span>{label}</span>
+        <strong className="tabular-amount">{pesos(amount)}</strong>
+      </div>
+    </section>
+  );
+}
+
+export function IncomeStatementView({
+  financeApi,
+  membership,
+  headingRef,
+  search,
+  onSearchChange,
+}: ViewProps & {
+  search: IncomeStatementUrlSearch;
+  onSearchChange: (next: IncomeStatementUrlSearch) => void;
+}) {
+  const validRange = Boolean(search.from && search.to && search.from <= search.to);
+  const query = useQuery({
+    queryKey: scopedQueryKey(membership, "finance", "income-statement", search.from, search.to),
+    queryFn: ({ signal }) =>
+      financeApi.getIncomeStatement(membership, { from: search.from, to: search.to }, signal),
+    enabled: validRange,
+  });
+  const data = query.data;
+  const hasAnyRows =
+    data !== undefined &&
+    (data.income.accounts.length > 0 ||
+      data.direct_cost.accounts.length > 0 ||
+      data.other_expenses.accounts.length > 0 ||
+      data.other_income.accounts.length > 0 ||
+      data.unclassified.accounts.length > 0);
+
+  return (
+    <EntriesFrame
+      membership={membership}
+      headingRef={headingRef}
+      title={isCopy.title}
+      subtitle={isCopy.subtitle}
+    >
+      <ReportsToolbar current="incomeStatement" />
+
+      <form
+        className="filter-bar"
+        aria-label={es.patterns.filters.ariaLabel}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="filter-bar-fields">
+          <FinanceDateRange
+            from={search.from}
+            to={search.to}
+            onChange={(range) => onSearchChange({ ...search, ...range })}
+          />
+        </div>
+      </form>
+
+      {!validRange ? (
+        <StatePanel kind="error" title={isCopy.invalidRange} />
+      ) : query.isPending ? (
+        <section className="list-panel" aria-label={isCopy.tableTitle}>
+          <StatePanel kind="loading" title={isCopy.loading} />
+        </section>
+      ) : query.isError ? (
+        <section className="list-panel" aria-label={isCopy.tableTitle}>
+          <StatePanel
+            kind="error"
+            title={es.patterns.table.defaultError}
+            description={query.error?.message}
+            onRetry={() => void query.refetch()}
+          />
+        </section>
+      ) : !hasAnyRows ? (
+        <section className="list-panel" aria-label={isCopy.tableTitle}>
+          <StatePanel
+            kind="empty"
+            title={isCopy.emptyTitle}
+            description={isCopy.emptyDescription}
+          />
+        </section>
+      ) : (
+        <>
+          <StatementSectionTable
+            title={isCopy.sections.income}
+            icon={<TrendingUp aria-hidden="true" />}
+            caption={`${isCopy.tableCaption} · ${isCopy.sections.income}`}
+            itemHeader={isCopy.columns.item}
+            amountHeader={isCopy.columns.amount}
+            subtotalLabel={isCopy.subtotal(isCopy.sections.income)}
+            emptyTitle={isCopy.emptySection}
+            section={data.income}
+            subtotal={data.income.subtotal}
+          />
+          <StatementSectionTable
+            title={isCopy.sections.directCost}
+            caption={`${isCopy.tableCaption} · ${isCopy.sections.directCost}`}
+            itemHeader={isCopy.columns.item}
+            amountHeader={isCopy.columns.amount}
+            subtotalLabel={isCopy.subtotal(isCopy.sections.directCost)}
+            emptyTitle={isCopy.emptySection}
+            section={data.direct_cost}
+            subtotal={data.direct_cost.subtotal}
+          />
+          <StatementSummaryRow label={isCopy.sections.grossProfit} amount={data.gross_profit} />
+          <StatementSectionTable
+            title={isCopy.sections.otherExpenses}
+            caption={`${isCopy.tableCaption} · ${isCopy.sections.otherExpenses}`}
+            itemHeader={isCopy.columns.item}
+            amountHeader={isCopy.columns.amount}
+            subtotalLabel={isCopy.subtotal(isCopy.sections.otherExpenses)}
+            emptyTitle={isCopy.emptySection}
+            section={data.other_expenses}
+            subtotal={data.other_expenses.subtotal}
+          />
+          <StatementSectionTable
+            title={isCopy.sections.otherIncome}
+            caption={`${isCopy.tableCaption} · ${isCopy.sections.otherIncome}`}
+            itemHeader={isCopy.columns.item}
+            amountHeader={isCopy.columns.amount}
+            subtotalLabel={isCopy.subtotal(isCopy.sections.otherIncome)}
+            emptyTitle={isCopy.emptySection}
+            section={data.other_income}
+            subtotal={data.other_income.subtotal}
+          />
+          <StatementSummaryRow label={isCopy.sections.netIncome} amount={data.net_income} />
+          {data.unclassified.accounts.length > 0 && (
+            <>
+              <p className="error" role="alert">
+                {isCopy.unclassifiedNotice}
+              </p>
+              <StatementSectionTable
+                title={isCopy.sections.unclassified}
+                caption={`${isCopy.tableCaption} · ${isCopy.sections.unclassified}`}
+                itemHeader={isCopy.columns.item}
+                amountHeader={isCopy.columns.amount}
+                subtotalLabel={isCopy.subtotal(isCopy.sections.unclassified)}
+                emptyTitle={isCopy.emptySection}
+                section={data.unclassified}
+                subtotal={data.unclassified.subtotal}
+              />
+            </>
+          )}
+        </>
+      )}
+
+      <p className="help">{isCopy.signHelp}</p>
+    </EntriesFrame>
+  );
+}
+
+export function BalanceSheetView({
+  financeApi,
+  membership,
+  headingRef,
+  search,
+  onSearchChange,
+}: ViewProps & {
+  search: BalanceSheetUrlSearch;
+  onSearchChange: (next: BalanceSheetUrlSearch) => void;
+}) {
+  const validDate = Boolean(search.as_of);
+  const query = useQuery({
+    queryKey: scopedQueryKey(membership, "finance", "balance-sheet", search.as_of),
+    queryFn: ({ signal }) =>
+      financeApi.getBalanceSheet(membership, { as_of: search.as_of }, signal),
+    enabled: validDate,
+  });
+  const data = query.data;
+  const hasAnyRows =
+    data !== undefined &&
+    (data.assets.accounts.length > 0 ||
+      data.liabilities.accounts.length > 0 ||
+      data.equity.accounts.length > 0 ||
+      data.equity.accumulated_result.amount !== "0.00" ||
+      data.unclassified.accounts.length > 0);
+
+  return (
+    <EntriesFrame
+      membership={membership}
+      headingRef={headingRef}
+      title={bsCopy.title}
+      subtitle={bsCopy.subtitle}
+    >
+      <ReportsToolbar current="balanceSheet" />
+
+      <form
+        className="filter-bar"
+        aria-label={es.patterns.filters.ariaLabel}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="filter-bar-fields">
+          <FinanceDateFilter
+            label={bsCopy.asOfLabel}
+            value={search.as_of}
+            onChange={(as_of) => onSearchChange({ as_of })}
+          />
+        </div>
+      </form>
+
+      {data && !data.balanced && (
+        <p className="error" role="alert">
+          {bsCopy.unbalancedError}
+        </p>
+      )}
+
+      {!validDate ? (
+        <StatePanel kind="error" title={bsCopy.invalidDate} />
+      ) : query.isPending ? (
+        <section className="list-panel" aria-label={bsCopy.tableTitle}>
+          <StatePanel kind="loading" title={bsCopy.loading} />
+        </section>
+      ) : query.isError ? (
+        <section className="list-panel" aria-label={bsCopy.tableTitle}>
+          <StatePanel
+            kind="error"
+            title={es.patterns.table.defaultError}
+            description={query.error?.message}
+            onRetry={() => void query.refetch()}
+          />
+        </section>
+      ) : !hasAnyRows ? (
+        <section className="list-panel" aria-label={bsCopy.tableTitle}>
+          <StatePanel
+            kind="empty"
+            title={bsCopy.emptyTitle}
+            description={bsCopy.emptyDescription}
+          />
+        </section>
+      ) : (
+        <>
+          <StatementSectionTable
+            title={bsCopy.sections.assets}
+            icon={<Landmark aria-hidden="true" />}
+            caption={`${bsCopy.tableCaption} · ${bsCopy.sections.assets}`}
+            itemHeader={bsCopy.columns.item}
+            amountHeader={bsCopy.columns.amount}
+            subtotalLabel={bsCopy.subtotal(bsCopy.sections.assets)}
+            emptyTitle={bsCopy.emptySection}
+            section={data.assets}
+            subtotal={data.assets.subtotal}
+          />
+          <StatementSectionTable
+            title={bsCopy.sections.liabilities}
+            caption={`${bsCopy.tableCaption} · ${bsCopy.sections.liabilities}`}
+            itemHeader={bsCopy.columns.item}
+            amountHeader={bsCopy.columns.amount}
+            subtotalLabel={bsCopy.subtotal(bsCopy.sections.liabilities)}
+            emptyTitle={bsCopy.emptySection}
+            section={data.liabilities}
+            subtotal={data.liabilities.subtotal}
+          />
+          <StatementSectionTable
+            title={bsCopy.sections.equity}
+            caption={`${bsCopy.tableCaption} · ${bsCopy.sections.equity}`}
+            itemHeader={bsCopy.columns.item}
+            amountHeader={bsCopy.columns.amount}
+            subtotalLabel={bsCopy.subtotal(bsCopy.sections.equity)}
+            emptyTitle={bsCopy.emptySection}
+            section={data.equity}
+            calculatedTag={bsCopy.calculatedTag}
+            extraRows={[
+              {
+                role: null,
+                code: null,
+                name: bsCopy.accumulatedResult,
+                amount: data.equity.accumulated_result.amount,
+                calculated: true,
+              },
+            ]}
+            subtotal={data.equity.subtotal}
+          />
+          <p className="help">{bsCopy.accumulatedHelp}</p>
+          <StatementSummaryRow
+            label={bsCopy.sections.liabilitiesAndEquity}
+            amount={data.liabilities_and_equity}
+          />
+          {data.unclassified.accounts.length > 0 && (
+            <>
+              <p className="error" role="alert">
+                {bsCopy.unclassifiedNotice}
+              </p>
+              <StatementSectionTable
+                title={bsCopy.sections.unclassified}
+                caption={`${bsCopy.tableCaption} · ${bsCopy.sections.unclassified}`}
+                itemHeader={bsCopy.columns.item}
+                amountHeader={bsCopy.columns.amount}
+                subtotalLabel={bsCopy.subtotal(bsCopy.sections.unclassified)}
+                emptyTitle={bsCopy.emptySection}
+                section={data.unclassified}
+                subtotal={data.unclassified.subtotal}
+              />
+            </>
+          )}
+        </>
+      )}
+
+      <p className="help">{bsCopy.signHelp}</p>
     </EntriesFrame>
   );
 }

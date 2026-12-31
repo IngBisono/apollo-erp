@@ -5446,6 +5446,9 @@ export const es = {
         rangeTooLong: "El rango para exportar no puede superar 366 días.",
         hintNeedsDates: "Elige «Desde» y «Hasta» (máximo 366 días) para exportar.",
       },
+      reports: {
+        navLabel: "Informes contables",
+      },
       trialBalance: {
         open: "Balance de comprobación",
         title: "Balance de comprobación",
@@ -5474,6 +5477,75 @@ export const es = {
           closing: "Saldo final",
         },
         totals: "Totales",
+      },
+      incomeStatement: {
+        open: "Estado de resultados",
+        title: "Estado de resultados",
+        subtitle:
+          "Cuánto se ganó o se perdió en el periodo, en pesos. Suma solo los asientos registrados en el libro.",
+        loading: "Calculando el estado de resultados…",
+        tableTitle: "Resultado del periodo en pesos (DOP)",
+        tableCaption: "Estado de resultados en pesos por secciones según el tipo de cuenta",
+        emptyTitle: "No hay ingresos ni gastos en ese rango",
+        emptyDescription:
+          "Cuando existan movimientos de ingresos, costos o gastos en esas fechas aparecerán aquí.",
+        invalidRange: "Elige «Desde» y «Hasta» válidas, sin que «Desde» sea posterior a «Hasta».",
+        signHelp:
+          "Todos los importes están en pesos (DOP). Ingresos y ganancias suman en positivo; costos y gastos se muestran en positivo dentro de su sección y restan en el resultado. Un saldo contrario se muestra negativo.",
+        unclassifiedNotice:
+          "Hay cuentas fuera de balance o sin clasificación contable con movimiento en el periodo.",
+        sections: {
+          income: "Ingresos",
+          directCost: "Costo directo",
+          grossProfit: "Resultado bruto",
+          otherExpenses: "Otros gastos",
+          otherIncome: "Otros ingresos y diferencias (cambio y caja)",
+          netIncome: "Resultado del periodo",
+          unclassified: "Cuentas sin clasificación",
+        },
+        subtotal: (section: string) => `Subtotal ${section.toLowerCase()}`,
+        emptySection: "Sin movimientos en el periodo",
+        columns: {
+          item: "Cuenta o concepto",
+          amount: "Importe (DOP)",
+        },
+      },
+      balanceSheet: {
+        open: "Balance general",
+        title: "Balance general",
+        subtitle:
+          "Qué se tiene y qué se debe a una fecha, en pesos. Suma solo los asientos registrados en el libro.",
+        asOfLabel: "A fecha",
+        loading: "Calculando el balance general…",
+        tableTitle: "Situación en pesos (DOP)",
+        tableCaption:
+          "Balance general en pesos con activo, pasivo, patrimonio y resultado acumulado",
+        emptyTitle: "No hay saldos hasta esa fecha",
+        emptyDescription: "Cuando existan asientos registrados hasta esa fecha aparecerán aquí.",
+        invalidDate: "Elige una fecha válida para consultar el balance general.",
+        accumulatedHelp:
+          "El resultado acumulado se calcula sumando ingresos y gastos hasta la fecha porque todavía no hay cierre anual ni cuentas de capital; no es una cuenta del libro.",
+        signHelp:
+          "Todos los importes están en pesos (DOP). El activo va en positivo deudor; el pasivo y el patrimonio van en positivo acreedor. Un saldo contrario se muestra negativo.",
+        unbalancedError:
+          "El balance no cuadra a esa fecha: el activo no es igual al pasivo más el patrimonio.",
+        unclassifiedNotice:
+          "Hay cuentas fuera de balance o sin clasificación contable con saldo a esa fecha.",
+        sections: {
+          assets: "Activo",
+          liabilities: "Pasivo",
+          equity: "Patrimonio",
+          liabilitiesAndEquity: "Total pasivo y patrimonio",
+          unclassified: "Cuentas sin clasificación",
+        },
+        accumulatedResult: "Resultado acumulado",
+        calculatedTag: "Calculado",
+        subtotal: (section: string) => `Subtotal ${section.toLowerCase()}`,
+        emptySection: "Sin saldo a la fecha",
+        columns: {
+          item: "Cuenta o concepto",
+          amount: "Importe (DOP)",
+        },
       },
     },
   },

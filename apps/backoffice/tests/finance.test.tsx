@@ -726,3 +726,128 @@ describe("trial balance", () => {
     );
   });
 });
+
+describe("income statement and balance sheet", () => {
+  const statementEntries = [
+    dollarEntry,
+    {
+      ...pesoEntry,
+      id: "44444444-0000-4000-8000-000000000003",
+      number: "COM/2026/0002",
+      journal: "purchases",
+      branch_id: "puj-01",
+      entry_date: "2026-12-23",
+      description: "Costo directo y gastos",
+      lines: [
+        {
+          account: { role: "cost", code: "5101", name: "Costo de servicios" },
+          label: "Traslado proveedor",
+          debit: "400000.00",
+          credit: "0.00",
+          amount: "400000.00",
+        },
+        {
+          account: { role: null, code: "6101", name: "Gastos administrativos" },
+          label: "Papelería",
+          debit: "50000.00",
+          credit: "0.00",
+          amount: "50000.00",
+        },
+        {
+          account: { role: "exchange_difference", code: "7101", name: "Diferencia de cambio" },
+          label: "Pérdida cambiaria",
+          debit: "10000.00",
+          credit: "0.00",
+          amount: "10000.00",
+        },
+        {
+          account: { role: "payable", code: "2101", name: "Cuentas por pagar" },
+          label: "Proveedor",
+          debit: "0.00",
+          credit: "460000.00",
+          amount: "-460000.00",
+        },
+      ],
+    },
+  ];
+  const accountTypes = { "6101": "expense" };
+
+  it("defaults income statement to Jan 1..today in Santo Domingo, switches reports without going back, and renders sections", async () => {
+    const backend = createFinanceBackend({ entries: statementEntries, accountTypes });
+    const router = open("/app/finanzas/asientos", backend);
+    await row(/VEN\/2026\/0001/);
+
+    expect(
+      screen.getByRole("link", { name: entries.incomeStatement.open }).getAttribute("href"),
+    ).toBe("/app/finanzas/asientos/resultados?from=2026-01-01&to=2026-12-25");
+    expect(screen.getByRole("link", { name: entries.balanceSheet.open }).getAttribute("href")).toBe(
+      "/app/finanzas/asientos/balance-general?as_of=2026-12-25",
+    );
+
+    await userEvent.click(screen.getByRole("link", { name: entries.incomeStatement.open }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/app/finanzas/asientos/resultados"),
+    );
+    expect(router.state.location.searchStr).toBe("?from=2026-01-01&to=2026-12-25");
+    expect(await screen.findByText(/4101 · Ingresos por servicios/)).toBeTruthy();
+    expect(
+      textOf(screen.getByRole("region", { name: entries.incomeStatement.sections.grossProfit })),
+    ).toContain("RD$ 819,000.00");
+    expect(textOf(await row(/7101 · Diferencia de cambio/))).toContain("RD$ -10,000.00");
+    expect(
+      textOf(screen.getByRole("region", { name: entries.incomeStatement.sections.netIncome })),
+    ).toContain("RD$ 759,000.00");
+
+    // Switch directly to Balance Sheet without returning to Asientos.
+    await userEvent.click(
+      within(screen.getByRole("navigation", { name: entries.reports.navLabel })).getByRole("link", {
+        name: entries.balanceSheet.open,
+      }),
+    );
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/app/finanzas/asientos/balance-general"),
+    );
+    expect(router.state.location.searchStr).toBe("?as_of=2026-12-25");
+    expect(await screen.findByText(/1201 · Cuentas por cobrar/)).toBeTruthy();
+    expect(screen.getByText(entries.balanceSheet.accumulatedHelp)).toBeTruthy();
+    const accRow = await row(/Resultado acumulado/);
+    expect(textOf(accRow)).toContain(entries.balanceSheet.calculatedTag);
+    expect(textOf(accRow)).toContain("RD$ 759,000.00");
+    expect(
+      textOf(
+        screen.getByRole("region", { name: entries.balanceSheet.sections.liabilitiesAndEquity }),
+      ),
+    ).toContain("RD$ 1,219,000.00");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows empty state, branch notice, and unbalanced alert on balance sheet", async () => {
+    open(
+      "/app/finanzas/asientos/resultados?from=2026-11-01&to=2026-11-30",
+      createFinanceBackend({ entries: statementEntries, accountTypes }),
+    );
+    expect(await screen.findByText(entries.incomeStatement.emptyTitle)).toBeTruthy();
+    cleanup();
+
+    const branchOnly = financeMembership({
+      scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+    });
+    open(
+      "/app/finanzas/asientos/balance-general?as_of=2026-12-25",
+      createFinanceBackend({ membership: branchOnly, entries: statementEntries, accountTypes }),
+      { membership: branchOnly },
+    );
+    expect(await screen.findByText(/2101 · Cuentas por pagar/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(entries.branchNotice))).toBeTruthy();
+    expect(screen.queryByText(/1201 · Cuentas por cobrar/)).toBeNull();
+    cleanup();
+
+    open(
+      "/app/finanzas/asientos/balance-general?as_of=2026-12-25",
+      createFinanceBackend({ entries: statementEntries, accountTypes, balanced: false }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      entries.balanceSheet.unbalancedError,
+    );
+  });
+});

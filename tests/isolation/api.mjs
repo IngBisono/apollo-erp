@@ -1307,6 +1307,16 @@ route('get', financePath + '/trial-balance', async local => {
   const balance = expect(await admin(local, 'get', balanceOf), 200);
   assert.deepEqual([balance.rows, balance.balanced], [[], true]);
 }, foreignActor('get', balanceOf));
+const incomeOf = `${financePath}/income-statement?from=2031-01-01&to=2031-01-31`;
+route('get', financePath + '/income-statement', async local => {
+  const statement = expect(await admin(local, 'get', incomeOf), 200);
+  assert.deepEqual([statement.income.accounts, statement.net_income, statement.unclassified.accounts], [[], '0.00', []]);
+}, foreignActor('get', incomeOf));
+const sheetOf = `${financePath}/balance-sheet?as_of=2031-01-31`;
+route('get', financePath + '/balance-sheet', async local => {
+  const sheet = expect(await admin(local, 'get', sheetOf), 200);
+  assert.deepEqual([sheet.assets.accounts, sheet.equity.accumulated_result.amount, sheet.balanced], [[], '0.00', true]);
+}, foreignActor('get', sheetOf));
 const exportBody = () => ({ operation_id: randomUUID(), from: '2031-01-01', to: '2031-01-31' });
 route('post', financePath + '/entries/export', async local => {
   const csv = expect(await admin(local, 'post', financePath + '/entries/export', exportBody()), 200);

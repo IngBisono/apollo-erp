@@ -1,11 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   createFinanceBackend,
+  dollarEntry,
   exchangeRate,
   FINANCE_NOW,
   financeFailure,
   financeMembership,
   MANAGER_ID,
+  pesoEntry,
   unusedRate,
   usedRate,
 } from "./finance-fixture";
@@ -259,5 +261,194 @@ test("entries export and trial balance: keyboard, CSV download, 360px viewport a
   );
   await expect(page.getByRole("alert")).toContainText("El libro no cuadra");
   await inspect(page, "balance-comprobacion-descuadrado", false, WIDTHS);
+  expect(unbalancedErrors).toEqual([]);
+});
+
+test("income statement and balance sheet: switch reports by keyboard, 360px, dark mode, and unbalanced alert", async ({
+  page,
+}) => {
+  const statementEntries = [
+    {
+      ...dollarEntry,
+      lines: [
+        {
+          account: { role: "receivable", code: "1201", name: "Cuentas por cobrar" },
+          label: "Servicios turísticos",
+          debit: "5000000.00",
+          credit: "0.00",
+          amount: "82034.45",
+        },
+        {
+          account: { role: "income", code: "4101", name: "Ingresos por servicios" },
+          label: "Servicios turísticos",
+          debit: "0.00",
+          credit: "5000000.00",
+          amount: "-82034.45",
+        },
+      ],
+    },
+    {
+      ...pesoEntry,
+      id: "44444444-0000-4000-8000-000000000003",
+      number: "COM/2026/0002",
+      journal: "purchases",
+      branch_id: null,
+      entry_date: "2026-12-23",
+      description: "Costo directo de servicios",
+      lines: [
+        {
+          account: { role: "cost", code: "5101", name: "Costo de servicios" },
+          label: "Proveedores de traslado",
+          debit: "1850000.00",
+          credit: "0.00",
+          amount: "1850000.00",
+        },
+        {
+          account: { role: "payable", code: "2101", name: "Cuentas por pagar" },
+          label: "Proveedores por pagar",
+          debit: "0.00",
+          credit: "1850000.00",
+          amount: "-1850000.00",
+        },
+      ],
+    },
+    {
+      ...pesoEntry,
+      id: "44444444-0000-4000-8000-000000000004",
+      number: "DIF/2026/0003",
+      journal: "exchange_difference",
+      branch_id: null,
+      entry_date: "2026-12-24",
+      description: "Diferencia cambiaria negativa",
+      lines: [
+        {
+          account: { role: "exchange_difference", code: "7101", name: "Diferencia de cambio" },
+          label: "Pérdida cambiaria",
+          debit: "125000.00",
+          credit: "0.00",
+          amount: "125000.00",
+        },
+        {
+          account: { role: "receivable", code: "1201", name: "Cuentas por cobrar" },
+          label: "Ajuste por cobrar",
+          debit: "0.00",
+          credit: "125000.00",
+          amount: "-125000.00",
+        },
+      ],
+    },
+    {
+      ...pesoEntry,
+      id: "44444444-0000-4000-8000-000000000005",
+      number: "BCD/2026/0004",
+      journal: "bank_dop",
+      branch_id: "puj-01",
+      entry_date: "2026-12-22",
+      description: "Anticipo de cliente en banco",
+      lines: [
+        {
+          account: { role: "bank_dop", code: "1111-PUJ-01", name: "Banco DOP · puj-01" },
+          label: "Depósito anticipado",
+          debit: "1250000.00",
+          credit: "0.00",
+          amount: "1250000.00",
+        },
+        {
+          account: { role: "customer_advances", code: "2102", name: "Anticipos de clientes" },
+          label: "Anticipo recibido",
+          debit: "0.00",
+          credit: "1250000.00",
+          amount: "-1250000.00",
+        },
+      ],
+    },
+  ];
+  const expectAmountsInsidePanels = async (target: Page) => {
+    const overflows = await target.evaluate(() => {
+      const results: Array<{
+        text: string;
+        right: number;
+        panelRight: number;
+        left: number;
+        panelLeft: number;
+      }> = [];
+      for (const amount of document.querySelectorAll(".tabular-amount")) {
+        const panel = amount.closest(".list-panel, .editor");
+        if (!panel) continue;
+        const a = amount.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        if (a.right > p.right + 0.5 || a.left < p.left - 0.5) {
+          results.push({
+            text: amount.textContent ?? "",
+            right: a.right,
+            panelRight: p.right,
+            left: a.left,
+            panelLeft: p.left,
+          });
+        }
+      }
+      return results;
+    });
+    expect(overflows).toEqual([]);
+  };
+
+  const errors = await start(
+    page,
+    createFinanceBackend({ entries: statementEntries }),
+    "/app/finanzas/asientos",
+    finance,
+  );
+  await page.getByRole("link", { name: "Estado de resultados" }).press("Enter");
+  await expect(page).toHaveURL(
+    /\/app\/finanzas\/asientos\/resultados\?from=2026-01-01&to=2026-12-25$/,
+  );
+  await expect(page.getByRole("heading", { name: "Estado de resultados" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /4101 · Ingresos por servicios/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /5101 · Costo de servicios/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /7101 · Diferencia de cambio/ })).toContainText(
+    "-125,000.00",
+  );
+  await expect(page.getByRole("region", { name: "Resultado bruto" })).toContainText(
+    "RD$ 3,150,000.00",
+  );
+  await expect(page.getByRole("region", { name: "Resultado del periodo" })).toContainText(
+    "RD$ 3,025,000.00",
+  );
+  await inspect(page, "estado-resultados", false, [1440]);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expectAmountsInsidePanels(page);
+  await inspect(page, "estado-resultados", false, [360]);
+
+  await page
+    .getByRole("navigation", { name: "Informes contables" })
+    .getByRole("link", { name: "Balance general" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/app\/finanzas\/asientos\/balance-general\?as_of=2026-12-25$/);
+  await expect(page.getByRole("heading", { name: "Balance general" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /1201 · Cuentas por cobrar/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /2101 · Cuentas por pagar/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /2102 · Anticipos de clientes/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Resultado acumulado/ })).toContainText("Calculado");
+  await expect(page.getByRole("region", { name: "Total pasivo y patrimonio" })).toContainText(
+    "RD$ 6,125,000.00",
+  );
+  await inspect(page, "balance-general", false, [1440]);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expectAmountsInsidePanels(page);
+  await inspect(page, "balance-general", false, [360]);
+
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "balance-general-oscuro", false, [1440]);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  expect(errors).toEqual([]);
+
+  const unbalancedErrors = await start(
+    page,
+    createFinanceBackend({ entries: statementEntries, balanced: false }),
+    "/app/finanzas/asientos/balance-general",
+    finance,
+  );
+  await expect(page.getByRole("alert")).toContainText("El balance no cuadra");
+  await inspect(page, "balance-general-descuadrado", false, [1440]);
   expect(unbalancedErrors).toEqual([]);
 });

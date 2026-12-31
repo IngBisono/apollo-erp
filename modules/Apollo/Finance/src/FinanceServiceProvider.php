@@ -233,6 +233,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/entries/export', [EntryController::class, 'export'])->middleware('throttle:apollo-business-write');
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
             Route::get('/trial-balance', [EntryController::class, 'trialBalance']);
+            Route::get('/income-statement', [EntryController::class, 'incomeStatement']);
+            Route::get('/balance-sheet', [EntryController::class, 'balanceSheet']);
         });
     }
 }

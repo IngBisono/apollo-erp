@@ -253,6 +253,16 @@ use Webkul\Account\Models\MoveLine;
                 ];
             }
 
+            public function incomeStatement(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+            {
+                return $this->inner->incomeStatement($companyId, $operatorId, $branchId, $from, $to);
+            }
+
+            public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array
+            {
+                return $this->inner->balanceSheet($companyId, $operatorId, $branchId, $asOf);
+            }
+
             public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void {}
         },
     );
@@ -359,6 +369,16 @@ use Webkul\Account\Models\MoveLine;
                 return $this->inner->trialBalance($companyId, $operatorId, $branchId, $from, $to);
             }
 
+            public function incomeStatement(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+            {
+                return $this->inner->incomeStatement($companyId, $operatorId, $branchId, $from, $to);
+            }
+
+            public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array
+            {
+                return $this->inner->balanceSheet($companyId, $operatorId, $branchId, $asOf);
+            }
+
             public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
             {
                 $onChunk([$this->sampleRow, $this->sampleRow]);
@@ -417,6 +437,16 @@ use Webkul\Account\Models\MoveLine;
         public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
         {
             return $this->inner->trialBalance($companyId, $operatorId, $branchId, $from, $to);
+        }
+
+        public function incomeStatement(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+        {
+            return $this->inner->incomeStatement($companyId, $operatorId, $branchId, $from, $to);
+        }
+
+        public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array
+        {
+            return $this->inner->balanceSheet($companyId, $operatorId, $branchId, $asOf);
         }
 
         public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
@@ -494,6 +524,8 @@ $ledger = new class($row) implements Ledger {
     public function post(LedgerPosting $posting): array { return ['move_id' => 1, 'number' => 'VEN/2031/00001']; }
     public function read(int $companyId, array $moveIds): array { return []; }
     public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array { throw new LogicException; }
+    public function incomeStatement(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array { throw new LogicException; }
+    public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array { throw new LogicException; }
     public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void {
         for ($chunk = 0; $chunk < 50; $chunk++) {
             $onChunk(array_fill(0, 1000, $this->row));

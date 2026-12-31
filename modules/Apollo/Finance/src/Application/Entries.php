@@ -78,6 +78,101 @@ final readonly class Entries
     }
 
     /**
+     * Income statement in pesos (DOP) for sealed Apollo entries between $from and $to.
+     *
+     * @return array{
+     *   from: string,
+     *   to: string,
+     *   currency: string,
+     *   income: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   direct_cost: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   gross_profit: string,
+     *   other_expenses: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   other_income: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   net_income: string,
+     *   unclassified: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string}
+     * }
+     */
+    public function incomeStatement(string $from, string $to): array
+    {
+        $fromDate = BusinessDate::on($from);
+        $toDate = BusinessDate::on($to);
+        if ($fromDate->value > $toDate->value) {
+            throw new InvalidArgumentException('Invalid income statement date range.');
+        }
+        $actor = $this->operations->reader();
+        $company = $this->entries->company($actor->operatorId);
+        if ($company === null) {
+            $empty = ['accounts' => [], 'subtotal' => '0.00'];
+
+            return [
+                'from'           => $fromDate->value,
+                'to'             => $toDate->value,
+                'currency'       => EntryDraft::LOCAL_CURRENCY,
+                'income'         => $empty,
+                'direct_cost'    => $empty,
+                'gross_profit'   => '0.00',
+                'other_expenses' => $empty,
+                'other_income'   => $empty,
+                'net_income'     => '0.00',
+                'unclassified'   => $empty,
+            ];
+        }
+
+        return [
+            'from'     => $fromDate->value,
+            'to'       => $toDate->value,
+            'currency' => EntryDraft::LOCAL_CURRENCY,
+            ...$this->ledger->incomeStatement($company, $actor->operatorId, $actor->branchId, $fromDate->value, $toDate->value),
+        ];
+    }
+
+    /**
+     * Balance sheet in pesos (DOP) for sealed Apollo entries up to $asOf.
+     *
+     * @return array{
+     *   as_of: string,
+     *   currency: string,
+     *   balanced: bool,
+     *   assets: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   liabilities: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string},
+     *   equity: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, accumulated_result: array{calculated: bool, amount: string}, subtotal: string},
+     *   liabilities_and_equity: string,
+     *   unclassified: array{accounts: list<array{role: ?string, code: ?string, name: string, amount: string}>, subtotal: string}
+     * }
+     */
+    public function balanceSheet(string $asOf): array
+    {
+        $asOfDate = BusinessDate::on($asOf);
+        $actor = $this->operations->reader();
+        $company = $this->entries->company($actor->operatorId);
+        if ($company === null) {
+            $empty = ['accounts' => [], 'subtotal' => '0.00'];
+
+            return [
+                'as_of'       => $asOfDate->value,
+                'currency'    => EntryDraft::LOCAL_CURRENCY,
+                'balanced'    => true,
+                'assets'      => $empty,
+                'liabilities' => $empty,
+                'equity'      => [
+                    'accounts'           => [],
+                    'accumulated_result' => ['calculated' => true, 'amount' => '0.00'],
+                    'subtotal'           => '0.00',
+                ],
+                'liabilities_and_equity' => '0.00',
+                'unclassified'           => $empty,
+            ];
+        }
+
+        return [
+            'as_of'    => $asOfDate->value,
+            'currency' => EntryDraft::LOCAL_CURRENCY,
+            ...$this->ledger->balanceSheet($company, $actor->operatorId, $actor->branchId, $asOfDate->value),
+        ];
+    }
+
+    /**
      * Validates, generates complete RFC 4180 CSV into an unpersisted php://temp stream,
      * and audits the actually written line count inside the same transaction.
      *
