@@ -117,7 +117,7 @@ final readonly class SupplierPayments
         $actor = $this->records->reader();
         TreasuryRecords::requireBranch($actor, null);
         $approval = $this->requests->find($actor->operatorId, $id);
-        if (! in_array($approval['kind'] ?? null, [SupplierInvoiceVoid::KIND, SupplierPaymentReversal::KIND], true)) {
+        if (! in_array($approval['kind'] ?? null, [SupplierInvoiceVoid::KIND, SupplierPaymentReversal::KIND, SupplierApplicationRelease::KIND], true)) {
             throw new FinanceNotFound;
         }
 

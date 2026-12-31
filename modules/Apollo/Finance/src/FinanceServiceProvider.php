@@ -33,6 +33,7 @@ use Apollo\Finance\Application\PeriodStore;
 use Apollo\Finance\Application\ReceiptReversal;
 use Apollo\Finance\Application\ReceiptStore;
 use Apollo\Finance\Application\ReceivableStore;
+use Apollo\Finance\Application\SupplierApplicationRelease;
 use Apollo\Finance\Application\SupplierInvoiceApproval;
 use Apollo\Finance\Application\SupplierInvoiceStore;
 use Apollo\Finance\Application\SupplierInvoiceVoid;
@@ -78,6 +79,7 @@ use Apollo\Finance\Interfaces\PayableController;
 use Apollo\Finance\Interfaces\PeriodController;
 use Apollo\Finance\Interfaces\ReceiptController;
 use Apollo\Finance\Interfaces\ReceivableController;
+use Apollo\Finance\Interfaces\SupplierApplicationController;
 use Apollo\Finance\Interfaces\SupplierInvoiceController;
 use Apollo\Finance\Interfaces\SupplierPaymentController;
 use Apollo\Finance\Interfaces\TreasuryController;
@@ -116,7 +118,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class), $this->app->make(ReceiptReversal::class),
             $this->app->make(ApplicationRelease::class), $this->app->make(DepositReversal::class), $this->app->make(CashDifference::class), $this->app->make(CashReopening::class),
             $this->app->make(BankReopening::class), $this->app->make(SupplierInvoiceApproval::class), $this->app->make(SupplierInvoiceVoid::class),
-            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class)]);
+            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class), $this->app->make(SupplierApplicationRelease::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -199,6 +201,11 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::post('/bank-reconciliations/{id}/discard', [BankReconciliationController::class, 'discard'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::post('/bank-reconciliations/{id}/reopening', [BankReconciliationController::class, 'requestReopening'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/supplier-applications', [SupplierApplicationController::class, 'applications']);
+            Route::post('/supplier-payments/{id}/applications', [SupplierApplicationController::class, 'apply'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/supplier-applications/{id}/release', [SupplierApplicationController::class, 'requestRelease'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/supplier-payments', [SupplierPaymentController::class, 'index']);
             Route::post('/supplier-payments', [SupplierPaymentController::class, 'register'])->middleware('throttle:apollo-business-write');

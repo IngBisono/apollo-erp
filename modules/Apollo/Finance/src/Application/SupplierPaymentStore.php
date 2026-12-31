@@ -28,5 +28,11 @@ interface SupplierPaymentStore
 
     public function active(string $operator, ?string $invoice, ?string $payment): array;
 
+    public function pendingRelease(string $operator, array $ids): bool;
+
+    public function appliedAmount(string $operator, ?string $invoice, ?string $payment): string;
+
+    public function applications(string $operator, ?string $branch, array $filters, int $page): array;
+
     public function affected(string $operator, string $approvalId): array;
 }

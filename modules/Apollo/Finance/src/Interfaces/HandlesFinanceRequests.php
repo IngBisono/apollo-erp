@@ -21,6 +21,14 @@ use Symfony\Component\HttpFoundation\Response;
 
 trait HandlesFinanceRequests
 {
+    /** Exactly one of both ids. @return array<string, list<string>> */
+    private function oneOf(string $first, string $second): array
+    {
+        $id = array_slice($this->idRules(), 1);
+
+        return [$first => ['required_without:'.$second, 'prohibits:'.$second, ...$id], $second => ['required_without:'.$first, ...$id]];
+    }
+
     /** @param bool $creates A new record has no revision yet. */
     private function command(Request $request, array $rules, bool $creates = false, int $maxBytes = 4096): array
     {
