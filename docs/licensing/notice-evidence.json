@@ -5460,14 +5460,14 @@
       ]
     },
     {
-      "id": "npm:@redocly/openapi-core@1.34.20",
-      "distribution": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.20.tgz",
-      "integrity": "sha512-ypeBZ/6BKXR9+7/TtbKhbl4UgD7raHhPS12oknlKno2A8+lnFkxIwiE/Aklu6L2cd/ioH+fCWuMxi9/p3EyAPw==",
+      "id": "npm:@redocly/openapi-core@1.34.25",
+      "distribution": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.25.tgz",
+      "integrity": "sha512-f4X045YvM+H2q7C3yyeyNSxBXtAipqA0PVDztV5/TgBTIrvi2HwHxZB4XK19Yuc+q6Vpkx47ejFNODGmSd631g==",
       "declaredLicense": "MIT",
       "packageLicense": "MIT",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.20.tgz#package/src/rules/common/__tests__/license-url.test.ts",
+          "origin": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.25.tgz#package/src/rules/common/__tests__/license-url.test.ts",
           "file": "docs/licensing/texts/4b0af236f71ef3e7a38be5093970c974000c48946dde599a2218ec0e72dfaf7d.txt",
           "sha256": "4b0af236f71ef3e7a38be5093970c974000c48946dde599a2218ec0e72dfaf7d"
         }
@@ -9027,14 +9027,14 @@
       ]
     },
     {
-      "id": "npm:js-yaml@4.3.2",
-      "distribution": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",
-      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+      "id": "npm:js-yaml@4.3.3",
+      "distribution": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz",
+      "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
       "declaredLicense": "MIT",
       "packageLicense": "MIT",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz#package/LICENSE",
           "file": "docs/licensing/texts/a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550.txt",
           "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550"
         }
