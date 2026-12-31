@@ -217,21 +217,24 @@ export function SupplierInvoiceDetail({
                             {copy.balanceSection.registerPayment}
                           </Link>
                           {hasAdvances && (
-                            <Link
-                              to="/app/finanzas/proveedores/pagos"
-                              search={{
-                                status: "posted",
-                                from: "",
-                                to: "",
-                                journal: "",
-                                page: 1,
-                                supplier: invoice.supplier.id,
-                                currency: invoice.currency,
-                              }}
-                              className="button-link"
-                            >
-                              {copy.balanceSection.useAdvance}
-                            </Link>
+                            <>
+                              <Link
+                                to="/app/finanzas/proveedores/pagos"
+                                search={{
+                                  status: "posted",
+                                  from: "",
+                                  to: "",
+                                  journal: "",
+                                  page: 1,
+                                  supplier: invoice.supplier.id,
+                                  currency: invoice.currency,
+                                }}
+                                className="button-link"
+                              >
+                                {copy.balanceSection.useAdvance}
+                              </Link>
+                              <span className="help">{copy.balanceSection.useAdvanceHint}</span>
+                            </>
                           )}
                         </div>
                       </>

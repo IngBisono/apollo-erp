@@ -86,13 +86,12 @@ describe("supplier advance applications", () => {
     });
 
     await screen.findByRole("heading", { name: /Pago a Traslados del Este/ });
-    expect(textOf(document.body)).toContain("RD$ 500.00");
-    expect(textOf(document.body)).toContain("RD$ 700.00");
-
     const appsTable = await region(appCopy.title.payment);
     expect(textOf(await within(appsTable).findByRole("row", { name: /TR-301/ }))).toContain(
       appCopy.origins.allocation,
     );
+    expect(textOf(document.body)).toContain("RD$ 500.00");
+    expect(textOf(document.body)).toContain("RD$ 700.00");
 
     const candidatesTable = await region(appCopy.candidates.title);
     expect(within(candidatesTable).getByRole("row", { name: /TR-301/ })).toBeTruthy();
@@ -248,6 +247,7 @@ describe("invoice advance access, statement link, release request, and approvals
     expect(useLink.getAttribute("href")).toContain("currency=DOP");
     expect(useLink.getAttribute("href")).toContain("status=posted");
     expect(textOf(document.body)).toContain("RD$ 700.00 en anticipos sin aplicar");
+    expect(textOf(document.body)).toContain(suppliersCopy.balanceSection.useAdvanceHint);
 
     const apps = await region(appCopy.title.invoice);
     expect(within(apps).getByText(appCopy.empty.invoice)).toBeTruthy();
@@ -497,6 +497,186 @@ describe("invoice advance access, statement link, release request, and approvals
     expect(textOf(releasedRow)).toContain(appCopy.releaseCauses.supplier_application_release);
     expect(textOf(document.body)).toContain("RD$ 1,200.00");
   }, 20_000);
+
+  it("shows loading and 'No disponible' instead of original-allocation math on posted payment when applications are pending or fail", async () => {
+    const backend = supplierPaymentBackend({
+      payments: [dopAdvancePayment],
+      balances: [openInvoice1, openInvoice2],
+    });
+    const baseApp = backend.supplierApplications[0];
+    backend.supplierApplications.unshift({
+      ...baseApp,
+      id: "74dddddd-0000-4000-8000-000000000099",
+      origin: "advance",
+      invoice_id: openInvoice2.invoice_id,
+      invoice_number: openInvoice2.number,
+      invoice_date: openInvoice2.invoice_date,
+      amount: "300.00",
+      entry_id: "44444444-0000-4000-8000-000000000599",
+      entry_number: "DIA/2026/0599",
+    });
+
+    openFinance(`${paymentsPath}/${dopAdvancePayment.id}`, backend, {
+      membership: treasurer,
+      userId: PAYER_ID,
+    });
+    const baseFetch = globalThis.fetch;
+    let releaseApps!: () => void;
+    const appsGate = new Promise<void>((resolve) => {
+      releaseApps = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/finance/supplier-applications")) {
+          await appsGate;
+        }
+        return baseFetch(input, init);
+      }),
+    );
+
+    const summary = await region(suppliersCopy.payments.summary);
+    expect(textOf(summary)).toContain(`${suppliersCopy.payments.appliedTotal}${appCopy.loading}`);
+    expect(textOf(summary)).toContain(`${suppliersCopy.payments.advanceLeft}${appCopy.loading}`);
+    expect(textOf(summary)).not.toContain("RD$ 500.00");
+    expect(textOf(summary)).not.toContain("RD$ 700.00");
+
+    releaseApps();
+    await waitFor(() => {
+      expect(textOf(summary)).toContain(`${suppliersCopy.payments.appliedTotal}RD$ 800.00`);
+      expect(textOf(summary)).toContain(`${suppliersCopy.payments.advanceLeft}RD$ 400.00`);
+    });
+
+    cleanup();
+    openFinance(`${paymentsPath}/${dopAdvancePayment.id}`, backend, {
+      membership: treasurer,
+      userId: PAYER_ID,
+      failReads: (path) => path.endsWith("/supplier-applications"),
+    });
+    const errorSummary = await region(suppliersCopy.payments.summary);
+    await waitFor(() => {
+      expect(textOf(errorSummary)).toContain(
+        `${suppliersCopy.payments.appliedTotal}${suppliersCopy.payments.unavailable}`,
+      );
+      expect(textOf(errorSummary)).toContain(
+        `${suppliersCopy.payments.advanceLeft}${suppliersCopy.payments.unavailable}`,
+      );
+    });
+    expect(textOf(errorSummary)).not.toContain("RD$ 500.00");
+    expect(textOf(errorSummary)).not.toContain("RD$ 700.00");
+  });
+
+  it("shows 'No disponible' and disables approval while allowing rejection when invoice balance is missing in release review", async () => {
+    const ownBackend = supplierPaymentBackend({
+      payments: [dopAdvancePayment],
+      balances: [openInvoice1, openInvoice2],
+      userId: PAYER_ID,
+    });
+    const app = ownBackend.supplierApplications[0];
+    const approvalId = "73cccccc-0000-4000-8000-000000000077";
+    const managerBackend = supplierPaymentBackend({
+      payments: [dopAdvancePayment],
+      balances: [openInvoice1, openInvoice2],
+      applications: [
+        {
+          ...app,
+          release_kind: "supplier_application_release",
+          release: {
+            status: "pending",
+            approval_id: approvalId,
+            approval_revision: 1,
+            reason: "Factura sin saldo legible",
+            requested_by_user_id: PAYER_ID,
+            requested_by_name: "Pablo Pagador",
+            requested_at: FINANCE_NOW,
+            decided_by_user_id: null,
+            decided_by_name: null,
+            decided_at: null,
+            entry_id: null,
+            number: null,
+            entry_date: null,
+          },
+        },
+      ],
+      userId: MANAGER_ID,
+    });
+    managerBackend.state.approvals.unshift({
+      id: approvalId,
+      kind: "supplier_application_release",
+      subject_id: app.id,
+      subject_revision: 1,
+      subject: `Retirar DOP 500.00 del pago ${dopAdvancePayment.entry_number} · TR-301 · Traslados del Este`,
+      reason: "Factura sin saldo legible",
+      status: "pending",
+      requested_by_user_id: PAYER_ID,
+      requested_by_name: "Pablo Pagador",
+      requested_at: FINANCE_NOW,
+      decided_by_user_id: null,
+      decided_by_name: null,
+      decided_at: null,
+      revision: 1,
+    });
+    const orig = managerBackend.handle;
+    managerBackend.handle = (method, url, body) => {
+      if (url.pathname.endsWith(`approvals/${approvalId}/supplier-applications`)) {
+        return {
+          status: 200,
+          body: {
+            data: [
+              {
+                id: app.id,
+                invoice_id: app.invoice_id,
+                invoice_number: app.invoice_number,
+                invoice_date: app.invoice_date,
+                payment_id: app.payment_id,
+                payment_date: app.payment_date,
+                payment_amount: dopAdvancePayment.amount,
+                amount: app.amount,
+                application_date: app.application_date,
+                entry_id: app.entry_id,
+              },
+            ],
+          },
+        };
+      }
+      if (
+        method === "GET" &&
+        url.pathname.endsWith("finance/supplier-invoice-balances") &&
+        url.searchParams.get("invoice_id") === app.invoice_id
+      ) {
+        return { status: 200, body: { data: [], page: 1, has_more: false } };
+      }
+      return orig(method, url, body);
+    };
+
+    openFinance("/app/finanzas/aprobaciones", managerBackend, {
+      membership: treasurer,
+      userId: MANAGER_ID,
+    });
+    await press(await row(/Retirar DOP 500\.00/), approvalsCopy.reviewRelease);
+    const reviewDialog = await screen.findByRole("alertdialog");
+    await within(reviewDialog).findByText(approvalsCopy.releaseDialog.invoiceBalanceMissing);
+    expect(textOf(reviewDialog)).toContain(
+      "Revisar: Retirar DOP 500.00 del pago BCO/2026/0509 · TR-301 · Traslados del Este",
+    );
+    expect(textOf(reviewDialog)).not.toContain("Revisar retirada:");
+    expect(textOf(reviewDialog)).toContain(
+      "Saldo pendiente de la facturaAhora No disponibleSi se aprueba No disponible",
+    );
+
+    const approveBtn = within(reviewDialog).getByRole("button", {
+      name: approvalsCopy.actions.approved,
+    }) as HTMLButtonElement;
+    const rejectBtn = within(reviewDialog).getByRole("button", {
+      name: approvalsCopy.actions.rejected,
+    }) as HTMLButtonElement;
+    expect(approveBtn.disabled).toBe(true);
+    expect(rejectBtn.disabled).toBe(false);
+
+    await userEvent.click(rejectBtn);
+    await screen.findByText(/Se rechazó: Retirar DOP 500\.00/);
+  });
 
   it("enforces finance.view read-only and blocks non-finance roles, and handles error/empty states", async () => {
     const backend = supplierPaymentBackend({ membership: reader, userId: PAYER_ID });

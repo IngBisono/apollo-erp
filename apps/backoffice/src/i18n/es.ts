@@ -3703,7 +3703,7 @@ export const es = {
       reviewRelease: "Revisar y decidir",
       seeRelease: "Ver detalle",
       releaseDialog: {
-        title: (what: string) => `Revisar retirada: ${what}`,
+        title: (what: string) => `Revisar: ${what}`,
         description:
           "Comprueba el pago, la factura, el importe, el motivo y cómo quedarán los saldos antes de decidir.",
         payment: "Pago",
@@ -3718,8 +3718,9 @@ export const es = {
         ifApproved: "Si se aprueba",
         ifRejected:
           "Si se rechaza, no cambia nada: la aplicación sigue vigente y los saldos no se mueven.",
-        seePayment: "Ver pago",
-        seeInvoice: "Ver factura",
+        unavailable: "No disponible",
+        invoiceBalanceMissing:
+          "No se pudo consultar el saldo actual de la factura: solo puedes rechazar o cerrar.",
         loading: "Cargando los datos de la aplicación y sus saldos…",
         error: "No se pudieron cargar los datos de esta solicitud.",
       },
@@ -4325,6 +4326,7 @@ export const es = {
           "El importe pendiente de aprobación aún no se descuenta del saldo hasta que otra persona lo apruebe.",
         registerPayment: "Registrar pago",
         useAdvance: "Usar un anticipo",
+        useAdvanceHint: "Abre el pago que tenga dinero sin aplicar y aplícalo desde allí.",
         availableAdvance: (amount: string) =>
           `Este proveedor tiene ${amount} en anticipos sin aplicar en esta moneda.`,
         ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
@@ -4484,6 +4486,7 @@ export const es = {
         appliedTotal: "Repartido entre facturas",
         advanceLeft: "Anticipo que queda",
         advanceProposed: "Quedará como anticipo",
+        unavailable: "No disponible",
         entry: "Asiento del pago",
         recordedBy: "Quién lo registró",
         decidedBy: "Quién decidió",
@@ -4656,7 +4659,7 @@ export const es = {
         unapplied: "Anticipo sin aplicar",
         inFavor: (amount: string) => `${amount} a favor de la empresa`,
         seePayments: "Ver sus pagos",
-        seeAdvancePayments: "Ver pagos con anticipo sin aplicar",
+        seeAdvancePayments: "Buscar el anticipo en sus pagos",
         seeInvoices: "Ver sus facturas",
         tableTitle: "Movimientos",
         tableCaption: "Movimientos del proveedor, del más reciente al más antiguo",

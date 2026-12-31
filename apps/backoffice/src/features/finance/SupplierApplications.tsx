@@ -771,7 +771,7 @@ export function SupplierApplicationReleaseDialog({
         item,
         payment,
         unapplied: applicationsPage.remaining_amount,
-        invoiceBalance: invoice?.balance ?? "0.00",
+        invoiceBalance: invoice ? invoice.balance : null,
         invoiceNumber: item.invoice_number ?? invoice?.number ?? suppliersCopy.undocumented,
         invoiceDate: item.invoice_date,
       };
@@ -927,18 +927,27 @@ export function SupplierApplicationReleaseDialog({
                   <dt>{reviewCopy.invoiceBalance}</dt>
                   <dd>
                     {reviewCopy.now}{" "}
-                    <span className="tabular-amount">{money(detail.invoiceBalance)}</span>
+                    <span className="tabular-amount">
+                      {detail.invoiceBalance !== null
+                        ? money(detail.invoiceBalance)
+                        : reviewCopy.unavailable}
+                    </span>
                   </dd>
                   {approval.status === "pending" && (
                     <dd>
                       {reviewCopy.ifApproved}{" "}
                       <strong className="tabular-amount">
-                        {money(sumAmounts([detail.invoiceBalance, detail.item.amount]))}
+                        {detail.invoiceBalance !== null
+                          ? money(sumAmounts([detail.invoiceBalance, detail.item.amount]))
+                          : reviewCopy.unavailable}
                       </strong>
                     </dd>
                   )}
                 </div>
               </dl>
+              {approval.status === "pending" && detail.invoiceBalance === null && (
+                <p className="help">{reviewCopy.invoiceBalanceMissing}</p>
+              )}
               {approval.status === "pending" && <p className="help">{reviewCopy.ifRejected}</p>}
             </section>
           </>
@@ -959,7 +968,7 @@ export function SupplierApplicationReleaseDialog({
                 <Button
                   variant="primary"
                   pending={command.pending}
-                  disabled={command.uncertain || !detail}
+                  disabled={command.uncertain || !detail || detail.invoiceBalance === null}
                   onClick={() => void runDecision("approved")}
                 >
                   {approvalsCopy.actions.approved}

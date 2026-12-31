@@ -98,23 +98,36 @@ export function SupplierPaymentDetail({
 
   const title = copy.detailTitle(payment.supplier.name, formatCalendarDate(payment.payment_date));
   const money = (amount: string) => formatAmount(amount, payment.currency);
-  const activeAllocations =
+  const pendingApplied =
     payment.status === "pending"
-      ? payment.allocations
-      : payment.status === "posted"
-        ? payment.allocations.filter((line) => line.release_entry_id === null)
-        : [];
-  const fallbackApplied = sumAmounts(activeAllocations.map((line) => line.amount));
-  const advanceLeft =
+      ? sumAmounts(payment.allocations.map((line) => line.amount))
+      : null;
+  const pendingAdvance =
+    pendingApplied !== null ? subtractAmount(payment.amount, pendingApplied) : null;
+  const postedRemaining =
     payment.status === "posted" && applicationsQuery.data
       ? applicationsQuery.data.remaining_amount
-      : payment.status === "pending" || payment.status === "posted"
-        ? subtractAmount(payment.amount, fallbackApplied)
-        : "0.00";
-  const appliedTotal =
-    payment.status === "posted" && applicationsQuery.data
-      ? subtractAmount(payment.amount, advanceLeft)
-      : fallbackApplied;
+      : null;
+  const appliedTotalText =
+    payment.status === "pending" && pendingApplied !== null
+      ? money(pendingApplied)
+      : payment.status === "posted"
+        ? applicationsQuery.isPending
+          ? suppliersCopy.applications.loading
+          : postedRemaining !== null
+            ? money(subtractAmount(payment.amount, postedRemaining))
+            : copy.unavailable
+        : null;
+  const advanceLeftText =
+    payment.status === "pending" && pendingAdvance !== null
+      ? money(pendingAdvance)
+      : payment.status === "posted"
+        ? applicationsQuery.isPending
+          ? suppliersCopy.applications.loading
+          : postedRemaining !== null
+            ? money(postedRemaining)
+            : copy.unavailable
+        : null;
   const canAskReversal =
     payment.status === "posted" &&
     payment.reversal?.status !== "pending" &&
@@ -153,13 +166,13 @@ export function SupplierPaymentDetail({
           <dd>
             <strong>{money(payment.amount)}</strong>
           </dd>
-          {(payment.status === "pending" || payment.status === "posted") && (
+          {appliedTotalText !== null && advanceLeftText !== null && (
             <>
               <dt>{copy.appliedTotal}</dt>
-              <dd>{money(appliedTotal)}</dd>
+              <dd>{appliedTotalText}</dd>
               <dt>{payment.status === "pending" ? copy.advanceProposed : copy.advanceLeft}</dt>
               <dd>
-                <strong>{money(advanceLeft)}</strong>
+                <strong>{advanceLeftText}</strong>
               </dd>
             </>
           )}
