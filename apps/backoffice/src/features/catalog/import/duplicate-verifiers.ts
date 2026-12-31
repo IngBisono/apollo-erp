@@ -71,6 +71,7 @@ async function verifyPartyProfileExistsByPartnerId(options: {
   entityName: string;
   existingPartnerId: number | undefined;
   signal: AbortSignal;
+  customNeedsManualLinkReason?: string;
   listPage: (
     q: string,
     page: number,
@@ -80,11 +81,21 @@ async function verifyPartyProfileExistsByPartnerId(options: {
     has_more: boolean;
   }>;
 }) {
-  const { kindLabel, entityName, existingPartnerId, signal, listPage } = options;
+  const {
+    kindLabel,
+    entityName,
+    existingPartnerId,
+    signal,
+    customNeedsManualLinkReason,
+    listPage,
+  } = options;
+  const needsManualLinkReason =
+    customNeedsManualLinkReason ??
+    es.catalog.import.reviewReasons.partyNeedsManualLink(kindLabel, entityName);
   if (typeof existingPartnerId !== "number") {
     return {
       outcome: "needs_review" as const,
-      reason: es.catalog.import.reviewReasons.partyNeedsManualLink(kindLabel, entityName),
+      reason: needsManualLinkReason,
     };
   }
 
@@ -115,7 +126,7 @@ async function verifyPartyProfileExistsByPartnerId(options: {
 
   return {
     outcome: "needs_review" as const,
-    reason: es.catalog.import.reviewReasons.partyNeedsManualLink(kindLabel, entityName),
+    reason: needsManualLinkReason,
   };
 }
 
@@ -146,5 +157,24 @@ export function createSupplierDuplicateVerifier(
       signal,
       listPage: (q, page, abortSignal) =>
         partiesApi.listSuppliers(membership, { q, page }, abortSignal),
+    });
+}
+
+export function createContactDuplicateVerifier(
+  partiesApi: PartiesApi,
+  membership: Membership,
+): VerifyImportDuplicate<"contacts"> {
+  return (payload: CatalogImportPayloadByKind["contacts"], error: ApiRequestError, signal) =>
+    verifyPartyProfileExistsByPartnerId({
+      kindLabel: es.catalog.import.kinds.contacts,
+      entityName: payload.body.partner.name,
+      existingPartnerId: error.existingPartnerId,
+      signal,
+      customNeedsManualLinkReason: es.catalog.import.reviewReasons.contactNeedsManualLink(
+        payload.body.partner.name,
+        payload.agencyName,
+      ),
+      listPage: (q, page, abortSignal) =>
+        partiesApi.listContacts(membership, payload.agencyId, { q, page }, abortSignal),
     });
 }
