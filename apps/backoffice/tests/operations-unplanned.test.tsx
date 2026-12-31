@@ -380,7 +380,8 @@ describe("unplanned service registration", () => {
       evidence: { available: true, kinds: ["voucher", "message"], note: null },
     });
     expect(router.state.location.href).toBe(`/app/operaciones/${body.operation_id}`);
-    expect(addresses.join(" ")).not.toMatch(/Ana|809|Supervis/i);
+    // The random identifier may contain the digits of the phone.
+    expect(addresses.join(" ").replaceAll(body.operation_id, "")).not.toMatch(/Ana|809|Supervis/i);
     expect(document.title).not.toContain("Ana");
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("Ana");
   }, 20_000);
