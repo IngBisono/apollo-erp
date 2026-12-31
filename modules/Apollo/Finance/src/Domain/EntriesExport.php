@@ -106,9 +106,10 @@ final readonly class EntriesExport
         ]);
     }
 
+    /** Some spreadsheets trim leading blanks before reading a formula, so they do not hide it here. */
     public static function safeText(string $value): string
     {
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r", "\n"], true)) {
+        if (preg_match('/\A(?:[\t\r\n]|[\x00-\x20]*[=+\-@])/', $value) === 1) {
             return "'".$value;
         }
 
