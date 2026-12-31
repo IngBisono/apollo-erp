@@ -9,10 +9,11 @@ import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { useApprovalDecision } from "./approval-decision";
-import { formatAmount, formatExchangeRate } from "./finance-helpers";
+import { compareAmounts, formatAmount, formatExchangeRate } from "./finance-helpers";
 import { PagedTable } from "./finance-shared";
 import { ReasonDialog } from "./ReasonDialog";
 import { RequestDetails } from "./RequestDetails";
+import { SupplierApplications } from "./SupplierApplications";
 import {
   AffectedApplications,
   difference,
@@ -49,6 +50,28 @@ export function SupplierInvoiceDetail({
       return res.data[0] ?? null;
     },
     enabled: invoice?.status === "registered",
+    staleTime: 0,
+  });
+  const canPayOpenInvoice =
+    Boolean(invoice && invoice.status === "registered" && invoice.void?.status !== "pending") &&
+    hasCapability(membership, "finance.treasury") &&
+    balanceQuery.data?.status === "open" &&
+    ownInvoiceRestriction(balanceQuery.data, userId) === null;
+  const statementQuery = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "finance",
+      "supplier-advance-availability",
+      invoice?.supplier.id,
+      invoice?.currency,
+    ),
+    queryFn: ({ signal }) =>
+      financeApi.getSupplierStatement(
+        membership,
+        { supplier_id: invoice?.supplier.id ?? "", currency: invoice?.currency ?? "DOP" },
+        signal,
+      ),
+    enabled: Boolean(canPayOpenInvoice && invoice),
     staleTime: 0,
   });
   const action = useDetailAction<"void">(membership, headingRef);
@@ -166,26 +189,55 @@ export function SupplierInvoiceDetail({
                     if (restricted) {
                       return <p className="help">{copy.balanceSection.ownInvoiceBlocked}</p>;
                     }
+                    const unappliedAdvance = statementQuery.data?.summary.unapplied ?? "0.00";
+                    const hasAdvances = compareAmounts(unappliedAdvance, "0.00") > 0;
                     return (
-                      <div className="actions">
-                        <Link
-                          to="/app/finanzas/proveedores/pagos"
-                          search={{
-                            status: "all",
-                            from: "",
-                            to: "",
-                            journal: "",
-                            page: 1,
-                            invoice: invoice.id,
-                            supplier: invoice.supplier.id,
-                            currency: invoice.currency,
-                            ...(invoice.branch_id ? { branch: invoice.branch_id } : {}),
-                          }}
-                          className="button-link"
-                        >
-                          {copy.balanceSection.registerPayment}
-                        </Link>
-                      </div>
+                      <>
+                        {hasAdvances && (
+                          <p className="help">
+                            {copy.balanceSection.availableAdvance(money(unappliedAdvance))}
+                          </p>
+                        )}
+                        <div className="actions">
+                          <Link
+                            to="/app/finanzas/proveedores/pagos"
+                            search={{
+                              status: "all",
+                              from: "",
+                              to: "",
+                              journal: "",
+                              page: 1,
+                              invoice: invoice.id,
+                              supplier: invoice.supplier.id,
+                              currency: invoice.currency,
+                              ...(invoice.branch_id ? { branch: invoice.branch_id } : {}),
+                            }}
+                            className="button-link"
+                          >
+                            {copy.balanceSection.registerPayment}
+                          </Link>
+                          {hasAdvances && (
+                            <>
+                              <Link
+                                to="/app/finanzas/proveedores/pagos"
+                                search={{
+                                  status: "posted",
+                                  from: "",
+                                  to: "",
+                                  journal: "",
+                                  page: 1,
+                                  supplier: invoice.supplier.id,
+                                  currency: invoice.currency,
+                                }}
+                                className="button-link"
+                              >
+                                {copy.balanceSection.useAdvance}
+                              </Link>
+                              <span className="help">{copy.balanceSection.useAdvanceHint}</span>
+                            </>
+                          )}
+                        </div>
+                      </>
                     );
                   })()
                 )}
@@ -193,6 +245,15 @@ export function SupplierInvoiceDetail({
             )
           )}
         </section>
+      )}
+      {(invoice.status === "registered" || invoice.status === "voided") && (
+        <SupplierApplications
+          financeApi={financeApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          userId={userId}
+          source={{ kind: "invoice", invoice }}
+        />
       )}
       <PagedTable
         rows={invoice.lines}

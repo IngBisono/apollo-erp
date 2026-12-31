@@ -71,7 +71,7 @@ test("approvals, reversal affected applications, cash closing warning, and invoi
   await inspect(page, "pagos-reverso-aprobacion", false, widths);
 
   await page.goto(`/app/finanzas/proveedores/pagos/${postedPaymentId}`);
-  await expect(page.getByRole("link", { name: "Asiento de aplicación" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "DIA/2026/0402" })).toBeVisible();
   await inspect(page, "pagos-detalle", false, widths);
 
   await page.goto(`/app/finanzas/proveedores/facturas/${openInvoice2.invoice_id}`);

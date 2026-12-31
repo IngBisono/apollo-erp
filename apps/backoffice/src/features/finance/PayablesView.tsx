@@ -17,7 +17,7 @@ import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
-import { formatAmount } from "./finance-helpers";
+import { compareAmounts, formatAmount } from "./finance-helpers";
 import {
   agingBucketColumns,
   CurrencySwitch,
@@ -347,6 +347,19 @@ export function SupplierStatementView({
                   >
                     {statement.seePayments}
                   </Link>
+                  {compareAmounts(data.summary.unapplied, "0.00") > 0 && (
+                    <Link
+                      to="/app/finanzas/proveedores/pagos"
+                      search={{
+                        ...NO_FILTERS,
+                        status: "posted",
+                        supplier: supplierId,
+                        currency,
+                      }}
+                    >
+                      {statement.seeAdvancePayments}
+                    </Link>
+                  )}
                   <Link
                     to="/app/finanzas/proveedores/facturas"
                     search={{ ...NO_FILTERS, supplier: supplierId, currency }}

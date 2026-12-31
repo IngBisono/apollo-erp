@@ -3700,6 +3700,30 @@ export const es = {
       waiting: "Espera la decisión de una persona autorizada.",
       reviewNote: "Revisar y decidir",
       seeNote: "Ver la nota",
+      reviewRelease: "Revisar y decidir",
+      seeRelease: "Ver detalle",
+      releaseDialog: {
+        title: (what: string) => `Revisar: ${what}`,
+        description:
+          "Comprueba el pago, la factura, el importe, el motivo y cómo quedarán los saldos antes de decidir.",
+        payment: "Pago",
+        invoice: "Factura",
+        amount: "Importe a retirar",
+        requestedBy: "Quién lo pidió",
+        reason: "Motivo",
+        balancesTitle: "Qué pasará con cada saldo",
+        paymentBalance: "Anticipo sin aplicar del pago",
+        invoiceBalance: "Saldo pendiente de la factura",
+        now: "Ahora",
+        ifApproved: "Si se aprueba",
+        ifRejected:
+          "Si se rechaza, no cambia nada: la aplicación sigue vigente y los saldos no se mueven.",
+        unavailable: "No disponible",
+        invoiceBalanceMissing:
+          "No se pudo consultar el saldo actual de la factura: solo puedes rechazar o cerrar.",
+        loading: "Cargando los datos de la aplicación y sus saldos…",
+        error: "No se pudieron cargar los datos de esta solicitud.",
+      },
       seeSource: {
         receipt_reversal: "Ver el cobro",
         deposit_reversal: "Ver el depósito",
@@ -4301,7 +4325,99 @@ export const es = {
         pendingHint:
           "El importe pendiente de aprobación aún no se descuenta del saldo hasta que otra persona lo apruebe.",
         registerPayment: "Registrar pago",
+        useAdvance: "Usar un anticipo",
+        useAdvanceHint: "Abre el pago que tenga dinero sin aplicar y aplícalo desde allí.",
+        availableAdvance: (amount: string) =>
+          `Este proveedor tiene ${amount} en anticipos sin aplicar en esta moneda.`,
         ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
+      },
+      applications: {
+        title: {
+          payment: "Aplicaciones de este pago",
+          invoice: "Pagos aplicados",
+        },
+        caption: {
+          payment:
+            "Aplicaciones del reparto original y posteriores, de la más reciente a la más antigua",
+          invoice: "Aplicaciones recibidas por esta factura, de la más reciente a la más antigua",
+        },
+        loading: "Cargando aplicaciones…",
+        empty: {
+          payment: "Todavía no se aplicó a ninguna factura.",
+          invoice: "Todavía no se le aplicó ningún pago.",
+        },
+        columns: {
+          payment: "Pago",
+          invoice: "Factura",
+          date: "Fecha",
+          by: "Quién la hizo",
+          amount: "Importe",
+          entry: "Asiento",
+          status: "Estado",
+          balance: "Saldo",
+        },
+        origins: {
+          allocation: "Reparto original",
+          advance: "Del anticipo",
+        },
+        applied: "Aplicada",
+        released: "Retirada",
+        releaseCauses: {
+          supplier_application_release: "Otra persona aprobó retirar la aplicación.",
+          supplier_payment_reversal: "Se reversó el pago.",
+          supplier_invoice_void: "Se anuló la factura.",
+        },
+        releaseDetails: (date: string) => `Retirada el ${date}.`,
+        releaseEntryFallback: "Asiento de retiro",
+        releasePending: "Pendiente de retirada",
+        releasePendingLink: "Ver en aprobaciones",
+        releaseRejected: "Se rechazó la retirada: no se retiró y sigue aplicada.",
+        askRelease: "Pedir la retirada",
+        askReleaseOne: (document: string) => `Pedir la retirada: ${document}`,
+        releaseTitle: (payment: string, invoice: string) =>
+          `Pedir la retirada de ${payment} en ${invoice}`,
+        releaseDescription:
+          "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+        releaseEffect: (amount: string) =>
+          `Si se aprueba, la factura volverá a deber ${amount} y ese importe volverá al anticipo sin aplicar del pago.`,
+        releaseSubmit: "Enviar solicitud",
+        releaseReason: "Explica por qué hay que retirar esta aplicación.",
+        releaseConflict:
+          "No se registró la solicitud: la aplicación cambió, ya tiene una retirada pendiente o el documento tiene un reverso o anulación pendiente.",
+        releaseRequested:
+          "Se pidió la retirada de la aplicación. Otra persona debe aprobarla en Aprobaciones.",
+        candidates: {
+          title: "Aplicar a una factura",
+          caption: "Facturas abiertas de este proveedor en la misma moneda",
+          help: "Facturas registradas de este proveedor y moneda que todavía tienen saldo. Se contabiliza al momento cuando confirmes.",
+          empty: "Este proveedor no tiene facturas abiertas en esta moneda.",
+          apply: "Aplicar",
+          applyOne: (document: string) => `Aplicar a ${document}`,
+          pendingHint: (amount: string) => `Pendiente de decisión: ${amount}`,
+        },
+        dialog: {
+          title: (payment: string, invoice: string) => `Aplicar ${payment} a ${invoice}`,
+          description:
+            "Se contabiliza al momento: baja el anticipo sin aplicar del pago y la factura pasa a deber menos. Para retirarlo después hará falta otra persona.",
+          now: "Ahora",
+          after: "Después",
+          paymentLeft: (number: string) => `Sin aplicar del pago ${number}`,
+          invoiceLeft: (number: string) => `Saldo de la factura ${number}`,
+          amount: "Importe que se aplica",
+          hint: (max: string) =>
+            `Se propone ${max} (el menor entre lo que queda del pago y el saldo de la factura). Puedes cambiarlo por un importe menor.`,
+          useMax: (max: string) => `Usar ${max}`,
+          tooMuch: (max: string) => `No puede ser más de ${max}.`,
+          submit: "Aplicar ahora",
+          periodClosed:
+            "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
+          ownInvoice:
+            "No puedes aplicar este anticipo a una factura que registraste tú. Lo que escribiste se conserva.",
+          conflict:
+            "No se aplicó: cambió lo que queda del pago o el saldo de la factura mientras escribías. Lo que escribiste se conserva y la pantalla ya muestra lo último.",
+        },
+        appliedNotice: (amount: string, payment: string, invoice: string) =>
+          `Se aplicaron ${amount} del pago ${payment} a la factura ${invoice}.`,
       },
       affectedApplications: {
         title: "Aplicaciones vinculadas",
@@ -4370,6 +4486,7 @@ export const es = {
         appliedTotal: "Repartido entre facturas",
         advanceLeft: "Anticipo que queda",
         advanceProposed: "Quedará como anticipo",
+        unavailable: "No disponible",
         entry: "Asiento del pago",
         recordedBy: "Quién lo registró",
         decidedBy: "Quién decidió",
@@ -4542,6 +4659,7 @@ export const es = {
         unapplied: "Anticipo sin aplicar",
         inFavor: (amount: string) => `${amount} a favor de la empresa`,
         seePayments: "Ver sus pagos",
+        seeAdvancePayments: "Buscar el anticipo en sus pagos",
         seeInvoices: "Ver sus facturas",
         tableTitle: "Movimientos",
         tableCaption: "Movimientos del proveedor, del más reciente al más antiguo",
