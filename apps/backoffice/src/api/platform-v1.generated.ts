@@ -1610,7 +1610,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Export posted ledger lines as CSV
-         * @description Requires finance.view. A member of one branch only exports lines of that branch. Mandatory from and to dates (at most 366 days, from not after to) and optional journal role. Returns UTF-8 CSV with BOM (RFC 4180, Spanish headers, decimal dot without thousands separator) ordered by entry date, number and line, neutralizing spreadsheet formulas on text cells while keeping negative amounts numeric. Never stores the file. Records who exported, the filters used and the line count without recording descriptions; an identical retry is recorded once. Rejects exports exceeding the line limit with 409 export_too_large so a truncated file is never delivered.
+         * @description Requires finance.view. A member of one branch only exports lines of that branch. Mandatory from and to dates (at most 366 days, from not after to) and optional journal role. Returns UTF-8 CSV with BOM (RFC 4180, Spanish headers, decimal dot without thousands separator) ordered by entry date, number and line, neutralizing spreadsheet formulas on text cells while keeping negative amounts numeric. Never stores the file. Records who exported, the filters used and the line count without recording descriptions; an identical retry is recorded once and rebuilds the file from the current ledger, so it can include entries posted since. Rejects exports exceeding the line limit with 409 export_too_large so a truncated file is never delivered.
          */
         readonly post: operations["exportFinanceEntries"];
         readonly delete?: never;
