@@ -64,12 +64,11 @@ use Illuminate\Support\Facades\DB;
     $longHolder = 'Ángel María Ñúñez de la Concepción y Altagracia '.str_repeat('CamiónAño', 4);
     $directSale = $reserve(['holder_name' => $longHolder, 'branch_id' => 'branch-b'], ['date' => '2031-01-03', 'currency' => 'DOP', 'amount' => '1500.00']);
     $directCode = (string) DB::table('apollo_reservations')->where('id', $directSale['reservation'])->value('code');
-    // treasury.php leaves this box closed through 24 December.
-    $clock->day = '2031-12-26';
-    $dopReceipt = $receive(['agencyId' => null, 'reservationId' => $directSale['reservation'], 'branchId' => 'branch-b', 'method' => 'cash', 'date' => '2031-12-26', 'currency' => 'DOP', 'amount' => '1500.00', 'reference' => null]);
+    // supplier-payments.php closes branch-b's DOP cash box through 2032-04-05 (and closes 2032-04), so use branch-b's DOP bank box.
+    $dopReceipt = $receive(['agencyId' => null, 'reservationId' => $directSale['reservation'], 'branchId' => 'branch-b', 'method' => 'transfer', 'currency' => 'DOP', 'amount' => '1500.00', 'reference' => 'TRX-REC-89']);
     $dopFile = $receiptDocuments->download($uuid(), $dopReceipt['id']);
     $dopText = $pdfText($dopFile);
-    foreach (['Marca Cambiada', 'Recibo de cobro', $dopReceipt['number'], 'Efectivo', 'Sin referencia', 'branch-b', $longHolder, $directCode, 'RD$ 1,500.00', 'Documento interno sin valor fiscal.'] as $expected) {
+    foreach (['Marca Cambiada', 'Recibo de cobro', $dopReceipt['number'], 'Transferencia', 'TRX-REC-89', 'branch-b', $longHolder, $directCode, 'RD$ 1,500.00', 'Documento interno sin valor fiscal.'] as $expected) {
         check(str_contains($dopText, $expected), 'DOP direct-sale receipt prints '.$expected.': '.$dopText);
     }
     check(preg_match('/Tasa|Equivalente en pesos|REVERSADO/u', $dopText) === 0, 'DOP receipt omits rate and reversal');
