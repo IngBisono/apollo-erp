@@ -477,11 +477,9 @@ test("catalog Excel import: paste valid + error + server duplicate row, accessib
   expect(page.url()).not.toContain("Costa");
 });
 
-const SHOTS_DIR = "C:/Users/javie/AppData/Local/ApolloOrchestration/shots/F87";
-
 test("agency contacts import: accents, ambiguous/missing agencies, 500 rows with mid-run failure & retry, axe at 1440 and 360", async ({
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(120_000);
   const unexpectedConsoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -532,7 +530,7 @@ test("agency contacts import: accents, ambiguous/missing agencies, 500 rows with
   await expect(page.getByText("Con error: 4")).toBeVisible();
 
   await page.screenshot({
-    path: `${SHOTS_DIR}/contacts-import-preview-1440.png`,
+    path: testInfo.outputPath("contacts-import-preview-1440.png"),
     fullPage: true,
   });
 
@@ -587,7 +585,7 @@ test("agency contacts import: accents, ambiguous/missing agencies, 500 rows with
     .getByRole("heading", { name: "Importar contactos desde Excel o CSV" })
     .scrollIntoViewIfNeeded();
   await page.screenshot({
-    path: `${SHOTS_DIR}/contacts-import-500-retry-1440.png`,
+    path: testInfo.outputPath("contacts-import-500-retry-1440.png"),
     fullPage: false,
   });
 
@@ -603,7 +601,7 @@ test("agency contacts import: accents, ambiguous/missing agencies, 500 rows with
   expect(axe360.violations).toEqual([]);
 
   await page.screenshot({
-    path: `${SHOTS_DIR}/contacts-import-summary-360.png`,
+    path: testInfo.outputPath("contacts-import-summary-360.png"),
     fullPage: false,
   });
 
