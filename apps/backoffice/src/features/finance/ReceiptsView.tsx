@@ -18,6 +18,7 @@ import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { CatalogUnsavedBlockerDialog } from "../catalog/catalog-shared";
 import { Applications } from "./Applications";
+import { DocumentDownload } from "./DocumentDownload";
 import { formatAmount, formatExchangeRate, subtractAmount } from "./finance-helpers";
 import {
   FinanceDateRange,
@@ -368,6 +369,15 @@ export function ReceiptDetailView({
           <ArrowLeft aria-hidden="true" />
           {copy.back}
         </Link>
+        {receipt && (
+          <DocumentDownload
+            kind="recibo"
+            number={receipt.number}
+            label={copy.download}
+            pendingLabel={copy.downloading}
+            request={(body) => financeApi.downloadReceipt(membership, csrfToken, receipt.id, body)}
+          />
+        )}
       </div>
       {notice && (
         <p ref={noticeRef} tabIndex={-1} className="status lab-notice" role="status">

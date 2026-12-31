@@ -30,6 +30,7 @@ use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\PayableStore;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PeriodStore;
+use Apollo\Finance\Application\ReceiptDocuments;
 use Apollo\Finance\Application\ReceiptReversal;
 use Apollo\Finance\Application\ReceiptStore;
 use Apollo\Finance\Application\ReceivableStore;
@@ -102,6 +103,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(FinanceClock::class, SystemFinanceClock::class);
         $this->app->when(InvoiceDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_invoice_documents'));
         $this->app->when(CreditNoteDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_credit_note_documents'));
+        $this->app->when(ReceiptDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_receipt_documents'));
         $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
         $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
         $this->app->bind(ApplicationStore::class, fn () => new PostgresApplicationStore(DB::connection()));
@@ -166,6 +168,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/receipts', [ReceiptController::class, 'index']);
             Route::post('/receipts', [ReceiptController::class, 'register'])->middleware('throttle:apollo-business-write');
             Route::get('/receipts/{id}', [ReceiptController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/receipts/{id}/pdf', [InvoiceDocumentController::class, 'downloadReceipt'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::post('/receipts/{id}/reversal', [ReceiptController::class, 'requestReversal'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::post('/receipts/{id}/applications', [ReceivableController::class, 'apply'])->where('id', FinanceText::UUID)

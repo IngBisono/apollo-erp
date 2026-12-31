@@ -148,6 +148,8 @@ Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que d
 
 `POST /finance/credit-notes/{id}/pdf` descarga el PDF de una nota aprobada con el permiso y la sucursal de verla. Una solicitud pendiente o rechazada responde `409`. La primera descarga lo fija y cada una queda registrada. Nunca imprime el motivo, que se escribe para quien decide, ni quién la pidió o la aprobó.
 
+`POST /finance/receipts/{id}/pdf` descarga el PDF de un cobro con el permiso y la sucursal de verlo (`finance.view`); un cobro ajeno o inexistente responde `404`. La primera descarga fija los datos de la empresa y el logo; si el cobro se reversa después, la siguiente descarga genera la versión marcada como «REVERSADO» con su fecha, sin imprimir el motivo interno ni enumerar facturas aplicadas. Cada solicitud queda registrada con su autor y su instante, y repetir un `operation_id` devuelve la versión que descargó entonces sin registrarla dos veces.
+
 ## Tarifas de excursión y precio por edad
 
 `/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.
