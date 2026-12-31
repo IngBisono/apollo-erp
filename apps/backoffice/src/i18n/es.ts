@@ -211,6 +211,7 @@ export const es = {
       createPlace: "Nuevo lugar",
       createAgency: "Nueva agencia",
       createContact: "Nuevo contacto",
+      importContactsAction: "Importar contactos",
       createSupplier: "Nuevo proveedor",
       createRate: "Nueva tarifa",
       newValidity: "Nueva vigencia",
@@ -611,6 +612,9 @@ export const es = {
       copyUnavailable: "No se pudo copiar automáticamente; puedes seleccionarlos manualmente.",
       headersHint: (headersText: string) => `Columnas esperadas: ${headersText}`,
       placesZoneTodayHint: "Si indicas una zona, se asignará vigente desde hoy.",
+      contactsAgencyHint:
+        "Cada fila debe indicar al menos Agencia o RNC de la agencia; si indicas ambos, deben corresponder a la misma agencia activa.",
+      contactsAgencyHeaderRequired: "Agencia o RNC de la agencia",
       previewHeading: "Vista previa antes de enviar",
       ignoredColumns: (cols: string) => `Columnas ignoradas: ${cols}`,
       missingHeadersError: (cols: string) => `Faltan columnas obligatorias: ${cols}`,
@@ -658,6 +662,7 @@ export const es = {
       stopImport: "Detener",
       retryRow: "Reintentar",
       retryZonesDirectory: "Reintentar carga de zonas",
+      retryAgenciesDirectory: "Reintentar carga de agencias",
       copyPending: "Copiar filas pendientes",
       pendingCopied: "Filas pendientes copiadas con su motivo para corregir en Excel.",
       closePanel: "Cerrar importación",
@@ -673,6 +678,12 @@ export const es = {
         "No se pudo cargar el directorio de zonas activas. Las filas que asignan zona no se pueden validar ni importar todavía.",
       zonesTruncatedNotice:
         "El directorio de zonas supera el máximo consultado y está incompleto. No es posible validar ni importar filas que asignan zona.",
+      agenciesWaitingNotice:
+        "Cargando el directorio completo de agencias; la vista previa se recalculará al terminar.",
+      agenciesErrorNotice:
+        "No se pudo cargar el directorio de agencias. No es posible validar ni importar contactos todavía.",
+      agenciesTruncatedNotice:
+        "El directorio de agencias supera el máximo consultado y está incompleto. No es posible validar ni importar contactos.",
       stoppedNotice:
         "Importación detenida. Puedes reanudar las filas detenidas, copiar las pendientes o cerrar el panel.",
       authHaltedNotice:
@@ -684,6 +695,8 @@ export const es = {
       reviewReasons: {
         partyNeedsManualLink: (kindLabel: string, entityName: string) =>
           `Existe en AureusERP con ese nombre o RNC, pero no aparece en el listado de ${kindLabel} como "${entityName}". Dala de alta a mano desde el formulario usando "Usar el registro existente".`,
+        contactNeedsManualLink: (entityName: string, agencyName: string) =>
+          `Existe en AureusERP bajo la agencia "${agencyName}" con ese nombre, pero no aparece en su listado de contactos como "${entityName}". Dalo de alta a mano en esa agencia usando "Usar el registro existente".`,
         partyCheckFailed:
           "No se pudo comprobar en el listado si esta empresa ya existe aquí; revísala o créala manualmente.",
         zoneConflict: (code: string, name: string) =>
@@ -715,11 +728,30 @@ export const es = {
           `Política no reconocida "${raw}". Usa obligatoria, opcional o no utilizada.`,
         serviceInvalid: (raw: string) =>
           `Servicio no reconocido "${raw}". Usa transporte o excursión.`,
+        contactAgencyRequired: "Debes indicar la agencia por nombre o RNC.",
+        contactAgencyLoading: "Esperando la carga completa del directorio de agencias…",
+        contactAgencyLoadError: "No se pudo cargar el directorio de agencias.",
+        contactAgencyDirectoryTruncated:
+          "El directorio de agencias está incompleto; no se puede validar esta agencia.",
+        contactAgencyTaxIdInvalid: (raw: string) => `RNC de agencia no válido: "${raw}".`,
+        contactAgencyNotFound: (raw: string) => `Agencia no encontrada: "${raw}".`,
+        contactAgencyTaxIdNotFound: (raw: string) => `Agencia no encontrada para el RNC "${raw}".`,
+        contactAgencyInactive: (raw: string) =>
+          `La agencia "${raw}" está inactiva o no disponible.`,
+        contactAgencyAmbiguousName: (raw: string) =>
+          `Hay más de una agencia con el nombre "${raw}". Indica también el RNC de la agencia.`,
+        contactAgencyAmbiguousTaxId: (raw: string) =>
+          `Hay más de una agencia con el RNC "${raw}". Indica también el nombre de la agencia.`,
+        contactAgencyMismatch: (name: string, taxId: string) =>
+          `El nombre "${name}" y el RNC "${taxId}" no corresponden a la misma agencia.`,
+        contactAgencyAmbiguousBoth: (name: string, taxId: string) =>
+          `El nombre "${name}" y el RNC "${taxId}" coinciden con más de una agencia.`,
       },
       kinds: {
         zones: "zonas",
         places: "lugares",
         agencies: "agencias",
+        contacts: "contactos",
         suppliers: "proveedores",
       },
     },
