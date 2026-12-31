@@ -49,6 +49,29 @@ final readonly class EntryController
         });
     }
 
+    public function incomeStatement(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'from' => $this->dateRules(),
+                'to'   => $this->dateRules(),
+            ]);
+
+            return ['data' => $this->entries->incomeStatement($params['from'], $params['to'])];
+        });
+    }
+
+    public function balanceSheet(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'as_of' => $this->dateRules(),
+            ]);
+
+            return ['data' => $this->entries->balanceSheet($params['as_of'])];
+        });
+    }
+
     public function export(Request $request): Response
     {
         return $this->guard(function () use ($request): Response {

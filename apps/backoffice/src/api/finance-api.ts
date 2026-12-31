@@ -20,6 +20,11 @@ export type FinanceEntry = Schemas["FinanceEntry"];
 export type FinanceTrialBalance = Schemas["FinanceTrialBalance"];
 export type FinanceTrialBalanceRow = Schemas["FinanceTrialBalanceRow"];
 export type FinanceTrialBalanceTotals = Schemas["FinanceTrialBalanceTotals"];
+export type FinanceReportAccount = Schemas["FinanceReportAccount"];
+export type FinanceReportSection = Schemas["FinanceReportSection"];
+export type FinanceIncomeStatement = Schemas["FinanceIncomeStatement"];
+export type FinanceBalanceSheet = Schemas["FinanceBalanceSheet"];
+export type FinanceBalanceSheetEquity = Schemas["FinanceBalanceSheetEquity"];
 export type FinanceEntriesExportRequest = Schemas["FinanceEntriesExportRequest"];
 export type FinanceBillableService = Schemas["FinanceBillableService"];
 export type FinanceExcludedService = Schemas["FinanceExcludedService"];
@@ -1314,6 +1319,34 @@ export function createFinanceApi(
       return data<FinanceTrialBalance>(
         (bounded) =>
           client.GET("/api/apollo/v1/finance/trial-balance", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getIncomeStatement(
+      actor: Membership,
+      filters: { from: string; to: string },
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceIncomeStatement>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/income-statement", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getBalanceSheet(actor: Membership, filters: { as_of: string }, signal?: AbortSignal) {
+      return data<FinanceBalanceSheet>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/balance-sheet", {
             params: { header: requireMembershipHeader(actor), query: filters },
             signal: bounded,
           }),

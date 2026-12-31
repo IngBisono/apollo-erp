@@ -261,3 +261,44 @@ test("entries export and trial balance: keyboard, CSV download, 360px viewport a
   await inspect(page, "balance-comprobacion-descuadrado", false, WIDTHS);
   expect(unbalancedErrors).toEqual([]);
 });
+
+test("income statement and balance sheet: switch reports by keyboard, 360px, dark mode, and unbalanced alert", async ({
+  page,
+}) => {
+  const errors = await start(page, createFinanceBackend(), "/app/finanzas/asientos", finance);
+  await page.getByRole("link", { name: "Estado de resultados" }).press("Enter");
+  await expect(page).toHaveURL(
+    /\/app\/finanzas\/asientos\/resultados\?from=2026-01-01&to=2026-12-25$/,
+  );
+  await expect(page.getByRole("heading", { name: "Estado de resultados" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /4101 · Ingresos por servicios/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resultado del periodo" })).toContainText(
+    "RD$ 1,219,000.00",
+  );
+  await inspect(page, "estado-resultados", false, [1440, 360]);
+
+  await page
+    .getByRole("navigation", { name: "Informes contables" })
+    .getByRole("link", { name: "Balance general" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/app\/finanzas\/asientos\/balance-general\?as_of=2026-12-25$/);
+  await expect(page.getByRole("heading", { name: "Balance general" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /1201 · Cuentas por cobrar/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Resultado acumulado/ })).toContainText("Calculado");
+  await inspect(page, "balance-general", false, [1440, 360]);
+
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "balance-general-oscuro", false, [1440]);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  expect(errors).toEqual([]);
+
+  const unbalancedErrors = await start(
+    page,
+    createFinanceBackend({ balanced: false }),
+    "/app/finanzas/asientos/balance-general",
+    finance,
+  );
+  await expect(page.getByRole("alert")).toContainText("El balance no cuadra");
+  await inspect(page, "balance-general-descuadrado", false, [1440]);
+  expect(unbalancedErrors).toEqual([]);
+});

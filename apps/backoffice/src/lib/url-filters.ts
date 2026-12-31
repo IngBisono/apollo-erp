@@ -1024,3 +1024,58 @@ export function serializeTrialBalanceUrlSearch(
     ...(search.to ? { to: search.to } : {}),
   };
 }
+
+export type IncomeStatementUrlSearch = {
+  from: string;
+  to: string;
+};
+
+/** January 1 of the current year to today in America/Santo_Domingo by default; keeps explicit valid dates in the URL. */
+export function parseIncomeStatementUrlSearch(
+  search: Record<string, unknown>,
+  today = todayInSantoDomingo(),
+): IncomeStatementUrlSearch {
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const rawFrom = search.from;
+  const rawTo = search.to;
+  const from =
+    rawFrom === ""
+      ? ""
+      : typeof rawFrom === "string" && isFinanceDate(rawFrom)
+        ? rawFrom
+        : yearStart;
+  const to = rawTo === "" ? "" : typeof rawTo === "string" && isFinanceDate(rawTo) ? rawTo : today;
+  return { from, to };
+}
+
+export function serializeIncomeStatementUrlSearch(
+  search: IncomeStatementUrlSearch,
+): Record<string, string> {
+  return {
+    ...(search.from ? { from: search.from } : {}),
+    ...(search.to ? { to: search.to } : {}),
+  };
+}
+
+export type BalanceSheetUrlSearch = {
+  as_of: string;
+};
+
+/** Today in America/Santo_Domingo by default; keeps an explicit valid date in the URL. */
+export function parseBalanceSheetUrlSearch(
+  search: Record<string, unknown>,
+  today = todayInSantoDomingo(),
+): BalanceSheetUrlSearch {
+  const rawAsOf = search.as_of;
+  const as_of =
+    rawAsOf === "" ? "" : typeof rawAsOf === "string" && isFinanceDate(rawAsOf) ? rawAsOf : today;
+  return { as_of };
+}
+
+export function serializeBalanceSheetUrlSearch(
+  search: BalanceSheetUrlSearch,
+): Record<string, string> {
+  return {
+    ...(search.as_of ? { as_of: search.as_of } : {}),
+  };
+}

@@ -1668,6 +1668,52 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/income-statement": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the income statement in pesos
+         * @description Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries) between mandatory from and to dates (from not after to); a membership with a branch sees only entries of that branch. All amounts are in pesos (DOP). Sections follow accounts_accounts.account_type: income (income, positive on credit), direct_cost (expense_direct_cost, positive on debit and subtracted in gross_profit), other_expenses (expense and expense_depreciation, positive on debit and subtracted in net_income), and other_income (income_other such as exchange and cash differences, positive on credit and added in net_income). A section with a contrary balance appears negative. Accounts whose account_type does not fit balance sheet or income statement sections (such as off_balance) are surfaced in unclassified (debit minus credit) rather than discarded.
+         */
+        readonly get: operations["getFinanceIncomeStatement"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/balance-sheet": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the balance sheet in pesos
+         * @description Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries) up to mandatory as_of; a membership with a branch sees only entries of that branch. All amounts are in pesos (DOP). Sections follow accounts_accounts.account_type: assets (asset_* types, positive on debit), liabilities (liability_* types, positive on credit), and equity (equity and equity_unaffected, positive on credit). Because there is no annual closing yet, accumulated_result sums all income and expense accounts up to as_of (credit minus debit) inside equity as a calculated line rather than a ledger account. Server verifies assets equals liabilities plus equity and exposes balanced=false if not. Accounts whose account_type does not fit any section (such as off_balance) are surfaced in unclassified (debit minus credit) rather than discarded.
+         */
+        readonly get: operations["getFinanceBalanceSheet"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/excursions": {
         readonly parameters: {
             readonly query?: never;
@@ -6215,6 +6261,81 @@ export interface components {
         };
         readonly FinanceTrialBalanceResponse: {
             readonly data: components["schemas"]["FinanceTrialBalance"];
+        };
+        readonly FinanceReportAccount: {
+            readonly role: string | null;
+            readonly code: string | null;
+            readonly name: string;
+            /** @description Signed pesos according to the section convention; negative when the account has a contrary balance. */
+            readonly amount: string;
+        };
+        readonly FinanceReportSection: {
+            readonly accounts: readonly components["schemas"]["FinanceReportAccount"][];
+            /** @description Sum of account amounts in this section in pesos (DOP). */
+            readonly subtotal: string;
+        };
+        readonly FinanceIncomeStatement: {
+            /** Format: date */
+            readonly from: string;
+            /** Format: date */
+            readonly to: string;
+            /**
+             * @description All income statement amounts are in pesos (DOP).
+             * @constant
+             */
+            readonly currency: "DOP";
+            /** @description Revenue accounts (account_type = income); positive on credit. */
+            readonly income: components["schemas"]["FinanceReportSection"];
+            /** @description Direct cost accounts (account_type = expense_direct_cost); positive on debit and subtracted in gross_profit. */
+            readonly direct_cost: components["schemas"]["FinanceReportSection"];
+            /** @description income.subtotal minus direct_cost.subtotal. */
+            readonly gross_profit: string;
+            /** @description Operating and depreciation expense accounts (expense, expense_depreciation); positive on debit and subtracted in net_income. */
+            readonly other_expenses: components["schemas"]["FinanceReportSection"];
+            /** @description Other income and differences (account_type = income_other, including exchange and cash differences); positive on credit and added in net_income. */
+            readonly other_income: components["schemas"]["FinanceReportSection"];
+            /** @description gross_profit minus other_expenses.subtotal plus other_income.subtotal. */
+            readonly net_income: string;
+            /** @description Accounts whose account_type does not fit balance sheet or income statement sections (debit minus credit). */
+            readonly unclassified: components["schemas"]["FinanceReportSection"];
+        };
+        readonly FinanceIncomeStatementResponse: {
+            readonly data: components["schemas"]["FinanceIncomeStatement"];
+        };
+        readonly FinanceBalanceSheetEquity: {
+            readonly accounts: readonly components["schemas"]["FinanceReportAccount"][];
+            /** @description Calculated accumulated result up to as_of (credit minus debit of all income and expense accounts), not a ledger account. */
+            readonly accumulated_result: {
+                /** @constant */
+                readonly calculated: true;
+                readonly amount: string;
+            };
+            /** @description Sum of equity accounts plus accumulated_result.amount in pesos (DOP). */
+            readonly subtotal: string;
+        };
+        readonly FinanceBalanceSheet: {
+            /** Format: date */
+            readonly as_of: string;
+            /**
+             * @description All balance sheet amounts are in pesos (DOP).
+             * @constant
+             */
+            readonly currency: "DOP";
+            /** @description True when assets.subtotal equals liabilities_and_equity. */
+            readonly balanced: boolean;
+            /** @description Asset accounts (asset_* types); positive on debit. */
+            readonly assets: components["schemas"]["FinanceReportSection"];
+            /** @description Liability accounts (liability_* types); positive on credit. */
+            readonly liabilities: components["schemas"]["FinanceReportSection"];
+            /** @description Equity accounts (equity, equity_unaffected) plus calculated accumulated_result; positive on credit. */
+            readonly equity: components["schemas"]["FinanceBalanceSheetEquity"];
+            /** @description liabilities.subtotal plus equity.subtotal. */
+            readonly liabilities_and_equity: string;
+            /** @description Accounts whose account_type does not fit any section (debit minus credit). */
+            readonly unclassified: components["schemas"]["FinanceReportSection"];
+        };
+        readonly FinanceBalanceSheetResponse: {
+            readonly data: components["schemas"]["FinanceBalanceSheet"];
         };
         readonly FinanceEntriesExportRequest: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -12276,6 +12397,62 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceTrialBalanceResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceIncomeStatement: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day included. */
+                readonly from: string;
+                /** @description Last day included. */
+                readonly to: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Income statement */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceIncomeStatementResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceBalanceSheet: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Last day included. */
+                readonly as_of: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Balance sheet */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceBalanceSheetResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

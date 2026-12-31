@@ -16,17 +16,21 @@ import { StatePanel } from "../components/StatePanel";
 import { todayInSantoDomingo } from "../features/catalog/catalog-format";
 import { es } from "../i18n/es";
 import {
+  type BalanceSheetUrlSearch,
   createDefaultOperationsUrlSearch,
   defaultCatalogUrlSearch,
   defaultFleetUrlSearch,
   type FinanceListView,
   type FinanceUrlSearch,
   type FleetUrlSearch,
+  type IncomeStatementUrlSearch,
   isPrivateReservationSearch,
   type OperationsUrlSearch,
+  parseBalanceSheetUrlSearch,
   parseCatalogUrlSearch,
   parseFinanceUrlSearch,
   parseFleetUrlSearch,
+  parseIncomeStatementUrlSearch,
   parseInvoiceUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
@@ -36,8 +40,10 @@ import {
   parseUnplannedUrlSearch,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
+  serializeBalanceSheetUrlSearch,
   serializeFinanceUrlSearch,
   serializeFleetUrlSearch,
+  serializeIncomeStatementUrlSearch,
   serializeReservationsRouteSearch,
   serializeServiceCostsUrlSearch,
   serializeTrialBalanceUrlSearch,
@@ -1075,6 +1081,68 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const incomeStatementSearchMiddleware: SearchMiddleware<IncomeStatementUrlSearch> = ({
+    search,
+    next,
+  }) => serializeIncomeStatementUrlSearch(parseIncomeStatementUrlSearch(next(search))) as never;
+
+  const financeIncomeStatementRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos/resultados",
+    validateSearch: (search: Record<string, unknown>) => parseIncomeStatementUrlSearch(search),
+    search: { middlewares: [incomeStatementSearchMiddleware] },
+    component: function FinanceIncomeStatementRouteComp() {
+      const search = financeIncomeStatementRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "incomeStatement",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/asientos/resultados",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
+  const balanceSheetSearchMiddleware: SearchMiddleware<BalanceSheetUrlSearch> = ({
+    search,
+    next,
+  }) => serializeBalanceSheetUrlSearch(parseBalanceSheetUrlSearch(next(search))) as never;
+
+  const financeBalanceSheetRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos/balance-general",
+    validateSearch: (search: Record<string, unknown>) => parseBalanceSheetUrlSearch(search),
+    search: { middlewares: [balanceSheetSearchMiddleware] },
+    component: function FinanceBalanceSheetRouteComp() {
+      const search = financeBalanceSheetRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "balanceSheet",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/asientos/balance-general",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
   const voucherSettingsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/ajustes/voucher",
@@ -1140,6 +1208,8 @@ export function createBusinessRouter(options: {
       financeReconciliationRoute,
       financeEntriesRoute,
       financeTrialBalanceRoute,
+      financeIncomeStatementRoute,
+      financeBalanceSheetRoute,
       financeEntryRoute,
       voucherSettingsRoute,
       catchAllRoute,

@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use RuntimeException;
 use stdClass;
 use Webkul\Account\AccountManager;
+use Webkul\Account\Enums\AccountType;
 use Webkul\Account\Enums\DisplayType;
 use Webkul\Account\Enums\MoveState;
 use Webkul\Account\Enums\MoveType;
@@ -89,27 +90,14 @@ final readonly class AureusLedger implements Ledger
 
     public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
     {
-        $rows = $this->database->select(<<<'SQL'
-            WITH grouped AS (
-                SELECT
-                    a.id AS account_id,
-                    fa.role AS account_role,
-                    a.code AS account_code,
-                    a.name AS account_name,
-                    coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE e.entry_date < ?), 0)::numeric(20,2) AS opening_balance,
-                    coalesce(sum(round(l.debit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS debit,
-                    coalesce(sum(round(l.credit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS credit,
-                    coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2) AS closing_balance
-                FROM apollo_finance_entries e
-                JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
-                JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
-                JOIN accounts_accounts a ON a.id = l.account_id
-                LEFT JOIN apollo_finance_accounts fa ON fa.operator_id = e.operator_id AND fa.account_id = a.id
-                WHERE e.operator_id = ?
-                  AND e.entry_date <= ?
-                  AND (?::text IS NULL OR e.branch_id = ?)
-                GROUP BY a.id, fa.role, a.code, a.name
-            ),
+        $grouped = $this->groupedAccountsCte(<<<'SQL'
+            coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE e.entry_date < ?), 0)::numeric(20,2) AS opening_balance,
+            coalesce(sum(round(l.debit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS debit,
+            coalesce(sum(round(l.credit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS credit,
+            coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2) AS closing_balance
+            SQL, hasFrom: false);
+        $rows = $this->database->select(<<<SQL
+            WITH {$grouped},
             active AS (
                 SELECT
                     account_id,
@@ -171,6 +159,254 @@ final readonly class AureusLedger implements Ledger
             ],
             'balanced' => $summary === null ? true : (bool) $summary->balanced,
         ];
+    }
+
+    public function incomeStatement(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+    {
+        $grouped = $this->groupedAccountsCte(
+            'coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2) AS debit_balance',
+            hasFrom: true,
+        );
+        $income = self::sqlList([AccountType::INCOME]);
+        $directCost = self::sqlList([AccountType::EXPENSE_DIRECT_COST]);
+        $otherExpenses = self::sqlList([AccountType::EXPENSE, AccountType::EXPENSE_DEPRECIATION]);
+        $otherIncome = self::sqlList([AccountType::INCOME_OTHER]);
+        $balanceSheetTypes = self::sqlList([
+            ...self::assetTypes(),
+            ...self::liabilityTypes(),
+            ...self::equityTypes(),
+        ]);
+
+        $rows = $this->database->select(<<<SQL
+            WITH {$grouped},
+            classified AS (
+                SELECT
+                    account_id,
+                    account_role,
+                    account_code,
+                    account_name,
+                    CASE
+                        WHEN account_type IN ({$income}) THEN 'income'
+                        WHEN account_type IN ({$directCost}) THEN 'direct_cost'
+                        WHEN account_type IN ({$otherExpenses}) THEN 'other_expenses'
+                        WHEN account_type IN ({$otherIncome}) THEN 'other_income'
+                        WHEN account_type IN ({$balanceSheetTypes}) THEN NULL
+                        ELSE 'unclassified'
+                    END AS section,
+                    CASE
+                        WHEN account_type IN ({$income}, {$otherIncome}) THEN -debit_balance
+                        ELSE debit_balance
+                    END AS signed_amount
+                FROM grouped
+                WHERE debit_balance <> 0
+            ),
+            active AS (
+                SELECT * FROM classified WHERE section IS NOT NULL
+            )
+            SELECT
+                section,
+                account_role,
+                account_code,
+                account_name,
+                signed_amount::numeric(20,2)::text AS amount,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'income') OVER (), 0)::numeric(20,2)::text AS income_subtotal,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'direct_cost') OVER (), 0)::numeric(20,2)::text AS direct_cost_subtotal,
+                (
+                    coalesce(sum(signed_amount) FILTER (WHERE section = 'income') OVER (), 0)
+                    - coalesce(sum(signed_amount) FILTER (WHERE section = 'direct_cost') OVER (), 0)
+                )::numeric(20,2)::text AS gross_profit,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'other_expenses') OVER (), 0)::numeric(20,2)::text AS other_expenses_subtotal,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'other_income') OVER (), 0)::numeric(20,2)::text AS other_income_subtotal,
+                (
+                    coalesce(sum(signed_amount) FILTER (WHERE section = 'income') OVER (), 0)
+                    - coalesce(sum(signed_amount) FILTER (WHERE section = 'direct_cost') OVER (), 0)
+                    - coalesce(sum(signed_amount) FILTER (WHERE section = 'other_expenses') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'other_income') OVER (), 0)
+                )::numeric(20,2)::text AS net_income,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'unclassified') OVER (), 0)::numeric(20,2)::text AS unclassified_subtotal
+            FROM active
+            ORDER BY account_code ASC NULLS LAST, account_id ASC
+            SQL, [$companyId, $operatorId, $from, $to, $branchId, $branchId]);
+
+        $buckets = ['income' => [], 'direct_cost' => [], 'other_expenses' => [], 'other_income' => [], 'unclassified' => []];
+        foreach ($rows as $row) {
+            $buckets[$row->section][] = self::reportAccount($row);
+        }
+        $summary = $rows[0] ?? null;
+
+        return [
+            'income'         => ['accounts' => $buckets['income'], 'subtotal' => $summary->income_subtotal ?? '0.00'],
+            'direct_cost'    => ['accounts' => $buckets['direct_cost'], 'subtotal' => $summary->direct_cost_subtotal ?? '0.00'],
+            'gross_profit'   => $summary->gross_profit ?? '0.00',
+            'other_expenses' => ['accounts' => $buckets['other_expenses'], 'subtotal' => $summary->other_expenses_subtotal ?? '0.00'],
+            'other_income'   => ['accounts' => $buckets['other_income'], 'subtotal' => $summary->other_income_subtotal ?? '0.00'],
+            'net_income'     => $summary->net_income ?? '0.00',
+            'unclassified'   => ['accounts' => $buckets['unclassified'], 'subtotal' => $summary->unclassified_subtotal ?? '0.00'],
+        ];
+    }
+
+    public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array
+    {
+        $grouped = $this->groupedAccountsCte(
+            'coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2) AS debit_balance',
+            hasFrom: false,
+        );
+        $assets = self::sqlList(self::assetTypes());
+        $liabilities = self::sqlList(self::liabilityTypes());
+        $equity = self::sqlList(self::equityTypes());
+        $pnl = self::sqlList([
+            AccountType::INCOME,
+            AccountType::INCOME_OTHER,
+            AccountType::EXPENSE_DIRECT_COST,
+            AccountType::EXPENSE,
+            AccountType::EXPENSE_DEPRECIATION,
+        ]);
+
+        $rows = $this->database->select(<<<SQL
+            WITH {$grouped},
+            classified AS (
+                SELECT
+                    account_id,
+                    account_role,
+                    account_code,
+                    account_name,
+                    CASE
+                        WHEN account_type IN ({$assets}) THEN 'assets'
+                        WHEN account_type IN ({$liabilities}) THEN 'liabilities'
+                        WHEN account_type IN ({$equity}) THEN 'equity'
+                        WHEN account_type IN ({$pnl}) THEN 'accumulated_result'
+                        ELSE 'unclassified'
+                    END AS section,
+                    CASE
+                        WHEN account_type IN ({$liabilities}, {$equity}, {$pnl}) THEN -debit_balance
+                        ELSE debit_balance
+                    END AS signed_amount
+                FROM grouped
+                WHERE debit_balance <> 0
+            )
+            SELECT
+                section,
+                account_role,
+                account_code,
+                account_name,
+                signed_amount::numeric(20,2)::text AS amount,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'assets') OVER (), 0)::numeric(20,2)::text AS assets_subtotal,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'liabilities') OVER (), 0)::numeric(20,2)::text AS liabilities_subtotal,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'accumulated_result') OVER (), 0)::numeric(20,2)::text AS accumulated_result,
+                (
+                    coalesce(sum(signed_amount) FILTER (WHERE section = 'equity') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'accumulated_result') OVER (), 0)
+                )::numeric(20,2)::text AS equity_subtotal,
+                (
+                    coalesce(sum(signed_amount) FILTER (WHERE section = 'liabilities') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'equity') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'accumulated_result') OVER (), 0)
+                )::numeric(20,2)::text AS liabilities_and_equity,
+                coalesce(sum(signed_amount) FILTER (WHERE section = 'unclassified') OVER (), 0)::numeric(20,2)::text AS unclassified_subtotal,
+                (
+                    coalesce(sum(signed_amount) FILTER (WHERE section = 'assets') OVER (), 0)
+                    = coalesce(sum(signed_amount) FILTER (WHERE section = 'liabilities') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'equity') OVER (), 0)
+                    + coalesce(sum(signed_amount) FILTER (WHERE section = 'accumulated_result') OVER (), 0)
+                ) AS balanced
+            FROM classified
+            ORDER BY account_code ASC NULLS LAST, account_id ASC
+            SQL, [$companyId, $operatorId, $asOf, $branchId, $branchId]);
+
+        $buckets = ['assets' => [], 'liabilities' => [], 'equity' => [], 'unclassified' => []];
+        foreach ($rows as $row) {
+            if ($row->section !== 'accumulated_result') {
+                $buckets[$row->section][] = self::reportAccount($row);
+            }
+        }
+        $summary = $rows[0] ?? null;
+
+        return [
+            'balanced'             => $summary === null ? true : (bool) $summary->balanced,
+            'assets'               => ['accounts' => $buckets['assets'], 'subtotal' => $summary->assets_subtotal ?? '0.00'],
+            'liabilities'          => ['accounts' => $buckets['liabilities'], 'subtotal' => $summary->liabilities_subtotal ?? '0.00'],
+            'equity'               => [
+                'accounts'           => $buckets['equity'],
+                'accumulated_result' => ['calculated' => true, 'amount' => $summary->accumulated_result ?? '0.00'],
+                'subtotal'           => $summary->equity_subtotal ?? '0.00',
+            ],
+            'liabilities_and_equity' => $summary->liabilities_and_equity ?? '0.00',
+            'unclassified'           => ['accounts' => $buckets['unclassified'], 'subtotal' => $summary->unclassified_subtotal ?? '0.00'],
+        ];
+    }
+
+    /** Shared sealed-entry per-account aggregation CTE across trial balance, income statement and balance sheet. */
+    private function groupedAccountsCte(string $aggregatesSql, bool $hasFrom): string
+    {
+        $fromFilter = $hasFrom ? "\n                  AND e.entry_date >= ?" : '';
+
+        return <<<SQL
+            grouped AS (
+                SELECT
+                    a.id AS account_id,
+                    fa.role AS account_role,
+                    a.code AS account_code,
+                    a.name AS account_name,
+                    a.account_type AS account_type,
+                    {$aggregatesSql}
+                FROM apollo_finance_entries e
+                JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
+                JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
+                JOIN accounts_accounts a ON a.id = l.account_id
+                LEFT JOIN apollo_finance_accounts fa ON fa.operator_id = e.operator_id AND fa.account_id = a.id
+                WHERE e.operator_id = ?{$fromFilter}
+                  AND e.entry_date <= ?
+                  AND (?::text IS NULL OR e.branch_id = ?)
+                GROUP BY a.id, fa.role, a.code, a.name, a.account_type
+            )
+            SQL;
+    }
+
+    /** @return array{role: ?string, code: ?string, name: string, amount: string} */
+    private static function reportAccount(stdClass $row): array
+    {
+        return [
+            'role'   => $row->account_role,
+            'code'   => $row->account_code,
+            'name'   => $row->account_name,
+            'amount' => $row->amount,
+        ];
+    }
+
+    /** @param list<AccountType> $types */
+    private static function sqlList(array $types): string
+    {
+        return implode(', ', array_map(static fn (AccountType $type): string => "'".$type->value."'", $types));
+    }
+
+    /** @return list<AccountType> */
+    private static function assetTypes(): array
+    {
+        return [
+            AccountType::ASSET_RECEIVABLE,
+            AccountType::ASSET_CASH,
+            AccountType::ASSET_CURRENT,
+            AccountType::ASSET_NON_CURRENT,
+            AccountType::ASSET_PREPAYMENTS,
+            AccountType::ASSET_FIXED,
+        ];
+    }
+
+    /** @return list<AccountType> */
+    private static function liabilityTypes(): array
+    {
+        return [
+            AccountType::LIABILITY_PAYABLE,
+            AccountType::LIABILITY_CREDIT_CARD,
+            AccountType::LIABILITY_CURRENT,
+            AccountType::LIABILITY_NON_CURRENT,
+        ];
+    }
+
+    /** @return list<AccountType> */
+    private static function equityTypes(): array
+    {
+        return [AccountType::EQUITY, AccountType::EQUITY_UNAFFECTED];
     }
 
     public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
