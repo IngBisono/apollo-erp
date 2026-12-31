@@ -623,6 +623,11 @@ footer {
 .dense-table td {
   padding: 9px 14px;
 }
+.dense-table tfoot th,
+.dense-table tfoot td {
+  border-top: 2px solid var(--line);
+  font-weight: 600;
+}
 .align-right {
   text-align: right;
 }
@@ -1854,6 +1859,7 @@ html:has(.reconciliation-balance) {
     white-space: nowrap;
   }
   .data-table-responsive tbody,
+  .data-table-responsive tfoot,
   .data-table-responsive tr {
     display: block;
     width: 100%;

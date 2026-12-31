@@ -17,6 +17,10 @@ export type FinancePeriodChange = Schemas["FinancePeriodChange"];
 export type FinanceApprovalRequest = Schemas["FinanceApprovalRequest"];
 export type FinanceApprovalListItem = Schemas["FinanceApprovalListItem"];
 export type FinanceEntry = Schemas["FinanceEntry"];
+export type FinanceTrialBalance = Schemas["FinanceTrialBalance"];
+export type FinanceTrialBalanceRow = Schemas["FinanceTrialBalanceRow"];
+export type FinanceTrialBalanceTotals = Schemas["FinanceTrialBalanceTotals"];
+export type FinanceEntriesExportRequest = Schemas["FinanceEntriesExportRequest"];
 export type FinanceBillableService = Schemas["FinanceBillableService"];
 export type FinanceExcludedService = Schemas["FinanceExcludedService"];
 export type FinanceInvoiceRequest = Schemas["FinanceInvoicePreviewRequest"];
@@ -1299,6 +1303,37 @@ export function createFinanceApi(
           }),
         errors.read,
         signal,
+      );
+    },
+
+    getTrialBalance(
+      actor: Membership,
+      filters: { from: string; to: string },
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceTrialBalance>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/trial-balance", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    exportEntries(actor: Membership, csrf: string, body: FinanceEntriesExportRequest) {
+      return runPlatformCall<Blob>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/entries/export", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            parseAs: "blob",
+            signal,
+          }),
+        errors.exportEntries,
+        undefined,
+        "text/csv",
       );
     },
   };

@@ -622,6 +622,107 @@ describe("ledger entries", () => {
       }),
     });
     expect(await screen.findByText(entries.missingTitle)).toBeTruthy();
-    expect(screen.getByText(new RegExp(entries.branchNotice))).toBeTruthy();
+    expect(await screen.findByText(new RegExp(entries.branchNotice))).toBeTruthy();
+  });
+
+  it("explains missing dates before exporting and exports filtered CSV with idempotent retry", async () => {
+    const saved: string[] = [];
+    Object.assign(URL, { createObjectURL: () => "blob:csv", revokeObjectURL: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    try {
+      const backend = createFinanceBackend();
+      open("/app/finanzas/asientos", backend);
+      await row(/VEN\/2026\/0001/);
+
+      expect(
+        screen.getByRole("link", { name: entries.trialBalance.open }).getAttribute("href"),
+      ).toBe("/app/finanzas/asientos/balance?from=2026-12-01&to=2026-12-31");
+
+      const exportButton = screen.getByRole("button", { name: entries.export.action });
+      await userEvent.click(exportButton);
+      expect(screen.getByRole("alert").textContent).toBe(entries.export.missingBoth);
+      expect(backend.writes).toHaveLength(0);
+
+      await userEvent.type(screen.getByLabelText(es.finance.filters.from), "2026-12-01");
+      await userEvent.click(exportButton);
+      expect(screen.getByRole("alert").textContent).toBe(entries.export.missingTo);
+      expect(backend.writes).toHaveLength(0);
+
+      await userEvent.type(screen.getByLabelText(es.finance.filters.to), "2026-12-31");
+      await userEvent.selectOptions(screen.getByLabelText(entries.columns.journal), "sales");
+      backend.beforeNextWrite(() => "lose-reply");
+      await userEvent.click(exportButton);
+      expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+      expect(saved).toEqual([]);
+
+      await userEvent.click(exportButton);
+      await waitFor(() => expect(saved).toEqual(["asientos-2026-12-01-2026-12-31-sales.csv"]));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(backend.writes[0].path).toBe("entries/export");
+      expect(backend.writes[1].body.operation_id).toBe(backend.writes[0].body.operation_id);
+      expect(backend.writes[0].body).toMatchObject({
+        from: "2026-12-01",
+        to: "2026-12-31",
+        journal: "sales",
+      });
+    } finally {
+      click.mockRestore();
+    }
+  });
+});
+
+describe("trial balance", () => {
+  it("defaults to current month in Santo Domingo in the URL and renders accounts with totals", async () => {
+    const backend = createFinanceBackend();
+    const router = open("/app/finanzas/asientos/balance", backend);
+    await waitFor(() =>
+      expect(router.state.location.searchStr).toBe("?from=2026-12-01&to=2026-12-31"),
+    );
+    expect(screen.getByText(entries.trialBalance.openingHelp)).toBeTruthy();
+    expect(screen.getByText(entries.trialBalance.signHelp)).toBeTruthy();
+
+    const receivableRow = await row(/1201 · Cuentas por cobrar/);
+    expect(textOf(receivableRow)).toContain("RD$ 1,219,000.00");
+    expect(textOf(receivableRow)).toContain("RD$ 850.10");
+    expect(textOf(receivableRow)).toContain("RD$ 1,218,149.90");
+
+    const incomeRow = await row(/4101 · Ingresos por servicios/);
+    expect(textOf(incomeRow)).toContain("RD$ -1,219,000.00");
+
+    const totalsRow = await row(/^Totales/);
+    expect(textOf(totalsRow)).toContain("RD$ 1,219,850.10");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows opening balance from prior entries, branch notice, empty state, and unbalanced alert", async () => {
+    const branchOnly = financeMembership({
+      scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+    });
+    open(
+      "/app/finanzas/asientos/balance?from=2026-12-23&to=2026-12-31",
+      createFinanceBackend({ membership: branchOnly }),
+      { membership: branchOnly },
+    );
+    expect(await screen.findByText(new RegExp(entries.branchNotice))).toBeTruthy();
+    const noCodeRow = await row(/Cuenta sin código/);
+    expect(textOf(noCodeRow)).toContain("RD$ 850.10");
+    expect(screen.queryByRole("row", { name: /4101/ })).toBeNull();
+    cleanup();
+
+    open("/app/finanzas/asientos/balance?from=2026-11-01&to=2026-11-30", createFinanceBackend());
+    expect(await screen.findByText(entries.trialBalance.emptyTitle)).toBeTruthy();
+    cleanup();
+
+    open(
+      "/app/finanzas/asientos/balance?from=2026-12-01&to=2026-12-31",
+      createFinanceBackend({ balanced: false }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      entries.trialBalance.unbalancedError,
+    );
   });
 });

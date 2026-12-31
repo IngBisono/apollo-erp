@@ -990,3 +990,37 @@ export function serializeFinanceUrlSearch(
     ...(search.page > 1 ? { page: search.page } : {}),
   };
 }
+
+export type TrialBalanceUrlSearch = {
+  from: string;
+  to: string;
+};
+
+/** Current month in America/Santo_Domingo by default; keeps explicit valid dates in the URL. */
+export function parseTrialBalanceUrlSearch(
+  search: Record<string, unknown>,
+  today = todayInSantoDomingo(),
+): TrialBalanceUrlSearch {
+  const firstDay = `${today.slice(0, 7)}-01`;
+  const lastDay = addCalendarDays(addCalendarMonths(firstDay, 1), -1);
+  const rawFrom = search.from;
+  const rawTo = search.to;
+  const from =
+    rawFrom === ""
+      ? ""
+      : typeof rawFrom === "string" && isFinanceDate(rawFrom)
+        ? rawFrom
+        : firstDay;
+  const to =
+    rawTo === "" ? "" : typeof rawTo === "string" && isFinanceDate(rawTo) ? rawTo : lastDay;
+  return { from, to };
+}
+
+export function serializeTrialBalanceUrlSearch(
+  search: TrialBalanceUrlSearch,
+): Record<string, string> {
+  return {
+    ...(search.from ? { from: search.from } : {}),
+    ...(search.to ? { to: search.to } : {}),
+  };
+}

@@ -87,6 +87,150 @@ final readonly class AureusLedger implements Ledger
         ])->all();
     }
 
+    public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+    {
+        $rows = $this->database->select(<<<'SQL'
+            WITH grouped AS (
+                SELECT
+                    a.id AS account_id,
+                    fa.role AS account_role,
+                    a.code AS account_code,
+                    a.name AS account_name,
+                    coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE e.entry_date < ?), 0)::numeric(20,2) AS opening_balance,
+                    coalesce(sum(round(l.debit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS debit,
+                    coalesce(sum(round(l.credit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2) AS credit,
+                    coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2) AS closing_balance
+                FROM apollo_finance_entries e
+                JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
+                JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
+                JOIN accounts_accounts a ON a.id = l.account_id
+                LEFT JOIN apollo_finance_accounts fa ON fa.operator_id = e.operator_id AND fa.account_id = a.id
+                WHERE e.operator_id = ?
+                  AND e.entry_date <= ?
+                  AND (?::text IS NULL OR e.branch_id = ?)
+                GROUP BY a.id, fa.role, a.code, a.name
+            ),
+            active AS (
+                SELECT
+                    account_id,
+                    account_role,
+                    account_code,
+                    account_name,
+                    opening_balance,
+                    debit,
+                    credit,
+                    closing_balance
+                FROM grouped
+                WHERE opening_balance <> 0 OR debit <> 0 OR credit <> 0 OR closing_balance <> 0
+            )
+            SELECT
+                account_role,
+                account_code,
+                account_name,
+                opening_balance::text AS opening_balance,
+                debit::text AS debit,
+                credit::text AS credit,
+                closing_balance::text AS closing_balance,
+                sum(opening_balance) OVER ()::numeric(20,2)::text AS total_opening_balance,
+                sum(debit) OVER ()::numeric(20,2)::text AS total_debit,
+                sum(credit) OVER ()::numeric(20,2)::text AS total_credit,
+                sum(closing_balance) OVER ()::numeric(20,2)::text AS total_closing_balance,
+                (
+                    sum(debit) OVER () = sum(credit) OVER ()
+                    AND sum(opening_balance) OVER () = 0
+                    AND sum(closing_balance) OVER () = 0
+                ) AS balanced
+            FROM active
+            ORDER BY account_code ASC NULLS LAST, account_id ASC
+            SQL, [$from, $from, $from, $companyId, $operatorId, $to, $branchId, $branchId]);
+
+        $summary = $rows[0] ?? null;
+
+        return [
+            'rows' => array_map(static fn (stdClass $row): array => [
+                'account' => [
+                    'role' => $row->account_role,
+                    'code' => $row->account_code,
+                    'name' => $row->account_name,
+                ],
+                'opening_balance' => $row->opening_balance,
+                'debit'           => $row->debit,
+                'credit'          => $row->credit,
+                'closing_balance' => $row->closing_balance,
+            ], $rows),
+            'totals' => $summary === null ? [
+                'opening_balance' => '0.00',
+                'debit'           => '0.00',
+                'credit'          => '0.00',
+                'closing_balance' => '0.00',
+            ] : [
+                'opening_balance' => $summary->total_opening_balance,
+                'debit'           => $summary->total_debit,
+                'credit'          => $summary->total_credit,
+                'closing_balance' => $summary->total_closing_balance,
+            ],
+            'balanced' => $summary === null ? true : (bool) $summary->balanced,
+        ];
+    }
+
+    public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
+    {
+        $cursorDate = null;
+        $cursorNumber = null;
+        $cursorLineId = null;
+
+        while (true) {
+            $rows = $this->database->select(<<<'SQL'
+                SELECT e.number, e.entry_date::text AS entry_date, e.journal, e.branch_id,
+                    m.reference AS description, a.code AS account_code, a.name AS account_name,
+                    l.name AS label, round(l.debit, 2)::numeric(20,2)::text AS debit, round(l.credit, 2)::numeric(20,2)::text AS credit,
+                    e.currency, round(l.amount_currency, 2)::numeric(20,2)::text AS amount, e.rate::text AS rate,
+                    l.id AS line_id
+                FROM apollo_finance_entries e
+                JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
+                JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
+                JOIN accounts_accounts a ON a.id = l.account_id
+                WHERE e.operator_id = ?
+                  AND e.entry_date >= ?
+                  AND e.entry_date <= ?
+                  AND (?::text IS NULL OR e.branch_id = ?)
+                  AND (?::text IS NULL OR e.journal = ?)
+                  AND (?::date IS NULL OR (e.entry_date, e.number, l.id) > (?::date, ?::text, ?::bigint))
+                ORDER BY e.entry_date ASC, e.number ASC, l.id ASC
+                LIMIT ?
+                SQL, [$companyId, $operatorId, $from, $to, $branchId, $branchId, $journal, $journal, $cursorDate, $cursorDate, $cursorNumber, $cursorLineId, $chunkSize]);
+
+            if ($rows === []) {
+                break;
+            }
+
+            $onChunk(array_map(static fn (stdClass $row): array => [
+                'number'       => $row->number,
+                'entry_date'   => $row->entry_date,
+                'journal'      => $row->journal,
+                'branch_id'    => $row->branch_id,
+                'description'  => (string) ($row->description ?? ''),
+                'account_code' => $row->account_code,
+                'account_name' => $row->account_name,
+                'label'        => (string) ($row->label ?? ''),
+                'debit'        => $row->debit,
+                'credit'       => $row->credit,
+                'currency'     => $row->currency,
+                'amount'       => $row->amount,
+                'rate'         => $row->rate,
+            ], $rows));
+
+            if (count($rows) < $chunkSize) {
+                break;
+            }
+
+            $last = $rows[array_key_last($rows)];
+            $cursorDate = $last->entry_date;
+            $cursorNumber = $last->number;
+            $cursorLineId = (int) $last->line_id;
+        }
+    }
+
     /** AureusERP recomputes the move while posting it, so what was stored is compared with what was asked. */
     private function verify(int $moveId, string $number, LedgerPosting $posting): void
     {

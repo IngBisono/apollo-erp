@@ -5,7 +5,7 @@ import { BillingView } from "../../features/finance/BillingView";
 import { ClosingDetailView, ClosingsView } from "../../features/finance/ClosingsView";
 import { CreditNoteDetailView, CreditNotesView } from "../../features/finance/CreditNotesView";
 import { DepositDetailView, DepositsView } from "../../features/finance/DepositsView";
-import { EntriesView, EntryDetailView } from "../../features/finance/EntriesView";
+import { EntriesView, EntryDetailView, TrialBalanceView } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
@@ -21,7 +21,11 @@ import { SupplierPaymentsView } from "../../features/finance/SupplierPaymentsVie
 import { SupplierView } from "../../features/finance/SupplierView";
 import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView";
 import { es } from "../../i18n/es";
-import type { FinanceListView, FinanceUrlSearch } from "../../lib/url-filters";
+import type {
+  FinanceListView,
+  FinanceUrlSearch,
+  TrialBalanceUrlSearch,
+} from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasSectionAccess } from "../navigation";
@@ -35,6 +39,11 @@ type ListView<TView extends FinanceListView> = {
 export type FinancePageView =
   | { [TView in FinanceListView]: ListView<TView> }[FinanceListView]
   | { kind: "entry"; entryId: string }
+  | {
+      kind: "trialBalance";
+      search: TrialBalanceUrlSearch;
+      onNavigateSearch: (next: TrialBalanceUrlSearch) => void;
+    }
   | { kind: "credit"; noteId: string }
   | { kind: "receipt"; receiptId: string }
   | { kind: "treasury" }
@@ -82,6 +91,7 @@ const titles = {
   supplierInvoice: es.finance.suppliers.detail,
   supplierPayment: es.finance.suppliers.payments.detailFallback,
   entry: es.finance.entries.detailFallback,
+  trialBalance: es.finance.entries.trialBalance.title,
   invoice: es.finance.invoices.detailFallback,
   credit: es.finance.credits.detailFallback,
   receipt: es.finance.receipts.detailFallback,
@@ -237,6 +247,9 @@ function FinanceContent({
       )}
       {view.kind === "entries" && (
         <EntriesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "trialBalance" && (
+        <TrialBalanceView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
       {view.kind === "entry" && <EntryDetailView {...shared} entryId={view.entryId} />}
     </div>

@@ -207,3 +207,57 @@ test("entries: from a used rate to the entry that used it", async ({ page }) => 
   await inspect(page, "asiento-detalle-oscuro", false, WIDTHS);
   expect(errors).toEqual([]);
 });
+
+test("entries export and trial balance: keyboard, CSV download, 360px viewport and unbalanced error", async ({
+  page,
+}, testInfo) => {
+  const backend = createFinanceBackend();
+  const errors = await start(page, backend, "/app/finanzas/asientos", finance);
+
+  const exportButton = page.getByRole("button", { name: "Exportar asientos" });
+  await exportButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Elige las fechas «Desde» y «Hasta»");
+
+  await page.getByLabel("Desde").fill("2026-12-01");
+  await page.getByLabel("Hasta").fill("2026-12-31");
+  const downloadPromise = page.waitForEvent("download");
+  await exportButton.press("Enter");
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("asientos-2026-12-01-2026-12-31.csv");
+  await download.saveAs(testInfo.outputPath("asientos-2026-12-01-2026-12-31.csv"));
+
+  await page.getByRole("link", { name: "Balance de comprobación" }).press("Enter");
+  await expect(page).toHaveURL(
+    /\/app\/finanzas\/asientos\/balance\?from=2026-12-01&to=2026-12-31$/,
+  );
+  await expect(page.getByRole("heading", { name: "Balance de comprobación" })).toBeFocused();
+  await expect(page.getByRole("row", { name: /1201 · Cuentas por cobrar/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Totales/ })).toBeVisible();
+  await inspect(page, "balance-comprobacion", false, WIDTHS);
+
+  // Verify actual 360px viewport width (inspect resets to 1440 after running).
+  await page.setViewportSize({ width: 360, height: 900 });
+  expect(page.viewportSize()).toEqual({ width: 360, height: 900 });
+  const overflow360 = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow360).toBeLessThanOrEqual(0);
+  await inspect(page, "balance-comprobacion-360-real", false, [360]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "balance-comprobacion-oscuro", false, WIDTHS);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  expect(errors).toEqual([]);
+
+  const unbalancedErrors = await start(
+    page,
+    createFinanceBackend({ balanced: false }),
+    "/app/finanzas/asientos/balance",
+    finance,
+  );
+  await expect(page.getByRole("alert")).toContainText("El libro no cuadra");
+  await inspect(page, "balance-comprobacion-descuadrado", false, WIDTHS);
+  expect(unbalancedErrors).toEqual([]);
+});

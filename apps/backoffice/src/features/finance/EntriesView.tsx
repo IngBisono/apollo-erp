@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, BookOpenText } from "lucide-react";
+import { ArrowLeft, BookOpenText, Scale } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
-import type { FinanceApi, FinanceEntry } from "../../api/finance-api";
+import type { FinanceApi, FinanceEntry, FinanceTrialBalanceRow } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
@@ -11,7 +11,12 @@ import { StatePanel } from "../../components/StatePanel";
 import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
-import type { FinanceUrlSearch } from "../../lib/url-filters";
+import {
+  type FinanceUrlSearch,
+  periodDays,
+  type TrialBalanceUrlSearch,
+} from "../../lib/url-filters";
+import { DocumentDownload } from "./DocumentDownload";
 import {
   describeJournal,
   FINANCE_JOURNALS,
@@ -23,6 +28,7 @@ import {
 import { FinanceDateRange, FinancePageFrame } from "./finance-shared";
 
 const copy = es.finance.entries;
+const tbCopy = copy.trialBalance;
 
 type Search = FinanceUrlSearch<"entries">;
 type ViewProps = {
@@ -32,17 +38,25 @@ type ViewProps = {
 };
 
 const pesos = (amount: string) => formatAmount(amount, "DOP");
+const accountLabel = (account: FinanceEntry["lines"][number]["account"]) =>
+  account.code ? `${account.code} · ${account.name}` : account.name;
 
 function EntriesFrame({
   membership,
   headingRef,
   title,
+  subtitle,
   children,
-}: Omit<ViewProps, "financeApi"> & { title?: string; children: ReactNode }) {
+}: Omit<ViewProps, "financeApi"> & {
+  title?: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
   return (
     <FinancePageFrame
       current="entries"
       title={title}
+      subtitle={subtitle}
       membership={membership}
       headingRef={headingRef}
     >
@@ -90,10 +104,15 @@ const columns: readonly DataTableColumn<FinanceEntry>[] = [
 export function EntriesView({
   financeApi,
   membership,
+  csrfToken,
   headingRef,
   search,
   onSearchChange,
-}: ViewProps & { search: Search; onSearchChange: (next: Search) => void }) {
+}: ViewProps & {
+  csrfToken: string;
+  search: Search;
+  onSearchChange: (next: Search) => void;
+}) {
   const filters = { from: search.from, to: search.to, journal: search.journal };
   const activeFilters = Object.values(filters).filter(Boolean).length;
   const entriesQuery = useQuery({
@@ -103,8 +122,39 @@ export function EntriesView({
   });
   const known = FINANCE_JOURNALS.some((journal) => journal === search.journal);
 
+  const validateExport = () => {
+    if (!search.from && !search.to) return copy.export.missingBoth;
+    if (!search.from) return copy.export.missingFrom;
+    if (!search.to) return copy.export.missingTo;
+    if (search.from > search.to) return copy.export.invalidOrder;
+    if (periodDays(search.from, search.to) > 366) return copy.export.rangeTooLong;
+    return null;
+  };
+
   return (
     <EntriesFrame membership={membership} headingRef={headingRef}>
+      <div className="actions">
+        <Link to="/app/finanzas/asientos/balance" className="button-link">
+          <Scale aria-hidden="true" />
+          {tbCopy.open}
+        </Link>
+        <DocumentDownload
+          filename={`asientos-${search.from || "inicio"}-${search.to || "fin"}${search.journal ? `-${search.journal}` : ""}.csv`}
+          label={copy.export.action}
+          pendingLabel={copy.export.pending}
+          hint={!search.from || !search.to ? copy.export.hintNeedsDates : undefined}
+          resetKey={`${search.from}|${search.to}|${search.journal}`}
+          validate={validateExport}
+          request={({ operation_id }) =>
+            financeApi.exportEntries(membership, csrfToken, {
+              operation_id,
+              from: search.from,
+              to: search.to,
+              ...(search.journal ? { journal: search.journal } : {}),
+            })
+          }
+        />
+      </div>
       <FilterBar
         hideSearch
         statusLabel={copy.columns.journal}
@@ -163,6 +213,145 @@ export function EntriesView({
   );
 }
 
+const trialBalanceColumns: readonly DataTableColumn<FinanceTrialBalanceRow>[] = [
+  {
+    key: "account",
+    header: tbCopy.columns.account,
+    isRowHeader: true,
+    render: (row) => accountLabel(row.account),
+  },
+  {
+    key: "opening_balance",
+    header: tbCopy.columns.opening,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.opening_balance),
+  },
+  {
+    key: "debit",
+    header: tbCopy.columns.debit,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.debit),
+  },
+  {
+    key: "credit",
+    header: tbCopy.columns.credit,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.credit),
+  },
+  {
+    key: "closing_balance",
+    header: tbCopy.columns.closing,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.closing_balance),
+  },
+];
+
+export function TrialBalanceView({
+  financeApi,
+  membership,
+  headingRef,
+  search,
+  onSearchChange,
+}: ViewProps & {
+  search: TrialBalanceUrlSearch;
+  onSearchChange: (next: TrialBalanceUrlSearch) => void;
+}) {
+  const validRange = Boolean(search.from && search.to && search.from <= search.to);
+  const trialQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "finance", "trial-balance", search.from, search.to),
+    queryFn: ({ signal }) =>
+      financeApi.getTrialBalance(membership, { from: search.from, to: search.to }, signal),
+    enabled: validRange,
+  });
+  const data = trialQuery.data;
+
+  return (
+    <EntriesFrame
+      membership={membership}
+      headingRef={headingRef}
+      title={tbCopy.title}
+      subtitle={tbCopy.subtitle}
+    >
+      <div className="actions">
+        <Link to="/app/finanzas/asientos" className="button-link">
+          <ArrowLeft aria-hidden="true" />
+          {tbCopy.back}
+        </Link>
+      </div>
+
+      <form
+        className="filter-bar"
+        aria-label={es.patterns.filters.ariaLabel}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="filter-bar-fields">
+          <FinanceDateRange
+            from={search.from}
+            to={search.to}
+            onChange={(range) => onSearchChange({ ...search, ...range })}
+          />
+        </div>
+      </form>
+
+      <p className="help">{tbCopy.openingHelp}</p>
+
+      {data && !data.balanced && (
+        <p className="error" role="alert">
+          {tbCopy.unbalancedError}
+        </p>
+      )}
+
+      {!validRange ? (
+        <StatePanel kind="error" title={tbCopy.invalidRange} />
+      ) : (
+        <DataTable
+          title={tbCopy.tableTitle}
+          icon={<Scale aria-hidden="true" />}
+          caption={tbCopy.tableCaption}
+          columns={trialBalanceColumns}
+          rows={data?.rows ?? []}
+          getRowKey={(row) =>
+            `${row.account.role ?? ""}-${row.account.code ?? ""}-${row.account.name}`
+          }
+          status={trialQuery.isPending ? "loading" : trialQuery.isError ? "error" : "ready"}
+          loadingTitle={tbCopy.loading}
+          emptyTitle={tbCopy.emptyTitle}
+          emptyDescription={tbCopy.emptyDescription}
+          errorDescription={trialQuery.error?.message}
+          onRetry={() => void trialQuery.refetch()}
+          footer={
+            data && data.rows.length > 0 ? (
+              <tr>
+                <th scope="row" data-label={tbCopy.columns.account}>
+                  {tbCopy.totals}
+                </th>
+                <td className="tabular-amount align-right" data-label={tbCopy.columns.opening}>
+                  {pesos(data.totals.opening_balance)}
+                </td>
+                <td className="tabular-amount align-right" data-label={tbCopy.columns.debit}>
+                  {pesos(data.totals.debit)}
+                </td>
+                <td className="tabular-amount align-right" data-label={tbCopy.columns.credit}>
+                  {pesos(data.totals.credit)}
+                </td>
+                <td className="tabular-amount align-right" data-label={tbCopy.columns.closing}>
+                  {pesos(data.totals.closing_balance)}
+                </td>
+              </tr>
+            ) : undefined
+          }
+        />
+      )}
+
+      <p className="help">{tbCopy.signHelp}</p>
+    </EntriesFrame>
+  );
+}
+
 type Line = FinanceEntry["lines"][number] & { position: number };
 
 /** An empty side stays visibly empty instead of a zero to be read. */
@@ -187,7 +376,7 @@ export function EntryDetailView({
       key: "account",
       header: copy.lines.account,
       isRowHeader: true,
-      render: ({ account }) => (account.code ? `${account.code} · ${account.name}` : account.name),
+      render: ({ account }) => accountLabel(account),
     },
     { key: "label", header: copy.lines.label, render: (line) => line.label },
     {

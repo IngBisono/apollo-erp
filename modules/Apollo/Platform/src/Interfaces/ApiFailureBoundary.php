@@ -48,6 +48,7 @@ final class ApiFailureBoundary
         'invoice_number_repeated' => 'Ese proveedor ya tiene registrada una factura con ese número.',
         'service_invoiced'        => 'Uno de los servicios ya está en otra factura del proveedor.',
         'service_changed'         => 'Uno de los servicios cambió desde que se consultó. Actualiza la lista.',
+        'export_too_large'        => 'Hay demasiadas líneas para exportar de una vez. Elige un rango de fechas menor.',
 
         'supplier_invoice_registered_by_payer' => 'Otra persona debe registrar el pago de las facturas que registraste.',
 

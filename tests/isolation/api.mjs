@@ -36,7 +36,7 @@ async function send(installation, method, path, body, headers) {
     body: JSON.stringify(body),
   });
   assert.equal(result.headers.get('cache-control'), 'no-store, private');
-  if (result.headers.get('content-type') === 'application/pdf') {
+  if (/^(?:application\/pdf|text\/csv; charset=utf-8)$/i.test(result.headers.get('content-type') ?? '')) {
     return { status: result.status, value: { data: await result.text() }, cookies: result.headers.getSetCookie() };
   }
   assert.match(result.headers.get('content-type') ?? '', /^application\/json/);
@@ -1302,6 +1302,16 @@ route('get', financePath + '/entries', async local => {
 route('get', financePath + '/entries/{id}', async local => {
   expect(await admin(local, 'get', `${financePath}/entries/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${financePath}/entries/${absent.membership}`));
+const balanceOf = `${financePath}/trial-balance?from=2031-01-01&to=2031-01-31`;
+route('get', financePath + '/trial-balance', async local => {
+  const balance = expect(await admin(local, 'get', balanceOf), 200);
+  assert.deepEqual([balance.rows, balance.balanced], [[], true]);
+}, foreignActor('get', balanceOf));
+const exportBody = () => ({ operation_id: randomUUID(), from: '2031-01-01', to: '2031-01-31' });
+route('post', financePath + '/entries/export', async local => {
+  const csv = expect(await admin(local, 'post', financePath + '/entries/export', exportBody()), 200);
+  assert.match(csv, /^\uFEFF?Número,Fecha,[^\n]+\r\n$/);
+}, foreignActor('post', financePath + '/entries/export', exportBody));
 
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);

@@ -3542,6 +3542,7 @@ export const es = {
       downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
       downloadCreditNote: "No se pudo preparar el PDF de la nota de crédito. Inténtalo de nuevo.",
       downloadReceipt: "No se pudo preparar el PDF del recibo. Inténtalo de nuevo.",
+      exportEntries: "No se pudieron exportar los asientos. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
@@ -5434,6 +5435,45 @@ export const es = {
         credit: "Haber",
         amount: (currency: string) => `Importe en ${currency}`,
         help: "El debe y el haber están siempre en pesos. El importe está en la moneda del asiento y es negativo cuando va al haber.",
+      },
+      export: {
+        action: "Exportar asientos",
+        pending: "Exportando CSV…",
+        missingBoth: "Elige las fechas «Desde» y «Hasta» para exportar los asientos.",
+        missingFrom: "Elige la fecha «Desde» para exportar los asientos.",
+        missingTo: "Elige la fecha «Hasta» para exportar los asientos.",
+        invalidOrder: "La fecha «Desde» no puede ser posterior a «Hasta».",
+        rangeTooLong: "El rango para exportar no puede superar 366 días.",
+        hintNeedsDates: "Elige «Desde» y «Hasta» (máximo 366 días) para exportar.",
+      },
+      trialBalance: {
+        open: "Balance de comprobación",
+        title: "Balance de comprobación",
+        subtitle:
+          "Saldos y movimientos en pesos por cuenta. Suma solo los asientos registrados en el libro.",
+        back: "Volver a los asientos",
+        loading: "Calculando el balance…",
+        tableTitle: "Cuentas en pesos (DOP)",
+        tableCaption:
+          "Balance de comprobación en pesos con saldo inicial, débitos, créditos y saldo final",
+        emptyTitle: "No hay movimientos hasta esa fecha",
+        emptyDescription:
+          "Cuando existan asientos registrados hasta la fecha final aparecerán aquí.",
+        openingHelp:
+          "El saldo inicial suma todos los movimientos anteriores a la fecha «Desde», también en ingresos y costos, porque todavía no hay cierre anual.",
+        signHelp:
+          "Todos los importes están en pesos (DOP). Los saldos positivos son deudores y los negativos, acreedores.",
+        unbalancedError:
+          "El libro no cuadra en ese rango: los débitos y los créditos totales no son iguales.",
+        invalidRange: "Elige «Desde» y «Hasta» válidas, sin que «Desde» sea posterior a «Hasta».",
+        columns: {
+          account: "Cuenta",
+          opening: "Saldo inicial",
+          debit: "Débitos",
+          credit: "Créditos",
+          closing: "Saldo final",
+        },
+        totals: "Totales",
       },
     },
   },
