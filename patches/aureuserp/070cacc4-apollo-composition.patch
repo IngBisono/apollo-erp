@@ -39,7 +39,7 @@ index 783bfb2e1..286566167 100644
          "spatie/laravel-query-builder": "^7.0",
          "spatie/laravel-translatable": "^6.14",
 diff --git a/composer.lock b/composer.lock
-index 8e3cf0039..4fad303d1 100644
+index 8e3cf0039..f3467685a 100644
 --- a/composer.lock
 +++ b/composer.lock
 @@ -4,7 +4,7 @@
@@ -1685,19 +1685,19 @@ index 8e3cf0039..4fad303d1 100644
          {
              "name": "openspout/openspout",
 -            "version": "v4.32.0",
-+            "version": "v4.33.2",
++            "version": "v4.33.3",
              "source": {
                  "type": "git",
                  "url": "https://github.com/openspout/openspout.git",
 -                "reference": "41f045c1f632e1474e15d4c7bc3abcb4a153563d"
-+                "reference": "f83e2a48257434caf73d61dfb84c92dd5f6ef62f"
++                "reference": "8c00c83f67ea785308aedd449fc1bd9a1f466491"
              },
              "dist": {
                  "type": "zip",
 -                "url": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d",
 -                "reference": "41f045c1f632e1474e15d4c7bc3abcb4a153563d",
-+                "url": "https://api.github.com/repos/openspout/openspout/zipball/f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
-+                "reference": "f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
++                "url": "https://api.github.com/repos/openspout/openspout/zipball/8c00c83f67ea785308aedd449fc1bd9a1f466491",
++                "reference": "8c00c83f67ea785308aedd449fc1bd9a1f466491",
                  "shasum": ""
              },
              "require": {
@@ -1732,7 +1732,7 @@ index 8e3cf0039..4fad303d1 100644
              "support": {
                  "issues": "https://github.com/openspout/openspout/issues",
 -                "source": "https://github.com/openspout/openspout/tree/v4.32.0"
-+                "source": "https://github.com/openspout/openspout/tree/v4.33.2"
++                "source": "https://github.com/openspout/openspout/tree/v4.33.3"
              },
              "funding": [
                  {
@@ -1741,7 +1741,7 @@ index 8e3cf0039..4fad303d1 100644
                  }
              ],
 -            "time": "2025-09-03T16:03:54+00:00"
-+            "time": "2026-12-29T20:16:41+00:00"
++            "time": "2026-12-31T07:30:37+00:00"
          },
          {
              "name": "paragonie/constant_time_encoding",
