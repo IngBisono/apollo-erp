@@ -197,10 +197,8 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # The laboratory, browser, release and trace steps run in the `browser` job. The run of
-    # 14d6e01 was cancelled at 45 minutes; without those steps (about 18 minutes) the
-    # remainder is about 27 minutes on that slow runner.
-    timeout-minutes: 45
+    # Run 52844876369 projects ~20 min including isolation. Allow for runner and image pull variance.
+    timeout-minutes: 30
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
@@ -272,6 +270,67 @@ jobs:
           node scripts/verify-operator-backup.mjs
       - name: Recheck upstream integrity after tests
         run: node scripts/verify-core.mjs integrity
+      - name: Verify bounded MFA challenge maintenance
+        run: |
+          node scripts/verify-identity-maintenance.mjs unit
+          node scripts/verify-identity-maintenance.mjs quality
+          node scripts/verify-identity-maintenance.mjs integration
+          node scripts/verify-identity-maintenance.mjs runtime
+      - name: Verify safe framework, queue and failed-job diagnostics
+        run: |
+          node --test tests/observability/*.test.mjs
+          php tests/observability/diagnostics.php
+          php tests/observability/empty-red.php
+          php tests/observability/retention-write-failure.php
+          node scripts/verify-observability.mjs unit
+          node scripts/verify-observability.mjs quality
+          node scripts/verify-observability.mjs timeouts
+          node scripts/verify-observability.mjs integration
+          node scripts/verify-observability.mjs timeout-worker
+      - name: Verify API, session and queue isolation across two dedicated installations
+        run: node tests/isolation/api.mjs
+
+  core-http:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    # Run 52844876369 projects ~18 min including HTTP contracts. Leave room for slower runners and new modules.
+    timeout-minutes: 30
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Turn off the PHP JIT and prove it for the command line and php -S
+        run: node scripts/ci/disable-php-jit.mjs
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Acquire PostgreSQL image with bounded transient retries
+        run: node scripts/ci/acquire-postgres.mjs
       - name: Verify Apollo identity matrix, quality and PostgreSQL authorization
         run: |
           node scripts/verify-identity.mjs unit
@@ -307,23 +366,6 @@ jobs:
         run: |
           node scripts/verify-finance.mjs unit
           node scripts/verify-finance.mjs quality
-      - name: Verify bounded MFA challenge maintenance
-        run: |
-          node scripts/verify-identity-maintenance.mjs unit
-          node scripts/verify-identity-maintenance.mjs quality
-          node scripts/verify-identity-maintenance.mjs integration
-          node scripts/verify-identity-maintenance.mjs runtime
-      - name: Verify safe framework, queue and failed-job diagnostics
-        run: |
-          node --test tests/observability/*.test.mjs
-          php tests/observability/diagnostics.php
-          php tests/observability/empty-red.php
-          php tests/observability/retention-write-failure.php
-          node scripts/verify-observability.mjs unit
-          node scripts/verify-observability.mjs quality
-          node scripts/verify-observability.mjs timeouts
-          node scripts/verify-observability.mjs integration
-          node scripts/verify-observability.mjs timeout-worker
       - name: Verify real HTTP sessions, catalog, parties, rates and OpenAPI conformance
         run: |
           node --test tests/identity/diagnostic-record.test.mjs
@@ -332,8 +374,6 @@ jobs:
           node scripts/verify-session-auth.mjs integration contracts
       - name: Match platform contract to actual Laravel routes
         run: node --test tests/contracts/platform-inventory.test.mjs
-      - name: Verify API, session and queue isolation across two dedicated installations
-        run: node tests/isolation/api.mjs
 
   browser:
     needs: changes
@@ -578,7 +618,7 @@ jobs:
         run: node scripts/legal-inventory.mjs --verify-sources
 
   ci-required:
-    needs: [changes, baseline-linux, baseline-windows, frontend, core, browser, custody, legal]
+    needs: [changes, baseline-linux, baseline-windows, frontend, core, core-http, browser, custody, legal]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -588,21 +628,25 @@ jobs:
         env:
           CI_DRAFT: ${{ github.event.pull_request.draft }}
           CI_RESULTS: ${{ join(needs.*.result, ' ') }}
+          CI_CORE_SELECTED: ${{ needs.changes.outputs.core }}
           CI_CORE: ${{ needs.core.result }}
+          CI_CORE_HTTP: ${{ needs.core-http.result }}
           CI_BROWSER: ${{ needs.browser.result }}
           CI_CUSTODY: ${{ needs.custody.result }}
         run: |
-          # `browser` and `custody` run under the same condition as `core`: neither can be skipped alone.
-          for paired in "$CI_BROWSER" "$CI_CUSTODY"; do
-            if [[ "$CI_CORE" == skipped && "$paired" != skipped ]] || [[ "$CI_CORE" != skipped && "$paired" == skipped ]]; then
-              echo "CI job result: core=$CI_CORE browser=$CI_BROWSER custody=$CI_CUSTODY"
-              exit 1
-            fi
-          done
           if [[ "$CI_DRAFT" == true ]]; then
             echo "draft: CI no ejecutado"
             exit 1
           fi
+          # Check the selector directly so even a simultaneous skip cannot pass.
+          expected=skipped
+          if [[ "$CI_CORE_SELECTED" == true ]]; then expected=success; fi
+          for result in "$CI_CORE" "$CI_CORE_HTTP" "$CI_BROWSER" "$CI_CUSTODY"; do
+            if [[ "$result" != "$expected" ]]; then
+              echo "CI job result: expected=$expected core=$CI_CORE core-http=$CI_CORE_HTTP browser=$CI_BROWSER custody=$CI_CUSTODY"
+              exit 1
+            fi
+          done
           for result in $CI_RESULTS; do
             case "$result" in
               success|skipped) ;;

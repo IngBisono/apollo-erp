@@ -96,7 +96,9 @@ Conservar E2E, accesibilidad, navegación por teclado, responsive y revisión vi
 
 ## Core PHP, identidad, runtime y observabilidad
 
-El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker del runner y bases sintéticas desechables.
+El selector `core` activa en paralelo `core`, `core-http`, `browser` y `custody`. Cada job prepara su propio entorno. `ci-required` exige que los cuatro terminen correctamente si el selector está activo y que se omitan juntos si está inactivo.
+
+El job `core` cubre composición, auditoría, entornos, recuperación del propietario, PostgreSQL, respaldo, mantenimiento MFA, diagnósticos y aislamiento entre instalaciones. `core-http` ejecuta la matriz de identidad, las pruebas unitarias y de arquitectura de los módulos, las sesiones HTTP con OpenAPI y el inventario de rutas. Ambos usan el PHP aprobado, Docker del runner y bases sintéticas desechables.
 
 Para el diario de custodia Linux, compilar con
 `bash scripts/platform/build-custody-linux.sh "$out/release"` en un host

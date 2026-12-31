@@ -1,6 +1,6 @@
 # Imagen PostgreSQL en CI
 
-El job Core usa la misma imagen oficial `postgres:16`. Antes de iniciar los entornos desechables, comprueba si está disponible localmente; si falta, intenta descargarla.
+Los jobs `core` y `core-http` usan la misma imagen oficial `postgres:16`. Antes de iniciar los entornos desechables, cada uno comprueba si está disponible localmente y la descarga si falta.
 
 Solo se reintentan errores transitorios de red/adquisición: hasta tres descargas de 60 segundos, con esperas de 2 y 4 segundos. El límite total de adquisición es 196 segundos, incluyendo la inspección local de 10 segundos. Errores de autenticación, certificados, permisos o imagen inexistente fallan sin reintento.
 
