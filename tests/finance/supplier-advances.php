@@ -119,8 +119,8 @@ foreach (['0.02', '0.01', '0.00'] as $remaining) {
 check($supplierBalance() === $beforeFx, 'No residual pesos after three partial applications');
 foreach ([1, 0, 2] as $index) {
     $decide($reviewer, $withdraw($parts[$index])['id'], true);
-    $left = Cents::format(count(array_filter($historyOf($fxPayment)['data'], static fn (array $line): bool => $line['status'] === 'released')));
-    $reconcile($fxPayment, $fxBill, $left, $left);
+    $released = Cents::format(count(array_filter($historyOf($fxPayment)['data'], static fn (array $line): bool => $line['status'] === 'released')));
+    $reconcile($fxPayment, $fxBill, $released, $released);
 }
 $decide($second, $annul($fxBill['id'])['id'], true);
 $decide($reviewer, $reversePayment($fxPayment)['id'], true);
