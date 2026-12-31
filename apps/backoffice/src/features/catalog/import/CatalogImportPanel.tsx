@@ -1,13 +1,14 @@
 import { Copy, FileSpreadsheet, Play, RotateCw, Square, X } from "lucide-react";
-import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CatalogZone } from "../../../api/catalog-api";
+import type { PartyAgencyRead } from "../../../api/parties-api";
 import { useUnsavedChangesRegistry } from "../../../app/unsaved-changes";
 import { Button } from "../../../components/Button";
 import { es } from "../../../i18n/es";
 import {
   type CatalogImportKind,
   getCanonicalHeadersText,
-  type ImportZoneDirectoryStatus,
+  type ImportDirectoryStatus,
   type PreparedImportSheet,
   prepareCatalogImportRows,
 } from "./import-schemas";
@@ -19,13 +20,21 @@ import {
 } from "./tabular-parser";
 import {
   type ExecuteImportCreate,
+  type ImportRowState,
   useCatalogImportRunner,
   type VerifyImportDuplicate,
 } from "./use-catalog-import";
 
 export type ImportZoneDirectoryState = {
   zones: readonly CatalogZone[];
-  status: ImportZoneDirectoryStatus;
+  status: ImportDirectoryStatus;
+  truncated: boolean;
+  onRetry?: () => void;
+};
+
+export type ImportAgencyDirectoryState = {
+  agencies: readonly PartyAgencyRead[];
+  status: ImportDirectoryStatus;
   truncated: boolean;
   onRetry?: () => void;
 };
@@ -47,10 +56,46 @@ function rowBadgeClass(status: string): string {
   return "badge badge-inactive";
 }
 
+const ImportPreviewRow = memo(function ImportPreviewRow({
+  row,
+  canRetry,
+  onRetry,
+}: {
+  row: ImportRowState;
+  canRetry: boolean;
+  onRetry: (rowId: string) => void;
+}) {
+  return (
+    <tr>
+      <th scope="row" data-label={es.catalog.import.columns.row}>
+        {row.lineNumber}
+      </th>
+      <td data-label={es.catalog.import.columns.summary}>{row.summaryText}</td>
+      <td data-label={es.catalog.import.columns.status}>
+        <div className="place-zone-cell">
+          <span className={rowBadgeClass(row.status)}>
+            {es.catalog.import.rowStatuses[row.status]}
+          </span>
+          {row.reason && row.status !== "existing" && <span className="help">{row.reason}</span>}
+        </div>
+      </td>
+      <td className="align-right data-cell-actions">
+        {row.status === "unconfirmed" && canRetry && (
+          <Button onClick={() => onRetry(row.id)}>
+            <RotateCw aria-hidden="true" />
+            {es.catalog.import.retryRow}
+          </Button>
+        )}
+      </td>
+    </tr>
+  );
+});
+
 export function CatalogImportPanel<K extends CatalogImportKind>({
   kind,
   activeZones,
   zoneDirectoryState,
+  agencyDirectoryState,
   executeCreate,
   verifyDuplicate,
   onAnyCreated,
@@ -59,6 +104,7 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   kind: K;
   activeZones?: readonly CatalogZone[];
   zoneDirectoryState?: ImportZoneDirectoryState;
+  agencyDirectoryState?: ImportAgencyDirectoryState;
   executeCreate: ExecuteImportCreate<K>;
   verifyDuplicate?: VerifyImportDuplicate<K>;
   onAnyCreated: () => void;
@@ -73,6 +119,11 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   const zoneStatus = zoneDirectoryState?.status ?? "ready";
   const zoneTruncated = zoneDirectoryState?.truncated ?? false;
   const onRetryZones = zoneDirectoryState?.onRetry;
+
+  const agencyList = agencyDirectoryState?.agencies ?? [];
+  const agencyStatus = agencyDirectoryState?.status ?? "ready";
+  const agencyTruncated = agencyDirectoryState?.truncated ?? false;
+  const onRetryAgencies = agencyDirectoryState?.onRetry;
 
   const [rawText, setRawText] = useState("");
   const [parseError, setParseError] = useState("");
@@ -89,37 +140,56 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
     onAnyCreated,
   });
 
-  const lastAppliedZonesRef = useRef<{
+  const retryRowRef = useRef(runner.retryUnconfirmedRow);
+  retryRowRef.current = runner.retryUnconfirmedRow;
+  const handleRetryRow = useCallback((rowId: string) => {
+    void retryRowRef.current(rowId);
+  }, []);
+
+  const lastAppliedDirectoryRef = useRef<{
     zones: readonly CatalogZone[];
-    status: ImportZoneDirectoryStatus;
-    truncated: boolean;
+    zoneStatus: ImportDirectoryStatus;
+    zoneTruncated: boolean;
+    agencies: readonly PartyAgencyRead[];
+    agencyStatus: ImportDirectoryStatus;
+    agencyTruncated: boolean;
   }>({
     zones: zoneZones,
-    status: zoneStatus,
-    truncated: zoneTruncated,
+    zoneStatus,
+    zoneTruncated,
+    agencies: agencyList,
+    agencyStatus,
+    agencyTruncated,
   });
 
   const needsLeaveGuard = runner.running || runner.summary.unconfirmed > 0;
   useUnsavedChangesRegistry(`catalog-import-${kind}`, needsLeaveGuard);
 
-  // Recalculate Places preview automatically when the active-zone directory completes or reloads.
+  // Recalculate Places/Contacts preview automatically when the backing directory completes or reloads.
   useEffect(() => {
-    if (kind !== "places" || !parsedSheet) return;
+    if ((kind !== "places" && kind !== "contacts") || !parsedSheet) return;
     if (runner.running || runner.summary.hasCompletedRun || runner.summary.processed > 0) return;
 
-    const prev = lastAppliedZonesRef.current;
-    if (
-      prev.zones === zoneZones &&
-      prev.status === zoneStatus &&
-      prev.truncated === zoneTruncated
-    ) {
+    const prev = lastAppliedDirectoryRef.current;
+    const directoryChanged =
+      kind === "places"
+        ? prev.zones !== zoneZones ||
+          prev.zoneStatus !== zoneStatus ||
+          prev.zoneTruncated !== zoneTruncated
+        : prev.agencies !== agencyList ||
+          prev.agencyStatus !== agencyStatus ||
+          prev.agencyTruncated !== agencyTruncated;
+    if (!directoryChanged) {
       return;
     }
 
-    lastAppliedZonesRef.current = {
+    lastAppliedDirectoryRef.current = {
       zones: zoneZones,
-      status: zoneStatus,
-      truncated: zoneTruncated,
+      zoneStatus,
+      zoneTruncated,
+      agencies: agencyList,
+      agencyStatus,
+      agencyTruncated,
     };
 
     const nextPrepared = prepareCatalogImportRows({
@@ -129,6 +199,9 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
       activeZones: zoneZones,
       zoneDirectoryStatus: zoneStatus,
       zoneDirectoryTruncated: zoneTruncated,
+      agencies: agencyList,
+      agencyDirectoryStatus: agencyStatus,
+      agencyDirectoryTruncated: agencyTruncated,
     });
     if (nextPrepared.missingColumnsError) {
       setParseError(nextPrepared.missingColumnsError);
@@ -140,6 +213,9 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
     setSheet(nextPrepared);
     runner.resetWithSheet(nextPrepared);
   }, [
+    agencyList,
+    agencyStatus,
+    agencyTruncated,
     kind,
     parsedSheet,
     runner,
@@ -172,10 +248,13 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
       return;
     }
 
-    lastAppliedZonesRef.current = {
+    lastAppliedDirectoryRef.current = {
       zones: zoneZones,
-      status: zoneStatus,
-      truncated: zoneTruncated,
+      zoneStatus,
+      zoneTruncated,
+      agencies: agencyList,
+      agencyStatus,
+      agencyTruncated,
     };
     setParsedSheet(parsed);
 
@@ -186,6 +265,9 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
       activeZones: zoneZones,
       zoneDirectoryStatus: zoneStatus,
       zoneDirectoryTruncated: zoneTruncated,
+      agencies: agencyList,
+      agencyDirectoryStatus: agencyStatus,
+      agencyDirectoryTruncated: agencyTruncated,
     });
     if (prepared.missingColumnsError) {
       setParseError(prepared.missingColumnsError);
@@ -258,6 +340,18 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   const showZoneTruncatedNotice =
     kind === "places" && Boolean(sheet?.usesZones) && zoneStatus === "ready" && zoneTruncated;
 
+  const waitingForAgencyDirectory =
+    kind === "contacts" && Boolean(sheet?.usesAgencies) && agencyStatus === "loading";
+  const showAgencyErrorNotice =
+    kind === "contacts" && Boolean(sheet?.usesAgencies) && agencyStatus === "error";
+  const showAgencyTruncatedNotice =
+    kind === "contacts" &&
+    Boolean(sheet?.usesAgencies) &&
+    agencyStatus === "ready" &&
+    agencyTruncated;
+
+  const waitingForDirectory = waitingForZoneDirectory || waitingForAgencyDirectory;
+
   return (
     <section className="editor catalog-editor" aria-labelledby={headingId}>
       <div className="catalog-editor-header">
@@ -280,6 +374,7 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
       <p className="help">
         {es.catalog.import.headersHint(expectedHeaders)}
         {kind === "places" ? ` ${es.catalog.import.placesZoneTodayHint}` : ""}
+        {kind === "contacts" ? ` ${es.catalog.import.contactsAgencyHint}` : ""}
       </p>
 
       {clipboardFeedback && (
@@ -351,6 +446,27 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
         </p>
       )}
 
+      {waitingForAgencyDirectory && (
+        <p className="status lab-notice" role="status">
+          {es.catalog.import.agenciesWaitingNotice}
+        </p>
+      )}
+
+      {showAgencyErrorNotice && (
+        <div className="lab-notice" role="alert">
+          <p className="error">{es.catalog.import.agenciesErrorNotice}</p>
+          {onRetryAgencies && (
+            <Button onClick={onRetryAgencies}>{es.catalog.import.retryAgenciesDirectory}</Button>
+          )}
+        </div>
+      )}
+
+      {showAgencyTruncatedNotice && (
+        <p className="error" role="alert">
+          {es.catalog.import.agenciesTruncatedNotice}
+        </p>
+      )}
+
       {runner.haltError && (
         <p className="error" role="alert">
           {runner.haltError}
@@ -379,7 +495,7 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
                 <Button
                   variant="primary"
                   disabled={
-                    waitingForZoneDirectory || runner.summary.ready + runner.summary.stopped === 0
+                    waitingForDirectory || runner.summary.ready + runner.summary.stopped === 0
                   }
                   onClick={() => void runner.startImport()}
                 >
@@ -460,30 +576,12 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
               </thead>
               <tbody>
                 {runner.rows.map((row) => (
-                  <tr key={row.id}>
-                    <th scope="row" data-label={es.catalog.import.columns.row}>
-                      {row.lineNumber}
-                    </th>
-                    <td data-label={es.catalog.import.columns.summary}>{row.summaryText}</td>
-                    <td data-label={es.catalog.import.columns.status}>
-                      <div className="place-zone-cell">
-                        <span className={rowBadgeClass(row.status)}>
-                          {es.catalog.import.rowStatuses[row.status]}
-                        </span>
-                        {row.reason && row.status !== "existing" && (
-                          <span className="help">{row.reason}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="align-right data-cell-actions">
-                      {row.status === "unconfirmed" && !runner.running && (
-                        <Button onClick={() => void runner.retryUnconfirmedRow(row.id)}>
-                          <RotateCw aria-hidden="true" />
-                          {es.catalog.import.retryRow}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+                  <ImportPreviewRow
+                    key={row.id}
+                    row={row}
+                    canRetry={!runner.running}
+                    onRetry={handleRetryRow}
+                  />
                 ))}
               </tbody>
             </table>

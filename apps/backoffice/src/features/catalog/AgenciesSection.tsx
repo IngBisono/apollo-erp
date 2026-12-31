@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, History, Pencil, Plus, Power, Upload, Users } from "lucide-react";
 import { useId, useState } from "react";
 import type { Membership } from "../../api/identity-response";
-import type {
-  PartiesApi,
-  PartyAgencyCreateInput,
-  PartyAgencyProfile,
-  PartyAgencyRead,
-  PartyReferencePolicy,
+import {
+  loadAgenciesDirectory,
+  type PartiesApi,
+  type PartyAgencyCreateInput,
+  type PartyAgencyProfile,
+  type PartyAgencyRead,
+  type PartyReferencePolicy,
 } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
@@ -30,7 +31,10 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
-import { createAgencyDuplicateVerifier } from "./import/duplicate-verifiers";
+import {
+  createAgencyDuplicateVerifier,
+  createContactDuplicateVerifier,
+} from "./import/duplicate-verifiers";
 import {
   agencyPartnerFieldAliases,
   buildCanonicalConflictRows,
@@ -402,10 +406,16 @@ export function AgenciesSection({
   const [selectedAgency, setSelectedAgency] = useState<PartyAgencyRead | null>(null);
   const [historyAgency, setHistoryAgency] = useState<PartyAgencyRead | null>(null);
   const [notice, setNotice] = useState("");
-  const [importOpen, setImportOpen] = useState(false);
+  const [importKind, setImportKind] = useState<"closed" | "agencies" | "contacts">("closed");
 
   const unsaved = useUnsavedChangesController();
   const blocker = useCatalogUnsavedBlocker();
+
+  const agenciesDirectoryQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "agencies-directory"),
+    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
+    enabled: importKind === "contacts" && canWrite,
+  });
 
   const activeFilter =
     search.status === "active" ? "true" : search.status === "inactive" ? "false" : undefined;
@@ -466,11 +476,20 @@ export function AgenciesSection({
     await queryClient.invalidateQueries({
       queryKey: scopedQueryKey(membership, "catalog", "agencies"),
     });
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(membership, "catalog", "agencies-directory"),
+    });
     if (targetId) {
       await queryClient.invalidateQueries({
         queryKey: scopedQueryKey(membership, "catalog", "agency-history", targetId),
       });
     }
+  }
+
+  async function invalidateContactsCache() {
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(membership, "catalog", "contacts"),
+    });
   }
 
   const toggle = useCatalogActivationToggle<PartyAgencyRead>({
@@ -614,7 +633,7 @@ export function AgenciesSection({
               onClick={() =>
                 unsaved.requestLeaveConfirmation(() => {
                   setNotice("");
-                  setImportOpen(false);
+                  setImportKind("closed");
                   setEditorState({ mode: "closed" });
                   setSelectedAgency(row);
                 })
@@ -628,7 +647,7 @@ export function AgenciesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportOpen(false);
+                    setImportKind("closed");
                     setEditorState({ mode: "edit", agency: row, reloadSeq: 0 });
                   })
                 }
@@ -691,8 +710,9 @@ export function AgenciesSection({
         </p>
       )}
 
-      {importOpen && canWrite && (
+      {importKind === "agencies" && canWrite && (
         <CatalogImportPanel
+          key="agencies"
           kind="agencies"
           executeCreate={(payload, operationId, signal) =>
             partiesApi.createAgency(
@@ -706,7 +726,42 @@ export function AgenciesSection({
           onAnyCreated={() => void invalidateAgenciesCache()}
           onRequestClose={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setImportOpen(false);
+              setImportKind("closed");
+            })
+          }
+        />
+      )}
+
+      {importKind === "contacts" && canWrite && (
+        <CatalogImportPanel
+          key="contacts"
+          kind="contacts"
+          agencyDirectoryState={{
+            agencies: agenciesDirectoryQuery.data?.agencies ?? [],
+            status: agenciesDirectoryQuery.isPending
+              ? "loading"
+              : agenciesDirectoryQuery.isError
+                ? "error"
+                : "ready",
+            truncated: agenciesDirectoryQuery.data?.truncated ?? false,
+            onRetry: () => {
+              void agenciesDirectoryQuery.refetch();
+            },
+          }}
+          executeCreate={(payload, operationId, signal) =>
+            partiesApi.createContact(
+              membership,
+              csrfToken,
+              payload.agencyId,
+              { ...payload.body, operation_id: operationId },
+              signal,
+            )
+          }
+          verifyDuplicate={createContactDuplicateVerifier(partiesApi, membership)}
+          onAnyCreated={() => void invalidateContactsCache()}
+          onRequestClose={() =>
+            unsaved.requestLeaveConfirmation(() => {
+              setImportKind("closed");
             })
           }
         />
@@ -793,7 +848,7 @@ export function AgenciesSection({
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
                     setEditorState({ mode: "closed" });
-                    setImportOpen(true);
+                    setImportKind("agencies");
                   })
                 }
               >
@@ -801,11 +856,23 @@ export function AgenciesSection({
                 {es.catalog.actions.importAction}
               </Button>
               <Button
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setEditorState({ mode: "closed" });
+                    setImportKind("contacts");
+                  })
+                }
+              >
+                <Upload aria-hidden="true" />
+                {es.catalog.actions.importContactsAction}
+              </Button>
+              <Button
                 variant="primary"
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportOpen(false);
+                    setImportKind("closed");
                     setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
                   })
                 }

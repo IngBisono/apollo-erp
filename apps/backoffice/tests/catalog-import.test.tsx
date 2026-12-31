@@ -7,17 +7,19 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogApi, CatalogPlace, CatalogZone } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
-import type { PartiesApi } from "../src/api/parties-api";
+import type { PartiesApi, PartyAgencyRead } from "../src/api/parties-api";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import { AgenciesSection } from "../src/features/catalog/AgenciesSection";
 import { CatalogImportPanel } from "../src/features/catalog/import/CatalogImportPanel";
 import {
   createAgencyDuplicateVerifier,
+  createContactDuplicateVerifier,
   createPlaceDuplicateVerifier,
   createZoneDuplicateVerifier,
 } from "../src/features/catalog/import/duplicate-verifiers";
@@ -904,5 +906,451 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
     expect(decodeTabularBytes(new Uint8Array([0xff, 0xfe, 0x41, 0x00])).utf16Unsupported).toBe(
       true,
     );
+  });
+});
+
+describe("Agency contacts import: schema, exact agency matching, duplicate verification, 500 rows & permissions", () => {
+  const agencyBavaro: PartyAgencyRead = {
+    id: "ag-bavaro-1",
+    partner_id: 201,
+    active: true,
+    revision: 1,
+    reference_policy: "optional",
+    name: "Agencia Bávaro S.R.L.",
+    tax_id: "101-202-303",
+    email: null,
+    phone: null,
+    partner_version: "v1",
+    partner_status: "available",
+    available: true,
+  };
+
+  const agencyDupA: PartyAgencyRead = {
+    id: "ag-dup-a",
+    partner_id: 202,
+    active: true,
+    revision: 1,
+    reference_policy: "optional",
+    name: "Viajes Sol",
+    tax_id: "130-11111-1",
+    email: null,
+    phone: null,
+    partner_version: "v1",
+    partner_status: "available",
+    available: true,
+  };
+
+  const agencyDupB: PartyAgencyRead = {
+    id: "ag-dup-b",
+    partner_id: 203,
+    active: true,
+    revision: 1,
+    reference_policy: "required",
+    name: "Viajes Sol",
+    tax_id: "130-22222-2",
+    email: null,
+    phone: null,
+    partner_version: "v1",
+    partner_status: "available",
+    available: true,
+  };
+
+  const agencyInactive: PartyAgencyRead = {
+    id: "ag-inactive",
+    partner_id: 204,
+    active: false,
+    revision: 2,
+    reference_policy: "unused",
+    name: "Agencia Inactiva",
+    tax_id: "130-99999-9",
+    email: null,
+    phone: null,
+    partner_version: "v1",
+    partner_status: "available",
+    available: false,
+  };
+
+  const agencyArchived: PartyAgencyRead = {
+    id: "ag-archived",
+    partner_id: 205,
+    active: true,
+    revision: 1,
+    reference_policy: "optional",
+    name: "Agencia Archivada",
+    tax_id: "130-88888-8",
+    email: null,
+    phone: null,
+    partner_version: null,
+    partner_status: "archived",
+    available: false,
+  };
+
+  const directory = [agencyBavaro, agencyDupA, agencyDupB, agencyInactive, agencyArchived];
+
+  it("validates headers, exact agency matching without fuzzy fallback, contact fields, and per-agency in-file duplicates", () => {
+    expect(getCanonicalHeadersText("contacts")).toBe(
+      "Agencia\tRNC de la agencia\tNombre\tCorreo\tTeléfono",
+    );
+
+    // Missing both agency columns is rejected
+    const missingAgencyHeader = prepareCatalogImportRows({
+      kind: "contacts",
+      headers: ["Nombre", "Correo"],
+      rows: [{ lineNumber: 2, cells: ["Ana", "ana@example.invalid"] }],
+      agencies: directory,
+    });
+    expect(missingAgencyHeader.missingColumnsError).toContain("Agencia o RNC de la agencia");
+
+    // Only RNC header (without Agencia header) is accepted
+    const rncOnlySheet = prepareCatalogImportRows({
+      kind: "contacts",
+      headers: ["RNC de la agencia", "Nombre", "Correo", "Teléfono"],
+      rows: [
+        {
+          lineNumber: 2,
+          cells: ["101202303", "María José Peña", "maria@example.invalid", "809-555-0199"],
+        },
+      ],
+      agencies: directory,
+    });
+    expect(rncOnlySheet.missingColumnsError).toBeUndefined();
+    expect(rncOnlySheet.rows[0]).toMatchObject({
+      initialStatus: "ready",
+      payload: {
+        agencyId: agencyBavaro.id,
+        body: {
+          expected_revision: 0,
+          active: true,
+          partner: {
+            name: "María José Peña",
+            email: "maria@example.invalid",
+            phone: "809-555-0199",
+          },
+        },
+      },
+    });
+
+    // Full rules: exact accents/case match, never fuzzy, repeated name disambiguated by RNC,
+    // mismatch rejected, inactive/archived rejected, contact validations & per-agency duplicates
+    const sheet = prepareCatalogImportRows({
+      kind: "contacts",
+      headers: ["Agencia", "RNC de la agencia", "Nombre", "Correo", "Teléfono"],
+      rows: [
+        // 2: Accent/case normalized exact match to Agencia Bávaro S.R.L.
+        {
+          lineNumber: 2,
+          cells: ["agencia bavaro s.r.l.", "", "Carlos Núñez", "carlos@example.invalid", ""],
+        },
+        // 3: Partial / fuzzy name MUST NOT match "Agencia Bávaro S.R.L."
+        { lineNumber: 3, cells: ["Agencia Bávaro", "", "Luis Pérez", "", ""] },
+        // 4: Ambiguous name without RNC -> asks for RNC
+        { lineNumber: 4, cells: ["Viajes Sol", "", "Sofía Méndez", "", ""] },
+        // 5: Ambiguous name WITH RNC -> resolves exact agency B
+        { lineNumber: 5, cells: ["Viajes Sol", "130222222", "Sofía Méndez", "", ""] },
+        // 6: Same contact name in agency A -> valid (distinct agency!)
+        { lineNumber: 6, cells: ["Viajes Sol", "130-11111-1", "Sofía Méndez", "", ""] },
+        // 7: Repeated contact name (accent-insensitive) in SAME agency A -> duplicate_in_file
+        { lineNumber: 7, cells: ["Viajes Sol", "130-11111-1", "sofia mendez", "", ""] },
+        // 8: Name and RNC pointing to DIFFERENT agencies -> mismatch error
+        { lineNumber: 8, cells: ["Agencia Bávaro S.R.L.", "130-11111-1", "Pedro Gómez", "", ""] },
+        // 9: Inactive agency -> error
+        { lineNumber: 9, cells: ["Agencia Inactiva", "", "Laura Díaz", "", ""] },
+        // 10: Archived/unavailable agency -> error
+        { lineNumber: 10, cells: ["", "130-88888-8", "Elena Cruz", "", ""] },
+        // 11: Missing both agency values in row -> error
+        { lineNumber: 11, cells: ["", "", "Sin Agencia", "", ""] },
+        // 12: Invalid email -> same validation as ContactEditorForm
+        { lineNumber: 12, cells: ["Agencia Bávaro S.R.L.", "", "Correo Malo", "no-valido", ""] },
+        // 13: Invalid phone -> same validation as ContactEditorForm
+        { lineNumber: 13, cells: ["Agencia Bávaro S.R.L.", "", "Teléfono Malo", "", "abc!@#"] },
+        // 14: Missing contact name -> required
+        { lineNumber: 14, cells: ["Agencia Bávaro S.R.L.", "", "   ", "", ""] },
+      ],
+      agencies: directory,
+    });
+
+    expect(sheet.rows[0].initialStatus).toBe("ready");
+    expect(sheet.rows[0].payload?.agencyId).toBe(agencyBavaro.id);
+
+    expect(sheet.rows[1].initialStatus).toBe("error");
+    expect(sheet.rows[1].errorMessage).toBe(
+      es.catalog.import.validation.contactAgencyNotFound("Agencia Bávaro"),
+    );
+
+    expect(sheet.rows[2].initialStatus).toBe("error");
+    expect(sheet.rows[2].errorMessage).toBe(
+      es.catalog.import.validation.contactAgencyAmbiguousName("Viajes Sol"),
+    );
+
+    expect(sheet.rows[3].initialStatus).toBe("ready");
+    expect(sheet.rows[3].payload?.agencyId).toBe(agencyDupB.id);
+
+    expect(sheet.rows[4].initialStatus).toBe("ready");
+    expect(sheet.rows[4].payload?.agencyId).toBe(agencyDupA.id);
+
+    expect(sheet.rows[5].initialStatus).toBe("duplicate_in_file");
+    expect(sheet.rows[5].errorMessage).toBe(es.catalog.import.duplicateInFileReason(6));
+
+    expect(sheet.rows[6].initialStatus).toBe("error");
+    expect(sheet.rows[6].errorMessage).toBe(
+      es.catalog.import.validation.contactAgencyMismatch("Agencia Bávaro S.R.L.", "130-11111-1"),
+    );
+
+    expect(sheet.rows[7].initialStatus).toBe("error");
+    expect(sheet.rows[7].errorMessage).toBe(
+      es.catalog.import.validation.contactAgencyInactive("Agencia Inactiva"),
+    );
+
+    expect(sheet.rows[8].initialStatus).toBe("error");
+    expect(sheet.rows[8].errorMessage).toBe(
+      es.catalog.import.validation.contactAgencyInactive("Agencia Archivada"),
+    );
+
+    expect(sheet.rows[9].initialStatus).toBe("error");
+    expect(sheet.rows[9].errorMessage).toBe(es.catalog.import.validation.contactAgencyRequired);
+
+    expect(sheet.rows[10].initialStatus).toBe("error");
+    expect(sheet.rows[10].errorMessage).toBe(es.catalog.parties.emailInvalid);
+
+    expect(sheet.rows[11].initialStatus).toBe("error");
+    expect(sheet.rows[11].errorMessage).toBe(es.catalog.parties.phoneInvalid);
+
+    expect(sheet.rows[12].initialStatus).toBe("error");
+    expect(sheet.rows[12].errorMessage).toBe(es.catalog.parties.nameRequired);
+  });
+
+  it("verifies 409 duplicates on the target agency and imports 500 rows with mid-run failure & idempotent retry", async () => {
+    const mockPartiesApi: PartiesApi = {
+      listAgencies: vi.fn(),
+      getAgency: vi.fn(),
+      createAgency: vi.fn(),
+      reviseAgency: vi.fn(),
+      getAgencyHistory: vi.fn(),
+      listContacts: vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: [
+            {
+              id: "c-existing-1",
+              partner_id: 501,
+              active: true,
+              revision: 1,
+              agency_id: agencyBavaro.id,
+              name: "Ana Sofía León",
+              email: "ana@example.invalid",
+              phone: null,
+              partner_version: "v1",
+              partner_status: "available",
+              available: true,
+            },
+          ],
+          page: 1,
+          has_more: false,
+        })
+        .mockResolvedValueOnce({ data: [], page: 1, has_more: false }),
+      getContact: vi.fn(),
+      createContact: vi.fn(),
+      reviseContact: vi.fn(),
+      getContactHistory: vi.fn(),
+      listSuppliers: vi.fn(),
+      getSupplier: vi.fn(),
+      createSupplier: vi.fn(),
+      reviseSupplier: vi.fn(),
+      getSupplierHistory: vi.fn(),
+    };
+
+    const verifier = createContactDuplicateVerifier(mockPartiesApi, adminMembership);
+    const existingOutcome = await verifier(
+      {
+        agencyId: agencyBavaro.id,
+        agencyName: "Agencia Bávaro S.R.L.",
+        body: {
+          expected_revision: 0,
+          active: true,
+          partner: { name: "ana sofia leon", email: null, phone: null },
+        },
+      },
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 501,
+        uncertain: false,
+      }),
+      new AbortController().signal,
+    );
+    expect(existingOutcome).toEqual({ outcome: "existing" });
+    expect(mockPartiesApi.listContacts).toHaveBeenCalledWith(
+      adminMembership,
+      agencyBavaro.id,
+      { q: "ana sofia leon", page: 1 },
+      expect.any(AbortSignal),
+    );
+
+    const reviewOutcome = await verifier(
+      {
+        agencyId: agencyBavaro.id,
+        agencyName: "Agencia Bávaro S.R.L.",
+        body: {
+          expected_revision: 0,
+          active: true,
+          partner: { name: "Contacto Archivado", email: null, phone: null },
+        },
+      },
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 502,
+        uncertain: false,
+      }),
+      new AbortController().signal,
+    );
+    expect(reviewOutcome.outcome).toBe("needs_review");
+    if (reviewOutcome.outcome === "needs_review") {
+      expect(reviewOutcome.reason).toContain("Agencia Bávaro S.R.L.");
+    }
+
+    // 500-row import with mid-run 503 failure at row 250 + idempotent retry preserving operationId
+    const seenOps = new Map<string, string>();
+    const createdContacts = new Set<string>();
+    let failRow250 = true;
+    const executeCreate = vi.fn(
+      async (
+        payload: {
+          agencyId: string;
+          agencyName: string;
+          body: { partner: { name: string } };
+        },
+        operationId: string,
+      ) => {
+        const contactName = payload.body.partner.name;
+        if (contactName === "Contacto Ñoño 250" && failRow250) {
+          const prevOp = seenOps.get(contactName);
+          if (prevOp) expect(prevOp).toBe(operationId);
+          seenOps.set(contactName, operationId);
+          throw new ApiRequestError(503, "unavailable", "Fallo temporal", { uncertain: true });
+        }
+        if (contactName === "Contacto Ñoño 250") {
+          expect(seenOps.get(contactName)).toBe(operationId);
+        }
+        createdContacts.add(`${payload.agencyId}::${contactName}`);
+        return { id: operationId, partner_id: 900, active: true, revision: 1 };
+      },
+    );
+
+    render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="contacts"
+          agencyDirectoryState={{ agencies: directory, status: "ready", truncated: false }}
+          executeCreate={executeCreate}
+          verifyDuplicate={verifier}
+          onAnyCreated={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    const lines = ["Agencia\tRNC de la agencia\tNombre\tCorreo\tTeléfono"];
+    for (let i = 1; i <= 500; i += 1) {
+      if (i % 2 === 0) {
+        lines.push(`Agencia Bávaro S.R.L.\t\tContacto Ñoño ${i}\tc${i}@example.invalid\t`);
+      } else {
+        lines.push(
+          `Viajes Sol\t130-11111-1\tContacto Ñoño ${i}\t\t809-555-${String(i).padStart(4, "0")}`,
+        );
+      }
+    }
+
+    fireEvent.change(screen.getByLabelText(es.catalog.import.pasteLabel), {
+      target: { value: lines.join("\n") },
+    });
+
+    expect(screen.getByText(es.catalog.import.summary.total(500))).toBeTruthy();
+    expect(screen.getByText(es.catalog.import.summary.ready(500))).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(500) }));
+
+    await screen.findByText(es.catalog.import.summary.created(499), {}, { timeout: 10000 });
+    expect(screen.getByText(es.catalog.import.summary.unconfirmed(1))).toBeTruthy();
+
+    failRow250 = false;
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.retryRow }));
+
+    await screen.findByText(es.catalog.import.summary.created(500));
+    expect(createdContacts.size).toBe(500);
+    // 499 succeeded on 1st call + row 250 ran 2 auto attempts + 1 manual retry = 502 calls total
+    expect(executeCreate).toHaveBeenCalledTimes(502);
+  });
+
+  it("enforces configuration.manage permission in AgenciesSection and recalculates when directory loads", async () => {
+    const listAgencies = vi
+      .fn()
+      .mockResolvedValue({ data: [agencyBavaro], page: 1, has_more: false });
+    const mockPartiesApi: PartiesApi = {
+      listAgencies,
+      getAgency: vi.fn(),
+      createAgency: vi.fn(),
+      reviseAgency: vi.fn(),
+      getAgencyHistory: vi.fn(),
+      listContacts: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+      getContact: vi.fn(),
+      createContact: vi.fn(),
+      reviseContact: vi.fn(),
+      getContactHistory: vi.fn(),
+      listSuppliers: vi.fn(),
+      getSupplier: vi.fn(),
+      createSupplier: vi.fn(),
+      reviseSupplier: vi.fn(),
+      getSupplierHistory: vi.fn(),
+    };
+
+    // Read-only membership hides Importar contactos
+    renderWithImportRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={mockPartiesApi}
+        membership={readerMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("Agencia Bávaro S.R.L.");
+    expect(
+      screen.queryByRole("button", { name: es.catalog.actions.importContactsAction }),
+    ).toBeNull();
+
+    // Admin sees Importar contactos, opens ContactsPanel without import button, and opens contacts import in AgenciesSection
+    cleanup();
+    renderWithImportRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={mockPartiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("Agencia Bávaro S.R.L.");
+
+    // Open individual agency ContactsPanel -> must NOT have Importar contactos
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.contacts }));
+    await screen.findByText(es.catalog.contacts.sectionTitle("Agencia Bávaro S.R.L."));
+    expect(
+      screen.queryByRole("button", { name: es.catalog.actions.importContactsAction }),
+    ).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.backToAgencies }));
+    await screen.findByText("Agencia Bávaro S.R.L.");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.actions.importContactsAction }),
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: es.catalog.import.heading(es.catalog.import.kinds.contacts),
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(es.catalog.import.pasteLabel), {
+      target: {
+        value: "Agencia\tNombre\nAgencia Bávaro S.R.L.\tSofía Peña",
+      },
+    });
+    expect(await screen.findByText(es.catalog.import.summary.ready(1))).toBeTruthy();
   });
 });
