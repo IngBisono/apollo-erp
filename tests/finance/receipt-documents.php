@@ -64,7 +64,9 @@ use Illuminate\Support\Facades\DB;
     $longHolder = 'Ángel María Ñúñez de la Concepción y Altagracia '.str_repeat('CamiónAño', 4);
     $directSale = $reserve(['holder_name' => $longHolder, 'branch_id' => 'branch-b'], ['date' => '2031-01-03', 'currency' => 'DOP', 'amount' => '1500.00']);
     $directCode = (string) DB::table('apollo_reservations')->where('id', $directSale['reservation'])->value('code');
-    $dopReceipt = $receive(['agencyId' => null, 'reservationId' => $directSale['reservation'], 'branchId' => 'branch-b', 'method' => 'cash', 'currency' => 'DOP', 'amount' => '1500.00', 'reference' => null]);
+    // treasury.php leaves this box closed through 24 December.
+    $clock->day = '2031-12-26';
+    $dopReceipt = $receive(['agencyId' => null, 'reservationId' => $directSale['reservation'], 'branchId' => 'branch-b', 'method' => 'cash', 'date' => '2031-12-26', 'currency' => 'DOP', 'amount' => '1500.00', 'reference' => null]);
     $dopFile = $receiptDocuments->download($uuid(), $dopReceipt['id']);
     $dopText = $pdfText($dopFile);
     foreach (['Marca Cambiada', 'Recibo de cobro', $dopReceipt['number'], 'Efectivo', 'Sin referencia', 'branch-b', $longHolder, $directCode, 'RD$ 1,500.00', 'Documento interno sin valor fiscal.'] as $expected) {
