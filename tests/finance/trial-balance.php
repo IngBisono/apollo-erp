@@ -36,6 +36,7 @@ use Webkul\Account\Models\MoveLine;
     $entries,
     $member,
     $post,
+    $user,
     $uuid,
 ): void {
     // treasury.php leaves branch-b's DOP cash box closed through 24 December 2031.
@@ -134,17 +135,16 @@ use Webkul\Account\Models\MoveLine;
     ));
     // Also seal an entry directly in the ledger carrying embedded newlines, tabs, and CR to verify RFC 4180 + neutralization from SQL.
     $companyId = (int) DB::table('apollo_finance_books')->where('operator_id', OPERATOR)->value('company_id');
-    $multilineMove = BoundCompanyContext::during($companyId, static function () use ($companyId): int {
+    $multilineMove = BoundCompanyContext::during($companyId, static function () use ($companyId, $user): int {
         $journalId = (int) DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->where('role', 'general')->value('journal_id');
         $currencyId = (int) DB::table('currencies')->where('name', 'DOP')->value('id');
-        $creatorId = (int) DB::table('users')->value('id');
         $move = Move::query()->create([
             'move_type'   => MoveType::ENTRY,
             'state'       => MoveState::DRAFT,
             'journal_id'  => $journalId,
             'company_id'  => $companyId,
             'currency_id' => $currencyId,
-            'creator_id'  => $creatorId,
+            'creator_id'  => $user,
             'date'        => '2031-12-26',
             'name'        => 'DIA/2031/99901',
             'reference'   => "Línea 1, \"comillas\"\nLínea 2",
@@ -160,7 +160,7 @@ use Webkul\Account\Models\MoveLine;
                 'name'            => $label,
                 'display_type'    => DisplayType::PRODUCT,
                 'currency_id'     => $currencyId,
-                'creator_id'      => $creatorId,
+                'creator_id'      => $user,
                 'debit'           => $d,
                 'credit'          => $c,
                 'balance'         => $bal,
