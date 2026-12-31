@@ -34,7 +34,7 @@ Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
 `d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
-`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1), `1c2b9fa` (Carbon 3.15.2), `3687873` (Livewire v4.4.9) o `e17114d` (OpenSpout 4.32.0),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9), `bafaf44` (CommonMark 2.11.1), `1c2b9fa` (Carbon 3.15.2), `3687873` (Livewire v4.4.9), `e17114d` (OpenSpout 4.32.0) o `6002cc3` (OpenSpout 4.33.2),
 ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
@@ -157,6 +157,13 @@ agotamientos de memoria al leer ODS o XLSX manipulados:
 Con ella termina la excepción de audit aceptada el 2026-12-23 para el primero:
 `verify-core.mjs audit` vuelve a fallar ante cualquier aviso.
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `e17114d`.
+
+### Addendum 2026-12-31 — OpenSpout 4.33.3
+
+La composición fija `openspout/openspout` en v4.33.3 (MIT) para corregir
+[GHSA-2fvc-2hc6-3v92](https://github.com/advisories/GHSA-2fvc-2hc6-3v92).
+`node scripts/setup-core.mjs` reconoce el árbol aprobado de `6002cc3` y
+actualiza únicamente OpenSpout. La auditoría del lock sigue sin excepciones.
 
 ## Verificación
 
