@@ -1,6 +1,7 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { es } from "../i18n/es";
+import { usePendingDialogFocus } from "./FormDialog";
 import { Spinner } from "./Spinner";
 
 type Props = {
@@ -34,12 +35,15 @@ export function ConfirmDialog({
   onConfirm,
   trigger,
 }: Props) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  usePendingDialogFocus(open, pending, contentRef);
+
   return (
     <AlertDialog.Root open={open} onOpenChange={pending ? undefined : onOpenChange}>
       {trigger && <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger>}
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="dialog-overlay" />
-        <AlertDialog.Content className="dialog-content">
+        <AlertDialog.Content ref={contentRef} tabIndex={0} className="dialog-content">
           <AlertDialog.Title className="dialog-title">{title}</AlertDialog.Title>
           <AlertDialog.Description className="dialog-description">
             {description}

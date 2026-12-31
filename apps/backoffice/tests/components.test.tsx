@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Button } from "../src/components/Button";
+import { ConfirmDialog } from "../src/components/ConfirmDialog";
+import { FormDialog } from "../src/components/FormDialog";
 import { FormField } from "../src/components/FormField";
 import { Spinner } from "../src/components/Spinner";
 import { StatePanel } from "../src/components/StatePanel";
@@ -114,4 +116,70 @@ it("announces errors and allows retry without turning status messages into contr
   expect(screen.queryByRole("button")).toBeNull();
   view.rerender(<StatePanel kind="empty" title="Sin resultados" />);
   expect(screen.getByRole("status").textContent).toBe("Sin resultados");
+});
+
+it("moves focus onto the scrollable dialog surface only when pending disables the active control", () => {
+  const view = render(
+    <FormDialog open onOpenChange={() => {}} title="Asignar recurso" pending={false}>
+      <fieldset disabled={false}>
+        <FormField label="Proveedor" />
+      </fieldset>
+    </FormDialog>,
+  );
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog.tabIndex).toBe(0);
+
+  const input = screen.getByLabelText("Proveedor");
+  input.focus();
+  expect(document.activeElement).toBe(input);
+
+  view.rerender(
+    <FormDialog open onOpenChange={() => {}} title="Asignar recurso" pending>
+      <fieldset disabled>
+        <FormField label="Proveedor" />
+      </fieldset>
+    </FormDialog>,
+  );
+  expect(document.activeElement).toBe(screen.getByRole("alertdialog"));
+
+  view.rerender(
+    <FormDialog open onOpenChange={() => {}} title="Asignar recurso" pending={false}>
+      <button type="button">Siempre activo</button>
+    </FormDialog>,
+  );
+  const keepFocused = screen.getByRole("button", { name: "Siempre activo" });
+  keepFocused.focus();
+  expect(document.activeElement).toBe(keepFocused);
+
+  view.rerender(
+    <FormDialog open onOpenChange={() => {}} title="Asignar recurso" pending>
+      <button type="button">Siempre activo</button>
+    </FormDialog>,
+  );
+  expect(document.activeElement).toBe(keepFocused);
+
+  view.rerender(
+    <ConfirmDialog
+      open
+      onOpenChange={() => {}}
+      title="Confirmar acción"
+      description="Se enviará la solicitud."
+      pending={false}
+      onConfirm={() => {}}
+    />,
+  );
+  expect(screen.getByRole("alertdialog").tabIndex).toBe(0);
+  const confirmButton = screen.getByRole("button", { name: "Confirmar" });
+  confirmButton.focus();
+  view.rerender(
+    <ConfirmDialog
+      open
+      onOpenChange={() => {}}
+      title="Confirmar acción"
+      description="Se enviará la solicitud."
+      pending
+      onConfirm={() => {}}
+    />,
+  );
+  expect(document.activeElement).toBe(screen.getByRole("alertdialog"));
 });
