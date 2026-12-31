@@ -38,7 +38,7 @@ function sessionClient(base, password, initialCookies = []) {
         const csv = contentType === 'text/csv';
         const text = bytes.toString(file ? 'latin1' : 'utf8');
         const value = file ? { pdf: bytes, disposition: response.headers.get('content-disposition') }
-          : csv ? { csv: bytes, disposition: response.headers.get('content-disposition'), contentType: response.headers.get('content-type') }
+          : csv ? { csv: bytes, disposition: response.headers.get('content-disposition'), contentType: response.headers.get('content-type'), contentLength: response.headers.get('content-length') }
           : JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');

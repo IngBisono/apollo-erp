@@ -9,6 +9,8 @@ use Apollo\Finance\Domain\EntriesExport;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 /** Read side of the entries: Apollo knows which ones are its own, the ledger knows what they say. */
 final readonly class Entries
@@ -76,10 +78,11 @@ final readonly class Entries
     }
 
     /**
-     * Validates, audits and prepares a chunked CSV stream of posted entry lines without keeping the file.
+     * Validates, generates complete RFC 4180 CSV into an unpersisted php://temp stream,
+     * and audits the actually written line count inside the same transaction.
      *
      * @param  array{from: string, to: string, journal?: ?string}  $filters
-     * @return array{filename: string, line_count: int, stream: callable(callable(string): void): void}
+     * @return array{filename: string, line_count: int, size: int, stream: callable(callable(string): void): void}
      */
     public function export(string $operationId, array $filters): array
     {
@@ -89,56 +92,108 @@ final readonly class Entries
             'to'      => $export->to,
             'journal' => $export->journal,
         ]);
-        $recorded = $this->operations->run($operation, FinanceOperations::VIEW, function (AuthorizedActor $actor) use ($export): array {
-            $company = $this->entries->company($actor->operatorId);
-            $lineCount = $company === null
-                ? 0
-                : $this->ledger->countExportLines($company, $actor->operatorId, $actor->branchId, $export->from, $export->to, $export->journal);
-            if ($lineCount > $this->maxExportLines) {
-                throw new FinanceConflict('Too many entry lines to export.', FinanceConflict::EXPORT_TOO_LARGE);
+        $buffer = fopen('php://temp/maxmemory:1048576', 'w+b');
+        if ($buffer === false) {
+            throw new RuntimeException('Unable to open temporary CSV buffer.');
+        }
+
+        $generated = false;
+        try {
+            $recorded = $this->operations->run($operation, FinanceOperations::VIEW, function (AuthorizedActor $actor) use ($export, $buffer, &$generated): array {
+                $lineCount = $this->writeCsv($buffer, $actor, $export);
+                $generated = true;
+
+                return [null, [
+                    'revision'   => 1,
+                    'from'       => $export->from,
+                    'to'         => $export->to,
+                    'journal'    => $export->journal,
+                    'branch_id'  => $actor->branchId,
+                    'line_count' => $lineCount,
+                ]];
+            }, operatorWide: false);
+
+            if (! $generated) {
+                $actor = $this->operations->reader();
+                $this->writeCsv($buffer, $actor, $export);
             }
 
-            return [null, [
-                'revision'   => 1,
-                'from'       => $export->from,
-                'to'         => $export->to,
-                'journal'    => $export->journal,
-                'branch_id'  => $actor->branchId,
-                'line_count' => $lineCount,
-            ]];
-        }, operatorWide: false);
-
-        $actor = $this->operations->reader();
-        $company = $this->entries->company($actor->operatorId);
+            $size = ftell($buffer);
+            if ($size === false) {
+                throw new RuntimeException('Unable to determine CSV size.');
+            }
+            rewind($buffer);
+        } catch (Throwable $error) {
+            if (is_resource($buffer)) {
+                fclose($buffer);
+            }
+            throw $error;
+        }
 
         return [
             'filename'   => EntriesExport::filename($export->from, $export->to, $export->journal),
             'line_count' => (int) $recorded['line_count'],
-            'stream'     => function (callable $write) use ($company, $actor, $export): void {
-                $write(EntriesExport::csvHeader());
-                if ($company === null) {
-                    return;
+            'size'       => $size,
+            'stream'     => static function (callable $write) use ($buffer): void {
+                try {
+                    while (! feof($buffer)) {
+                        $chunk = fread($buffer, 65536);
+                        if ($chunk === false || $chunk === '') {
+                            break;
+                        }
+                        $write($chunk);
+                    }
+                } finally {
+                    if (is_resource($buffer)) {
+                        fclose($buffer);
+                    }
                 }
-                $this->ledger->streamExportLines(
-                    $company,
-                    $actor->operatorId,
-                    $actor->branchId,
-                    $export->from,
-                    $export->to,
-                    $export->journal,
-                    1000,
-                    static function (array $rows) use ($write): void {
-                        $buffer = '';
-                        foreach ($rows as $row) {
-                            $buffer .= EntriesExport::csvLine($row);
-                        }
-                        if ($buffer !== '') {
-                            $write($buffer);
-                        }
-                    },
-                );
             },
         ];
+    }
+
+    /** @param resource $buffer */
+    private function writeCsv($buffer, AuthorizedActor $actor, EntriesExport $export): int
+    {
+        if (! ftruncate($buffer, 0) || ! rewind($buffer)) {
+            throw new RuntimeException('Unable to reset temporary CSV buffer.');
+        }
+        if (fwrite($buffer, EntriesExport::csvHeader()) === false) {
+            throw new RuntimeException('Unable to write CSV header.');
+        }
+
+        $company = $this->entries->company($actor->operatorId);
+        if ($company === null) {
+            return 0;
+        }
+
+        $lineCount = 0;
+        $maxLines = $this->maxExportLines;
+        $this->ledger->streamExportLines(
+            $company,
+            $actor->operatorId,
+            $actor->branchId,
+            $export->from,
+            $export->to,
+            $export->journal,
+            1000,
+            static function (array $rows) use ($buffer, &$lineCount, $maxLines): void {
+                $count = count($rows);
+                if ($lineCount + $count > $maxLines) {
+                    throw new FinanceConflict('Too many entry lines to export.', FinanceConflict::EXPORT_TOO_LARGE);
+                }
+                $chunk = '';
+                foreach ($rows as $row) {
+                    $chunk .= EntriesExport::csvLine($row);
+                }
+                if ($chunk !== '' && fwrite($buffer, $chunk) === false) {
+                    throw new RuntimeException('Unable to write CSV chunk.');
+                }
+                $lineCount += $count;
+            },
+        );
+
+        return $lineCount;
     }
 
     /** @param list<array<string, mixed>> $entries @return list<array<string, mixed>> */

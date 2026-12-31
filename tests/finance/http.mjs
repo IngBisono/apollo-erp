@@ -96,14 +96,18 @@ export async function checkFinanceHttp(client, users, fixture) {
   const exportCmd = { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31' };
   const exported = await finance(entriesExport, 'POST', exportCmd);
   assert.equal(exported.disposition, 'attachment; filename="asientos-2031-05-01-2031-05-31.csv"');
+  assert.equal(exported.contentLength, String(exported.csv.length));
   assert.ok(exported.csv.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF])));
   const csvText = exported.csv.toString('utf8');
   assert.ok(csvText.includes('Número,Fecha,Diario,Sucursal,Descripción,Código de cuenta,Nombre de cuenta,Etiqueta,Débito,Crédito,Moneda,Importe en su moneda,Tasa\r\n'));
-  assert.ok((await finance(entriesExport, 'POST', exportCmd)).csv.equals(exported.csv));
+  const replayed = await finance(entriesExport, 'POST', exportCmd);
+  assert.equal(replayed.contentLength, String(exported.csv.length));
+  assert.ok(replayed.csv.equals(exported.csv));
   await finance(entriesExport, 'POST', { ...exportCmd, journal: 'sales' }, 409);
   await requests.administrator(entriesExport, 'POST', exportCmd, 409);
   const branchExport = await branch(entriesExport, 'POST', { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31', journal: 'sales' });
   assert.equal(branchExport.disposition, 'attachment; filename="asientos-2031-05-01-2031-05-31-sales.csv"');
+  assert.equal(branchExport.contentLength, String(branchExport.csv.length));
   for (const bad of [{}, { operation_id: '1', from: '2031-05-01', to: '2031-05-31' }, { operation_id: randomUUID(), from: '2031-05-02', to: '2031-05-01' },
     { operation_id: randomUUID(), from: '2031-01-01', to: '2032-01-02' }, { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31', journal: 'Invalid!' }]) {
     await finance(entriesExport, 'POST', bad, 422);

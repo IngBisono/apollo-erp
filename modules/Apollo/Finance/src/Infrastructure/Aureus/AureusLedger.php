@@ -109,6 +109,19 @@ final readonly class AureusLedger implements Ledger
                   AND e.entry_date <= ?
                   AND (?::text IS NULL OR e.branch_id = ?)
                 GROUP BY a.id, fa.role, a.code, a.name
+            ),
+            active AS (
+                SELECT
+                    account_id,
+                    account_role,
+                    account_code,
+                    account_name,
+                    opening_balance,
+                    debit,
+                    credit,
+                    closing_balance
+                FROM grouped
+                WHERE opening_balance <> 0 OR debit <> 0 OR credit <> 0 OR closing_balance <> 0
             )
             SELECT
                 account_role,
@@ -117,30 +130,21 @@ final readonly class AureusLedger implements Ledger
                 opening_balance::text AS opening_balance,
                 debit::text AS debit,
                 credit::text AS credit,
-                closing_balance::text AS closing_balance
-            FROM grouped
-            WHERE opening_balance <> 0 OR debit <> 0 OR credit <> 0 OR closing_balance <> 0
+                closing_balance::text AS closing_balance,
+                sum(opening_balance) OVER ()::numeric(20,2)::text AS total_opening_balance,
+                sum(debit) OVER ()::numeric(20,2)::text AS total_debit,
+                sum(credit) OVER ()::numeric(20,2)::text AS total_credit,
+                sum(closing_balance) OVER ()::numeric(20,2)::text AS total_closing_balance,
+                (
+                    sum(debit) OVER () = sum(credit) OVER ()
+                    AND sum(opening_balance) OVER () = 0
+                    AND sum(closing_balance) OVER () = 0
+                ) AS balanced
+            FROM active
             ORDER BY account_code ASC NULLS LAST, account_id ASC
             SQL, [$from, $from, $from, $companyId, $operatorId, $to, $branchId, $branchId]);
 
-        $totals = $this->database->selectOne(<<<'SQL'
-            SELECT
-                coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE e.entry_date < ?), 0)::numeric(20,2)::text AS opening_balance,
-                coalesce(sum(round(l.debit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2)::text AS debit,
-                coalesce(sum(round(l.credit, 2)) FILTER (WHERE e.entry_date >= ?), 0)::numeric(20,2)::text AS credit,
-                coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0)::numeric(20,2)::text AS closing_balance,
-                (
-                    coalesce(sum(round(l.debit, 2)) FILTER (WHERE e.entry_date >= ?), 0) = coalesce(sum(round(l.credit, 2)) FILTER (WHERE e.entry_date >= ?), 0)
-                    AND coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE e.entry_date < ?), 0) = 0
-                    AND coalesce(sum(round(l.debit, 2) - round(l.credit, 2)), 0) = 0
-                ) AS balanced
-            FROM apollo_finance_entries e
-            JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
-            JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
-            WHERE e.operator_id = ?
-              AND e.entry_date <= ?
-              AND (?::text IS NULL OR e.branch_id = ?)
-            SQL, [$from, $from, $from, $from, $from, $from, $companyId, $operatorId, $to, $branchId, $branchId]);
+        $summary = $rows[0] ?? null;
 
         return [
             'rows' => array_map(static fn (stdClass $row): array => [
@@ -154,29 +158,19 @@ final readonly class AureusLedger implements Ledger
                 'credit'          => $row->credit,
                 'closing_balance' => $row->closing_balance,
             ], $rows),
-            'totals' => [
-                'opening_balance' => $totals->opening_balance,
-                'debit'           => $totals->debit,
-                'credit'          => $totals->credit,
-                'closing_balance' => $totals->closing_balance,
+            'totals' => $summary === null ? [
+                'opening_balance' => '0.00',
+                'debit'           => '0.00',
+                'credit'          => '0.00',
+                'closing_balance' => '0.00',
+            ] : [
+                'opening_balance' => $summary->total_opening_balance,
+                'debit'           => $summary->total_debit,
+                'credit'          => $summary->total_credit,
+                'closing_balance' => $summary->total_closing_balance,
             ],
-            'balanced' => (bool) $totals->balanced,
+            'balanced' => $summary === null ? true : (bool) $summary->balanced,
         ];
-    }
-
-    public function countExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal): int
-    {
-        return (int) $this->database->scalar(<<<'SQL'
-            SELECT count(*)
-            FROM apollo_finance_entries e
-            JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
-            JOIN accounts_account_move_lines l ON l.move_id = m.id AND l.company_id = m.company_id
-            WHERE e.operator_id = ?
-              AND e.entry_date >= ?
-              AND e.entry_date <= ?
-              AND (?::text IS NULL OR e.branch_id = ?)
-              AND (?::text IS NULL OR e.journal = ?)
-            SQL, [$companyId, $operatorId, $from, $to, $branchId, $branchId, $journal, $journal]);
     }
 
     public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void

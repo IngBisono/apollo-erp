@@ -26,8 +26,6 @@ interface Ledger
      */
     public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array;
 
-    public function countExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal): int;
-
     /**
      * Streams sealed Apollo entry lines in chunks ordered by entry_date, number, and line id.
      *

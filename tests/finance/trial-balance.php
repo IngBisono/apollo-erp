@@ -38,7 +38,8 @@ use Webkul\Account\Models\MoveLine;
     $post,
     $uuid,
 ): void {
-    $clock->day = '2031-12-05';
+    // treasury.php leaves branch-b's DOP cash box closed through 24 December 2031.
+    $clock->day = '2031-12-26';
 
     // Reference calculation directly from sealed Apollo lines in PostgreSQL, completely independent of AureusLedger::trialBalance.
     $independentTrialBalance = static function (string $operator, ?string $branchId, string $from, string $to): array {
@@ -122,11 +123,11 @@ use Webkul\Account\Models\MoveLine;
     ));
     $post->post($uuid(), new EntryDraft(
         'general',
-        BusinessDate::on('2031-12-06'),
+        BusinessDate::on('2031-12-26'),
         'DOP',
         '-Saldo de prueba, con coma y tilde: Ñandú',
         [
-            EntryLine::debit('cash_dop', '45.67', 'Cobro en caja'),
+            EntryLine::debit('receivable', '45.67', 'Cargo en cuenta por cobrar'),
             EntryLine::credit('income', '45.67', 'Ingreso regular'),
         ],
         'branch-b',
@@ -144,7 +145,7 @@ use Webkul\Account\Models\MoveLine;
             'company_id'  => $companyId,
             'currency_id' => $currencyId,
             'creator_id'  => $creatorId,
-            'date'        => '2031-12-06',
+            'date'        => '2031-12-26',
             'name'        => 'DIA/2031/99901',
             'reference'   => "Línea 1, \"comillas\"\nLínea 2",
         ]);
@@ -178,7 +179,7 @@ use Webkul\Account\Models\MoveLine;
         'number'      => 'DIA/2031/99901',
         'journal'     => 'general',
         'branch_id'   => null,
-        'entry_date'  => '2031-12-06',
+        'entry_date'  => '2031-12-26',
         'currency'    => 'DOP',
         'rate_id'     => null,
         'rate'        => null,
@@ -186,10 +187,10 @@ use Webkul\Account\Models\MoveLine;
 
     // 1. Trial balance matches independent line sum across DOP & USD, opening balances (including income/cost), and boundaries.
     foreach ([
-        ['2031-12-05', '2031-12-06'],
+        ['2031-12-05', '2031-12-26'],
         ['2031-01-16', '2031-12-05'],
         ['2031-01-01', '2031-12-31'],
-        ['2025-01-01', '2025-12-31'],
+        ['2020-01-01', '2020-12-31'],
     ] as [$from, $to]) {
         $actual = $entries->trialBalance($from, $to);
         $expected = $independentTrialBalance(OPERATOR, null, $from, $to);
@@ -199,26 +200,30 @@ use Webkul\Account\Models\MoveLine;
     }
 
     // Opening balance includes prior income/cost and excludes entries after `to`.
-    $dec = $entries->trialBalance('2031-12-05', '2031-12-06');
+    $dec = $entries->trialBalance('2031-12-05', '2031-12-26');
     $incomeRow = array_values(array_filter($dec['rows'], static fn (array $r): bool => $r['account']['role'] === 'income'))[0] ?? null;
     check($incomeRow !== null && str_starts_with($incomeRow['opening_balance'], '-'), 'Income carries negative (credit) opening balance before from');
     $beforeDec = $entries->trialBalance('2031-12-01', '2031-12-04');
     $afterCheck = $entries->trialBalance('2031-12-05', '2031-12-05');
-    check($afterCheck === $independentTrialBalance(OPERATOR, null, '2031-12-05', '2031-12-05'), 'Entries after `to` (2031-12-06) are excluded');
-    check($beforeDec['totals']['debit'] === '0.00' && $beforeDec['totals']['credit'] === '0.00', 'Empty range has zero debits/credits');
+    check($beforeDec === $independentTrialBalance(OPERATOR, null, '2031-12-01', '2031-12-04'), 'Earlier range matches independent line sum');
+    check($afterCheck === $independentTrialBalance(OPERATOR, null, '2031-12-05', '2031-12-05'), 'Entries after `to` (2031-12-26) are excluded');
+    $emptyRange = $entries->trialBalance('2020-01-01', '2020-12-31');
+    check(DB::table('apollo_finance_entries')->where('operator_id', OPERATOR)->where('entry_date', '<=', '2020-12-31')->doesntExist()
+        && $emptyRange['rows'] === [] && $emptyRange['totals']['debit'] === '0.00' && $emptyRange['totals']['credit'] === '0.00'
+        && $emptyRange['balanced'] === true, 'Empty range has zero rows and debits/credits');
 
     // Range validation.
     fails(fn () => $entries->trialBalance('2031-12-06', '2031-12-05'), InvalidArgumentException::class);
 
     // 2. Branch scope, other operator isolation, and permissions.
-    check($as($branchA, fn () => $entries->trialBalance('2031-12-05', '2031-12-06'))
-        === $independentTrialBalance(OPERATOR, 'branch-a', '2031-12-05', '2031-12-06'), 'Branch-a trial balance matches branch-a lines only');
-    check($as($branchB, fn () => $entries->trialBalance('2031-12-05', '2031-12-06'))
-        === $independentTrialBalance(OPERATOR, 'branch-b', '2031-12-05', '2031-12-06'), 'Branch-b trial balance matches branch-b lines only');
+    check($as($branchA, fn () => $entries->trialBalance('2031-12-05', '2031-12-26'))
+        === $independentTrialBalance(OPERATOR, 'branch-a', '2031-12-05', '2031-12-26'), 'Branch-a trial balance matches branch-a lines only');
+    check($as($branchB, fn () => $entries->trialBalance('2031-12-05', '2031-12-26'))
+        === $independentTrialBalance(OPERATOR, 'branch-b', '2031-12-05', '2031-12-26'), 'Branch-b trial balance matches branch-b lines only');
     check($as($member(OTHER_OPERATOR), fn () => $entries->trialBalance('2031-01-01', '2031-12-31'))
         === $independentTrialBalance(OTHER_OPERATOR, null, '2031-01-01', '2031-12-31'), 'Other operator sees only its own');
-    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->trialBalance('2031-12-05', '2031-12-06')), AccessDenied::class);
-    check($as($member(OPERATOR, null, ['finance.view']), fn () => $entries->trialBalance('2031-12-05', '2031-12-06')) === $dec, 'finance.view is enough');
+    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->trialBalance('2031-12-05', '2031-12-26')), AccessDenied::class);
+    check($as($member(OPERATOR, null, ['finance.view']), fn () => $entries->trialBalance('2031-12-05', '2031-12-26')) === $dec, 'finance.view is enough');
 
     // Unbalanced ledger detection (never hidden).
     $unbalancedEntries = new Entries(
@@ -248,15 +253,10 @@ use Webkul\Account\Models\MoveLine;
                 ];
             }
 
-            public function countExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal): int
-            {
-                return 0;
-            }
-
             public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void {}
         },
     );
-    check($unbalancedEntries->trialBalance('2031-12-05', '2031-12-06')['balanced'] === false, 'Unbalanced flag is surfaced');
+    check($unbalancedEntries->trialBalance('2031-12-05', '2031-12-26')['balanced'] === false, 'Unbalanced flag is surfaced');
 
     // 3. CSV export: BOM, RFC 4180, Spanish headers, order, dangerous payloads, numeric negative amount, filters, audit & idempotency.
     $collectCsv = static function (array $export): string {
@@ -283,11 +283,11 @@ use Webkul\Account\Models\MoveLine;
     };
 
     $exportId = $uuid();
-    $export = $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-06']);
+    $export = $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-26']);
     $csvRaw = $collectCsv($export);
     $csvRows = $parseCsv($csvRaw);
     check($csvRows[0] === EntriesExport::HEADERS, 'CSV headers in Spanish');
-    check(count($csvRows) - 1 === $export['line_count'] && $export['line_count'] >= 4, 'CSV line count matches audit');
+    check(count($csvRows) - 1 === $export['line_count'] && $export['line_count'] >= 4 && $export['size'] === strlen($csvRaw), 'CSV line count and byte size match export');
     check(str_contains($csvRaw, "\"'=SUM(A1:A2), \"\"Cliente ÁÉÍÓÚÑ\"\"\""), 'Commas, quotes, accents and = neutralized');
     check(str_contains($csvRaw, "\"Línea 1, \"\"comillas\"\"\nLínea 2\""), 'Multiline description preserved in RFC 4180 quotes');
     check(str_contains($csvRaw, "\"'+Concepto, \"\"peligroso\"\"\""), 'Leading + neutralized');
@@ -304,7 +304,7 @@ use Webkul\Account\Models\MoveLine;
     check($auditAfter == [
         'revision'   => 1,
         'from'       => '2031-12-05',
-        'to'         => '2031-12-06',
+        'to'         => '2031-12-26',
         'journal'    => null,
         'branch_id'  => null,
         'line_count' => $export['line_count'],
@@ -313,66 +313,207 @@ use Webkul\Account\Models\MoveLine;
 
     // Idempotent replay with same operation_id does not add a second audit row; conflict rejects changed filters or actor.
     $beforeOps = DB::table('apollo_finance_operations')->count();
-    $replay = $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-06']);
-    check($collectCsv($replay) === $csvRaw && DB::table('apollo_finance_operations')->count() === $beforeOps, 'Replay returns identical CSV without extra audit');
-    fails(fn () => $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-06', 'journal' => 'sales']), FinanceConflict::class);
-    fails(fn () => $as($member(OPERATOR, null, ['finance.view'], $uuid()), fn () => $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-06'])), FinanceConflict::class);
+    $replay = $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-26']);
+    check($replay['size'] === strlen($csvRaw) && $collectCsv($replay) === $csvRaw && DB::table('apollo_finance_operations')->count() === $beforeOps, 'Replay returns identical CSV without extra audit');
+    fails(fn () => $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-26', 'journal' => 'sales']), FinanceConflict::class);
+    fails(fn () => $as($member(OPERATOR, null, ['finance.view'], $uuid()), fn () => $entries->export($exportId, ['from' => '2031-12-05', 'to' => '2031-12-26'])), FinanceConflict::class);
 
     // Journal filter, branch scope, and denied permissions.
-    $salesCsv = $parseCsv($collectCsv($entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-06', 'journal' => 'sales'])));
+    $salesCsv = $parseCsv($collectCsv($entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26', 'journal' => 'sales'])));
     check(count($salesCsv) >= 3 && count(array_unique(array_column(array_slice($salesCsv, 1), 2))) === 1 && $salesCsv[1][2] === 'Ventas', 'Journal filter restricts CSV');
-    $branchACsv = $parseCsv($collectCsv($as($branchA, fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-06']))));
+    $branchACsv = $parseCsv($collectCsv($as($branchA, fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26']))));
     check(array_unique(array_column(array_slice($branchACsv, 1), 3)) === ['branch-a'], 'Branch-a export contains only branch-a lines');
-    $otherRaw = $collectCsv($as($member(OTHER_OPERATOR), fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-06'])));
+    $otherRaw = $collectCsv($as($member(OTHER_OPERATOR), fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26'])));
     $otherCsv = $parseCsv($otherRaw);
     $operatorNumbers = array_unique(array_column(array_slice($csvRows, 1), 0));
     $otherNumbers = array_unique(array_column(array_slice($otherCsv, 1), 0));
     check(array_intersect($operatorNumbers, $otherNumbers) === [] && ! str_contains($otherRaw, 'Cliente'), 'Other operator export sees none of OPERATOR entries');
-    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-06'])), AccessDenied::class);
+    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26'])), AccessDenied::class);
     fails(fn () => $entries->export($uuid(), ['from' => '2031-01-01', 'to' => '2032-01-02']), InvalidArgumentException::class);
 
-    // Line limit rejection leaves no audit record and never returns a partial file.
-    $boundedEntries = new Entries(
+    // Mid-export failure on the second chunk delivers no file and records no audit.
+    $sampleRow = [
+        'number'      => 'VEN/2031/00001', 'entry_date' => '2031-12-05', 'journal' => 'sales', 'branch_id' => 'branch-a',
+        'description' => 'Primer bloque', 'account_code' => '4101', 'account_name' => 'Ingresos',
+        'label'       => 'Detalle', 'debit' => '0.00', 'credit' => '10.00', 'currency' => 'DOP', 'amount' => '-10.00', 'rate' => null,
+    ];
+    $failingEntries = new Entries(
+        $app->make(FinanceOperations::class),
+        $app->make(EntryStore::class),
+        new class($app->make(Ledger::class), $sampleRow) implements Ledger
+        {
+            public function __construct(private Ledger $inner, private array $sampleRow) {}
+
+            public function post(LedgerPosting $posting): array
+            {
+                return $this->inner->post($posting);
+            }
+
+            public function read(int $companyId, array $moveIds): array
+            {
+                return $this->inner->read($companyId, $moveIds);
+            }
+
+            public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+            {
+                return $this->inner->trialBalance($companyId, $operatorId, $branchId, $from, $to);
+            }
+
+            public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
+            {
+                $onChunk([$this->sampleRow, $this->sampleRow]);
+                throw new RuntimeException('Simulated ledger failure on second chunk');
+            }
+        },
+    );
+    $failId = $uuid();
+    $beforeOps = DB::table('apollo_finance_operations')->count();
+    fails(fn () => $failingEntries->export($failId, ['from' => '2031-12-05', 'to' => '2031-12-26']), RuntimeException::class);
+    check(DB::table('apollo_finance_operations')->count() === $beforeOps
+        && DB::table('apollo_finance_operations')->where('operation_id', $failId)->doesntExist(), 'Failed chunk leaves no audit record');
+
+    // Exact line limit passes with matching line_count; one more rejects with export_too_large and leaves no audit record.
+    $exactExportId = $uuid();
+    $exactEntries = new Entries(
         $app->make(FinanceOperations::class),
         $app->make(EntryStore::class),
         $app->make(Ledger::class),
-        maxExportLines: 2,
+        maxExportLines: $export['line_count'],
+    );
+    $exactExport = $exactEntries->export($exactExportId, ['from' => '2031-12-05', 'to' => '2031-12-26']);
+    $exactCsvRows = $parseCsv($collectCsv($exactExport));
+    check($exactExport['line_count'] === $export['line_count'] && count($exactCsvRows) - 1 === $exactExport['line_count'], 'Exact PostgreSQL limit passes');
+
+    $oneLessEntries = new Entries(
+        $app->make(FinanceOperations::class),
+        $app->make(EntryStore::class),
+        $app->make(Ledger::class),
+        maxExportLines: $export['line_count'] - 1,
     );
     $beforeOps = DB::table('apollo_finance_operations')->count();
     try {
-        $boundedEntries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-06']);
+        $oneLessEntries->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26']);
         check(false, 'Expected FinanceConflict for exceeded export line limit');
     } catch (FinanceConflict $conflict) {
         check($conflict->errorCode === FinanceConflict::EXPORT_TOO_LARGE, 'Export line limit conflict code');
     }
     check(DB::table('apollo_finance_operations')->count() === $beforeOps, 'Rejected export records nothing');
 
-    // Chunked streaming memory verification within 128 MB using a fresh 128M PHP subprocess.
+    // Also verify chunk boundary: exact 2-line limit passes across chunks, 2 + 1 rejects on chunk 2 without continuing.
+    $chunkBoundaryLedger = static fn (int $secondChunkCount): Ledger => new class($app->make(Ledger::class), $sampleRow, $secondChunkCount) implements Ledger
+    {
+        public function __construct(private Ledger $inner, private array $sampleRow, private int $secondChunkCount) {}
+
+        public function post(LedgerPosting $posting): array
+        {
+            return $this->inner->post($posting);
+        }
+
+        public function read(int $companyId, array $moveIds): array
+        {
+            return $this->inner->read($companyId, $moveIds);
+        }
+
+        public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+        {
+            return $this->inner->trialBalance($companyId, $operatorId, $branchId, $from, $to);
+        }
+
+        public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
+        {
+            $onChunk([$this->sampleRow, $this->sampleRow]);
+            if ($this->secondChunkCount > 0) {
+                $onChunk(array_fill(0, $this->secondChunkCount, $this->sampleRow));
+            }
+        }
+    };
+    $exactTwo = (new Entries($app->make(FinanceOperations::class), $app->make(EntryStore::class), $chunkBoundaryLedger(0), maxExportLines: 2))
+        ->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26']);
+    check($exactTwo['line_count'] === 2 && count($parseCsv($collectCsv($exactTwo))) - 1 === 2, 'Exact limit on chunked Ledger passes');
+    $beforeOps = DB::table('apollo_finance_operations')->count();
+    try {
+        (new Entries($app->make(FinanceOperations::class), $app->make(EntryStore::class), $chunkBoundaryLedger(1), maxExportLines: 2))
+            ->export($uuid(), ['from' => '2031-12-05', 'to' => '2031-12-26']);
+        check(false, 'Expected FinanceConflict for one line over limit');
+    } catch (FinanceConflict $conflict) {
+        check($conflict->errorCode === FinanceConflict::EXPORT_TOO_LARGE, 'One line over limit rejects immediately');
+    }
+    check(DB::table('apollo_finance_operations')->count() === $beforeOps, 'Chunk boundary rejection records nothing');
+
+    // Real Entries::export memory verification for 50,000 lines in chunks under a strict 128M PHP process limit.
     $root = dirname(__DIR__, 2);
     $memScript = <<<'PHP'
 <?php
-require $argv[1].'/vendor/autoload.php';
 $loader = require $argv[1].'/vendor/autoload.php';
 $loader->addPsr4('Apollo\\Finance\\', $argv[2].'/modules/Apollo/Finance/src');
-$header = Apollo\Finance\Domain\EntriesExport::csvHeader();
+$loader->addPsr4('Apollo\\Identity\\Contracts\\', $argv[2].'/modules/Apollo/Identity/src/Contracts');
+
+use Apollo\Finance\Application\Entries;
+use Apollo\Finance\Application\EntryStore;
+use Apollo\Finance\Application\FinanceOperation;
+use Apollo\Finance\Application\FinanceOperations;
+use Apollo\Finance\Application\Ledger;
+use Apollo\Finance\Application\LedgerPosting;
+use Apollo\Finance\Application\OperationLog;
+use Apollo\Identity\Contracts\ActorNames;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
+
+$actor = new AuthorizedActor(1, '00000000-0000-4000-8000-000000000001', 'operator-mem', 'branch-a', FinanceOperations::VIEW);
+$access = new class($actor) implements OperatorAccess {
+    public function __construct(private AuthorizedActor $actor) {}
+    public function authorizeAny(array $capabilities): AuthorizedActor { return $this->actor; }
+};
+$names = new class implements ActorNames {
+    public function lookup(array $userIds): array { return []; }
+};
+$log = new class implements OperationLog {
+    public ?array $audited = null;
+    public function atomic(string $operator, string $operationId, callable $work): array { return $work(); }
+    public function previous(string $operator, string $operationId): ?array { return null; }
+    public function record(AuthorizedActor $actor, FinanceOperation $operation, ?array $before, array $after): void { $this->audited = $after; }
+    public function history(string $operator, string $entity, string $entityId, int $page): array { return ['data' => [], 'page' => $page, 'has_more' => false]; }
+};
+$store = new class implements EntryStore {
+    public function company(string $operator): ?int { return 1; }
+    public function hasBranch(string $operator, string $branchId): bool { return true; }
+    public function resolve(string $operator, ?string $branchId, string $journal, array $accounts): array { return ['journal_id' => 1, 'accounts' => []]; }
+    public function seal(string $operator, array $entry): void {}
+    public function find(string $operator, ?string $branchId, string $id): ?array { return null; }
+    public function list(string $operator, ?string $branchId, array $filters, int $page): array { return ['data' => [], 'page' => $page, 'has_more' => false]; }
+    public function accountRoles(string $operator): array { return []; }
+};
 $row = [
     'number' => 'VEN/2031/00001', 'entry_date' => '2031-12-05', 'journal' => 'sales', 'branch_id' => 'branch-a',
     'description' => 'Servicio sintético de prueba para medición de memoria', 'account_code' => '4101',
     'account_name' => 'Ingresos por servicios', 'label' => 'Traslado privado', 'debit' => '0.00',
     'credit' => '6150.00', 'currency' => 'USD', 'amount' => '-100.00', 'rate' => '61.50000000',
 ];
-$sink = fopen('php://temp', 'w+');
-fwrite($sink, $header);
-for ($chunk = 0; $chunk < 50; $chunk++) {
-    $buf = '';
-    for ($i = 0; $i < 1000; $i++) {
-        $buf .= Apollo\Finance\Domain\EntriesExport::csvLine($row);
+$ledger = new class($row) implements Ledger {
+    public function __construct(private array $row) {}
+    public function post(LedgerPosting $posting): array { return ['move_id' => 1, 'number' => 'VEN/2031/00001']; }
+    public function read(int $companyId, array $moveIds): array { return []; }
+    public function trialBalance(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array { throw new LogicException; }
+    public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void {
+        for ($chunk = 0; $chunk < 50; $chunk++) {
+            $onChunk(array_fill(0, 1000, $this->row));
+        }
     }
-    fwrite($sink, $buf);
+};
+
+$service = new Entries(new FinanceOperations($access, $names, $log), $store, $ledger);
+$export = $service->export('00000000-0000-4000-8000-000000000099', ['from' => '2031-12-01', 'to' => '2031-12-31']);
+if ($export['line_count'] !== 50000 || ($log->audited['line_count'] ?? null) !== 50000) {
+    exit(2);
 }
-fclose($sink);
-if (memory_get_peak_usage(true) >= 128 * 1024 * 1024) {
-    exit(1);
+$bytes = 0;
+$lineFeeds = 0;
+($export['stream'])(static function (string $chunk) use (&$bytes, &$lineFeeds): void {
+    $bytes += strlen($chunk);
+    $lineFeeds += substr_count($chunk, "\n");
+});
+if ($bytes !== $export['size'] || $lineFeeds !== 50001 || memory_get_peak_usage(true) >= 128 * 1024 * 1024) {
+    exit(3);
 }
 echo memory_get_peak_usage(true);
 PHP;
@@ -381,8 +522,10 @@ PHP;
     try {
         $memProc = new Process([PHP_BINARY, '-d', 'memory_limit=128M', $tmp, $root.'/apps/core', $root], timeout: 30);
         $memProc->run();
-        check($memProc->isSuccessful(), '50,000-line chunked CSV stream stays under 128 MB: '.$memProc->getErrorOutput());
+        check($memProc->isSuccessful(), '50,000-line Entries::export path stays under 128 MB: '.$memProc->getErrorOutput());
     } finally {
         @unlink($tmp);
     }
+
+    $clock->day = '2031-12-05';
 })();

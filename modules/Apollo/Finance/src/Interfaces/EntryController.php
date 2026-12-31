@@ -60,13 +60,14 @@ final readonly class EntryController
             ], 4096);
             $export = $this->entries->export($input['operation_id'], $input);
 
-            return response()->stream(function () use ($export): void {
+            return response()->stream(static function () use ($export): void {
                 $export['stream'](static function (string $chunk): void {
                     echo $chunk;
                 });
             }, 200, [
                 'Content-Type'        => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => 'attachment; filename="'.$export['filename'].'"',
+                'Content-Length'      => (string) $export['size'],
             ]);
         }, [FinanceConflict::EXPORT_TOO_LARGE]);
     }
