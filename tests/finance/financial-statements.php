@@ -42,7 +42,7 @@ use Webkul\Account\Models\MoveLine;
     $clock->day = '2031-12-28';
     $companyId = (int) DB::table('apollo_finance_books')->where('operator_id', OPERATOR)->value('company_id');
 
-    $createAccount = static fn (string $code, string $name, AccountType $type): int => BoundCompanyContext::during($companyId, static function () use ($code, $name, $type, $companyId, $user): int {
+    $createAccount = static fn (string $role, string $code, string $name, AccountType $type): int => BoundCompanyContext::during($companyId, static function () use ($role, $code, $name, $type, $companyId, $user): int {
         $account = Account::query()->create([
             'code'         => $code,
             'name'         => $name,
@@ -52,6 +52,13 @@ use Webkul\Account\Models\MoveLine;
             'creator_id'   => $user,
         ]);
         $account->companies()->attach($companyId);
+        DB::table('apollo_finance_accounts')->insert([
+            'operator_id' => OPERATOR,
+            'role'        => $role,
+            'branch_id'   => '',
+            'currency'    => null,
+            'account_id'  => $account->getKey(),
+        ]);
 
         return (int) $account->getKey();
     });
@@ -297,10 +304,11 @@ use Webkul\Account\Models\MoveLine;
         'branch-a',
     ));
     // Deceptively coded/named accounts: code starts with 41xx / name says "Ingreso", but account_type is EXPENSE / EXPENSE_DEPRECIATION.
-    $misleadingExpenseId = $createAccount('4199', 'Ingresos aparentes (gasto administrativo)', AccountType::EXPENSE);
-    $depreciationId = $createAccount('6201', 'Depreciación sintética', AccountType::EXPENSE_DEPRECIATION);
-    $equityId = $createAccount('3101', 'Aporte de capital sintético', AccountType::EQUITY);
+    $misleadingExpenseId = $createAccount('test_expense', '4199', 'Ingresos aparentes (gasto administrativo)', AccountType::EXPENSE);
+    $depreciationId = $createAccount('test_depreciation', '6201', 'Depreciación sintética', AccountType::EXPENSE_DEPRECIATION);
+    $equityId = $createAccount('test_equity', '3101', 'Aporte de capital sintético', AccountType::EQUITY);
     $payableId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'payable')->value('account_id');
+    $receivableId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'receivable')->value('account_id');
     $cashAId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'cash_dop')->where('branch_id', 'branch-a')->value('account_id');
     $incomeId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'income')->value('account_id');
     $costId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'cost')->value('account_id');
@@ -311,7 +319,7 @@ use Webkul\Account\Models\MoveLine;
         [$payableId, '0.00', '55.00', 'Acreedor gastos'],
     ]);
     $sealMove('2031-12-27', 'DIA/2031/99912', null, [
-        [$cashAId, '1000.00', '0.00', 'Aporte recibido'],
+        [$receivableId, '1000.00', '0.00', 'Aporte por cobrar'],
         [$equityId, '0.00', '1000.00', 'Capital aportado'],
     ]);
     // On 2031-12-28: reversal of income (net debit on income) and credit on direct cost -> contrary balances on 2031-12-28!
@@ -395,17 +403,17 @@ use Webkul\Account\Models\MoveLine;
     check($as($member(OPERATOR, null, ['finance.view']), fn () => $entries->balanceSheet('2031-12-27')) === $bs27, 'finance.view reads balance sheet');
 
     // 6. Unmapped account_type (off_balance) is surfaced in unclassified and makes balance sheet unbalanced when paired with asset/P&L.
-    $offBalanceId = $createAccount('9101', 'Garantías recibidas fuera de balance', AccountType::OFF_BALANCE);
+    $offBalanceId = $createAccount('test_off_balance', '9101', 'Garantías recibidas fuera de balance', AccountType::OFF_BALANCE);
     $sealMove('2031-12-29', 'DIA/2031/99914', 'branch-a', [
         [$cashAId, '50.00', '0.00', 'Efectivo contra cuenta fuera de balance'],
         [$offBalanceId, '0.00', '50.00', 'Orden fuera de balance'],
     ]);
     $is29 = $entries->incomeStatement('2031-12-29', '2031-12-29');
-    check($is29['unclassified']['accounts'] === [['role' => null, 'code' => '9101', 'name' => 'Garantías recibidas fuera de balance', 'amount' => '-50.00']]
+    check($is29['unclassified']['accounts'] === [['role' => 'test_off_balance', 'code' => '9101', 'name' => 'Garantías recibidas fuera de balance', 'amount' => '-50.00']]
         && $is29['unclassified']['subtotal'] === '-50.00', 'off_balance surfaces in income statement unclassified');
     $bs29 = $entries->balanceSheet('2031-12-29');
     check($bs29['balanced'] === false
-        && $bs29['unclassified']['accounts'] === [['role' => null, 'code' => '9101', 'name' => 'Garantías recibidas fuera de balance', 'amount' => '-50.00']]
+        && $bs29['unclassified']['accounts'] === [['role' => 'test_off_balance', 'code' => '9101', 'name' => 'Garantías recibidas fuera de balance', 'amount' => '-50.00']]
         && $bs29['unclassified']['subtotal'] === '-50.00', 'off_balance surfaces in balance sheet unclassified and breaks balance');
 
     // Mock unbalanced Ledger check (never hidden).

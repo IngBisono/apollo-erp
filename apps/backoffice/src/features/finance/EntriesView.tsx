@@ -487,13 +487,11 @@ function StatementSectionTable({
 
 function StatementSummaryRow({ label, amount }: { label: string; amount: string }) {
   return (
-    <section className="editor" aria-label={label}>
-      <dl className="context-details amounts">
-        <dt>{label}</dt>
-        <dd className="tabular-amount">
-          <strong>{pesos(amount)}</strong>
-        </dd>
-      </dl>
+    <section className="list-panel" aria-label={label}>
+      <div className="list-toolbar">
+        <span>{label}</span>
+        <strong className="tabular-amount">{pesos(amount)}</strong>
+      </div>
     </section>
   );
 }
