@@ -66,5 +66,5 @@ Fecha: 2026-12-24. Referencias: `#44` (`#18`, `#45`–`#50`), [ADR-0012](../deci
 
 - **UI Filament de Aureus y Playwright:** no se probó ningún formulario Livewire/Filament de `accounts`/`accounting`; la UI de Apollo será React sobre contratos propios.
 - **Generación binaria real de PDF interno y reglas DGII:** solo se verificó por lectura que `PDFHandler`/DomPDF existe en `support`; no se renderizó plantilla propia ni cálculo fiscal dominicano (ITBIS/retenciones/e-CF).
-- **Carga concurrente sostenida y restore completo:** los 5.000 documentos se midieron en consulta agregada y chunk JSON secuencial; no se ejecutó prueba de contención simultánea masiva ni `pg_dump`/`pg_restore`.
+- **Carga concurrente sostenida:** los 5.000 documentos se midieron en consulta agregada y chunk JSON secuencial, sin contención simultánea masiva. La integración posterior de Finanzas prueba `pg_dump` y `pg_restore` con sus datos sintéticos en otra base del mismo contenedor (`tests/finance/ledger-restore.php`).
 - **Nómina, presupuestos y conciliación bancaria automática:** fuera de alcance (Tramo 2) o inexistentes como servicio en el núcleo.

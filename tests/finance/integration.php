@@ -583,4 +583,6 @@ foreach ($migrations as $file) {
     $refuses($file);
 }
 
+require __DIR__.'/ledger-restore.php';
+
 echo "Apollo finance ledger, rates, immutability, concurrency and isolation verified\n";
