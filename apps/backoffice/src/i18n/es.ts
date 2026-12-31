@@ -4339,6 +4339,8 @@ export const es = {
           payment: "Aplicaciones de este pago",
           invoice: "Pagos aplicados",
         },
+        releaseSubject: (amount: string, payment: string, invoice: string, supplier: string) =>
+          `Retirar ${amount} del pago ${payment} · ${invoice} · ${supplier}`,
         caption: {
           payment:
             "Aplicaciones del reparto original y posteriores, de la más reciente a la más antigua",
