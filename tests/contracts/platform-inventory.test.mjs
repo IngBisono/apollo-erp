@@ -54,8 +54,9 @@ test('operations declare unique identities, response contracts and CSRF for muta
     assert.ok(operation.responses.default.$ref);
     const success = Object.entries(operation.responses).filter(([status]) => /^2\d\d$/.test(status));
     assert.equal(success.length, 1);
-    const file = route.endsWith('/pdf');
-    assert.deepEqual(Object.keys(success[0][1].content), [file ? 'application/pdf' : 'application/json']);
+    const type = route.endsWith('/pdf') ? 'application/pdf'
+      : route.endsWith('/finance/entries/export') ? 'text/csv; charset=UTF-8' : 'application/json';
+    assert.deepEqual(Object.keys(success[0][1].content), [type]);
     assert.ok(Object.values(success[0][1].content)[0].schema);
     if (!route.startsWith('get ')) {
       assert.ok(operation.parameters.some(parameter => parameter.$ref === '#/components/parameters/Csrf'));

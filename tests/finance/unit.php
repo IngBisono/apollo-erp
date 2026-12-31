@@ -388,6 +388,9 @@ foreach ([
     fails(fn () => new EntriesExport($from, $to, $journal), InvalidArgumentException::class);
 }
 check(EntriesExport::filename('2026-12-01', '2026-12-31', 'sales') === 'asientos-2026-12-01-2026-12-31-sales.csv', 'Export filename');
+foreach ([' =1+1' => "' =1+1", " \t@x" => "' \t@x", ' Traslado - ida' => ' Traslado - ida', 'A=1' => 'A=1', '' => ''] as $text => $safe) {
+    check(EntriesExport::safeText((string) $text) === $safe, 'Formulas after leading blanks are neutralized');
+}
 $header = EntriesExport::csvHeader();
 check(str_starts_with($header, "\xEF\xBB\xBF") && str_ends_with($header, "\r\n") && str_contains($header, 'Número,Fecha,Diario,Sucursal,Descripción,Código de cuenta,Nombre de cuenta,Etiqueta,Débito,Crédito,Moneda,Importe en su moneda,Tasa'), 'CSV header with BOM');
 $csvRow = EntriesExport::csvLine([
