@@ -175,6 +175,30 @@ export function supplierBackend({ invoice = bill, membership = accountant, userI
         ]);
       if (/^finance\/approvals\/[^/]+\/supplier-applications$/.test(path))
         return { status: 200, body: { data: [] } };
+      if (path === "finance/supplier-applications")
+        return {
+          status: 200,
+          body: { data: [], page: 1, has_more: false, remaining_amount: invoice.total_amount },
+        };
+      if (path === "finance/supplier-statement")
+        return {
+          status: 200,
+          body: {
+            data: [],
+            page: 1,
+            has_more: false,
+            supplier: invoice.supplier,
+            currency: invoice.currency,
+            summary: {
+              invoiced: invoice.total_amount,
+              voided: "0.00",
+              paid: "0.00",
+              balance: invoice.total_amount,
+              payable: invoice.total_amount,
+              unapplied: "0.00",
+            },
+          },
+        };
     }
     return handle(method, url, body);
   };

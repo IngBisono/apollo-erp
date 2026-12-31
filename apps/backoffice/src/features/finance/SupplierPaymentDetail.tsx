@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Undo2 } from "lucide-react";
+import { useState } from "react";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -21,6 +22,7 @@ import { PagedTable } from "./finance-shared";
 import { usePostingObstacles } from "./posting-obstacles";
 import { ReasonDialog } from "./ReasonDialog";
 import { RequestDetails } from "./RequestDetails";
+import { SupplierApplications, useSupplierApplicationsQuery } from "./SupplierApplications";
 import {
   AffectedApplications,
   InvoiceLink,
@@ -46,12 +48,22 @@ export function SupplierPaymentDetail({
     staleTime: 0,
   });
   const action = useDetailAction<"reversal">(membership, headingRef);
+  const [appPage, setAppPage] = useState(1);
   const decision = useApprovalDecision({
     ...props,
     userId,
     conflictMessage: copy.approval.conflict,
   });
   const payment = query.data;
+  const hasApplicationsTable = payment?.status === "posted" || payment?.status === "reversed";
+  const applicationsQuery = useSupplierApplicationsQuery({
+    financeApi,
+    membership,
+    kind: "payment",
+    id: paymentId,
+    page: appPage,
+    enabled: Boolean(hasApplicationsTable),
+  });
   const missing = query.error instanceof ApiRequestError && [404, 422].includes(query.error.status);
 
   const canDecidePending =
@@ -92,11 +104,17 @@ export function SupplierPaymentDetail({
       : payment.status === "posted"
         ? payment.allocations.filter((line) => line.release_entry_id === null)
         : [];
-  const appliedTotal = sumAmounts(activeAllocations.map((line) => line.amount));
+  const fallbackApplied = sumAmounts(activeAllocations.map((line) => line.amount));
   const advanceLeft =
-    payment.status === "pending" || payment.status === "posted"
-      ? subtractAmount(payment.amount, appliedTotal)
-      : "0.00";
+    payment.status === "posted" && applicationsQuery.data
+      ? applicationsQuery.data.remaining_amount
+      : payment.status === "pending" || payment.status === "posted"
+        ? subtractAmount(payment.amount, fallbackApplied)
+        : "0.00";
+  const appliedTotal =
+    payment.status === "posted" && applicationsQuery.data
+      ? subtractAmount(payment.amount, advanceLeft)
+      : fallbackApplied;
   const canAskReversal =
     payment.status === "posted" &&
     payment.reversal?.status !== "pending" &&
@@ -187,75 +205,90 @@ export function SupplierPaymentDetail({
         </p>
       </section>
 
-      <PagedTable
-        rows={payment.allocations}
-        title={copy.allocations.title}
-        caption={copy.allocations.caption}
-        getRowKey={(line) => line.invoice_id}
-        status="ready"
-        emptyTitle={copy.allocations.empty}
-        columns={[
-          {
-            key: "invoice",
-            header: copy.allocations.invoice,
-            isRowHeader: true,
-            render: (line) => {
-              const label = `${line.invoice_number ?? suppliersCopy.undocumented} · ${formatCalendarDate(line.invoice_date)}`;
-              return (
-                <div className="place-name-cell">
-                  <InvoiceLink id={line.invoice_id}>{label}</InvoiceLink>
-                  <span className="help">
-                    {suppliersCopy.total} · {money(line.invoice_total_amount)}
-                  </span>
-                </div>
-              );
-            },
-          },
-          {
-            key: "settledBefore",
-            header: copy.allocations.settledBefore,
-            align: "right",
-            className: "tabular-amount",
-            render: (line) => money(line.settled_before),
-          },
-          {
-            key: "amount",
-            header: copy.allocations.amount,
-            align: "right",
-            className: "tabular-amount",
-            render: (line) => <strong>{money(line.amount)}</strong>,
-          },
-          {
-            key: "status",
-            header: copy.allocations.status,
-            render: (line) => {
-              if (!line.entry_id) {
-                return payment.status === "rejected"
-                  ? copy.allocations.rejected
-                  : copy.allocations.pending;
-              }
-              return (
-                <div className="place-name-cell">
-                  <Link to="/app/finanzas/asientos/$entryId" params={{ entryId: line.entry_id }}>
-                    {copy.allocations.applicationEntry}
-                  </Link>
-                  {line.release_entry_id && (
+      {hasApplicationsTable ? (
+        <SupplierApplications
+          financeApi={financeApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          userId={userId}
+          source={{ kind: "payment", payment }}
+          controlledApplications={{
+            query: applicationsQuery,
+            page: appPage,
+            onPageChange: setAppPage,
+          }}
+        />
+      ) : (
+        <PagedTable
+          rows={payment.allocations}
+          title={copy.allocations.title}
+          caption={copy.allocations.caption}
+          getRowKey={(line) => line.invoice_id}
+          status="ready"
+          emptyTitle={copy.allocations.empty}
+          columns={[
+            {
+              key: "invoice",
+              header: copy.allocations.invoice,
+              isRowHeader: true,
+              render: (line) => {
+                const label = `${line.invoice_number ?? suppliersCopy.undocumented} · ${formatCalendarDate(line.invoice_date)}`;
+                return (
+                  <div className="place-name-cell">
+                    <InvoiceLink id={line.invoice_id}>{label}</InvoiceLink>
                     <span className="help">
-                      {copy.allocations.withdrawn} ·{" "}
-                      <Link
-                        to="/app/finanzas/asientos/$entryId"
-                        params={{ entryId: line.release_entry_id }}
-                      >
-                        {copy.allocations.releaseEntry}
-                      </Link>
+                      {suppliersCopy.total} · {money(line.invoice_total_amount)}
                     </span>
-                  )}
-                </div>
-              );
+                  </div>
+                );
+              },
             },
-          },
-        ]}
-      />
+            {
+              key: "settledBefore",
+              header: copy.allocations.settledBefore,
+              align: "right",
+              className: "tabular-amount",
+              render: (line) => money(line.settled_before),
+            },
+            {
+              key: "amount",
+              header: copy.allocations.amount,
+              align: "right",
+              className: "tabular-amount",
+              render: (line) => <strong>{money(line.amount)}</strong>,
+            },
+            {
+              key: "status",
+              header: copy.allocations.status,
+              render: (line) => {
+                if (!line.entry_id) {
+                  return payment.status === "rejected"
+                    ? copy.allocations.rejected
+                    : copy.allocations.pending;
+                }
+                return (
+                  <div className="place-name-cell">
+                    <Link to="/app/finanzas/asientos/$entryId" params={{ entryId: line.entry_id }}>
+                      {copy.allocations.applicationEntry}
+                    </Link>
+                    {line.release_entry_id && (
+                      <span className="help">
+                        {copy.allocations.withdrawn} ·{" "}
+                        <Link
+                          to="/app/finanzas/asientos/$entryId"
+                          params={{ entryId: line.release_entry_id }}
+                        >
+                          {copy.allocations.releaseEntry}
+                        </Link>
+                      </span>
+                    )}
+                  </div>
+                );
+              },
+            },
+          ]}
+        />
+      )}
 
       <section className="editor" aria-label={copy.approval.title}>
         <h2>

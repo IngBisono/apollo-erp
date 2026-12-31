@@ -43,6 +43,9 @@ export type FinanceSupplierPaymentItem = Schemas["FinanceSupplierPaymentListItem
 export type FinanceSupplierPaymentDetail = Schemas["FinanceSupplierPaymentDetail"];
 export type FinanceSupplierAllocation = Schemas["FinanceSupplierAllocation"];
 export type FinanceSupplierApplication = Schemas["FinanceSupplierApplication"];
+export type FinanceSupplierAdvance = Schemas["FinanceSupplierAdvance"];
+export type FinanceSupplierAdvanceItem = Schemas["FinanceSupplierAdvanceItem"];
+export type FinanceSupplierAdvancePage = Schemas["FinanceSupplierAdvancePage"];
 export type FinancePayablesAgingRow = Schemas["FinancePayablesAgingRow"];
 export type FinanceSupplierStatementMovement = Schemas["FinanceSupplierStatementMovement"];
 
@@ -646,6 +649,56 @@ export function createFinanceApi(
       return data<FinanceApprovalRequest>(
         (signal) =>
           client.POST("/api/apollo/v1/finance/supplier-payments/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    applySupplierAdvance(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceApplicationRequest"],
+    ) {
+      return data<FinanceSupplierAdvance>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-payments/{id}/applications", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listSupplierApplications(
+      actor: Membership,
+      filters: { payment_id?: string; invoice_id?: string; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<FinanceSupplierAdvancePage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-applications", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    requestSupplierApplicationRelease(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-applications/{id}/release", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,

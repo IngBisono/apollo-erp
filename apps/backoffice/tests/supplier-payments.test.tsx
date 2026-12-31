@@ -68,11 +68,11 @@ describe("supplier payments list and detail", () => {
     expect(textOf(document.body)).toContain("40.00 USD");
     expect(textOf(document.body)).toContain("60.00 USD");
     expect(screen.getByRole("link", { name: "TR-USD-1 · 24 dic 2026" })).toBeTruthy();
-    expect(textOf(document.body)).toContain(`${copy.total} · 100.00 USD`);
+    expect(textOf(document.body)).toContain(copy.applications.origins.allocation);
     expect(
       screen.getAllByRole("link", { name: postedPayment.entry_number ?? "" }).length,
     ).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole("link", { name: payCopy.allocations.applicationEntry })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "DIA/2026/0402" })).toBeTruthy();
     expect(textOf(document.body)).toContain("Pablo Pagador");
     expect(textOf(document.body)).toContain("Marta Sintética");
   }, 15_000);

@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { ClipboardCheck } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { FinanceApi, FinanceApprovalListItem } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
@@ -11,8 +11,9 @@ import { es } from "../../i18n/es";
 import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { DECIDE, useApprovalDecision } from "./approval-decision";
-import { describeApproval } from "./finance-helpers";
+import { canChangeFinance, describeApproval } from "./finance-helpers";
 import { FinancePageFrame } from "./finance-shared";
+import { type ReviewableApproval, SupplierApplicationReleaseDialog } from "./SupplierApplications";
 
 const copy = es.finance.approvals;
 /** Its subject is the note itself. */
@@ -54,6 +55,7 @@ export function ApprovalsView({
   onSearchChange: (next: Search) => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
+  const queryClient = useQueryClient();
   const status = search.status === "all" ? undefined : search.status;
   const approvalsQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "approvals", search.status, search.page),
@@ -70,8 +72,40 @@ export function ApprovalsView({
     userId,
     headingRef,
   });
+  const [reviewingRelease, setReviewingRelease] = useState<ReviewableApproval | null>(null);
+  const [releaseNotice, setReleaseNotice] = useState("");
+  const releaseNoticeRef = useRef<HTMLParagraphElement>(null);
+  const releaseTriggerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (releaseNotice) releaseNoticeRef.current?.focus();
+  }, [releaseNotice]);
+  const refresh = () =>
+    void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "finance") });
+  const canDecide = canChangeFinance(membership, ...DECIDE);
 
   const actionCell = (request: FinanceApprovalListItem) => {
+    if (request.kind === "supplier_application_release") {
+      const pending = request.status === "pending";
+      const waiting = pending ? decision.waiting(request) : null;
+      const canReview = pending && !waiting;
+      const operatorWide = membership.scope.branch_id === null;
+      return (
+        <div className="catalog-row-actions">
+          {waiting && <span className="help">{waiting}</span>}
+          {(canReview || operatorWide) && (
+            <Button
+              onClick={(event) => {
+                releaseTriggerRef.current = event.currentTarget;
+                setReleaseNotice("");
+                setReviewingRelease(request);
+              }}
+            >
+              {canReview ? copy.reviewRelease : copy.seeRelease}
+            </Button>
+          )}
+        </div>
+      );
+    }
     if (hasSource(request.kind)) {
       const what = describeApproval(request);
       const label = copy.seeSource[request.kind];
@@ -183,6 +217,11 @@ export function ApprovalsView({
       headingRef={headingRef}
     >
       {decision.feedback}
+      {releaseNotice && (
+        <p ref={releaseNoticeRef} tabIndex={-1} className="status lab-notice" role="status">
+          {releaseNotice}
+        </p>
+      )}
 
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would add a form control group to view buttons */}
       <div className="actions" role="group" aria-label={copy.viewLabel}>
@@ -223,6 +262,32 @@ export function ApprovalsView({
       />
 
       {decision.dialog}
+      {reviewingRelease && (
+        <SupplierApplicationReleaseDialog
+          financeApi={financeApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          approval={reviewingRelease}
+          canDecide={
+            reviewingRelease.status === "pending" &&
+            canDecide &&
+            reviewingRelease.requested_by_user_id !== userId
+          }
+          waitingReason={
+            reviewingRelease.status === "pending" ? decision.waiting(reviewingRelease) : null
+          }
+          onStale={refresh}
+          onDecided={(message) => {
+            setReviewingRelease(null);
+            setReleaseNotice(message);
+            refresh();
+          }}
+          onClose={() => {
+            setReviewingRelease(null);
+            window.setTimeout(() => releaseTriggerRef.current?.focus(), 0);
+          }}
+        />
+      )}
     </FinancePageFrame>
   );
 }
