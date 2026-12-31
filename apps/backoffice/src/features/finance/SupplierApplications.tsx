@@ -96,8 +96,8 @@ export function useSupplierApplicationsQuery({
 function releaseToReviewable(
   application: FinanceSupplierAdvanceItem,
   release: FinanceTreasuryRequest,
+  supplierName: string,
 ): ReviewableApproval {
-  const docInvoice = application.invoice_number ?? suppliersCopy.undocumented;
   return {
     id: release.approval_id,
     revision: release.approval_revision,
@@ -105,7 +105,13 @@ function releaseToReviewable(
     reason: release.reason,
     requested_by_user_id: release.requested_by_user_id,
     requested_by_name: release.requested_by_name,
-    subject: `Retirar ${application.currency} ${application.amount} del pago ${application.payment_number} · ${docInvoice}`,
+    // The same wording the server gives this request in Approvals.
+    subject: copy.releaseSubject(
+      `${application.currency} ${application.amount}`,
+      application.payment_number,
+      application.invoice_number ?? suppliersCopy.undocumented,
+      supplierName,
+    ),
   };
 }
 
@@ -315,7 +321,9 @@ export function SupplierApplications({
                     <Button
                       onClick={(event) => {
                         begin(event.currentTarget);
-                        setReviewing(releaseToReviewable(item, pendingRelease));
+                        const { supplier } =
+                          source.kind === "payment" ? source.payment : source.invoice;
+                        setReviewing(releaseToReviewable(item, pendingRelease, supplier.name));
                       }}
                     >
                       {approvalsCopy.reviewRelease}
