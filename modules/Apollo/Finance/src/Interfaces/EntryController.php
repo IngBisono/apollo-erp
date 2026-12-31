@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Apollo\Finance\Interfaces;
 
 use Apollo\Finance\Application\Entries;
+use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Domain\FinanceText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Read only: an entry is always the result of a finance document or operation. */
 final readonly class EntryController
@@ -33,5 +35,39 @@ final readonly class EntryController
 
             return ['data' => $this->entries->find($id)];
         });
+    }
+
+    public function trialBalance(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'from' => $this->dateRules(),
+                'to'   => $this->dateRules(),
+            ]);
+
+            return ['data' => $this->entries->trialBalance($params['from'], $params['to'])];
+        });
+    }
+
+    public function export(Request $request): Response
+    {
+        return $this->guard(function () use ($request): Response {
+            $input = $this->body($request, [
+                'operation_id' => ['required', 'string', 'regex:/^'.FinanceText::UUID.'$/D'],
+                'from'         => $this->dateRules(),
+                'to'           => $this->dateRules(),
+                'journal'      => ['sometimes', 'required', 'string', 'regex:/^'.FinanceText::ROLE.'$/D'],
+            ], 4096);
+            $export = $this->entries->export($input['operation_id'], $input);
+
+            return response()->stream(function () use ($export): void {
+                $export['stream'](static function (string $chunk): void {
+                    echo $chunk;
+                });
+            }, 200, [
+                'Content-Type'        => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="'.$export['filename'].'"',
+            ]);
+        }, [FinanceConflict::EXPORT_TOO_LARGE]);
     }
 }

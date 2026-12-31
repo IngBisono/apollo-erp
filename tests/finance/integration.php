@@ -488,6 +488,7 @@ require __DIR__.'/supplier-payments.php';
 require __DIR__.'/supplier-advances.php';
 require __DIR__.'/supplier-volume.php';
 require __DIR__.'/receipt-documents.php';
+require __DIR__.'/trial-balance.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -555,6 +556,12 @@ $decide($second, $sheets->requestReopening($uuid(), $runtimeSheet['id'], 4, 'Mot
 check($sheets->discard($uuid(), $runtimeSheet['id'], 5)['status'] === 'discarded', 'The runtime role reconciles, reopens and discards');
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
+check($entries->trialBalance('2031-01-01', '2031-12-31')['balanced'] === true, 'The runtime role reads trial balance');
+$runtimeCsv = '';
+($entries->export($uuid(), ['from' => '2031-01-01', 'to' => '2031-12-31'])['stream'])(static function (string $chunk) use (&$runtimeCsv): void {
+    $runtimeCsv .= $chunk;
+});
+check(str_starts_with($runtimeCsv, "\xEF\xBB\xBF") && str_contains($runtimeCsv, $runtime['number']), 'The runtime role exports entries CSV');
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);

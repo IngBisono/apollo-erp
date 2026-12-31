@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-u7qIvENjWB6Kc6iYAj6fkJUcmmMrUOJBSHvAE4f3QZw='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-jiPjSNNnd+mHtRRNJOGGQ/jYjl4A21YdGboSwK/pEwk='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -661,6 +661,11 @@ footer {
 .dense-table th,
 .dense-table td {
   padding: 9px 14px;
+}
+.dense-table tfoot th,
+.dense-table tfoot td {
+  border-top: 2px solid var(--line);
+  font-weight: 600;
 }
 .align-right {
   text-align: right;
@@ -1893,6 +1898,7 @@ html:has(.reconciliation-balance) {
     white-space: nowrap;
   }
   .data-table-responsive tbody,
+  .data-table-responsive tfoot,
   .data-table-responsive tr {
     display: block;
     width: 100%;
@@ -2628,7 +2634,9 @@ pre {
 <li><a href="#discardFinanceBankReconciliation"><span class="api-method">POST</span> /api/apollo/v1/finance/bank-reconciliations/{id}/discard</a></li>
 <li><a href="#requestFinanceBankReopening"><span class="api-method">POST</span> /api/apollo/v1/finance/bank-reconciliations/{id}/reopening</a></li>
 <li><a href="#listFinanceEntries"><span class="api-method">GET</span> /api/apollo/v1/finance/entries</a></li>
+<li><a href="#exportFinanceEntries"><span class="api-method">POST</span> /api/apollo/v1/finance/entries/export</a></li>
 <li><a href="#getFinanceEntry"><span class="api-method">GET</span> /api/apollo/v1/finance/entries/{id}</a></li>
+<li><a href="#getFinanceTrialBalance"><span class="api-method">GET</span> /api/apollo/v1/finance/trial-balance</a></li>
 <li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#createExcursion"><span class="api-method">POST</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#getExcursion"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}</a></li>
@@ -7129,6 +7137,71 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="exportFinanceEntries">
+<h2 id="exportFinanceEntries" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/entries/export</h2>
+<p><code>exportFinanceEntries</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. A member of one branch only exports lines of that branch. Mandatory from and to dates (at most 366 days, from not after to) and optional journal role. Returns UTF-8 CSV with BOM (RFC 4180, Spanish headers, decimal dot without thousands separator) ordered by entry date, number and line, neutralizing spreadsheet formulas on text cells while keeping negative amounts numeric. Never stores the file. Records who exported, the filters used and the line count without recording descriptions; an identical retry is recorded once. Rejects exports exceeding the line limit with 409 export_too_large so a truncated file is never delivered.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinanceEntriesExportRequest">FinanceEntriesExportRequest</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntriesExportRequest&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Posted ledger lines CSV&quot;,
+  &quot;headers&quot;: {
+    &quot;Content-Disposition&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    }
+  },
+  &quot;content&quot;: {
+    &quot;text/csv; charset=UTF-8&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;binary&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-FinanceEntriesExportConflict">FinanceEntriesExportConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operation conflict or export line limit exceeded&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntriesExportConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="getFinanceEntry">
 <h2 id="getFinanceEntry" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/entries/{id}</h2>
 <p><code>getFinanceEntry</code> · Sesión autenticada</p>
@@ -7156,6 +7229,61 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceEntryResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceTrialBalance">
+<h2 id="getFinanceTrialBalance" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/trial-balance</h2>
+<p><code>getFinanceTrialBalance</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries); a membership with a branch sees only entries of that branch. Mandatory from and to dates (from not after to). One row per account with movements or balance up to to, ordered by code. All amounts are in pesos (DOP), the currency in which the ledger balances. Balances are signed: positive for debit (deudor) and negative for credit (acreedor). Opening balance sums everything strictly before from, including income and cost accounts because there is no annual closing yet. Server verifies total debits equal total credits (and opening/closing totals are zero) and exposes balanced=false if not.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day included.&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceTrialBalanceResponse">FinanceTrialBalanceResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Trial balance&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTrialBalanceResponse&quot;
       }
     }
   }
@@ -24115,6 +24243,228 @@ pre {
     },
     &quot;has_more&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTrialBalanceTotals" tabindex="-1"><details><summary>FinanceTrialBalanceTotals</summary>
+<pre tabindex="0" aria-label="FinanceTrialBalanceTotals: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;opening_balance&quot;,
+    &quot;debit&quot;,
+    &quot;credit&quot;,
+    &quot;closing_balance&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;opening_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Signed pesos before from (positive debit, negative credit).&quot;
+    },
+    &quot;debit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos in range.&quot;
+    },
+    &quot;credit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos in range.&quot;
+    },
+    &quot;closing_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Signed pesos up to to (positive debit, negative credit).&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTrialBalanceRow" tabindex="-1"><details><summary>FinanceTrialBalanceRow</summary>
+<pre tabindex="0" aria-label="FinanceTrialBalanceRow: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;account&quot;,
+    &quot;opening_balance&quot;,
+    &quot;debit&quot;,
+    &quot;credit&quot;,
+    &quot;closing_balance&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;account&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;role&quot;,
+        &quot;code&quot;,
+        &quot;name&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;role&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z][a-z0-9_]{1,39}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;code&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        }
+      }
+    },
+    &quot;opening_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Signed pesos before from (positive debit, negative credit).&quot;
+    },
+    &quot;debit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos in range.&quot;
+    },
+    &quot;credit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Pesos in range.&quot;
+    },
+    &quot;closing_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Signed pesos up to to (positive debit, negative credit).&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTrialBalance" tabindex="-1"><details><summary>FinanceTrialBalance</summary><p>Referencias: <a href="#schemas-FinanceTrialBalanceRow">FinanceTrialBalanceRow</a> · <a href="#schemas-FinanceTrialBalanceTotals">FinanceTrialBalanceTotals</a></p>
+<pre tabindex="0" aria-label="FinanceTrialBalance: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;from&quot;,
+    &quot;to&quot;,
+    &quot;currency&quot;,
+    &quot;balanced&quot;,
+    &quot;rows&quot;,
+    &quot;totals&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;from&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;to&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;const&quot;: &quot;DOP&quot;,
+      &quot;description&quot;: &quot;All trial balance amounts are in pesos (DOP).&quot;
+    },
+    &quot;balanced&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;True when total debits equal total credits and opening/closing totals are zero.&quot;
+    },
+    &quot;rows&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceTrialBalanceRow&quot;
+      }
+    },
+    &quot;totals&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceTrialBalanceTotals&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceTrialBalanceResponse" tabindex="-1"><details><summary>FinanceTrialBalanceResponse</summary><p>Referencias: <a href="#schemas-FinanceTrialBalance">FinanceTrialBalance</a></p>
+<pre tabindex="0" aria-label="FinanceTrialBalanceResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceTrialBalance&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntriesExportRequest" tabindex="-1"><details><summary>FinanceEntriesExportRequest</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinanceEntriesExportRequest: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;from&quot;,
+    &quot;to&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;from&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;First day included.&quot;
+    },
+    &quot;to&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Last day included, at most 366 days from from.&quot;
+    },
+    &quot;journal&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z][a-z0-9_]{1,39}$&quot;,
+      &quot;description&quot;: &quot;Optional journal role filter.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceEntriesExportConflict" tabindex="-1"><details><summary>FinanceEntriesExportConflict</summary>
+<pre tabindex="0" aria-label="FinanceEntriesExportConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;export_too_large: the range exceeds the maximum number of exported lines; choose a shorter range. conflict: idempotency mismatch.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;export_too_large&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
     }
   }
 }</code></pre></details></div>

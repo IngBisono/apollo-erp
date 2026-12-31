@@ -26,6 +26,8 @@ final class FinanceConflict extends RuntimeException
 
     public const SERVICE_CHANGED = 'service_changed';
 
+    public const EXPORT_TOO_LARGE = 'export_too_large';
+
     /** @param string $errorCode What the caller can act on. Only the operations that publish it show it. */
     public function __construct(string $message = '', public readonly string $errorCode = 'conflict')
     {

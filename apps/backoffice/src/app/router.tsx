@@ -32,6 +32,7 @@ import {
   parseReservationsRouteSearch,
   parseReservationType,
   parseServiceCostsUrlSearch,
+  parseTrialBalanceUrlSearch,
   parseUnplannedUrlSearch,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
@@ -39,7 +40,9 @@ import {
   serializeFleetUrlSearch,
   serializeReservationsRouteSearch,
   serializeServiceCostsUrlSearch,
+  serializeTrialBalanceUrlSearch,
   serializeUnplannedUrlSearch,
+  type TrialBalanceUrlSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
@@ -1041,6 +1044,37 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const trialBalanceSearchMiddleware: SearchMiddleware<TrialBalanceUrlSearch> = ({
+    search,
+    next,
+  }) => serializeTrialBalanceUrlSearch(parseTrialBalanceUrlSearch(next(search))) as never;
+
+  const financeTrialBalanceRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos/balance",
+    validateSearch: (search: Record<string, unknown>) => parseTrialBalanceUrlSearch(search),
+    search: { middlewares: [trialBalanceSearchMiddleware] },
+    component: function FinanceTrialBalanceRouteComp() {
+      const search = financeTrialBalanceRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "trialBalance",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/asientos/balance",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
   const voucherSettingsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/ajustes/voucher",
@@ -1105,6 +1139,7 @@ export function createBusinessRouter(options: {
       financeReconciliationsRoute,
       financeReconciliationRoute,
       financeEntriesRoute,
+      financeTrialBalanceRoute,
       financeEntryRoute,
       voucherSettingsRoute,
       catchAllRoute,

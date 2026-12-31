@@ -38,7 +38,12 @@ export async function start(
     await route.fulfill({
       status: reply.status,
       headers: {
-        "Content-Type": typeof reply.body === "string" ? "application/pdf" : "application/json",
+        "Content-Type":
+          typeof reply.body === "string"
+            ? reply.body.startsWith("\uFEFF")
+              ? "text/csv; charset=UTF-8"
+              : "application/pdf"
+            : "application/json",
       },
       body: typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body),
     });

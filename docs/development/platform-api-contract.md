@@ -150,6 +150,10 @@ Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que d
 
 `POST /finance/receipts/{id}/pdf` descarga el PDF de un cobro con el permiso y la sucursal de verlo (`finance.view`); un cobro ajeno o inexistente responde `404`. La primera descarga fija los datos de la empresa y el logo; si el cobro se reversa después, la siguiente descarga genera la versión marcada como «REVERSADO» con su fecha, sin imprimir el motivo interno ni enumerar facturas aplicadas. Cada solicitud queda registrada con su autor y su instante, y repetir un `operation_id` devuelve la versión que descargó entonces sin registrarla dos veces.
 
+`GET /finance/trial-balance` calcula en SQL con `numeric` el balance de comprobación en pesos (`DOP`) para el rango obligatorio `from`..`to` (`from <= to`), contando solo los asientos sellados de Apollo con el mismo alcance de sucursal que la lista. Los saldos llevan signo (positivo deudor, negativo acreedor) y el saldo inicial acumula todo lo anterior a `from` (incluidos ingresos y costos, al no existir cierre anual). El servidor verifica que débitos y créditos cuadren y expone `balanced: false` si hay descuadre.
+
+`POST /finance/entries/export` descarga en bloques un CSV UTF-8 con BOM (RFC 4180, cabeceras en español, punto decimal sin separador de miles) de las líneas de asientos en un rango obligatorio de hasta 366 días (`journal` opcional), con permiso `finance.view`, alcance de sucursal, clave de idempotencia y auditoría de actor, filtros y cantidad de líneas sin registrar descripciones ni guardar el archivo. Neutraliza textos iniciados en `=`, `+`, `-`, `@`, tabulador o retorno manteniendo numéricos los importes negativos, y rechaza con `409 export_too_large` si supera el límite de líneas antes de entregar un archivo truncado.
+
 ## Tarifas de excursión y precio por edad
 
 `/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.

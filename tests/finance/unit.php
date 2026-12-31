@@ -11,6 +11,7 @@ use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\CashCount;
 use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\DepositDraft;
+use Apollo\Finance\Domain\EntriesExport;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
@@ -376,5 +377,38 @@ foreach ([[$lastBill, $lastBill], [(object) ['invoice_id'                       
 foreach ([['0.00', 'A', 'transfer'], ['0.001', 'A', 'cash'], ['1.00', null, 'transfer'], ['1.00', '4111 1111 1111 1111', 'transfer'], ['1.00', 'A', 'card']] as $bad) {
     fails(fn () => $paymentDraft([], ...$bad), InvalidArgumentException::class);
 }
+
+// Entry export: 366-day range, UTF-8 BOM, RFC 4180 quoting, spreadsheet formula neutralization and numeric negative amounts.
+new EntriesExport('2024-01-01', '2024-12-31', 'sales');
+foreach ([
+    ['2024-01-01', '2025-01-01', null],
+    ['2024-05-02', '2024-05-01', null],
+    ['2024-05-01', '2024-05-02', 'Bad Journal'],
+] as [$from, $to, $journal]) {
+    fails(fn () => new EntriesExport($from, $to, $journal), InvalidArgumentException::class);
+}
+check(EntriesExport::filename('2026-12-01', '2026-12-31', 'sales') === 'asientos-2026-12-01-2026-12-31-sales.csv', 'Export filename');
+$header = EntriesExport::csvHeader();
+check(str_starts_with($header, "\xEF\xBB\xBF") && str_ends_with($header, "\r\n") && str_contains($header, 'Número,Fecha,Diario,Sucursal,Descripción,Código de cuenta,Nombre de cuenta,Etiqueta,Débito,Crédito,Moneda,Importe en su moneda,Tasa'), 'CSV header with BOM');
+$csvRow = EntriesExport::csvLine([
+    'number'       => 'VEN/2026/00001',
+    'entry_date'   => '2026-12-05',
+    'journal'      => 'sales',
+    'branch_id'    => null,
+    'description'  => "=SUM(A1), \"Cliente ÁÉÍÓÚÑ\"\nSegunda línea",
+    'account_code' => null,
+    'account_name' => '+Cuenta @Riesgo',
+    'label'        => "\t-Etiqueta\r\n",
+    'debit'        => '0.00',
+    'credit'       => '12345.67',
+    'currency'     => 'USD',
+    'amount'       => '-200.50',
+    'rate'         => '61.57441397',
+]);
+check(str_ends_with($csvRow, "\r\n"), 'RFC 4180 CRLF line ending');
+check(str_contains($csvRow, "\"'=SUM(A1), \"\"Cliente ÁÉÍÓÚÑ\"\"\nSegunda línea\""), 'Neutralized formula, escaped quotes and newline');
+check(str_contains($csvRow, ",'+Cuenta @Riesgo,"), 'Neutralized + text');
+check(str_contains($csvRow, "\"'\t-Etiqueta\r\n\""), 'Neutralized tab text');
+check(str_contains($csvRow, ',0.00,12345.67,USD,-200.50,61.57441397'), 'Numeric decimal dot without thousands separator and unprefixed negative amount');
 
 echo "Apollo finance domain verified\n";

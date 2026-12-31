@@ -18,6 +18,8 @@ import type {
   FinancePeriodChange,
   FinanceReceipt,
   FinanceStatementMovement,
+  FinanceTrialBalance,
+  FinanceTrialBalanceRow,
 } from "../src/api/finance-api";
 import type { Membership } from "../src/api/identity-response";
 import type { Sheet } from "./reconciliation-fixture";
@@ -544,6 +546,7 @@ export function createFinanceBackend({
   deposits = [deposit],
   closings = [closing],
   reconciliations = [],
+  balanced = true,
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -563,6 +566,7 @@ export function createFinanceBackend({
   deposits?: FinanceDeposit[];
   closings?: FinanceCashClosing[];
   reconciliations?: Sheet[];
+  balanced?: boolean;
   pageSize?: number;
 } = {}) {
   const state = {
@@ -1324,9 +1328,94 @@ export function createFinanceBackend({
       return page(
         url,
         state.entries.filter(
-          (entry) => between(url, entry.entry_date) && (!journal || entry.journal === journal),
+          (entry) =>
+            (!ownBranch || entry.branch_id === ownBranch) &&
+            between(url, entry.entry_date) &&
+            (!journal || entry.journal === journal),
         ),
       );
+    }
+    if (resource === "trial-balance") {
+      const from = url.searchParams.get("from") ?? "";
+      const to = url.searchParams.get("to") ?? "";
+      if (!from || !to || from > to) return failure(422, "validation_failed");
+      const toCents = (amount: string) => BigInt(amount.replace(".", ""));
+      const fmt = (cents: bigint) => {
+        const sign = cents < 0n ? "-" : "";
+        const digits = (cents < 0n ? -cents : cents).toString().padStart(3, "0");
+        return `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+      };
+      const map = new Map<
+        string,
+        {
+          account: FinanceTrialBalanceRow["account"];
+          opening: bigint;
+          debit: bigint;
+          credit: bigint;
+          closing: bigint;
+        }
+      >();
+      let totOpening = 0n;
+      let totDebit = 0n;
+      let totCredit = 0n;
+      let totClosing = 0n;
+      for (const entry of state.entries) {
+        if ((ownBranch && entry.branch_id !== ownBranch) || entry.entry_date > to) continue;
+        for (const line of entry.lines) {
+          const key = `${line.account.code ?? ""}|${line.account.name}|${line.account.role ?? ""}`;
+          const cur = map.get(key) ?? {
+            account: line.account,
+            opening: 0n,
+            debit: 0n,
+            credit: 0n,
+            closing: 0n,
+          };
+          const d = toCents(line.debit);
+          const c = toCents(line.credit);
+          if (entry.entry_date < from) {
+            cur.opening += d - c;
+            totOpening += d - c;
+          } else {
+            cur.debit += d;
+            cur.credit += c;
+            totDebit += d;
+            totCredit += c;
+          }
+          cur.closing += d - c;
+          totClosing += d - c;
+          map.set(key, cur);
+        }
+      }
+      const rows: FinanceTrialBalanceRow[] = [...map.values()]
+        .filter((r) => r.opening !== 0n || r.debit !== 0n || r.credit !== 0n || r.closing !== 0n)
+        .sort((a, b) => {
+          const ac = a.account.code;
+          const bc = b.account.code;
+          if (ac === null && bc !== null) return 1;
+          if (ac !== null && bc === null) return -1;
+          return (ac ?? "").localeCompare(bc ?? "") || a.account.name.localeCompare(b.account.name);
+        })
+        .map((r) => ({
+          account: r.account,
+          opening_balance: fmt(r.opening),
+          debit: fmt(r.debit),
+          credit: fmt(r.credit),
+          closing_balance: fmt(r.closing),
+        }));
+      const data: FinanceTrialBalance = {
+        from,
+        to,
+        currency: "DOP",
+        balanced: balanced && totDebit === totCredit && totOpening === 0n && totClosing === 0n,
+        rows,
+        totals: {
+          opening_balance: fmt(totOpening),
+          debit: fmt(totDebit),
+          credit: fmt(totCredit),
+          closing_balance: fmt(totClosing),
+        },
+      };
+      return reply({ data });
     }
     return failure(404, "not_found");
   }
@@ -1352,6 +1441,76 @@ export function createFinanceBackend({
       return reply({ data: request });
     }
     if (ofTreasury) return ofTreasury;
+    if (resource === "entries" && id === "export") {
+      const from = String(body.from ?? "");
+      const to = String(body.to ?? "");
+      const journal = typeof body.journal === "string" ? body.journal : null;
+      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+      if (!from || !to || from > to || days < 1 || days > 366) {
+        return failure(422, "validation_failed");
+      }
+      const journalNames: Record<string, string> = {
+        sales: "Ventas",
+        purchases: "Compras",
+        general: "Diario general",
+        credit_notes: "Notas de crédito",
+        exchange_difference: "Diferencia de cambio",
+        cash_dop: "Caja en pesos",
+        cash_usd: "Caja en dólares",
+        bank_dop: "Banco en pesos",
+        bank_usd: "Banco en dólares",
+      };
+      const safe = (v: string) => (/^[=+\-@\t\r\n]/.test(v) ? `'${v}` : v);
+      const cell = (v: string) => (/[,"\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+      const rowCsv = (cells: string[]) => `${cells.map(cell).join(",")}\r\n`;
+      const header = rowCsv([
+        "Número",
+        "Fecha",
+        "Diario",
+        "Sucursal",
+        "Descripción",
+        "Código de cuenta",
+        "Nombre de cuenta",
+        "Etiqueta",
+        "Débito",
+        "Crédito",
+        "Moneda",
+        "Importe en su moneda",
+        "Tasa",
+      ]);
+      const matching = state.entries
+        .filter(
+          (entry) =>
+            (!ownBranch || entry.branch_id === ownBranch) &&
+            entry.entry_date >= from &&
+            entry.entry_date <= to &&
+            (!journal || entry.journal === journal),
+        )
+        .sort(
+          (a, b) => a.entry_date.localeCompare(b.entry_date) || a.number.localeCompare(b.number),
+        );
+      let csv = `\uFEFF${header}`;
+      for (const entry of matching) {
+        for (const line of entry.lines) {
+          csv += rowCsv([
+            safe(entry.number),
+            safe(entry.entry_date),
+            safe(journalNames[entry.journal] ?? entry.journal),
+            safe(entry.branch_id ?? ""),
+            safe(entry.description),
+            safe(line.account.code ?? ""),
+            safe(line.account.name),
+            safe(line.label),
+            line.debit,
+            line.credit,
+            safe(entry.currency),
+            line.amount,
+            entry.rate ?? "",
+          ]);
+        }
+      }
+      return reply(csv);
+    }
     if (resource === "invoices" && action === "pdf") {
       return state.invoices.some((invoice) => invoice.id === id)
         ? reply("%PDF-1.7\n")

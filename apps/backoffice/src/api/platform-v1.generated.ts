@@ -1596,6 +1596,29 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/entries/export": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Export posted ledger lines as CSV
+         * @description Requires finance.view. A member of one branch only exports lines of that branch. Mandatory from and to dates (at most 366 days, from not after to) and optional journal role. Returns UTF-8 CSV with BOM (RFC 4180, Spanish headers, decimal dot without thousands separator) ordered by entry date, number and line, neutralizing spreadsheet formulas on text cells while keeping negative amounts numeric. Never stores the file. Records who exported, the filters used and the line count without recording descriptions; an identical retry is recorded once. Rejects exports exceeding the line limit with 409 export_too_large so a truncated file is never delivered.
+         */
+        readonly post: operations["exportFinanceEntries"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/entries/{id}": {
         readonly parameters: {
             readonly query?: never;
@@ -1614,6 +1637,29 @@ export interface paths {
          * @description Requires finance.view. An entry of another operator, or of another branch for a membership with a branch, returns the same 404 as a missing one. Posted entries never change.
          */
         readonly get: operations["getFinanceEntry"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/trial-balance": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the trial balance in pesos
+         * @description Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries); a membership with a branch sees only entries of that branch. Mandatory from and to dates (from not after to). One row per account with movements or balance up to to, ordered by code. All amounts are in pesos (DOP), the currency in which the ledger balances. Balances are signed: positive for debit (deudor) and negative for credit (acreedor). Opening balance sums everything strictly before from, including income and cost accounts because there is no annual closing yet. Server verifies total debits equal total credits (and opening/closing totals are zero) and exposes balanced=false if not.
+         */
+        readonly get: operations["getFinanceTrialBalance"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -6126,6 +6172,72 @@ export interface components {
             readonly data: readonly components["schemas"]["FinanceEntry"][];
             readonly page: number;
             readonly has_more: boolean;
+        };
+        readonly FinanceTrialBalanceTotals: {
+            /** @description Signed pesos before from (positive debit, negative credit). */
+            readonly opening_balance: string;
+            /** @description Pesos in range. */
+            readonly debit: string;
+            /** @description Pesos in range. */
+            readonly credit: string;
+            /** @description Signed pesos up to to (positive debit, negative credit). */
+            readonly closing_balance: string;
+        };
+        readonly FinanceTrialBalanceRow: {
+            readonly account: {
+                readonly role: string | null;
+                readonly code: string | null;
+                readonly name: string;
+            };
+            /** @description Signed pesos before from (positive debit, negative credit). */
+            readonly opening_balance: string;
+            /** @description Pesos in range. */
+            readonly debit: string;
+            /** @description Pesos in range. */
+            readonly credit: string;
+            /** @description Signed pesos up to to (positive debit, negative credit). */
+            readonly closing_balance: string;
+        };
+        readonly FinanceTrialBalance: {
+            /** Format: date */
+            readonly from: string;
+            /** Format: date */
+            readonly to: string;
+            /**
+             * @description All trial balance amounts are in pesos (DOP).
+             * @constant
+             */
+            readonly currency: "DOP";
+            /** @description True when total debits equal total credits and opening/closing totals are zero. */
+            readonly balanced: boolean;
+            readonly rows: readonly components["schemas"]["FinanceTrialBalanceRow"][];
+            readonly totals: components["schemas"]["FinanceTrialBalanceTotals"];
+        };
+        readonly FinanceTrialBalanceResponse: {
+            readonly data: components["schemas"]["FinanceTrialBalance"];
+        };
+        readonly FinanceEntriesExportRequest: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /**
+             * Format: date
+             * @description First day included.
+             */
+            readonly from: string;
+            /**
+             * Format: date
+             * @description Last day included, at most 366 days from from.
+             */
+            readonly to: string;
+            /** @description Optional journal role filter. */
+            readonly journal?: string;
+        };
+        /** @description export_too_large: the range exceeds the maximum number of exported lines; choose a shorter range. conflict: idempotency mismatch. */
+        readonly FinanceEntriesExportConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "export_too_large";
+                readonly message: string;
+            };
         };
         readonly ExcursionSeasonInput: {
             /**
@@ -12073,6 +12185,46 @@ export interface operations {
             readonly default: components["responses"]["Failure"];
         };
     };
+    readonly exportFinanceEntries: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceEntriesExportRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Posted ledger lines CSV */
+            readonly 200: {
+                headers: {
+                    readonly "Content-Disposition"?: string;
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "text/csv; charset=UTF-8": string;
+                };
+            };
+            /** @description Operation conflict or export line limit exceeded */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceEntriesExportConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly getFinanceEntry: {
         readonly parameters: {
             readonly query?: never;
@@ -12095,6 +12247,35 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceEntryResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceTrialBalance: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day included. */
+                readonly from: string;
+                /** @description Last day included. */
+                readonly to: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Trial balance */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceTrialBalanceResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];
