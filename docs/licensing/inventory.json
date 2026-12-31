@@ -4219,9 +4219,9 @@
       "errors": []
     },
     {
-      "id": "composer:openspout/openspout@v4.33.2",
+      "id": "composer:openspout/openspout@v4.33.3",
       "name": "openspout/openspout",
-      "version": "v4.33.2",
+      "version": "v4.33.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -4229,8 +4229,8 @@
         "apps/core/composer.lock#packages/openspout/openspout"
       ],
       "sourceUrl": "https://github.com/openspout/openspout.git",
-      "sourceReference": "f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
-      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/f83e2a48257434caf73d61dfb84c92dd5f6ef62f",
+      "sourceReference": "8c00c83f67ea785308aedd449fc1bd9a1f466491",
+      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/8c00c83f67ea785308aedd449fc1bd9a1f466491",
       "selectedLicenses": [
         "MIT"
       ],
@@ -13345,17 +13345,17 @@
       "errors": []
     },
     {
-      "id": "npm:@redocly/openapi-core@1.34.20",
+      "id": "npm:@redocly/openapi-core@1.34.25",
       "name": "@redocly/openapi-core",
-      "version": "1.34.20",
+      "version": "1.34.25",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "tools/api-contracts/package-lock.json#node_modules/@redocly/openapi-core"
       ],
-      "distribution": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.20.tgz",
-      "integrity": "sha512-ypeBZ/6BKXR9+7/TtbKhbl4UgD7raHhPS12oknlKno2A8+lnFkxIwiE/Aklu6L2cd/ioH+fCWuMxi9/p3EyAPw==",
+      "distribution": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.25.tgz",
+      "integrity": "sha512-f4X045YvM+H2q7C3yyeyNSxBXtAipqA0PVDztV5/TgBTIrvi2HwHxZB4XK19Yuc+q6Vpkx47ejFNODGmSd631g==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -13363,7 +13363,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.20.tgz#package/src/rules/common/__tests__/license-url.test.ts",
+          "origin": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.25.tgz#package/src/rules/common/__tests__/license-url.test.ts",
           "file": "docs/licensing/texts/4b0af236f71ef3e7a38be5093970c974000c48946dde599a2218ec0e72dfaf7d.txt",
           "sha256": "4b0af236f71ef3e7a38be5093970c974000c48946dde599a2218ec0e72dfaf7d"
         }
@@ -20618,17 +20618,17 @@
       "errors": []
     },
     {
-      "id": "npm:glob@14.0.6",
+      "id": "npm:glob@15.0.14",
       "name": "glob",
-      "version": "14.0.6",
+      "version": "15.0.14",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/glob"
       ],
-      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
-      "integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
+      "distribution": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
+      "integrity": "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -20636,7 +20636,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09.txt",
           "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
         }
@@ -21323,17 +21323,17 @@
       "errors": []
     },
     {
-      "id": "npm:js-yaml@4.3.2",
+      "id": "npm:js-yaml@4.3.3",
       "name": "js-yaml",
-      "version": "4.3.2",
+      "version": "4.3.3",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "tools/api-contracts/package-lock.json#node_modules/js-yaml"
       ],
-      "distribution": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",
-      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+      "distribution": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz",
+      "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -21341,7 +21341,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz#package/LICENSE",
           "file": "docs/licensing/texts/a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550.txt",
           "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550"
         }
@@ -23478,17 +23478,17 @@
       "errors": []
     },
     {
-      "id": "npm:minimatch@11.0.25",
+      "id": "npm:minimatch@11.0.31",
       "name": "minimatch",
-      "version": "11.0.25",
+      "version": "11.0.31",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/minimatch"
       ],
-      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz",
-      "integrity": "sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==",
+      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+      "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -23496,7 +23496,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901.txt",
           "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
         }
@@ -23595,38 +23595,6 @@
           "origin": "https://registry.npmjs.org/minipass/-/minipass-7.1.2.tgz#package/LICENSE",
           "file": "docs/licensing/texts/833faa18ac4b83a6372c05b3643d0d44ecd27d6627b8cd19b0f48fe74260cf39.txt",
           "sha256": "833faa18ac4b83a6372c05b3643d0d44ecd27d6627b8cd19b0f48fe74260cf39"
-        }
-      ],
-      "sourceNotices": [],
-      "modification": "unmodified",
-      "modifiedFiles": [],
-      "obligations": [
-        "Retain applicable copyright, license and notice texts with any redistribution."
-      ],
-      "errors": []
-    },
-    {
-      "id": "npm:minipass@7.1.3",
-      "name": "minipass",
-      "version": "7.1.3",
-      "declaredLicense": "BlueOak-1.0.0",
-      "scope": "tooling",
-      "direct": false,
-      "locations": [
-        "apps/backoffice/package-lock.json#node_modules/minipass"
-      ],
-      "distribution": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
-      "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
-      "dormant": false,
-      "selectedLicenses": [
-        "BlueOak-1.0.0"
-      ],
-      "decision": "permitted-for-local-development",
-      "notices": [
-        {
-          "origin": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz#package/LICENSE.md",
-          "file": "docs/licensing/texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
-          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
         }
       ],
       "sourceNotices": [],
@@ -24247,17 +24215,17 @@
       "errors": []
     },
     {
-      "id": "npm:path-scurry@3.0.3",
+      "id": "npm:path-scurry@4.1.8",
       "name": "path-scurry",
-      "version": "3.0.3",
+      "version": "4.1.8",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/path-scurry"
       ],
-      "distribution": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz",
-      "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==",
+      "distribution": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+      "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -24265,7 +24233,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
           "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
         }
@@ -27237,17 +27205,17 @@
       "errors": []
     },
     {
-      "id": "npm:ws@8.23.1",
+      "id": "npm:ws@8.23.4",
       "name": "ws",
-      "version": "8.23.1",
+      "version": "8.23.4",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/ws"
       ],
-      "distribution": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
-      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
+      "distribution": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
+      "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -27255,7 +27223,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz#package/LICENSE",
           "file": "docs/licensing/texts/2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef.txt",
           "sha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef"
         }
@@ -27686,7 +27654,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "59285c16ea43c622cef38b7ee9cffd0d49fe4e45c76029949cd205055d6bf186"
+      "sha256": "0dd2d971495456cc4e34deec2b0f5c7fab68b358a4b979ae27a466a6fb7b453c"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -27694,15 +27662,15 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "15150f5dd5f341e4a6c1993b456bd1c69bb2507c878dfcbd4deb540dc4c31120"
+      "sha256": "27f8d3296cf91c3acc4354b55472422d33e0773aaf5cf659981eb447eaa3d94e"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
-      "sha256": "6ede1a81978a4e297848e4b9d016fe48ca1fe40d2f1877c03de0006070df3de2"
+      "sha256": "378dbcedbed99b5964add9c34644d7a415222743bb96aa9e60528ee7a3d801ea"
     },
     {
       "path": "config/licensing-policy.json",
-      "sha256": "014ce8d3a2d263f0f644f0cf8db76c9bb2231b14ce58363fdf14f35344e90f60"
+      "sha256": "ba744c2c92f21cd16683a50045abceb44c4a69ec2eb04b120e827d37d6bbd6de"
     },
     {
       "path": "config/legal-source-pins.json",
@@ -27710,7 +27678,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "3ff3271addb6160a49eb996617b1e6ed833b6564dd0a622f5f2b5d9d22f8c249"
+      "sha256": "e6bd686334491723e2a52cff8e4838a6693c8f75912678a597aae83c70c86675"
     },
     {
       "path": "scripts/legal/fragments.mjs",

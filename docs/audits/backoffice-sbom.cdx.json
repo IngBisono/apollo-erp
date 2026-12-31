@@ -9775,12 +9775,12 @@
       ]
     },
     {
-      "bom-ref": "glob@14.0.6",
+      "bom-ref": "glob@15.0.14",
       "type": "library",
       "name": "glob",
-      "version": "14.0.6",
+      "version": "15.0.14",
       "scope": "optional",
-      "purl": "pkg:npm/glob@14.0.6",
+      "purl": "pkg:npm/glob@15.0.14",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9794,13 +9794,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz"
+          "url": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3b05e354fdacbd8e44c8b63be557a4f7a0bca8ae3782aaede31b19faa4882dd9da12224f5e477ada671f512371fd3404ad045dbb9b8ce6417aeec7ce36b6a02b"
+          "content": "2648e4bc38969d0e4590426b4bcb6da2980a6a4dcc64cb218815500441228ac49d8b0d5b704f2b1a6033fd691f2d7354f57963270a56caabd940897283961383"
         }
       ],
       "licenses": [
@@ -11025,12 +11025,12 @@
       ]
     },
     {
-      "bom-ref": "minimatch@11.0.25",
+      "bom-ref": "minimatch@11.0.31",
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.25",
+      "version": "11.0.31",
       "scope": "optional",
-      "purl": "pkg:npm/minimatch@11.0.25",
+      "purl": "pkg:npm/minimatch@11.0.31",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -11044,13 +11044,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.25.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3abbb40b823183e7f958e91c365680ddadd94ac2c5b82700950d162c0dfc5ed3cae79444245e47c07da753f736b82c1d0dfe2fa73ad7b1843f071e288a056554"
+          "content": "d155501a7b5bb394457e76b0e80360041fe5d95c70c5a8784cafb28579d39294a99d088192c77e9ac1ea8998f7aa19f7893c19a455935d93df9ce402313b5c7c"
         }
       ],
       "licenses": [
@@ -11094,43 +11094,6 @@
         {
           "license": {
             "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "minipass@7.1.3",
-      "type": "library",
-      "name": "minipass",
-      "version": "7.1.3",
-      "scope": "optional",
-      "purl": "pkg:npm/minipass@7.1.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/minipass"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "b44047a839c8a0cff5ad7304d738246bd83a43695ca029311cbb9cece0c9e41c5b3f977873667970682d5c092ee7ddb4d02c7b762b874ce61f4810fc9fa9a6f0"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "BlueOak-1.0.0"
           }
         }
       ]
@@ -11609,12 +11572,12 @@
       ]
     },
     {
-      "bom-ref": "path-scurry@3.0.3",
+      "bom-ref": "path-scurry@4.1.8",
       "type": "library",
       "name": "path-scurry",
-      "version": "3.0.3",
+      "version": "4.1.8",
       "scope": "optional",
-      "purl": "pkg:npm/path-scurry@3.0.3",
+      "purl": "pkg:npm/path-scurry@4.1.8",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -11628,13 +11591,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz"
+          "url": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "21eddcdc5fbb5893940abd2bf15f2e12e9d8e528f83c6143a0166f170ec998726cffe1f91992be1ac20cf2d1cc719cbb736ed98fe53534e715cea942eed049a6"
+          "content": "32fe9f63913273c3da1780730586c059a4f3a5c17c9c4cc517d3ba85156e88f23b4dd260e47615b6a8248a53fc1db1801e97c7cc8e63b65681f060ca14c02bdd"
         }
       ],
       "licenses": [
@@ -13999,12 +13962,12 @@
       ]
     },
     {
-      "bom-ref": "ws@8.23.1",
+      "bom-ref": "ws@8.23.4",
       "type": "library",
       "name": "ws",
-      "version": "8.23.1",
+      "version": "8.23.4",
       "scope": "optional",
-      "purl": "pkg:npm/ws@8.23.1",
+      "purl": "pkg:npm/ws@8.23.4",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -14018,13 +13981,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
+          "content": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ],
       "licenses": [
@@ -14610,7 +14573,7 @@
       "dependsOn": [
         "vite@8.4.1",
         "typescript@7.0.2",
-        "glob@14.0.6",
+        "glob@15.0.14",
         "react-docgen-typescript@2.4.0"
       ]
     },
@@ -15735,11 +15698,10 @@
       "dependsOn": []
     },
     {
-      "ref": "glob@14.0.6",
+      "ref": "glob@15.0.14",
       "dependsOn": [
-        "minimatch@11.0.25",
-        "minipass@7.1.3",
-        "path-scurry@3.0.3"
+        "minimatch@11.0.31",
+        "path-scurry@4.1.8"
       ]
     },
     {
@@ -15924,7 +15886,7 @@
       "dependsOn": []
     },
     {
-      "ref": "minimatch@11.0.25",
+      "ref": "minimatch@11.0.31",
       "dependsOn": [
         "@isaacs/nonrecursive-glob-match@1.1.14",
         "brace-expansion@5.1.6"
@@ -15932,10 +15894,6 @@
     },
     {
       "ref": "minimist@1.2.8",
-      "dependsOn": []
-    },
-    {
-      "ref": "minipass@7.1.3",
       "dependsOn": []
     },
     {
@@ -16042,11 +16000,8 @@
       "dependsOn": []
     },
     {
-      "ref": "path-scurry@3.0.3",
-      "dependsOn": [
-        "lru-cache@11.5.3",
-        "minipass@7.1.3"
-      ]
+      "ref": "path-scurry@4.1.8",
+      "dependsOn": []
     },
     {
       "ref": "pathval@2.0.1",
@@ -16282,7 +16237,7 @@
         "recast@0.23.21",
         "semver@7.8.6",
         "use-sync-external-store@1.7.0",
-        "ws@8.23.1"
+        "ws@8.23.4"
       ]
     },
     {
@@ -16498,7 +16453,7 @@
       "dependsOn": []
     },
     {
-      "ref": "ws@8.23.1",
+      "ref": "ws@8.23.4",
       "dependsOn": []
     },
     {
