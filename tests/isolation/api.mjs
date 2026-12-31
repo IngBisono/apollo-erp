@@ -1157,6 +1157,10 @@ const receiptReversal = `${receiptPath}/${absent.membership}/reversal`;
 route('post', receiptPath + '/{id}/reversal', async local => {
   expect(await admin(local, 'post', receiptReversal, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', receiptReversal, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+const receiptPdf = `${receiptPath}/${absent.membership}/pdf`;
+route('post', receiptPath + '/{id}/pdf', async local => {
+  expect(await admin(local, 'post', receiptPdf, { operation_id: randomUUID() }), 404, 'not_found');
+}, foreignActor('post', receiptPdf, () => ({ operation_id: randomUUID() })), { changesState: false });
 const applicationPath = financePath + '/receipt-applications';
 const applying = `${receiptPath}/${absent.membership}/applications`;
 const applyingBody = () => exchangeRateBody({ invoice_id: absent.membership, amount: '1.00' });
