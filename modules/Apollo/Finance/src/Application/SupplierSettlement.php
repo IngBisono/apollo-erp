@@ -17,11 +17,14 @@ final readonly class SupplierSettlement
 
     public function __construct(private SupplierPaymentStore $store, private SupplierInvoiceStore $invoices, private PostEntry $ledger, private FinanceOperations $operations) {}
 
-    /** @return array{array, string} Invoice and amount already settled, under its lock. */
-    public function check(string $operator, ?string $branch, int $payer, string $supplier, string $currency, BusinessDate $date, array $line): array
+    /**
+     * @param  ?BusinessDate  $date  Fixed for a payment proposal. An advance instead takes the later document date.
+     * @return array{array, string} Invoice and amount already settled, under its lock.
+     */
+    public function check(string $operator, ?string $branch, int $payer, string $supplier, string $currency, ?BusinessDate $date, array $line): array
     {
         $invoice = $this->invoices->find($operator, $branch, $line['invoice_id']) ?? throw new FinanceNotFound;
-        if ($invoice['supplier']['id'] !== $supplier || $invoice['currency'] !== $currency || $invoice['invoice_date'] > $date->value
+        if ($invoice['supplier']['id'] !== $supplier || $invoice['currency'] !== $currency || ($date !== null && $invoice['invoice_date'] > $date->value)
             || $invoice['status'] !== 'registered' || ($invoice['void']['status'] ?? null) === 'pending') {
             throw new FinanceConflict('The invoice cannot be paid.');
         }
@@ -47,7 +50,8 @@ final readonly class SupplierSettlement
         $lines = $this->store->active($operator, $invoiceId, $paymentId);
         $this->store->hold($operator, $invoiceId === null ? array_column($lines, 'invoice_id') : [],
             $paymentId === null ? array_column($lines, 'payment_id') : [$paymentId]);
-        if ($lines !== $this->store->active($operator, $invoiceId, $paymentId)) {
+        if ($lines !== $this->store->active($operator, $invoiceId, $paymentId)
+            || $this->store->pendingRelease($operator, array_column($lines, 'id'))) {
             throw new FinanceConflict('The applications changed.');
         }
         foreach ($lines as $line) {
@@ -77,10 +81,10 @@ final readonly class SupplierSettlement
         }
     }
 
-    public function move(AuthorizedActor $actor, string $operationId, string $approvalId, array $payment, array $invoice, string $amount, BusinessDate $date, ?array $release = null): void
+    public function move(AuthorizedActor $actor, string $operationId, ?string $approvalId, array $payment, array $invoice, string $amount, BusinessDate $date, ?array $release = null): void
     {
         $operator = $actor->operatorId;
-        $id = $release['id'] ?? FinanceOperation::derived($operationId.'.'.$invoice['id'], 'supplier_application', 'applied', $payment['id'], 1, [])->operationId;
+        $id = $approvalId === null ? $operationId : $release['id'] ?? FinanceOperation::derived($operationId.'.'.$invoice['id'], 'supplier_application', 'applied', $payment['id'], 1, [])->operationId;
         $applies = $release === null;
         $offset = $applies ? 0 : Cents::parse($amount);
         $name = mb_substr($payment['supplier']['name'], 0, 200);
@@ -98,12 +102,16 @@ final readonly class SupplierSettlement
             $row += ['application_id' => $id, 'release_date' => $date->value];
             $this->store->release($operator, $row);
         }
+        // Direct applications are the primary command, already recorded by FinanceOperations::run.
+        if ($approvalId === null) {
+            return;
+        }
         $operation = FinanceOperation::derived($operationId.'.'.$id, 'supplier_application', $applies ? 'applied' : 'released', $id, 1, ['approval_id' => $approvalId]);
         $this->operations->record($actor, $operation, [$release, [...$row, 'revision' => $applies ? 1 : 2]]);
     }
 
-    private function used(string $operator, ?string $invoice, ?string $payment): int
+    public function used(string $operator, ?string $invoice, ?string $payment): int
     {
-        return array_sum(array_map(Cents::parse(...), array_column($this->store->active($operator, $invoice, $payment), 'amount')));
+        return Cents::parse($this->store->appliedAmount($operator, $invoice, $payment));
     }
 }

@@ -76,7 +76,7 @@ final readonly class PostgresPayableStore implements PayableStore
             })
             ->where('payment.operator_id', $operator)->where('payment.supplier_id', $filters['supplier_id'])->where('payment.currency', $filters['currency'])
             ->whereNull('reversal.entry_id')
-            ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('payment.branch_id', $branchId)->where('payment.cross_branch', false))
+            ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('payment.branch_id', $branchId)->where('payment.cross_branch', false)->whereRaw('apollo_finance_local_payment(payment.operator_id, payment.id, payment.branch_id)'))
             ->selectRaw(<<<'SQL'
                 coalesce(sum(payment.amount - coalesce((SELECT sum(a.amount) FROM apollo_finance_supplier_active a
                     WHERE a.operator_id = payment.operator_id AND a.payment_id = payment.id), 0)), 0)::numeric(20,2)::text AS total
@@ -142,7 +142,7 @@ final readonly class PostgresPayableStore implements PayableStore
     private function documents(string $operator, ?string $branchId, array $filters): array
     {
         $invoiceBranch = $branchId === null ? '' : ' AND d.branch_id = ?';
-        $paymentBranch = $branchId === null ? '' : ' AND d.branch_id = ? AND d.cross_branch = false';
+        $paymentBranch = $branchId === null ? '' : ' AND d.branch_id = ? AND d.cross_branch = false AND apollo_finance_local_payment(d.operator_id, d.id, d.branch_id)';
         $own = [$operator, $filters['supplier_id'], $filters['currency'], ...($branchId === null ? [] : [$branchId])];
         $where = static fn (string $branch): string => "WHERE d.operator_id = ? AND d.supplier_id = ? AND d.currency = ?{$branch}";
         $entry = static fn (string $record): string => "JOIN apollo_finance_entries e ON e.operator_id = {$record}.operator_id AND e.id = {$record}.entry_id";

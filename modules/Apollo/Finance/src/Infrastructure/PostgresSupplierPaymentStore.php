@@ -68,7 +68,8 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
                 'invoice_total_amount', i.total_amount::text, 'amount', a.amount::text,
                 'settled_before', a.settled_before::text, 'entry_id', app.entry_id, 'release_entry_id', r.entry_id) ORDER BY a.invoice_id)
              FROM apollo_finance_supplier_allocations a
-             LEFT JOIN apollo_finance_supplier_applications app USING (operator_id, payment_id, invoice_id)
+             LEFT JOIN apollo_finance_supplier_applications app ON (app.operator_id, app.payment_id, app.invoice_id) = (a.operator_id, a.payment_id, a.invoice_id)
+                AND app.approval_id IS NOT NULL
              JOIN apollo_finance_supplier_invoices i ON i.operator_id = a.operator_id AND i.id = a.invoice_id
              LEFT JOIN apollo_finance_supplier_releases r ON r.operator_id = a.operator_id AND r.application_id = app.id
              WHERE a.operator_id = payment.operator_id AND a.payment_id = payment.id) AS allocations
@@ -108,13 +109,95 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
             ->where('p.payment_date', '<=', $through)->exists();
     }
 
-    public function active(string $operator, ?string $invoice, ?string $payment): array
+    private function activeQuery(string $operator, ?string $invoice, ?string $payment): Builder
     {
         return $this->database->table('apollo_finance_supplier_active as a')->where('a.operator_id', $operator)
             ->when($invoice !== null, static fn (Builder $q): Builder => $q->where('a.invoice_id', $invoice))
-            ->when($payment !== null, static fn (Builder $q): Builder => $q->where('a.payment_id', $payment))
+            ->when($payment !== null, static fn (Builder $q): Builder => $q->where('a.payment_id', $payment));
+    }
+
+    public function appliedAmount(string $operator, ?string $invoice, ?string $payment): string
+    {
+        return (string) $this->activeQuery($operator, $invoice, $payment)->selectRaw('coalesce(sum(amount), 0.00)::text AS applied')->value('applied');
+    }
+
+    public function active(string $operator, ?string $invoice, ?string $payment): array
+    {
+        return $this->activeQuery($operator, $invoice, $payment)
             ->orderBy('a.id')->get(['a.id', 'a.invoice_id', 'a.payment_id', 'a.amount', 'a.application_date', 'a.entry_id'])
             ->map(static fn (stdClass $row): array => (array) $row)->all();
+    }
+
+    public function pendingRelease(string $operator, array $ids): bool
+    {
+        return $ids !== [] && $this->database->table('apollo_finance_approvals')
+            ->where(['operator_id' => $operator, 'kind' => 'supplier_application_release', 'status' => 'pending'])
+            ->whereIn('subject_id', $ids)->exists();
+    }
+
+    public function applications(string $operator, ?string $branch, array $filters, int $page): array
+    {
+        $query = $this->database->table('apollo_finance_supplier_applications as a')
+            ->join('apollo_finance_supplier_invoices as i', static function ($join): void {
+                $join->on('i.operator_id', '=', 'a.operator_id')->on('i.id', '=', 'a.invoice_id');
+            })
+            ->join('apollo_finance_supplier_payments as p', static function ($join): void {
+                $join->on('p.operator_id', '=', 'a.operator_id')->on('p.id', '=', 'a.payment_id');
+            })
+            ->join('apollo_finance_supplier_payment_postings as t', static function ($join): void {
+                $join->on('t.operator_id', '=', 'a.operator_id')->on('t.payment_id', '=', 'a.payment_id');
+            })
+            ->join('apollo_finance_entries as payment', static function ($join): void {
+                $join->on('payment.operator_id', '=', 'a.operator_id')->on('payment.id', '=', 't.entry_id');
+            })
+            ->join('apollo_finance_entries as entry', static function ($join): void {
+                $join->on('entry.operator_id', '=', 'a.operator_id')->on('entry.id', '=', 'a.entry_id');
+            })
+            ->leftJoin('apollo_finance_supplier_releases as r', static function ($join): void {
+                $join->on('r.operator_id', '=', 'a.operator_id')->on('r.application_id', '=', 'a.id');
+            })
+            ->leftJoin('apollo_finance_entries as inverse', static function ($join): void {
+                $join->on('inverse.operator_id', '=', 'a.operator_id')->on('inverse.id', '=', 'r.entry_id');
+            })
+            ->where('a.operator_id', $operator)
+            ->when($branch !== null, static fn (Builder $q): Builder => $q->where('p.branch_id', $branch)->where('p.cross_branch', false)->whereRaw('apollo_finance_local_payment(p.operator_id, p.id, p.branch_id)')->where('i.branch_id', $branch))
+            ->select(['a.id', 'a.invoice_id', 'i.number as invoice_number', 'i.invoice_date', 'a.payment_id', 'payment.number as payment_number',
+                'p.payment_date', 'p.currency', 'a.amount', 'a.application_date', 'a.entry_id', 'entry.number as entry_number', 'a.actor_user_id as applied_by_user_id',
+                'a.created_at', 'a.approval_id', 'r.entry_id as inverse_id', 'inverse.number as inverse_number', 'r.release_date'])
+            ->selectRaw(<<<'SQL'
+                CASE WHEN EXISTS (SELECT 1 FROM apollo_finance_supplier_invoice_voids v WHERE (v.operator_id, v.invoice_id) = (a.operator_id, a.invoice_id))
+                    THEN 0.00 ELSE i.total_amount - coalesce((SELECT sum(x.amount) FROM apollo_finance_supplier_active x
+                        WHERE (x.operator_id, x.invoice_id) = (a.operator_id, a.invoice_id)), 0) END AS invoice_balance,
+                CASE WHEN EXISTS (SELECT 1 FROM apollo_finance_supplier_payment_reversals v WHERE (v.operator_id, v.payment_id) = (a.operator_id, a.payment_id))
+                    THEN 0.00 ELSE p.amount - coalesce((SELECT sum(x.amount) FROM apollo_finance_supplier_active x
+                        WHERE (x.operator_id, x.payment_id) = (a.operator_id, a.payment_id)), 0) END AS unapplied_amount,
+                (SELECT to_jsonb(q) FROM apollo_finance_supplier_release_requests s
+                    JOIN apollo_finance_approvals q ON (q.operator_id, q.id) = (s.operator_id, s.approval_id)
+                    WHERE (s.operator_id, s.application_id) = (a.operator_id, a.id)
+                    ORDER BY q.status = 'rejected', q.requested_at DESC, q.id LIMIT 1) AS request
+                SQL);
+        foreach (['payment_id', 'invoice_id', 'id'] as $field) {
+            if (isset($filters[$field])) {
+                $query->where('a.'.$field, $filters[$field]);
+            }
+        }
+        $rows = $query->orderByDesc('a.created_at')->orderByDesc('entry.move_id')
+            ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
+
+        return PostgresOperationLog::page($rows->map(static function (stdClass $row): array {
+            $released = $row->inverse_id !== null;
+            $release = SecondPersonRequest::read($row->request, $row->inverse_id, $row->inverse_number, $row->release_date);
+            $cause = json_decode($row->request ?? 'null', true, flags: JSON_THROW_ON_ERROR)['kind'] ?? null;
+
+            return ['id'             => $row->id, 'status' => $released ? 'released' : 'applied', 'revision' => $released ? 2 : 1,
+                'origin'             => $row->approval_id === null ? 'advance' : 'allocation', 'invoice_id' => $row->invoice_id,
+                'invoice_number'     => $row->invoice_number, 'invoice_date' => $row->invoice_date, 'payment_id' => $row->payment_id,
+                'payment_number'     => $row->payment_number, 'payment_date' => $row->payment_date, 'currency' => $row->currency,
+                'amount'             => $row->amount, 'application_date' => $row->application_date, 'entry_id' => $row->entry_id, 'entry_number' => $row->entry_number,
+                'applied_by_user_id' => (int) $row->applied_by_user_id, 'applied_at' => SecondPersonRequest::utc($row->created_at),
+                'invoice_balance'    => $row->invoice_balance, 'unapplied_amount' => $row->unapplied_amount,
+                'release_kind'       => $cause, 'release' => $release];
+        })->all(), $page);
     }
 
     public function affected(string $operator, string $approvalId): array
@@ -148,7 +231,7 @@ final readonly class PostgresSupplierPaymentStore implements SupplierPaymentStor
             ->leftJoin('apollo_finance_supplier_payment_reversals as reversal', $of('reversal', 'payment_id', 'payment.id'))
             ->leftJoin('apollo_finance_entries as inverse', $of('inverse', 'id', 'reversal.entry_id'))
             ->where('payment.operator_id', $operator)
-            ->when($branch !== null, static fn (Builder $q): Builder => $q->where('payment.branch_id', $branch)->where('payment.cross_branch', false))
+            ->when($branch !== null, static fn (Builder $q): Builder => $q->where('payment.branch_id', $branch)->where('payment.cross_branch', false)->whereRaw('apollo_finance_local_payment(payment.operator_id, payment.id, payment.branch_id)'))
             ->select(['payment.*', 'posted.entry_id', 'entry.number', 'entry.rate', 'reversal.entry_id as inverse_id', 'inverse.number as inverse_number', 'inverse.entry_date as inverse_date'])
             ->selectRaw(self::STATUS.' AS status')
             ->selectRaw(SecondPersonRequest::select(SupplierPaymentApproval::KIND, 'payment'))

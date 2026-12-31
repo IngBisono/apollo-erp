@@ -1239,6 +1239,19 @@ route('post', billPath + '/{id}/void', async local => {
   expect(await admin(local, 'post', billVoid, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', billVoid, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 const supplierPayments = financePath + '/supplier-payments';
+const supplierApplications = financePath + '/supplier-applications';
+const applySupplierAdvance = supplierPayments + '/' + absent.membership + '/applications';
+const listSupplierApplications = supplierApplications + '?payment_id=' + absent.membership;
+const releaseSupplierApplication = supplierApplications + '/' + absent.membership + '/release';
+route('post', supplierPayments + '/{id}/applications', async local => {
+  expect(await admin(local, 'post', applySupplierAdvance, applyingBody()), 404, 'not_found');
+}, foreignActor('post', applySupplierAdvance, applyingBody), { changesState: false });
+route('get', supplierApplications, async local => {
+  expect(await admin(local, 'get', listSupplierApplications), 404, 'not_found');
+}, foreignActor('get', listSupplierApplications));
+route('post', supplierApplications + '/{id}/release', async local => {
+  expect(await admin(local, 'post', releaseSupplierApplication, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+}, foreignActor('post', releaseSupplierApplication, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 const paymentBody = (supplier_id, allocations = []) => exchangeRateBody({ supplier_id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '5.00', payment_date: '2026-01-02', allocations });
 route('post', supplierPayments, async local => {
   // The isolation ledger has no provisioned branches. A local supplier reaches this check.

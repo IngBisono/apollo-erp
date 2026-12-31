@@ -18,6 +18,7 @@ use Apollo\Finance\Application\Payables;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Application\Receipts;
+use Apollo\Finance\Application\SupplierApplications;
 use Apollo\Finance\Application\SupplierInvoices;
 use Apollo\Finance\Domain\AccountingMonth;
 use Apollo\Finance\Domain\BusinessDate;
@@ -118,6 +119,8 @@ if (isset($argv[1])) {
             'explain'    => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
             'bill'       => $app->make(SupplierInvoices::class)->register($input['id'], new SupplierInvoiceRequest($input['supplier'], $input['number'], BusinessDate::on($input['date']), 'DOP',
                 $input['total'], $input['lines'], null)),
+            'advance' => $as(new AuthorizedActor($input['payer'], $uuid(), OPERATOR, null, ['finance.treasury']),
+                fn () => $app->make(SupplierApplications::class)->apply($uuid(), $input['payment'], $input['invoice'], $input['amount'])),
             'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
             'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
             'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
@@ -480,6 +483,7 @@ require __DIR__.'/treasury.php';
 require __DIR__.'/bank-reconciliations.php';
 require __DIR__.'/supplier-invoices.php';
 require __DIR__.'/supplier-payments.php';
+require __DIR__.'/supplier-advances.php';
 require __DIR__.'/supplier-volume.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
@@ -505,6 +509,8 @@ $decide($second, $charge([$runtimeOdd], ['amounts' => ['41.00'], 'reason' => 'Mo
 check($runtimeBilled['status'] === 'registered' && $payables->pending($november, [], 1)['data'] !== [] && is_array($payables->exceptions($november, null, 1)['data']), 'The runtime role registers, approves and voids supplier invoices');
 $runtimePayment = $payCarrier([$runtimeBilled['id'] => '9.99']);
 $confirmPayment($runtimePayment);
+$runtimeLine = $applyAdvance($runtimePayment, $runtimeBilled, '0.01');
+$decide($reviewer, $withdraw($runtimeLine)['id'], true);
 $decide($reviewer, $reversePayment($runtimePayment)['id'], true);
 $payablesQuery = $app->make(Payables::class);
 check($payments->find($runtimePayment['id'])['status'] === 'reversed'
