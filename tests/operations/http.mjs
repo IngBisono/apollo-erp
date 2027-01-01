@@ -214,7 +214,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal(unassigned.planning_status, 'unassigned');
   assert.equal(unassigned.assignment, null);
   const assignedSup = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
-    assignment: { kind: 'supplier', supplier_id: transportSupplier.id },
+    assignment: { kind: 'supplier', supplier_id: transportSupplier.id }, reason: 'Servicio urgente',
   }, 3))).data;
   assert.deepEqual(assignedSup.assignment, {
     kind: 'supplier', supplier_id: transportSupplier.id, supplier_name: 'Transporte Ops Activo',
@@ -559,6 +559,7 @@ export async function checkOperationsHttp(client, users, fixture) {
       pickup: { time: null, location: null },
       details: 'Grupo privado familia Mendoza',
       rate: { choice: 'pending' },
+      ...(overrides.excursion?.supplier_id === null ? {} : { supplier_reason: 'Excursión urgente' }),
       ...(overrides.excursion ?? {}),
     },
     ...overrides.header,
@@ -693,10 +694,19 @@ export async function checkOperationsHttp(client, users, fixture) {
       assignment: { kind: 'supplier', supplier_id: invalidSupId },
     }, excAssignedRow.revision), 422);
   }
-  const excReassigned = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+  assert.equal((await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
     assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id },
+  }, excAssignedRow.revision), 409)).error.code, 'supplier_rate_reason_required');
+  const preview = `${base}/suppliers?service=excursion&excursion_id=${excOne.id}&mission_id=${excAssignedRow.mission_id}&supplier_id=${otherExcursionSupplier.id}`;
+  const [unrated] = (await ops(preview)).data;
+  assert.deepEqual(Object.keys(unrated).sort(), ['id', 'name', 'unrated']);
+  assert.equal(unrated.unrated, true);
+  await branchActor(preview, 'GET', undefined, 404);
+  const excReassigned = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id }, reason: 'Servicio urgente',
   }, excAssignedRow.revision))).data;
   assert.equal(excReassigned.assignment.supplier_id, otherExcursionSupplier.id);
+  assert.equal((await ops(costList('&status=unresolved'))).data[0].cost.unrated_reason, 'Servicio urgente');
   assert.deepEqual((await ops(costPath)).data.map(entry => [entry.status, entry.amount]), [['none', null], ['agreed', committed.amount], ['agreed', committed.amount]]);
   assert.deepEqual((await ops(costList('&status=unresolved'))).data.map(row => [row.service_id, row.cost.status]), [[excAssignedRow.id, 'none']]);
 
@@ -774,6 +784,9 @@ export async function checkOperationsHttp(client, users, fixture) {
       details: 'SENTINEL-DETALLE-PII-EXCURSION',
     },
   }), excAssignedRes.revision))).data;
+  assert.equal((await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: secondExcursionSupplier.id },
+  }, excInProgress.revision), 409)).error.code, 'supplier_rate_reason_required');
   const excReassignedLive = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
     assignment: { kind: 'supplier', supplier_id: secondExcursionSupplier.id }, reason: 'Ajuste de proveedor autorizado',
   }, excInProgress.revision))).data;
@@ -802,7 +815,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   })))).data;
   const [excLifeSvc] = (await ops(`${base}/services?date=2033-02-09&type=excursion`)).data;
   await ops(`${base}/missions/${excLifeSvc.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id },
+    assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id }, reason: 'Servicio urgente',
   }, excLifeSvc.revision));
   excLife = (await resActor(`${resBase}/${excLife.id}/suspend`, 'POST', cmd({ reason: 'Suspension clima' }, excLife.revision))).data;
   assert.deepEqual((await ops(`${base}/services?date=2033-02-09&type=excursion`)).data, []);

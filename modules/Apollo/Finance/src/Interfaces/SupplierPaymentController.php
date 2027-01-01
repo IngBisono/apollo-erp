@@ -29,7 +29,7 @@ final readonly class SupplierPaymentController
 
             return ['data' => $this->payments->register($input['operation_id'], new SupplierPaymentDraft($input['supplier_id'], $input['branch_id'], $input['currency'],
                 $input['method'], BusinessDate::on($input['payment_date']), $input['amount'], $input['reference'] ?? null, $input['allocations']))];
-        }, [FinanceConflict::OWN_INVOICE, FinanceConflict::RATE_MISSING, FinanceConflict::PERIOD_NOT_OPEN, FinanceConflict::CASH_DAY_CLOSED]);
+        }, [FinanceConflict::RATE_MISSING, FinanceConflict::PERIOD_NOT_OPEN, FinanceConflict::CASH_DAY_CLOSED]);
     }
 
     public function requestReversal(Request $request, string $id): JsonResponse

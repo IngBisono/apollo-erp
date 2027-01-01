@@ -61,6 +61,11 @@ const columns: readonly DataTableColumn<SupplierService>[] = [
         <strong>
           {cost.amount && cost.currency ? formatAmount(cost.amount, cost.currency) : copy.noAmount}
         </strong>
+        {cost.status === "none" && (
+          <span className="help" style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}>
+            {cost.unrated_reason ?? es.operations.dialogs.noReason}
+          </span>
+        )}
         {cost.status !== "agreed" && (
           <span className={costBadgeClass(cost.status)}>{copy.statuses[cost.status]}</span>
         )}

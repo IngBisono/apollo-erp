@@ -52,11 +52,18 @@ export function PayableServices({
       key: "cost",
       header: copy.committed,
       render: (s) =>
-        s.reason
-          ? copy.missing[s.reason]
-          : agreed(s)
-            ? formatAmount(s.committed_amount, s.currency)
-            : copy.unknown,
+        s.reason === "cost_none" ? (
+          <div className="place-name-cell" style={{ overflowWrap: "anywhere" }}>
+            <span>{copy.missing.cost_none}</span>
+            <span className="help">{s.unrated_reason ?? es.operations.dialogs.noReason}</span>
+          </div>
+        ) : s.reason ? (
+          copy.missing[s.reason]
+        ) : agreed(s) ? (
+          formatAmount(s.committed_amount, s.currency)
+        ) : (
+          copy.unknown
+        ),
     },
   ];
   if (canRegister)

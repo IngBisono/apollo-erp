@@ -37,7 +37,7 @@ final readonly class SupplierApplications
                 || $cents === 0 || $cents > $this->available($operator, $payment)) {
                 throw new FinanceConflict('The payment cannot cover this application.');
             }
-            [$invoice] = $this->settlement->check($operator, $actor->branchId, $actor->userId, $payment['supplier']['id'], $payment['currency'], null, $line);
+            [$invoice] = $this->settlement->check($operator, $actor->branchId, $payment['supplier']['id'], $payment['currency'], null, $line);
             $date = $this->clock->today()->orLater($payment['payment_date'])->orLater($invoice['invoice_date']);
             // Provisional policy: the outflow already had its second signature. Only withdrawal needs a new one.
             $this->settlement->move($actor, $operationId, null, $payment, $invoice, $line['amount'], $date);

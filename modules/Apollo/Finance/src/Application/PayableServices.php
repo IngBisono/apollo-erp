@@ -64,9 +64,10 @@ final readonly class PayableServices
         $names = $this->suppliers->supplierNames($actor->operatorId, array_values(array_unique(array_column($result['data'], 'supplier_id'))));
         $result['data'] = array_map(static fn (array $service): array => [
             ...array_intersect_key($service, array_flip(['service_id', 'type', 'reservation_id', 'reservation_code', 'branch_id', 'service_date', 'description', 'execution_status'])),
-            'supplier' => ['id' => $service['supplier_id'], 'name' => $names[$service['supplier_id']] ?? null],
-            'currency' => $service['cost']['currency'], 'committed_amount' => $service['cost']['amount'], 'cost_revision' => $service['cost']['revision'],
-            'reason'   => SupplierInvoiceDraft::obstacle($service),
+            'supplier'       => ['id' => $service['supplier_id'], 'name' => $names[$service['supplier_id']] ?? null],
+            'currency'       => $service['cost']['currency'], 'committed_amount' => $service['cost']['amount'], 'cost_revision' => $service['cost']['revision'],
+            'unrated_reason' => $service['cost']['unrated_reason'] ?? null,
+            'reason'         => SupplierInvoiceDraft::obstacle($service),
         ], $this->described($actor->operatorId, $result['data']));
 
         return $result;
@@ -90,8 +91,8 @@ final readonly class PayableServices
                     'differences' => $differences,
                     'invoiced'    => ['supplier_id' => $line['supplier_id'], 'service_date' => $line['service_date'], 'execution_status' => $line['no_show'] ? 'no_show' : 'completed',
                         'currency'                  => $line['currency'], 'committed_amount' => $line['committed_amount']],
-                    'current'     => $service === null ? null : ['supplier_id' => $service['supplier_id'], 'service_date' => $service['service_date'], 'execution_status' => $service['execution_status'],
-                        'currency'                                             => $service['cost']['currency'] ?? null, 'committed_amount' => $service['cost']['amount'] ?? null],
+                    'current' => $service === null ? null : ['supplier_id' => $service['supplier_id'], 'service_date' => $service['service_date'], 'execution_status' => $service['execution_status'],
+                        'currency'                                         => $service['cost']['currency'] ?? null, 'committed_amount' => $service['cost']['amount'] ?? null],
                 ];
             }
         }
@@ -162,7 +163,7 @@ final readonly class PayableServices
             'service_date'     => $service['service_date'] !== $line['service_date'],
             'execution_status' => $service['execution_status'] !== ($line['no_show'] ? 'no_show' : 'completed'),
             // Without a supplier there is no cost to compare.
-            'cost'             => $service['cost'] !== null && [$service['cost']['revision'], $service['cost']['currency'], $service['cost']['amount']]
+            'cost' => $service['cost'] !== null && [$service['cost']['revision'], $service['cost']['currency'], $service['cost']['amount']]
                 !== [$line['cost_revision'], $line['currency'], $line['committed_amount']],
         ]));
     }

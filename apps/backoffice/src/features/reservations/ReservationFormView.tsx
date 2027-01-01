@@ -115,6 +115,7 @@ const allowedReservationFields = new Set<Path<ReservationFormValues>>([
   "excursion.shift_id",
   "excursion.lodging_id",
   "excursion.supplier_id",
+  "excursion.supplier_reason",
   "excursion.pickup.time",
   "excursion.pickup.location",
   "excursion.rateSelection",
@@ -471,6 +472,7 @@ function ReservationFormInner({
             error instanceof ApiRequestError &&
             (error.status === 422 ||
               error.code === "excursion_unavailable" ||
+              error.code === "supplier_rate_reason_required" ||
               isReservationRateConflictError(error))
           ) {
             focusRequested.current = true;

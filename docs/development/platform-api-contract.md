@@ -177,7 +177,7 @@ Otros módulos preguntan el costo por el contrato interno `Apollo\Rates\Contract
 
 ## Costo comprometido con el proveedor
 
-Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. La asignación nunca se bloquea por falta de tarifa: el costo queda en `none`, `rule_pending` o `ambiguous`, sin importe.
+Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. Si se elige o cambia efectivamente el proveedor y no hay tarifa (`none`), la asignación exige `reason` en Operaciones o `excursion.supplier_reason` en Reservaciones. Sin motivo se devuelve 409 `supplier_rate_reason_required` y se revierte la operación. Los estados `rule_pending` y `ambiguous` no lo exigen. Tampoco se exige al recalcular, reactivar o restaurar. El historial de costos conserva el motivo, el autor y la fecha. Costos y servicios por pagar muestran el último motivo del servicio para ese proveedor en `unrated_reason`, si lo hay. En `GET /operations/suppliers`, los parámetros opcionales `mission_id` y `supplier_id` juntos permiten anticipar el aviso con `unrated` sin revelar precios.
 
 Si cambian el proveedor, la fecha, los pasajeros o la ruta se añade otro costo y el anterior queda en el historial. Revisar la tarifa después no altera lo comprometido. Volver a asignar el mismo proveedor busca tarifa otra vez solo si aún no había un importe. Quitar el proveedor o retirar el servicio añade `released`.
 
@@ -203,7 +203,7 @@ Mientras esté pendiente o registrada, la factura reserva los servicios y el nú
 
 ## Pagos a proveedores
 
-Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura recibe `supplier_invoice_registered_by_payer` si intenta incluirla. Combinar sucursales exige alcance de todo el operador.
+Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura puede registrar su pago o aplicarle un anticipo. Solo otra persona puede aprobar el pago. Combinar sucursales exige alcance de todo el operador.
 
 Otra persona con `finance.refund` o `approvals.manager` y alcance de todo el operador decide por la ruta habitual de aprobaciones. Al aprobar se vuelven a comprobar saldos, periodo y caja. Si algo impide contabilizar, la solicitud sigue pendiente. El pago usa la tasa aprobada de su fecha y cada deuda conserva la suya. Hay que volver a ejecutar `apollo:finance:provision` para añadir la cuenta de activo Anticipos a proveedores, con código provisional en `config/finance.php`.
 

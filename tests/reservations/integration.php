@@ -474,7 +474,7 @@ $excursionCommand = static function (int $revision, bool $hasSupplier, ?string $
     return new ReservationCommand(
         $bookingId, $revision === 0 ? $bookingId : (string) Str::uuid(), $revision,
         new ReservationHeaderInput($holder, null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-        [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $assignment, $hasSupplier, null, null, null),
+        [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $assignment, $hasSupplier, null, null, null, supplierReason: $assignment === null ? null : 'Servicio urgente'),
     );
 };
 $created = $reservations->apply($excursionCommand(0, true, $supplierId, 'Synthetic excursion holder'));
@@ -957,7 +957,7 @@ $exRestoreId = (string) Str::uuid();
 $exCreated = $reservations->apply(new ReservationCommand(
     $exRestoreId, $exRestoreId, 0,
     new ReservationHeaderInput('Excursion Original', null, '8095550111', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-    [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $supplierId, true, '07:15', null, 'Detalles v1'),
+    [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $supplierId, true, '07:15', null, 'Detalles v1', supplierReason: 'Servicio urgente'),
 ));
 $reservations->apply(new ReservationCommand(
     $exRestoreId, (string) Str::uuid(), 1,
@@ -1105,7 +1105,7 @@ $excursionBooking = (string) Str::uuid();
 $excursionOn = static fn (int $revision, string $date, bool $reactivate = false): array => $reservations->apply(new ReservationCommand(
     $excursionBooking, $revision === 0 ? $excursionBooking : (string) Str::uuid(), $revision,
     new ReservationHeaderInput('Excursion Holder', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-    [], new ExcursionReservationInput($excursionId, $date, $shiftId, null, $supplierId, true, '07:20', null, 'PRIVATE DETAILS'), reactivate: $reactivate,
+    [], new ExcursionReservationInput($excursionId, $date, $shiftId, null, $supplierId, true, '07:20', null, 'PRIVATE DETAILS', supplierReason: 'Servicio urgente'), reactivate: $reactivate,
 ));
 $excursionOn(0, '2031-03-05');
 check($counts('2031-03-05') === [0, 1, 0] && $dayOf('2031-03-05') === [[
@@ -1522,7 +1522,7 @@ $excOpsId = (string) Str::uuid();
 $excursionOnOps = $reservations->apply(new ReservationCommand(
     $excOpsId, $excOpsId, 0,
     new ReservationHeaderInput('Excursion Ops Holder', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-    [], new ExcursionReservationInput($excursionId, '2032-03-03', $shiftId, null, $supplierId, true, '07:20', null, null),
+    [], new ExcursionReservationInput($excursionId, '2032-03-03', $shiftId, null, $supplierId, true, '07:20', null, null, supplierReason: 'Servicio urgente'),
 ));
 check($reservations->operationalStatus($excOpsId) === [
     'reservation_id' => $excOpsId,

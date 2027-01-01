@@ -50,7 +50,7 @@ test("supplier advances: apply by keyboard, inspect light/dark, request release,
   });
 
   await expect(page.getByRole("region", { name: "Aplicaciones de este pago" })).toBeVisible();
-  await expect(page.getByText(/La registraste tú/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aplicar a TR-303" })).toBeEnabled();
   await inspect(page, "anticipo-pago-detalle", false, WIDTHS);
 
   // Dark theme check

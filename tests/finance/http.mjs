@@ -745,9 +745,9 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const supplier = await make('/parties/suppliers', { services: ['transport'], partner: { name: 'Transporte Por Pagar' } });
   const agree = (amount, vehicle) => make('/rates/supplier-transfers', { ...agreedTransfer(supplier.id, airport, zone, '2031-07-01'), ends_on: '2031-07-31', amount, vehicle });
   await agree('41.37', 'SUV Acordada');
-  const performed = async (reservation, day) => {
+  const performed = async (reservation, day, reason) => {
     const row = (await administrator(`/operations/services?date=${day}`)).data.find(service => service.reservation_id === reservation.id);
-    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id } }, row.revision))).data;
+    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id }, reason }, row.revision))).data;
     for (const target_status of ['in_progress', 'completed']) {
       ({ revision } = (await administrator(`/operations/missions/${row.mission_id}/transitions`, 'POST', cmd({ target_status }, revision))).data);
     }
@@ -757,7 +757,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const one = await performed(sold, '2031-07-02');
   const two = await performed(await reserve('2031-07-03'), '2031-07-03');
   const ofBranch = await performed(await branchReserve('2031-07-04'), '2031-07-04');
-  const early = await performed(await reserve('2031-06-28'), '2031-06-28');
+  const early = await performed(await reserve('2031-06-28'), '2031-06-28', 'Servicio urgente');
 
   // What there is to settle, with the reason of what cannot be yet.
   const listed = async (query = july, actor = finance) => (await actor(`${payable}?${query}`)).data;
@@ -765,7 +765,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   assert.deepEqual([first.service_id, first.reservation_code, first.supplier, first.currency, first.committed_amount, first.cost_revision, first.reason, first.execution_status],
     [one, sold.code, { id: supplier.id, name: 'Transporte Por Pagar' }, 'USD', '41.37', 1, null, 'completed']);
   assert.deepEqual((await listed(`${july}&supplier_id=${supplier.id}&currency=USD&execution_status=completed&page=1`)).map(row => row.service_id), [one, two, ofBranch]);
-  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason]), [[early, null, 'cost_none']]);
+  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason, row.unrated_reason]), [[early, null, 'cost_none', 'Servicio urgente']]);
   assert.deepEqual((await listed(july, branch)).map(row => row.service_id), [ofBranch]);
   await branch(`${payable}?${july}&branch_id=branch-b`, 'GET', undefined, 403);
   for (const query of ['', 'from=2031-07-01', 'from=2031-07-02&to=2031-07-01', 'from=2031-01-01&to=2031-12-31', `${july}&currency=EUR`, `${july}&execution_status=pending`, `${july}&page=0`, `${july}&other=1`]) {
@@ -920,7 +920,6 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await decision(advance.approval_id, 'rejected');
   await warning(false);
   assert.equal((await finance(`${path}/${advance.id}`)).data.status, 'rejected');
-  assert.equal((await finance(path, 'POST', cmd(payment), 409)).error.code, 'supplier_invoice_registered_by_payer');
   for (const fields of [{ amount: 1 }, { method: 'card' }, { reference: undefined }, { reference: {} }, { reference: '4111 1111 1111 1111' },
     { allocations: undefined }, { allocations: {} }, { allocations: [allocation, allocation] }, { allocations: [{ ...allocation, amount: '1.01' }] },
     { allocations: [{ ...allocation, rate: '61' }] }, { approval_id: randomUUID() }]) {
@@ -928,6 +927,9 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   }
   await administrator(path, 'POST', cmd({ ...payment, supplier_id: randomUUID() }), 404);
   await administrator(path, 'POST', cmd({ ...payment, currency: 'DOP' }), 409);
+  const sameRegistrar = (await finance(path, 'POST', cmd(payment))).data;
+  await finance(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
   const create = cmd(payment);
   const proposed = (await administrator(path, 'POST', create)).data;
   const detail = `${path}/${proposed.id}`;
@@ -965,13 +967,12 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await branch(byPayment, 'GET', undefined, 404);
   await finance(history, 'GET', undefined, 422);
   await finance(byPayment + '&invoice_id=' + owed.id, 'GET', undefined, 422);
-  assert.equal((await finance(applyPath, 'POST', useAdvance, 409)).error.code, 'supplier_invoice_registered_by_payer');
   await administrator(applyPath, 'POST', cmd({ ...allocation, amount: '0.00' }), 422);
-  const applied = (await administrator(applyPath, 'POST', useAdvance)).data;
-  assert.deepEqual((await administrator(applyPath, 'POST', useAdvance)).data, applied);
-  await administrator(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
+  const applied = (await finance(applyPath, 'POST', useAdvance)).data;
+  assert.deepEqual((await finance(applyPath, 'POST', useAdvance)).data, applied);
+  await finance(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
   assert.deepEqual([applied.payment_number, applied.invoice_number, applied.application_date, applied.applied_by_user_id, applied.status],
-    [posted.entry_number, owed.number, today, users.administrator.id, 'applied']);
+    [posted.entry_number, owed.number, today, users.finance.id, 'applied']);
   assert.deepEqual([applied.invoice_balance, applied.unapplied_amount], ['40.37', '0.00']);
   assert.equal((await finance(byPayment)).remaining_amount, '0.00');
   assert.equal((await finance(byInvoice)).remaining_amount, '40.37');

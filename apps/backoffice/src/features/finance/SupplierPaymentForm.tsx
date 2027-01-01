@@ -34,7 +34,6 @@ import {
 import { usePostingObstacles } from "./posting-obstacles";
 import { hasCardNumber } from "./receipt-helpers";
 import { SelectField } from "./SelectField";
-import { ownInvoiceRestriction } from "./supplier-shared";
 
 const paymentsCopy = es.finance.suppliers.payments;
 const copy = paymentsCopy.form;
@@ -70,7 +69,6 @@ export function SupplierPaymentForm({
   financeApi,
   membership,
   csrfToken,
-  userId,
   suppliers,
   initialInvoiceId,
   initialSupplier,
@@ -82,7 +80,6 @@ export function SupplierPaymentForm({
   financeApi: FinanceApi;
   membership: Membership;
   csrfToken: string;
-  userId: number;
   suppliers: readonly { value: string; label: string }[];
   initialInvoiceId?: string;
   initialSupplier?: string;
@@ -251,9 +248,6 @@ export function SupplierPaymentForm({
           }
           return next;
         });
-        if (error.code === "supplier_invoice_registered_by_payer") {
-          throw explainedConflict(copy.conflicts.ownInvoice);
-        }
         const sent = {
           day: body.payment_date,
           currency: body.currency,
@@ -367,7 +361,7 @@ export function SupplierPaymentForm({
     if (!values.supplier_id) setValue("supplier_id", inv.supplier.id);
     if (!values.currency) setValue("currency", inv.currency);
     if (!scopedBranch && inv.branch_id && !values.branch_id) setValue("branch_id", inv.branch_id);
-    if (inv.balance !== "0.00" && ownInvoiceRestriction(inv, userId) === null) {
+    if (inv.balance !== "0.00") {
       setLatestById((current) => ({ ...current, [inv.invoice_id]: inv }));
       setChosen((current) =>
         inv.invoice_id in current
@@ -381,7 +375,6 @@ export function SupplierPaymentForm({
     prefilledId,
     scopedBranch,
     setValue,
-    userId,
     values.amount,
     values.branch_id,
     values.currency,
@@ -517,10 +510,6 @@ export function SupplierPaymentForm({
       key: "apply",
       header: copy.applyCol,
       render: (inv) => {
-        const restricted = ownInvoiceRestriction(inv, userId);
-        if (restricted) {
-          return <span className="help">{restricted}</span>;
-        }
         const latest = latestById[inv.invoice_id] ?? inv;
         const entry = chosen[inv.invoice_id];
         const selected = Boolean(entry);

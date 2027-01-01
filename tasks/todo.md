@@ -326,6 +326,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 ### APOLLO-056 — Proveedores y externalización
 
 - Alcance vigente (ADR-0030): diferido.
+- Decisión del propietario (2027-01-01), fuera de ese aplazamiento: un proveedor sin tarifa acordada se puede asignar con aviso y un motivo obligatorio, que queda junto al costo del servicio.
 
 - Descripción: cascada configurable de oferta, aceptación, rechazo, expiración, sustitución, datos operativos y SLA.
 - Aceptación: evidencia completa; solo proveedores autorizados/vigentes; excursión con transporte incluido no recibe asignación interna ficticia.
@@ -497,7 +498,7 @@ Ajuste 2026-12-24 (precisión de ADR-0029/0030): el CRM completo (`M5`, `#36` a 
 
 ### APOLLO-076 — Cuentas por pagar y liquidación de proveedores
 
-- Decisión del propietario (2027-01-01), pendiente de implementar: quien registra la factura de un proveedor también puede registrar su pago. El pago sigue necesitando la aprobación de una segunda persona.
+- Decisión del propietario (2027-01-01): quien registra la factura de un proveedor también puede registrar su pago. El pago sigue necesitando la aprobación de una segunda persona.
 - Descripción: transformar costos documentados en candidatos de CxP, validar contrato/tarifa + ejecución + documento, resolver discrepancias y preparar obligaciones/corridas de pago.
 - Aceptación: estimado, comprometido y real no se sobrescriben; ningún costo se duplica o paga sin evidencia/excepción; una liquidación agrupada conserva el detalle por servicio/reserva.
 - Verificación: casos de flota externa, excursión con transporte incluido, diferencia tarifaria, anticipo, parcial, nota y duplicado; quien registra un pago no puede aprobarlo; permisos, concurrencia, trazabilidad servicio→costo→obligación→pago.

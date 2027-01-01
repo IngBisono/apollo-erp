@@ -17,7 +17,7 @@ $slow = $carrier('Costo Lista');
 $unpricedServices = [];
 foreach ([20, 20, 11] as $batch => $size) {
     foreach ($servicesOf($book((string) Str::uuid(), 0, array_map(static fn (int $minute): array => ['at' => sprintf('2032-01-2%dT09:%02d:00-04:00', $batch, $minute)], range(0, $size - 1)))) as $service) {
-        $give($service, $slow);
+        $give($service, $slow, reason: 'Traslado urgente');
         $unpricedServices[] = $service;
     }
 }

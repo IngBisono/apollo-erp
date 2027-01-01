@@ -151,13 +151,13 @@ function opsSeedFreeText(string $missionId, int $revision, int $actorUserId, str
         'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_name' => $driver, 'vehicle_label' => $vehicle, 'revision' => $revision + 1,
     ]);
     DB::table('apollo_operations_mission_events')->insert([
-        'operator_id'         => OPS_OPERATOR, 'operation_id' => $operation, 'mission_id' => $missionId, 'event_type' => 'assigned',
-        'actor_user_id'       => $actorUserId, 'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
-        'fingerprint'         => hash('sha256', json_encode(['action' => 'assign', 'mission_id' => $missionId, 'expected_revision' => $revision,
-            'assignment'                                              => $assignment->toArray(), 'reason' => null], JSON_THROW_ON_ERROR)),
-        'reason'              => null, 'changed_fields' => '[]', 'occurred_at' => gmdate('c'),
-        'before'              => json_encode($before, JSON_THROW_ON_ERROR),
-        'after'               => json_encode([...$before, 'planning_status' => 'assigned', 'assignment' => $assignment->toArray(), 'revision' => $revision + 1], JSON_THROW_ON_ERROR),
+        'operator_id'   => OPS_OPERATOR, 'operation_id' => $operation, 'mission_id' => $missionId, 'event_type' => 'assigned',
+        'actor_user_id' => $actorUserId, 'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'   => hash('sha256', json_encode(['action' => 'assign', 'mission_id' => $missionId, 'expected_revision' => $revision,
+            'assignment'                                        => $assignment->toArray(), 'reason' => null], JSON_THROW_ON_ERROR)),
+        'reason' => null, 'changed_fields' => '[]', 'occurred_at' => gmdate('c'),
+        'before' => json_encode($before, JSON_THROW_ON_ERROR),
+        'after'  => json_encode([...$before, 'planning_status' => 'assigned', 'assignment' => $assignment->toArray(), 'revision' => $revision + 1], JSON_THROW_ON_ERROR),
     ]);
 
     return ['operation' => $operation, 'assignment' => $assignment];
@@ -177,7 +177,7 @@ if (($argv[1] ?? '') === 'assign-contender') {
                 isset($input['driver_id'])   => AssignmentInput::ownFleet($input['driver_id'], $input['vehicle_id']),
                 default                      => opsSpareFleet(),
             },
-            null,
+            isset($input['supplier_id']) ? 'Servicio urgente' : null,
         );
         check($input['wins'] ?? false, 'Competing assignment must fail');
     } catch (OperationConflict $conflict) {
@@ -646,7 +646,7 @@ $assignProc = new Process([PHP_BINARY, __FILE__, 'assign-contender'], input: jso
 ], JSON_THROW_ON_ERROR), timeout: 55);
 $assignedSvc = null;
 $contenderAssignJson = postgresContender($assignProc, $assignConn, function () use (&$assignedSvc, $operations, $missionId, $transportSupplierId): void {
-    $assignedSvc = $operations->assign($missionId, (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Luis', 'Van 9'), null);
+    $assignedSvc = $operations->assign($missionId, (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Luis', 'Van 9'), 'Servicio urgente');
 }, 'transactionid');
 check($assignedSvc['revision'] === 2 && json_decode($contenderAssignJson, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict'],
     'Concurrent assignment conflict');
@@ -757,8 +757,8 @@ $histSvcId = (string) DB::table('apollo_operations_services')
     ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $histResId)->value('id');
 $histMissionId = $operations->findService($histSvcId)['mission_id'];
 $operations->assign($histMissionId, (string) Str::uuid(), 1, opsSpareFleet(), null);
-$operations->assign($histMissionId, (string) Str::uuid(), 2, AssignmentInput::supplier($unresolvableSupplierId, null, null), null);
-$operations->assign($histMissionId, (string) Str::uuid(), 3, AssignmentInput::supplier($transportSupplierId, null, null), null);
+$operations->assign($histMissionId, (string) Str::uuid(), 2, AssignmentInput::supplier($unresolvableSupplierId, null, null), 'Servicio urgente');
+$operations->assign($histMissionId, (string) Str::uuid(), 3, AssignmentInput::supplier($transportSupplierId, null, null), 'Servicio urgente');
 
 DB::flushQueryLog();
 DB::enableQueryLog();
@@ -849,7 +849,7 @@ $lifeId = (string) Str::uuid();
 $life = $reservations->apply($lifecycleCommand($lifeId, 0, [[null, '2032-01-22T09:00:00-04:00'], [null, '2032-01-22T11:00:00-04:00']]));
 [$keptRoute, $droppedRoute] = array_column($life['routes'], 'id');
 $kept = $serviceOf($keptRoute);
-$operations->assign($kept['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Chofer previo', null), null);
+$operations->assign($kept['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Chofer previo', null), 'Servicio urgente');
 $setStatus($lifeId, 1, ReservationStatus::Suspended);
 check($operations->listServices('2032-01-22', [], 1)['data'] === [], 'Suspended services leave the active daily list');
 $withdrawn = $operations->listServices('2032-01-22', ['closed' => true], 1)['data'];
@@ -1012,13 +1012,14 @@ $excResCmd = static fn (
     string $notes = 'Nota excursión',
     int $adults = 2,
     bool $reactivate = false,
+    ?string $supplierReason = 'Servicio urgente',
 ): ReservationCommand => new ReservationCommand(
     $id,
     $revision === 0 ? $id : (string) Str::uuid(),
     $revision,
     new ReservationHeaderInput('Titular Excursión', null, '809-555-0177', $adults, 0, 0, [], 'es', $notes, 'Internal '.$notes, 'office', null, null, null, false, null),
     [],
-    new ExcursionReservationInput($excId ?: $excursionAId, $date, $shift ?: $excursionAShiftId, OPS_LODGING, $supplier, true, $pickupTime, $pickupLoc, 'Detalle privado'),
+    new ExcursionReservationInput($excId ?: $excursionAId, $date, $shift ?: $excursionAShiftId, OPS_LODGING, $supplier, true, $pickupTime, $pickupLoc, 'Detalle privado', supplierReason: $supplier === null || $reactivate ? null : $supplierReason),
     reactivate: $reactivate,
 );
 
@@ -1044,6 +1045,12 @@ check($noSupSvc['type'] === 'excursion' && $noSupSvc['planning_status'] === 'una
     && $noSupSvc['excursion_name'] === 'Ops Excursión A' && $noSupSvc['shift_name'] === 'Mañana'
     && $noSupSvc['pickup']['lodging_name'] === 'Ops Hotel' && $noSupSvc['pickup']['time'] === '08:15',
     'Excursion without supplier is born unassigned with full projection');
+try {
+    $reservations->apply($excResCmd($noSupExcId, 1, '2032-02-02', supplier: $excSupplierA, supplierReason: null));
+    throw new RuntimeException('Missing supplier reason accepted');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'supplier_rate_reason_required' && $operations->findService($noSupSvc['id'])['assignment'] === null, 'A missing reason rolls back both modules');
+}
 $reservations->apply($excResCmd($noSupExcId, 1, '2032-02-02', supplier: $excSupplierA));
 $tookSupSvc = $operations->findService($noSupSvc['id']);
 check($tookSupSvc['planning_status'] === 'assigned' && $tookSupSvc['route_changed'] === false
@@ -1075,7 +1082,7 @@ $reservations->apply($excResCmd($excId, 0, '2032-02-03', supplier: $excSupplierA
 $excSvc = $operations->listServices('2032-02-03', ['type' => 'excursion'], 1)['data'][0];
 check($excSvc['planning_status'] === 'assigned' && $excSvc['assignment']['supplier_id'] === $excSupplierA
     && $excSvc['assignment']['supplier_name'] === 'Excursiones Solo', 'Excursion with supplier is born assigned');
-$opsReassigned = $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($excSupplierB, null, null), null);
+$opsReassigned = $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($excSupplierB, null, null), 'Servicio urgente');
 check($opsReassigned['assignment']['supplier_id'] === $excSupplierB && $reservations->find($excId)['excursion']['supplier_id'] === $excSupplierA,
     'Operations reassigns mission supplier without modifying the reservation');
 
@@ -1087,7 +1094,7 @@ check($operations->findService($excSvc['id'])['planning_status'] === 'unassigned
     'Reservations edit without supplier change keeps Operations-unassigned mission unassigned');
 
 // Operations assigns B again; Reservations changes reservation to Excursion B + SupplierOther -> mission keeps B with route_changed=true!
-$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 4, AssignmentInput::supplier($excSupplierB, null, null), null);
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 4, AssignmentInput::supplier($excSupplierB, null, null), 'Servicio urgente');
 $reservations->apply($excResCmd($excId, 2, '2032-02-03', $excursionBId, $excursionBShiftId, $excSupplierOther, '09:15'));
 $afterExcChange = $operations->findService($excSvc['id']);
 check($afterExcChange['route_changed'] === true && $afterExcChange['assignment']['supplier_id'] === $excSupplierB
@@ -1097,7 +1104,7 @@ check($operations->events($excSvc['id'], 1)['data'][0]['changed_fields'] === ['e
     'Excursion change event records changed fields including excursion and supplier');
 // Old excursion supplier B is no longer valid for Excursion B!
 fails(fn () => $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 6, AssignmentInput::supplier($excSupplierA, null, null), null), InvalidArgumentException::class);
-$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 6, AssignmentInput::supplier($excSupplierOther, null, null), null);
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 6, AssignmentInput::supplier($excSupplierOther, null, null), 'Servicio urgente');
 $operations->transition($excSvc['mission_id'], (string) Str::uuid(), 7, 'in_progress', null);
 try {
     $reservations->apply($excResCmd($excId, 3, '2032-02-03', $excursionBId, $excursionBShiftId, $excSupplierOther, '09:30'));
@@ -1112,7 +1119,7 @@ $operations->transition($excSvc['mission_id'], (string) Str::uuid(), 8, 'pending
 // Suspend, reactivate (resets to revalidated reservation supplier, NOT previous ops assignment!), restore, and cancel.
 // Revert reservation back to Exc A + $excSupplierA first so Ops can override with $excSupplierB before suspending.
 $reservations->apply($excResCmd($excId, 4, '2032-02-03', $excursionAId, $excursionAShiftId, $excSupplierA, '08:15', notes: 'Nota en vivo'));
-$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 10, AssignmentInput::supplier($excSupplierB, null, null), null);
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 10, AssignmentInput::supplier($excSupplierB, null, null), 'Servicio urgente');
 $setStatus($excId, 5, ReservationStatus::Suspended);
 check($operations->listServices('2032-02-03', ['type' => 'excursion', 'closed' => true], 1)['data'][0]['closed_cause'] === 'reservation_suspended',
     'Suspended excursion appears in closed operational list');
@@ -1124,6 +1131,8 @@ check($reactivatedExc['planning_status'] === 'assigned' && $reactivatedExc['assi
     'Reactivated excursion starts assigned to revalidated reservation supplier, not pre-suspension override');
 check($operations->events($excSvc['id'], 1)['data'][0]['after']['assignment']['supplier_id'] === $excSupplierA,
     'Reactivation event records resulting supplier');
+$recovered = $app->make(ServiceCosts::class)->list('2032-02-06', '2032-02-06', $excSupplierA, ['none'], 1)['data'];
+check(array_column($recovered, 'cost', 'service_id')[$excSvc['id']]['unrated_reason'] === 'Servicio urgente', 'The recovered supplier keeps its original reason');
 
 // Restore earlier excursion version -> updates Operations (or sets route_changed).
 $restoredExc = $reservations->restore(new ReservationRestoreCommand($excId, (string) Str::uuid(), 8, 1, 'Restaurar excursión'));
@@ -1157,7 +1166,7 @@ DB::table('apollo_reservation_excursions')->insert([
     'pickup_configured_time'  => null, 'pickup_configured_location' => null,
     'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
 ]);
-$reservations->apply($excResCmd($legacyExcResId, 1, '2032-02-07', supplier: $excSupplierA, pickupTime: '08:30'));
+$reservations->apply($excResCmd($legacyExcResId, 1, '2032-02-07', supplier: $excSupplierA, pickupTime: '08:30', supplierReason: null));
 $backfilledExc = $operations->listServices('2032-02-07', ['type' => 'excursion'], 1)['data'][0];
 check($backfilledExc['reservation_id'] === $legacyExcResId && $backfilledExc['assignment']['supplier_id'] === $excSupplierA,
     'Pre-existing excursion reservation backfills operational service on first edit');
@@ -1219,7 +1228,7 @@ $detailsCmd = static fn (int $revision, string $details, string $date = '2032-02
     $revision,
     new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 2, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
     [],
-    new ExcursionReservationInput($excursionAId, $date, $excursionAShiftId, OPS_LODGING, $supplier ?? $excSupplierA, true, '08:15', 'Lobby Principal', $details),
+    new ExcursionReservationInput($excursionAId, $date, $excursionAShiftId, OPS_LODGING, $supplier ?? $excSupplierA, true, '08:15', 'Lobby Principal', $details, supplierReason: 'Servicio urgente'),
 );
 $reservations->apply($detailsCmd(0, 'DETALLE-PRIVADO-INICIAL'));
 $detailsSvc = $operations->listServices('2032-02-09', ['type' => 'excursion'], 1)['data'][0];
@@ -1244,7 +1253,7 @@ $reservations->apply(new ReservationCommand(
     $detailsResId, (string) Str::uuid(), 3,
     new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 3, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
     [],
-    new ExcursionReservationInput($excursionBId, '2032-02-11', $excursionBShiftId, null, $excSupplierOther, true, '09:30', 'Muelle Norte', 'DETALLE-8-CAMPOS'),
+    new ExcursionReservationInput($excursionBId, '2032-02-11', $excursionBShiftId, null, $excSupplierOther, true, '09:30', 'Muelle Norte', 'DETALLE-8-CAMPOS', supplierReason: 'Servicio urgente'),
 ));
 $all8Events = $operations->events($detailsSvc['id'], 1)['data'];
 check(count($all8Events[0]['changed_fields']) === 8
@@ -1535,8 +1544,8 @@ $saveVehicle = static function (array $overrides = [], ?string $id = null, int $
     $operation ??= (string) Str::uuid();
 
     return $fleet->apply(new FleetCommand($id ?? $operation, $operation, $revision, new VehicleInput(...[
-        'name'             => 'Ficha 07', 'plate' => 'A-123456', 'vehicleType' => 'Van', 'passengerCapacity' => 6,
-        'luggageCapacity'  => null, 'active' => true, 'unavailability' => [], ...$overrides,
+        'name'            => 'Ficha 07', 'plate' => 'A-123456', 'vehicleType' => 'Van', 'passengerCapacity' => 6,
+        'luggageCapacity' => null, 'active' => true, 'unavailability' => [], ...$overrides,
     ])));
 };
 $conflicts = static function (callable $work, string $code, string $message): void {
@@ -1800,7 +1809,7 @@ fails(fn () => $operations->reviewRoute($legacyText['mission_id'], (string) Str:
 check($operations->findService($legacyText['id']) == $changedTyped, 'A rejected route review writes nothing');
 $noShowById = $assignFleet($changedTyped, $driverA['id'], $vehicleA['id']);
 check($noShowById['assignment'] === $fleetAssignment && $noShowById['route_changed'] === false, 'Replacing it with registered fleet clears the review');
-$switched = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), $noShowById['revision'], AssignmentInput::supplier($transportSupplierId, null, null), null);
+$switched = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), $noShowById['revision'], AssignmentInput::supplier($transportSupplierId, null, null), 'Servicio urgente');
 check($switched['assignment']['kind'] === 'supplier' && DB::table('apollo_operations_missions')->where('id', $legacyText['mission_id'])->value('driver_id') === null,
     'Switching to a supplier releases the own fleet');
 $noShowById = $assignFleet($switched, $driverA['id'], $vehicleA['id']);
@@ -1913,7 +1922,7 @@ $goShow = $operations->transition($goShow['mission_id'], (string) Str::uuid(), $
 check($goShow['execution_status'] === 'completed' && $goShow['attention'] === ['unregularized'] && $goShow['unplanned']['declared_applies'] === true,
     'A completed go-show still asks for its regularization');
 $absent = $declare(['scheduledAt' => '2032-01-27T13:00:00-04:00', 'leadName' => 'Ausente']);
-$absent = $operations->assign($absent['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, null, null), null);
+$absent = $operations->assign($absent['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, null, null), 'Servicio urgente');
 $absent = $operations->recordNoShow($absent['mission_id'], (string) Str::uuid(), $absent['revision'], NoShowInput::create(
     '2032-01-27T13:00:00-04:00', '2032-01-27T13:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2032-01-27T13:10:00-04:00', 'result' => 'no_answer']], 'No apareció'));
 check($absent['execution_status'] === 'no_show' && $absent['attention'] === ['unregularized'], 'No-show works without a reservation');

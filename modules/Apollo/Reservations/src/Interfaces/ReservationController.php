@@ -357,14 +357,15 @@ final readonly class ReservationController
             throw new ReservationFieldInvalid('excursion');
         }
         $input = $this->validate((array) $raw, [
-            'excursion_id' => $this->idRules(required: true),
-            'service_date' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
-            'shift_id'     => $this->idRules(required: true),
-            'lodging_id'   => ['sometimes', 'nullable', 'string', self::UUID_RULE],
-            'supplier_id'  => ['sometimes', 'nullable', 'string', self::UUID_RULE],
-            'details'      => ['sometimes', 'nullable', 'string', 'max:2000', self::MULTILINE],
-            'pickup'       => ['required'],
-            'rate'         => ['required'],
+            'excursion_id'    => $this->idRules(required: true),
+            'service_date'    => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+            'shift_id'        => $this->idRules(required: true),
+            'lodging_id'      => ['sometimes', 'nullable', 'string', self::UUID_RULE],
+            'supplier_reason' => ['sometimes', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
+            'supplier_id'     => ['sometimes', 'nullable', 'string', self::UUID_RULE],
+            'details'         => ['sometimes', 'nullable', 'string', 'max:2000', self::MULTILINE],
+            'pickup'          => ['required'],
+            'rate'            => ['required'],
         ]);
         $pickup = $this->validate((array) $raw->pickup, [
             'time'     => ['present', 'nullable', 'string', 'regex:'.ExcursionReservationInput::TIME_PATTERN],
@@ -382,6 +383,7 @@ final readonly class ReservationController
             $pickup['location'],
             $input['details'] ?? null,
             $this->parseRateChoice((array) $raw->rate, $creating, true),
+            $input['supplier_reason'] ?? null,
         );
     }
 

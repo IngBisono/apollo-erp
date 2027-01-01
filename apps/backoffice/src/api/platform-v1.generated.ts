@@ -1055,7 +1055,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Apply a payment to an invoice
-         * @description Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The invoice registrar cannot apply it. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.
+         * @description Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.
          */
         readonly post: operations["applyFinanceSupplierAdvance"];
         readonly delete?: never;
@@ -2184,7 +2184,7 @@ export interface paths {
         };
         /**
          * List active suppliers for operational assignment
-         * @description Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name only.
+         * @description Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name. With mission_id and supplier_id together, previews only that supplier and whether no agreed rate exists. Never returns amounts.
          */
         readonly get: operations["listOperationSuppliers"];
         readonly put?: never;
@@ -5480,6 +5480,7 @@ export interface components {
             readonly cost_revision: number | null;
             /** @description Why it cannot be invoiced until Operations settles its cost: no agreed rate, a rate that does not price one of the ages, or several rates that fit. Null when it can. */
             readonly reason: ("cost_none" | "cost_rule_pending" | "cost_ambiguous" | "cost_out_of_range") | null;
+            readonly unrated_reason?: string | null;
         };
         readonly FinancePayableServicePage: {
             readonly data: readonly components["schemas"]["FinancePayableService"][];
@@ -5507,11 +5508,11 @@ export interface components {
             readonly reference?: string;
             readonly allocations: readonly components["schemas"]["FinanceSupplierAllocationInput"][];
         };
-        /** @description supplier_invoice_registered_by_payer: another person must record the payment. The other codes distinguish a missing rate, a closed day, a period that is not open and other conflicts. */
+        /** @description The codes distinguish a missing rate, a closed day, a period that is not open and other conflicts. */
         readonly FinanceSupplierPaymentConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed" | "supplier_invoice_registered_by_payer";
+                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed";
                 readonly message: string;
             };
         };
@@ -5622,11 +5623,11 @@ export interface components {
         readonly FinanceSupplierPaymentDetailResponse: {
             readonly data: components["schemas"]["FinanceSupplierPaymentDetail"];
         };
-        /** @description An application needs an open period, a different payer from the invoice registrar and sufficient balances on both documents. */
+        /** @description An application needs an open period and sufficient balances on both documents. */
         readonly FinanceSupplierAdvanceConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "period_not_open" | "supplier_invoice_registered_by_payer";
+                readonly code: "conflict" | "period_not_open";
                 readonly message: string;
             };
         };
@@ -7258,6 +7259,7 @@ export interface components {
                 readonly currency: ("USD" | "DOP") | null;
                 readonly amount: string | null;
                 readonly committed_at: components["schemas"]["UtcInstant"] | null;
+                readonly unrated_reason?: string | null;
             };
         };
         readonly OperationSupplierServicePage: {
@@ -7273,6 +7275,7 @@ export interface components {
         readonly OperationSupplier: {
             readonly id: components["schemas"]["Uuid"];
             readonly name: string;
+            readonly unrated?: boolean;
         };
         readonly OperationSupplierList: {
             readonly data: readonly components["schemas"]["OperationSupplier"][];
@@ -7442,7 +7445,7 @@ export interface components {
         readonly OperationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "invalid_transition" | "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap" | "route_not_linkable" | "route_date_mismatch";
+                readonly code: "conflict" | "invalid_transition" | "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap" | "route_not_linkable" | "route_date_mismatch" | "supplier_rate_reason_required";
                 readonly message: string;
             };
         };
@@ -7662,6 +7665,7 @@ export interface components {
                 readonly location: string | null;
             };
             readonly rate: components["schemas"]["ReservationExcursionRateChoiceCreate"];
+            readonly supplier_reason?: string;
         };
         readonly ReservationExcursionRevisionInput: {
             readonly excursion_id: components["schemas"]["Uuid"];
@@ -7677,6 +7681,7 @@ export interface components {
                 readonly location: string | null;
             };
             readonly rate: components["schemas"]["ReservationExcursionRateChoiceRevision"];
+            readonly supplier_reason?: string;
         };
         readonly ReservationExcursionPickup: {
             readonly time: string | null;
@@ -8325,7 +8330,7 @@ export interface components {
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past" | "invalid_restore_source" | "voucher_unavailable";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past" | "invalid_restore_source" | "voucher_unavailable" | "supplier_rate_reason_required";
                 readonly message: string;
             };
         };
@@ -13249,6 +13254,8 @@ export interface operations {
             readonly query?: {
                 readonly service?: "transport" | "excursion";
                 readonly excursion_id?: components["schemas"]["Uuid"];
+                readonly mission_id?: components["schemas"]["Uuid"];
+                readonly supplier_id?: components["schemas"]["Uuid"];
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */

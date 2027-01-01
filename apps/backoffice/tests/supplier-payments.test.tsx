@@ -87,7 +87,7 @@ describe("supplier payments list and detail", () => {
 });
 
 describe("registering a supplier payment", () => {
-  it("shows own-invoice restriction, pending warning, preserves allocations across pages, calculates advance, and shows pre-submit notices", async () => {
+  it("allows own invoices, shows pending warning, preserves allocations across pages, calculates advance, and shows pre-submit notices", async () => {
     const { backend, form } = await openRegisterForm();
     const inForm = within(form);
     await userEvent.selectOptions(inForm.getByLabelText(formCopy.supplier), supplier.id);
@@ -103,8 +103,7 @@ describe("registering a supplier payment", () => {
     const pendingWarning = inForm.getByText(/Hay RD\$\s200\.00 pendiente de aprobación/);
     expect(pendingWarning).toBeTruthy();
     expect(pendingWarning.getAttribute("role")).toBeNull();
-    expect(within(inForm.getByRole("row", { name: /TR-303/ })).queryByRole("checkbox")).toBeNull();
-    expect(inForm.getByText(formCopy.ownInvoiceBlocked)).toBeTruthy();
+    expect(within(inForm.getByRole("row", { name: /TR-303/ })).getByRole("checkbox")).toBeTruthy();
 
     await userEvent.click(inForm.getByRole("checkbox", { name: /Elegir TR-301/ }));
     const alloc1 = inForm.getByRole("textbox", { name: /Aplicar TR-301/ });
@@ -143,7 +142,6 @@ describe("registering a supplier payment", () => {
   });
 
   it.each([
-    ["supplier_invoice_registered_by_payer", formCopy.conflicts.ownInvoice],
     ["rate_missing", es.finance.posting.obstacles.rate_missing],
     ["period_not_open", es.finance.posting.obstacles.period_not_open],
     ["cash_day_closed", es.finance.posting.obstacles.cash_day_closed],
@@ -445,8 +443,7 @@ describe("approvals, reversals, cash closing warning, invoice balance, and acces
       membership: treasurer,
       userId: PAYER_ID,
     });
-    await screen.findByText(copy.balanceSection.ownInvoiceBlocked);
-    expect(screen.queryByRole("link", { name: copy.balanceSection.registerPayment })).toBeNull();
+    await screen.findByRole("link", { name: copy.balanceSection.registerPayment });
   });
 
   it("hides write actions for finance.view and blocks reservations/sales/operations completely", async () => {
