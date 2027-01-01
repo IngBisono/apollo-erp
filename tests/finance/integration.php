@@ -134,8 +134,8 @@ if (isset($argv[1])) {
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
             'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
                 fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
-            'revise'        => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
-            'payment-terms' => $app->make(PaymentTerms::class)->save(new PaymentTermsCommand($input['id'], $input['revision'], new PaymentTermsDraft(30, []))),
+            'revise' => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'terms'  => $app->make(PaymentTerms::class)->save(new PaymentTermsCommand($input['id'], $input['revision'], new PaymentTermsDraft(30, []))),
         };
     } catch (FinanceConflict) {
         $result = ['conflict' => true];

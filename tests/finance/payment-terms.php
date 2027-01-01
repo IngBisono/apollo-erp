@@ -123,7 +123,7 @@ use Illuminate\Support\Facades\DB;
     check($existingPartner !== null && DB::table('apollo_parties_profiles')->where('id', $agencyDeactivated)->value('active') === false, 'Finance never writes Parties tables');
 
     // Concurrent edit on revision 3: one wins, the other sees FinanceConflict.
-    $lostConcurrency = $contend('payment-terms', ['id' => $uuid(), 'revision' => 3], fn () => $saveTerms(30, [
+    $lostConcurrency = $contend('terms', ['id' => $uuid(), 'revision' => 3], fn () => $saveTerms(30, [
         ['agency_id' => $agencyZero, 'days' => 0],
         ['agency_id' => $agencyCustom, 'days' => 45],
     ], 3), 'advisory');
