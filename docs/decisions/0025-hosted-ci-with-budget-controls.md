@@ -97,3 +97,9 @@ locales por 7,7 min hospedados, la proyección es
 `((1453 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 17,27 min`. Los 4 min cubren
 la preparación del runner y el 25 % cubre la variación del job completo.
 El límite de `custody` sube de 17 a 18 min.
+
+## Enmienda del 2026-12-31 sobre las sesiones HTTP
+
+La ejecución 52844876369 (`81b9540f`) midió 835 s para sesiones HTTP y contratos y 554 s para aislamiento entre instalaciones. El primer paso pasa a `core-http` junto con identidad, las verificaciones de dominio y arquitectura y el inventario de rutas. El aislamiento permanece en `core`. Ambos jobs dependen solo de `changes` y preparan PHP, Core y la imagen PostgreSQL en máquinas independientes.
+
+La suma de pasos proyecta unos 20 min en `core` y 18 min en `core-http`, incluida la preparación de cada máquina (28 s por job en esa ejecución). Cada límite de 30 min deja margen para variaciones del runner y nuevas pruebas. El consumo total añade una preparación y el redondeo del nuevo job. `ci-required` sigue siendo el único control obligatorio y comprueba los cuatro resultados del área Core contra la selección de `changes`.

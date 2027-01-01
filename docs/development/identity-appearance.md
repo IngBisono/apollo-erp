@@ -50,7 +50,7 @@ node scripts/verify-session-auth.mjs integration ui
 
 El último comando necesita Docker/PostgreSQL, PHP/core y Chromium locales. El
 runner conserva su guard de `.env.testing`, servidor/puertos propios y limpieza.
-La matriz se ejecuta en el job `core` del CI hospedado (ADR-0025) y en el filtro local de Identidad.
+En el CI hospedado (ADR-0025), `core-http` comprueba la cobertura de la matriz y `browser` ejecuta las capturas. El filtro local de Identidad incluye ambas comprobaciones.
 Las capturas y `coverage.json` se guardan por ejecución bajo
 `apps/backoffice/test-results-identity/`, ignorado por Git y separado de las otras
 suites para preservar su evidencia.
