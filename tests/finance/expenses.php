@@ -238,21 +238,29 @@ use Illuminate\Support\Facades\DB;
     // Check bank movements directly:
     $bankMovements = $treasury->movements(new TreasuryBox('branch-a', 'bank', 'DOP'), ['from' => '2031-12-06', 'to' => '2031-12-11'], 1)['data'];
     check(in_array($resExpense['entry_id'], array_column($bankMovements, 'entry_id'), true), 'Transfer expense appears in bank movements');
-    // Check cash closing and movements on branch-b (open days after 2031-12-24):
-    $receive(['agencyId' => $costa, 'branchId' => 'branch-b', 'method' => 'cash', 'currency' => 'DOP', 'amount' => '100.00', 'reference' => null, 'date' => '2031-12-25']);
-    $cashBBefore = $balance('cash_dop', 'branch-b')['amount'];
-    $expB = $register(['branchId' => 'branch-b', 'date' => '2031-12-25', 'amount' => '30.00', 'merchant' => 'Peaje B', 'receiptNumber' => 'PB-1']);
-    $expectedAfterExpB = $sum($cashBBefore, '-30.00');
-    $closingB = $closings->close($uuid(), new CashCount('branch-b', 'DOP', BusinessDate::on('2031-12-25'), $expectedAfterExpB));
-    check($closingB['expected_amount'] === $expectedAfterExpB && $closingB['difference_amount'] === '0.00', 'Cash expense is counted in cash closing expected_amount');
-    $cashMovementsB = $treasury->movements(new TreasuryBox('branch-b', 'cash', 'DOP'), ['from' => '2031-12-25', 'to' => '2031-12-25'], 1)['data'];
-    check(array_column($cashMovementsB, 'entry_id')[0] === $expB['entry_id'] && array_column($cashMovementsB, 'amount')[0] === '-30.00', 'Cash expense appears in cash movements after closing');
-    // Voiding on a closed cash day is refused with cash_day_closed; reopen allows it.
-    $voidExpB = $askVoid($expB['id'], 1, 'Prueba caja cerrada');
+    // Check cash closing and movements on branch-a (open on 2031-12-25; later reopen so integration.php runtime checks can close 2031-12-05).
+    $cashAOn25 = (string) DB::selectOne(<<<'SQL'
+        SELECT round(coalesce(sum(l.amount_currency), 0), 2)::text AS amount FROM apollo_finance_entries e
+            JOIN accounts_account_move_lines l ON l.move_id = e.move_id
+            JOIN apollo_finance_accounts a ON a.operator_id = e.operator_id AND a.account_id = l.account_id AND a.role = 'cash_dop' AND a.branch_id = 'branch-a'
+            WHERE e.operator_id = ? AND e.entry_date <= '2031-12-25'
+        SQL, [OPERATOR])->amount;
+    $expCashClose = $register(['branchId' => 'branch-a', 'date' => '2031-12-25', 'amount' => '30.00', 'merchant' => 'Peaje A', 'receiptNumber' => 'PA-1']);
+    $expectedAfterExpA = $sum($cashAOn25, '-30.00');
+    $closingA = $closings->close($uuid(), new CashCount('branch-a', 'DOP', BusinessDate::on('2031-12-25'), $expectedAfterExpA));
+    check($closingA['expected_amount'] === $expectedAfterExpA && $closingA['difference_amount'] === '0.00', 'Cash expense is counted in cash closing expected_amount');
+    $cashMovementsA = $treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), ['from' => '2031-12-25', 'to' => '2031-12-25'], 1)['data'];
+    check(in_array([$expCashClose['entry_id'], '-30.00'], array_map(static fn (array $row): array => [$row['entry_id'], $row['amount']], $cashMovementsA), true), 'Cash expense appears in cash movements after closing');
+    // Voiding on a closed cash day is refused with cash_day_closed; later day or reopen allows it.
+    $voidExpA = $askVoid($expCashClose['id'], 1, 'Prueba caja cerrada');
     $clock->day = '2031-12-25';
-    check($codeOfRefusal(fn () => $decide($second, $voidExpB['id'], true)) === FinanceConflict::CASH_DAY_CLOSED, 'Voiding cash expense on closed day is refused');
+    check($codeOfRefusal(fn () => $decide($second, $voidExpA['id'], true)) === FinanceConflict::CASH_DAY_CLOSED, 'Voiding cash expense on closed day is refused');
     $clock->day = '2031-12-28';
-    $decide($second, $voidExpB['id'], true);
+    $decide($second, $voidExpA['id'], true);
+    $decide($second, $closings->requestReopening($uuid(), $closingA['id'], 1, 'Reapertura tras prueba de gastos')['id'], true);
+
+    // Register a transfer expense on branch-b to test branch isolation cleanly (branch-b cash is closed in supplier-payments.php).
+    $expB = $register(['branchId' => 'branch-b', 'method' => 'transfer', 'date' => '2031-12-25', 'amount' => '30.00', 'merchant' => 'Peaje B', 'receiptNumber' => 'PB-1']);
 
     // 10. Branch isolation, operator isolation, and permissions.
     check(array_intersect([$first['id'], $usdExpense['id']], array_column($as($branchA, fn () => $expenses->list([], 1))['data'], 'id')) !== []
