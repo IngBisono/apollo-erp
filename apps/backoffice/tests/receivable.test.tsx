@@ -249,26 +249,52 @@ describe("the balance of an invoice", () => {
 });
 
 describe("who owes what", () => {
-  it("separates currencies, counts from the invoice date and never speaks of due dates", async () => {
+  it("separates currencies, ages from due dates and filters overdue invoice balances", async () => {
     const old = {
       ...agencyInvoice,
       id: `${agencyInvoice.id.slice(0, -1)}9`,
       number: "VEN/2026/0090",
+      invoice_date: "2026-11-10",
+      due_date: "2026-11-10",
     };
-    openFinance(
-      AGING,
-      createFinanceBackend({
-        invoices: [agencyInvoice, { ...old, invoice_date: "2026-11-10" }, directInvoice],
-      }),
-    );
+    const notDue = {
+      ...agencyInvoice,
+      id: `${agencyInvoice.id.slice(0, -1)}8`,
+      number: "VEN/2026/0091",
+      invoice_date: "2026-12-25",
+      due_date: "2027-01-10",
+    };
+    const backend = createFinanceBackend({
+      invoices: [agencyInvoice, old, notDue, directInvoice],
+    });
+    openFinance(AGING, backend);
+    const termsLink = await screen.findByRole("link", { name: receivable.paymentTerms.open });
+    expect(termsLink.getAttribute("href")).toBe("/app/finanzas/por-cobrar/plazos");
+
     const agency = await row(/^Agencia Sol Sintética/);
     expect(textOf(agency)).toBe(
-      "Agencia Sol SintéticaDólares20,000.00 USD20,000.00 USD0.00 USD0.00 USD40,000.00 USD",
+      "Agencia Sol SintéticaDólares20,000.00 USD20,000.00 USD20,000.00 USD0.00 USD0.00 USD60,000.00 USD",
     );
     const totals = await region(receivable.totalsTitle);
     expect(within(totals).getAllByRole("row")).toHaveLength(3);
     expect(textOf(totals)).toContain("RD$ 9,000.00");
-    expect(document.body.textContent).not.toMatch(/venc/i);
+
+    const balancesRegion = await region(receivable.balances.title);
+    expect(within(balancesRegion).getAllByRole("row").length).toBeGreaterThanOrEqual(4);
+    expect(
+      textOf(await within(balancesRegion).findByRole("row", { name: /VEN\/2026\/0001/ })),
+    ).toContain("Vence el 24 dic 20261 díaAbierta20,000.00 USD");
+
+    await userEvent.selectOptions(screen.getByLabelText(receivable.balances.overdueLabel), "true");
+    await waitFor(() =>
+      expect(
+        backend.requests.some(
+          (req) => req.path.endsWith("invoice-balances") && req.search.includes("overdue=true"),
+        ),
+      ).toBe(true),
+    );
+    expect(within(balancesRegion).queryByText("VEN/2026/0091")).toBeNull();
+
     const link = within(agency).getByRole("link");
     expect(link.getAttribute("href")).toContain(`agency=${SOL.agency_id}`);
     await userEvent.click(link);
@@ -277,14 +303,14 @@ describe("who owes what", () => {
     ).toBeTruthy();
   });
 
-  it("shows the statement of one currency at a time and what is in favor of the customer", async () => {
+  it("shows the statement of one currency at a time, overdue balance and credit in favor", async () => {
     const backend = createFinanceBackend({
       receipts: [{ ...dollarReceipt, amount: "25000.00", unapplied_amount: "25000.00" }],
     });
     const router = openFinance(`${STATEMENT}&currency=USD`, backend);
-    expect(textOf(await region(statement.summary))).toContain(
-      `${statement.balance}5,000.00 USD a favor del cliente`,
-    );
+    const summaryRegion = await region(statement.summary);
+    expect(textOf(summaryRegion)).toContain(`${statement.balance}5,000.00 USD a favor del cliente`);
+    expect(textOf(summaryRegion)).toContain(`${statement.overdue}20,000.00 USD`);
     expect(await row(/^Cobro BCU\/2026\/0001/)).toBeTruthy();
     expect(textOf(await row(/^Cobro BCU/))).toContain("-25,000.00 USD");
     await userEvent.click(screen.getByRole("button", { name: "Pesos" }));

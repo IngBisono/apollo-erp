@@ -3898,6 +3898,11 @@ export const es = {
         severalBranches: "Varias, o sin sucursal",
         date: "Fecha de la factura",
         dateHint: "Decide en qué mes se registra y, en dólares, qué tasa se usa.",
+        dueDate: "Vencimiento",
+        dueOn: (dueDate: string) => `Vence el ${dueDate}`,
+        paymentTermMissingNotice:
+          "No hay un plazo general definido: esta factura vencerá el mismo día de su fecha.",
+        paymentTermMissingLink: "Ir a plazos de pago",
         base: "Importe",
         tax: "Impuesto",
         exempt: "Exento",
@@ -3971,11 +3976,13 @@ export const es = {
       columns: {
         number: "Número",
         date: "Fecha",
+        dueDate: "Vencimiento",
         customer: "Cliente",
         fortnight: "Quincena",
         issued: "Quién la emitió",
         total: "Total",
       },
+      dueOn: (date: string) => `Vence el ${date}`,
       chosen: "Servicios elegidos a mano",
       detailFallback: "Detalle de la factura",
       detailTitle: (number: string) => `Factura ${number}`,
@@ -4671,6 +4678,13 @@ export const es = {
         totalsTitle: "Total por moneda",
         totalsCaption: "Suma de todos los proveedores en cada moneda. Pesos y dólares no se suman.",
         supplierColumn: "Proveedor",
+        columns: {
+          days_0_30: "0 a 30 días",
+          days_31_60: "31 a 60 días",
+          days_61_90: "61 a 90 días",
+          days_over_90: "Más de 90 días",
+          total: "Total",
+        },
       },
       statement: {
         title: "Estado de cuenta del proveedor",
@@ -5268,6 +5282,11 @@ export const es = {
         credited: "Acreditado con notas",
         applied: "Cobrado",
         pending: "Pendiente",
+        dueDate: "Vencimiento",
+        dueOn: (date: string) => `Vence el ${date}`,
+        daysOverdue: "Atraso",
+        daysOverdueValue: (days: number) =>
+          days <= 0 ? "Por vencer" : days === 1 ? "1 día de atraso" : `${days} días de atraso`,
         settled: "No queda nada por cobrar de esta factura.",
         freed: (amount: string) =>
           `Una nota de crédito liberó ${amount} de lo ya cobrado: la factura pasó a valer menos, y ese dinero quedó a favor del cliente para aplicarlo a otra factura.`,
@@ -5278,13 +5297,13 @@ export const es = {
       nav: "Por cobrar",
       title: "Por cobrar",
       subtitle:
-        "Quién debe y desde cuándo. Los días se cuentan desde la fecha de cada factura, porque todavía no hay plazos de pago acordados.",
+        "Quién debe y cuánto lleva vencido. Los días se cuentan desde la fecha de vencimiento de cada factura.",
       branchNotice:
         "Ves solo las facturas de tu sucursal. Lo que el cliente deba en otras, o por facturas que juntan varias, no aparece aquí.",
       asOf: (date: string) => `Situación al ${date}.`,
       loading: "Cargando saldos…",
       tableTitle: "Saldos por cliente",
-      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde cada factura",
+      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde el vencimiento",
       emptyTitle: "Nadie debe nada",
       emptyDescription: "Aparecerá aquí cada cliente con una factura pendiente.",
       totalsTitle: "Total por moneda",
@@ -5292,11 +5311,95 @@ export const es = {
       columns: {
         customer: "Cliente",
         currency: "Moneda",
-        days_0_30: "0 a 30 días",
+        not_due: "Por vencer",
+        days_1_30: "1 a 30 días",
         days_31_60: "31 a 60 días",
         days_61_90: "61 a 90 días",
         days_over_90: "Más de 90 días",
         total: "Total",
+      },
+      balances: {
+        title: "Saldos por factura",
+        caption: "Facturas emitidas con su fecha de vencimiento, días de atraso y saldo pendiente",
+        loading: "Cargando saldos por factura…",
+        emptyTitle: "No hay facturas para mostrar",
+        emptyDescription: "Ajusta los filtros o emite nuevas facturas.",
+        overdueLabel: "Vencimiento",
+        overdueOptions: {
+          all: "Todas",
+          overdue: "Solo vencidas",
+          notOverdue: "Por vencer o al día",
+        },
+        statuses: { open: "Abierta", settled: "Saldada" },
+        daysOverdue: (days: number) =>
+          days <= 0 ? "Por vencer" : days === 1 ? "1 día" : `${days} días`,
+        columns: {
+          number: "Factura",
+          customer: "Cliente",
+          date: "Fecha",
+          dueDate: "Vencimiento",
+          overdue: "Atraso",
+          status: "Estado",
+          pending: "Pendiente",
+        },
+      },
+      paymentTerms: {
+        nav: "Plazos de pago",
+        open: "Plazos de pago",
+        title: "Plazos de pago",
+        subtitle:
+          "Cuántos días tiene cada agencia para pagar sus facturas emitidas. Cambiar un plazo aplica solo a facturas nuevas; las ventas directas vencen siempre el mismo día.",
+        back: "Volver a «Por cobrar»",
+        loading: "Cargando plazos de pago…",
+        error: "No se pudieron cargar los plazos de pago",
+        readOnly: "Solo puedes consultar los plazos de pago vigentes.",
+        notConfigured:
+          "Todavía no se definió un plazo general: las agencias sin plazo propio vencen el mismo día.",
+        lastSaved: (when: string) => `Último guardado: ${when}.`,
+        defaultLabel: "Plazo general (días)",
+        defaultHint: "Número entero entre 0 y 180, o déjalo vacío si aún no hay plazo general.",
+        agenciesTitle: "Plazos propios por agencia",
+        agenciesHelp:
+          "Solo agrega las agencias que tienen un plazo distinto al general. Si quitas una agencia, vuelve a usar el plazo general.",
+        agencyColumn: "Agencia",
+        daysColumn: "Días",
+        actionsColumn: "Acciones",
+        noAgencies: "Ninguna agencia tiene plazo propio: todas usan el plazo general.",
+        addSection: "Agregar o actualizar agencia",
+        chooseAgency: "Elige una agencia",
+        agencyDaysLabel: "Plazo de la agencia (días)",
+        addButton: "Agregar a la lista",
+        remove: "Quitar",
+        removeAgency: (name: string) => `Quitar plazo propio de ${name}`,
+        deactivatedLabel: (name: string) => `${name} (desactivada)`,
+        deactivatedHelp:
+          "Esta agencia está desactivada en el catálogo: puedes conservar su plazo actual sin cambios o quitarla para volver al general.",
+        daysHint: "Entero de 0 a 180.",
+        validation: {
+          defaultRange: "El plazo general debe ser un entero entre 0 y 180 días, o quedar vacío.",
+          agencyMissing: "Elige una agencia.",
+          agencyRange: "El plazo de la agencia debe ser un entero entre 0 y 180 días.",
+          duplicate: "Esa agencia ya está en la lista: cámbiala o quítala arriba.",
+        },
+        save: "Guardar plazos de pago",
+        saving: "Guardando…",
+        saved: "Se guardaron los plazos de pago.",
+        conflict:
+          "Otra persona guardó cambios en los plazos de pago antes. Ya ves lo último; revisa antes de volver a guardar.",
+        historyTitle: "Historial de cambios",
+        historyLoading: "Cargando historial…",
+        historyEmpty: "Todavía no hay cambios registrados.",
+        historyError: "No se pudo cargar el historial",
+        historyBy: (actor: string, when: string) => `${actor} · ${when}`,
+        historyRevision: (rev: number) => `Revisión ${rev}`,
+        historyDefault: (days: number | null) =>
+          days === null ? "Sin plazo general" : `General: ${days} días`,
+        historyAgencies: (count: number) =>
+          count === 0
+            ? "Sin plazos propios por agencia"
+            : count === 1
+              ? "1 agencia con plazo propio"
+              : `${count} agencias con plazo propio`,
       },
     },
     statement: {
@@ -5321,6 +5424,8 @@ export const es = {
       received: "Cobrado, sin los reversados",
       balance: "Saldo",
       receivable: "Pendiente en facturas",
+      overdue: "Saldo vencido",
+      overdueAsOf: (date: string) => `Vencido al ${date}`,
       unapplied: "Cobrado sin aplicar",
       inFavor: (amount: string) => `${amount} a favor del cliente`,
       seeReceipts: "Ver sus cobros",

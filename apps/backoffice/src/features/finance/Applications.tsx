@@ -637,6 +637,14 @@ export function InvoiceBalance({
           <dd>
             <strong>{money(balance.balance)}</strong>
           </dd>
+          <dt>{text.dueDate}</dt>
+          <dd>{text.dueOn(formatCalendarDate(balance.due_date))}</dd>
+          {balance.status === "open" && (
+            <>
+              <dt>{text.daysOverdue}</dt>
+              <dd>{text.daysOverdueValue(balance.days_overdue)}</dd>
+            </>
+          )}
         </dl>
         {balance.status === "settled" && <p>{text.settled}</p>}
         {freedQuery.data?.map((note) => (

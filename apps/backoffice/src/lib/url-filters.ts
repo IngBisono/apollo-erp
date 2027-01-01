@@ -866,6 +866,7 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   invoice?: string;
   method?: "cash" | "transfer" | "terminal";
   unapplied?: "true" | "false";
+  overdue?: "true" | "false";
   /** Whose movements are read: the cash box of the branch or its bank. */
   box?: "cash" | "bank";
   page: number;
@@ -937,6 +938,10 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     | "true"
     | "false"
     | undefined;
+  const overdue =
+    view === "receivable"
+      ? (text(String(search.overdue), /^(?:true|false)$/) as "true" | "false" | undefined)
+      : undefined;
   const box = view === "movements" && text(search.box, /^(?:cash|bank)$/);
   return {
     ...(supplier ? { supplier } : {}),
@@ -946,6 +951,7 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     ...(reservation ? { reservation } : {}),
     ...(method ? { method } : {}),
     ...(unapplied ? { unapplied } : {}),
+    ...(overdue ? { overdue } : {}),
     ...(currency ? { currency } : {}),
     ...(branch ? { branch } : {}),
     status: statuses.find((status) => status === search.status) ?? statuses[0],
@@ -986,6 +992,7 @@ export function serializeFinanceUrlSearch(
     ...(search.reservation ? { reservation: search.reservation } : {}),
     ...(search.method ? { method: search.method } : {}),
     ...(search.unapplied ? { unapplied: search.unapplied } : {}),
+    ...(search.overdue ? { overdue: search.overdue } : {}),
     ...(search.box ? { box: search.box } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };

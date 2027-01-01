@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Hourglass, ListOrdered, Sigma } from "lucide-react";
-import type { RefObject } from "react";
+import { ArrowLeft, Files, Hourglass, ListOrdered, Sigma, SlidersHorizontal } from "lucide-react";
+import { type RefObject, useState } from "react";
 import type {
   FinanceAgingRow,
   FinanceAgingTotal,
   FinanceApi,
+  FinanceInvoiceBalance,
   FinanceStatementMovement,
 } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
@@ -31,6 +32,7 @@ import {
 const copy = es.finance.receivable;
 const statement = es.finance.statement;
 const billing = es.finance.billing;
+const invoicesCopy = es.finance.invoices;
 const NO_FILTERS = { status: "all", from: "", to: "", journal: "", page: 1 } as const;
 
 type ViewProps<TView extends "receivable" | "statement"> = {
@@ -72,6 +74,52 @@ const totalColumns: readonly DataTableColumn<FinanceAgingTotal>[] = [
   ...agingBucketColumns<FinanceAgingTotal>(),
 ];
 
+const balanceColumns: readonly DataTableColumn<FinanceInvoiceBalance>[] = [
+  {
+    key: "number",
+    header: copy.balances.columns.number,
+    isRowHeader: true,
+    render: (balance) => (
+      <Link to="/app/finanzas/facturas/$invoiceId" params={{ invoiceId: balance.invoice_id }}>
+        {balance.number}
+      </Link>
+    ),
+  },
+  {
+    key: "customer",
+    header: copy.balances.columns.customer,
+    render: ({ customer }) => nameOf(customer),
+  },
+  {
+    key: "date",
+    header: copy.balances.columns.date,
+    render: (balance) => formatCalendarDate(balance.invoice_date),
+  },
+  {
+    key: "dueDate",
+    header: copy.balances.columns.dueDate,
+    render: (balance) => invoicesCopy.dueOn(formatCalendarDate(balance.due_date)),
+  },
+  {
+    key: "overdue",
+    header: copy.balances.columns.overdue,
+    render: (balance) =>
+      balance.status === "open" ? copy.balances.daysOverdue(balance.days_overdue) : "—",
+  },
+  {
+    key: "status",
+    header: copy.balances.columns.status,
+    render: (balance) => copy.balances.statuses[balance.status],
+  },
+  {
+    key: "pending",
+    header: copy.balances.columns.pending,
+    align: "right",
+    className: "tabular-amount",
+    render: (balance) => <strong>{formatAmount(balance.balance, balance.currency)}</strong>,
+  },
+];
+
 /** Who owes, how much and since when. */
 export function ReceivableView({
   financeApi,
@@ -80,25 +128,44 @@ export function ReceivableView({
   search,
   onSearchChange,
 }: ViewProps<"receivable">) {
+  const [balancesPage, setBalancesPage] = useState(1);
   const filters = {
     agency_id: search.agency,
     reservation_id: search.reservation,
     currency: search.currency,
   };
-  const hasFilters = Object.values(filters).some(Boolean);
+  const balanceFilters = {
+    ...filters,
+    overdue: search.overdue,
+  };
+  const hasFilters = Object.values(balanceFilters).some(Boolean);
+
   const agingQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "aging", filters, search.page),
     queryFn: ({ signal }) =>
       financeApi.getReceivablesAging(membership, { ...filters, page: search.page }, signal),
     staleTime: 0,
   });
+  const balancesQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "finance", "balances", balanceFilters, balancesPage),
+    queryFn: ({ signal }) =>
+      financeApi.listInvoiceBalances(membership, { ...balanceFilters, page: balancesPage }, signal),
+    staleTime: 0,
+  });
   const aging = agingQuery.data;
+  const balances = balancesQuery.data;
   const agencies = useAgencyOptions(membership, search.agency, {
-    selectedName: aging?.data[0]?.customer.name,
+    selectedName: aging?.data[0]?.customer.name ?? balances?.data[0]?.customer.name,
   });
 
   return (
     <FinancePageFrame current="receivable" membership={membership} headingRef={headingRef}>
+      <div className="actions">
+        <Link to="/app/finanzas/por-cobrar/plazos" className="button-link">
+          <SlidersHorizontal aria-hidden="true" />
+          {copy.paymentTerms.open}
+        </Link>
+      </div>
       {membership.scope.branch_id !== null && (
         <p className="status lab-notice">{copy.branchNotice}</p>
       )}
@@ -119,25 +186,51 @@ export function ReceivableView({
               { value: "all", label: es.finance.invoices.allAgencies },
               ...agencies.options,
             ],
-            onChange: (agency) =>
+            onChange: (agency) => {
+              setBalancesPage(1);
               onSearchChange({
                 ...search,
                 agency: agency === "all" ? undefined : agency,
                 reservation: undefined,
                 page: 1,
-              }),
+              });
+            },
+          },
+          {
+            key: "overdue",
+            label: copy.balances.overdueLabel,
+            value: search.overdue ?? "all",
+            options: [
+              { value: "all", label: copy.balances.overdueOptions.all },
+              { value: "true", label: copy.balances.overdueOptions.overdue },
+              { value: "false", label: copy.balances.overdueOptions.notOverdue },
+            ],
+            onChange: (overdue) => {
+              setBalancesPage(1);
+              onSearchChange({
+                ...search,
+                overdue: overdue === "all" ? undefined : (overdue as "true" | "false"),
+                page: 1,
+              });
+            },
           },
         ]}
         extraActiveCount={Number(Boolean(search.reservation))}
         activeSummary={es.finance.filters.summary}
-        onChange={(next) =>
+        onChange={(next) => {
+          if ((next.status === "all" ? undefined : next.status) !== search.currency) {
+            setBalancesPage(1);
+          }
           onSearchChange({
             ...search,
             currency: next.status === "all" ? undefined : (next.status as "DOP" | "USD"),
             page: next.page,
-          })
-        }
-        onClearAll={() => onSearchChange(NO_FILTERS)}
+          });
+        }}
+        onClearAll={() => {
+          setBalancesPage(1);
+          onSearchChange(NO_FILTERS);
+        }}
       />
       {agencies.notice}
       {aging && <p>{copy.asOf(formatCalendarDate(aging.as_of))}</p>}
@@ -175,6 +268,32 @@ export function ReceivableView({
                 hasMore: aging.has_more,
                 onPageChange: (page) => onSearchChange({ ...search, page }),
                 disabled: agingQuery.isFetching,
+              }
+            : undefined
+        }
+      />
+      <DataTable
+        title={copy.balances.title}
+        icon={<Files aria-hidden="true" />}
+        caption={copy.balances.caption}
+        columns={balanceColumns}
+        rows={balances?.data ?? []}
+        getRowKey={(balance) => balance.invoice_id}
+        status={balancesQuery.isPending ? "loading" : balancesQuery.isError ? "error" : "ready"}
+        loadingTitle={copy.balances.loading}
+        emptyTitle={hasFilters ? es.finance.filters.emptyTitle : copy.balances.emptyTitle}
+        emptyDescription={
+          hasFilters ? es.finance.filters.emptyDescription : copy.balances.emptyDescription
+        }
+        errorDescription={balancesQuery.error?.message}
+        onRetry={() => void balancesQuery.refetch()}
+        pagination={
+          balances
+            ? {
+                page: balances.page,
+                hasMore: balances.has_more,
+                onPageChange: (page) => setBalancesPage(page),
+                disabled: balancesQuery.isFetching,
               }
             : undefined
         }
@@ -332,6 +451,11 @@ export function StatementView({
                   </dd>
                   <dt>{statement.receivable}</dt>
                   <dd>{money(data.summary.receivable)}</dd>
+                  <dt>{statement.overdue}</dt>
+                  <dd>
+                    {money(data.summary.overdue)} (
+                    {statement.overdueAsOf(formatCalendarDate(data.as_of))})
+                  </dd>
                   <dt>{statement.unapplied}</dt>
                   <dd>{money(data.summary.unapplied)}</dd>
                 </dl>

@@ -41,4 +41,13 @@ final readonly class BusinessDate
     {
         return substr($this->value, 0, 4);
     }
+
+    public function addDays(int $days): self
+    {
+        if ($days < 0) {
+            throw new InvalidArgumentException('Days must be non-negative.');
+        }
+
+        return self::on((new DateTimeImmutable($this->value, new DateTimeZone('UTC')))->modify("+{$days} days")->format('Y-m-d'));
+    }
 }

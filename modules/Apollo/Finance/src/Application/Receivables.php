@@ -14,20 +14,24 @@ final readonly class Receivables
     public function invoices(array $filters, int $page): array
     {
         $actor = $this->operations->reader();
+        $today = $this->clock->today()->value;
 
-        return $this->store->invoices($actor->operatorId, $actor->branchId, $filters, $page);
+        return [...$this->store->invoices($actor->operatorId, $actor->branchId, $today, $filters, $page), 'as_of' => $today];
     }
 
     public function statement(array $filters, int $page): array
     {
         $actor = $this->operations->reader();
+        $today = $this->clock->today()->value;
         $agency = $filters['agency_id'] ?? null;
         $reservation = $filters['reservation_id'] ?? null;
         $name = $this->customers->of($actor, $agency, $reservation);
 
         return [...$this->store->movements($actor->operatorId, $actor->branchId, $filters, $page),
             'customer' => ['type' => $agency === null ? 'holder' : 'agency', 'agency_id' => $agency, 'reservation_id' => $reservation, 'name' => $name],
-            'currency' => $filters['currency'], 'summary' => $this->store->summary($actor->operatorId, $actor->branchId, $filters)];
+            'currency' => $filters['currency'],
+            'summary'  => $this->store->summary($actor->operatorId, $actor->branchId, $today, $filters),
+            'as_of'    => $today];
     }
 
     public function aging(array $filters, int $page): array

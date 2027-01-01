@@ -533,7 +533,19 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([read.summary.received, read.summary.unapplied], ['100.00', '60.00']);
   const ages = await finance(aging);
   assert.deepEqual([ages.as_of, ages.data.length, ages.data[0].total, ages.totals[0].total], [today, 1, read.summary.receivable, read.summary.receivable]);
-  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
+  assert.equal(typeof ages.data[0].not_due, 'string');
+  assert.equal(typeof ages.data[0].days_1_30, 'string');
+  assert.equal(typeof read.summary.overdue, 'string');
+  assert.equal(read.as_of, today);
+  await finance(`${balances}?overdue=false`);
+  await finance(`${balances}?overdue=true`);
+  await finance('/finance/payment-terms');
+  await finance('/finance/payment-terms/history');
+  const terms0 = (await finance('/finance/payment-terms')).data;
+  const savedTerms = (await finance('/finance/payment-terms', 'POST', cmd({ default_days: 15, agencies: [{ agency_id: agency, days: 0 }] }, terms0.revision))).data;
+  assert.deepEqual([savedTerms.revision, savedTerms.default_days, savedTerms.agencies.length], [terms0.revision + 1, 15, 1]);
+  await finance('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, terms0.revision), 409);
+  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?overdue=maybe`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
     `${statement}&reservation_id=${edge.id}`, '/finance/receivables-aging?as_of=2031-01-01']) await finance(url, 'GET', undefined, 422);
   await finance(`/finance/customer-statement?agency_id=${missing}&currency=USD`, 'GET', undefined, 404);
   const release = `${applications}/${applied.id}/release`;
