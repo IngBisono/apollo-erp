@@ -326,6 +326,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 ### APOLLO-056 — Proveedores y externalización
 
 - Alcance vigente (ADR-0030): diferido.
+- Decisión del propietario (2027-01-01), fuera de ese aplazamiento: un proveedor sin tarifa acordada se puede asignar con aviso y un motivo obligatorio, que queda junto al costo del servicio.
 
 - Descripción: cascada configurable de oferta, aceptación, rechazo, expiración, sustitución, datos operativos y SLA.
 - Aceptación: evidencia completa; solo proveedores autorizados/vigentes; excursión con transporte incluido no recibe asignación interna ficticia.
