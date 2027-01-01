@@ -464,4 +464,9 @@ check(str_contains($csvRow, ",'+Cuenta @Riesgo,"), 'Neutralized + text');
 check(str_contains($csvRow, "\"'\t-Etiqueta\r\n\""), 'Neutralized tab text');
 check(str_contains($csvRow, ',0.00,12345.67,USD,-200.50,61.57441397'), 'Numeric decimal dot without thousands separator and unprefixed negative amount');
 
+// ExpenseDraft transfer maps to bank box while preserving method = transfer.
+$transferExpense = new ExpenseDraft('branch-a', 'transfer', 'USD', '15.00', BusinessDate::on('2026-12-05'), 'tolls', null, 'Chofer', null, 'Peaje', 'P-1', null);
+check($transferExpense->box->role === 'bank_usd' && $transferExpense->fields()['method'] === 'transfer', 'Transfer expense maps to bank journal and preserves transfer method');
+check(ExpenseDraft::boxFor('branch-a', 'cash', 'DOP')->role === 'cash_dop', 'Cash box helper maps cash method');
+
 echo "Apollo finance domain verified\n";

@@ -8,7 +8,6 @@ use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExpenseDraft;
 use Apollo\Finance\Domain\FinanceClock;
-use Apollo\Finance\Domain\TreasuryBox;
 use Apollo\Identity\Contracts\AuthorizedActor;
 
 /** Voids an expense with a compensating entry when a second person approves it, returning money to the box and freeing the receipt number. */
@@ -45,7 +44,7 @@ final readonly class ExpenseVoid implements ApprovedAction
         $expense = $this->current($operator, $id, $approval['subject_revision']);
         // Day of the approval in America/Santo_Domingo, never earlier than the expense itself.
         $date = $this->clock->today()->orLater($expense['expense_date']);
-        $box = new TreasuryBox($expense['branch_id'], $expense['method'], $expense['currency']);
+        $box = ExpenseDraft::boxFor($expense['branch_id'], $expense['method'], $expense['currency']);
         $accountRole = 'expense_'.$expense['category'];
         $categoryLabel = ExpenseDraft::CATEGORY_LABELS[$expense['category']];
         $entry = $this->ledger->reverse(

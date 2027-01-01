@@ -36,7 +36,7 @@ final readonly class ExpenseDraft
 
     public function __construct(
         string $branchId,
-        string $method,
+        public string $method,
         string $currency,
         public string $amount,
         public BusinessDate $date,
@@ -51,7 +51,7 @@ final readonly class ExpenseDraft
         if (! in_array($method, self::METHODS, true) || ! in_array($category, self::CATEGORIES, true)) {
             throw new InvalidArgumentException('Invalid expense.');
         }
-        $this->box = new TreasuryBox($branchId, $method, $currency);
+        $this->box = self::boxFor($branchId, $method, $currency);
         if (Cents::parse($amount) === 0) {
             throw new InvalidArgumentException('Invalid expense amount.');
         }
@@ -100,12 +100,17 @@ final readonly class ExpenseDraft
         );
     }
 
+    public static function boxFor(string $branchId, string $method, string $currency): TreasuryBox
+    {
+        return new TreasuryBox($branchId, $method === 'cash' ? 'cash' : 'bank', $currency);
+    }
+
     /** @return array<string, mixed> */
     public function fields(): array
     {
         return [
             'branch_id'         => $this->box->branchId,
-            'method'            => $this->box->type,
+            'method'            => $this->method,
             'currency'          => $this->box->currency,
             'amount'            => $this->amount,
             'expense_date'      => $this->date->value,
