@@ -59,7 +59,7 @@ Recortar los filtros de los workflows de GitHub Actions queda como un spike apar
 
 ## Consecuencias
 
-- M1 se cierra con criterios reducidos: #9 queda en espera de la decisión de Keycloak, #10 se limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes mínimos, y #14 se reemplaza por Sentry y el monitor de disponibilidad. El detalle está en el [traspaso](../project/claude-code-handoff.md).
+- M1 se cierra con criterios reducidos: #9 queda en espera de la decisión de Keycloak (cerrada el 2027-01-01, ver su precisión), #10 se limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes mínimos, y #14 se reemplaza por Sentry y el monitor de disponibilidad. El detalle está en el [traspaso](../project/claude-code-handoff.md).
 - El desarrollo del Tramo 1 puede empezar sin esperar a que todo Identity esté cerrado, siempre que consuma el contrato de identidad existente.
 - Riesgo asumido: sin aislamiento multioperador ni gobernanza completa, vender Apollo a otros operadores exigirá retomar ese trabajo antes de M10.
 

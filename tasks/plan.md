@@ -9,7 +9,7 @@ Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adopt
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
-M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. Cerrar M0 no certifica M1 ni autoriza producción.
+M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub. APOLLO-020, cerrada el 2027-01-01, empezó con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`. Cerrar M0 no certifica M1 ni autoriza producción.
 
 M1 se ejecuta mediante el [plan de cierre por entregables](../docs/project/m1-delivery-plan.md),
 aprobado el 2026-10-23. Hay tres frentes: A Identidad (#9), B Diseño/Aislamiento
@@ -27,7 +27,7 @@ Lifecycle local y observabilidad tienen hojas verificadas e integración previa
 MFA #125 están integrados. #123 y #126 conservan su revisión/merge pendientes;
 el mantenimiento tiene código local en una rama propia y hallazgos por resolver.
 No se consideran pendientes de reconstrucción las piezas ya integradas.
-Las seis issues siguen abiertas hasta acreditar sus propios criterios completos.
+Cada issue se cierra por separado. El 2027-01-01 siguen abiertas #10, #11 y #14.
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial mediante PR #79 (`docs/development/membership-queries.md`). La verificación e integración de los incrementos siguientes se rastrean en issue #9.
 
@@ -53,7 +53,7 @@ APOLLO-021/APOLLO-024 (`docs/development/deployment-descriptor.md`). El consumid
 CLI implementa configuración y caché por instalación; sus controles y límites están en
 `docs/development/dedicated-runtime-bootstrap.md`. Ninguno sustituye el binding
 inmutable de base, credenciales y recursos aislados, backup/restore ni el
-lifecycle local preview/staging posteriormente integrado mediante #106. Los seis issues de M1 siguen abiertos.
+lifecycle local preview/staging posteriormente integrado mediante #106. Esta base no cerró por sí sola ninguna issue de M1.
 
 El incremento de binding valida operador/instalación/base en el PDO real antes
 de cargar proveedores y exige un rol PostgreSQL restringido. Su aprovisionamiento
