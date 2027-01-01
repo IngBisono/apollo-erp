@@ -603,9 +603,9 @@ test("accounting cash flow: keyboard switch, summary/reasons/boxes, branch filte
   );
   await expect(page.getByRole("row", { name: /Cobros de clientes/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Gastos/ })).toBeVisible();
-  await expect(page.getByRole("row", { name: /Caja en dólares de la sucursal puj-01/ })).toContainText(
-    /100\.00\s+USD/,
-  );
+  await expect(
+    page.getByRole("row", { name: /Caja en dólares de la sucursal puj-01/ }),
+  ).toContainText(/100\.00\s+USD/);
   await inspect(page, "flujo-efectivo", false, [1440]);
   await page.setViewportSize({ width: 360, height: 900 });
   await expectAmountsInsidePanels(page);

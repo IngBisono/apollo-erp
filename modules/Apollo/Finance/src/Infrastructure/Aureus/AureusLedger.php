@@ -374,9 +374,7 @@ final readonly class AureusLedger implements Ledger
                 SELECT
                     entry_id,
                     count(*) FILTER (WHERE account_type = 'asset_cash') AS cash_line_count,
-                    count(*) FILTER (WHERE account_type <> 'asset_cash') AS non_cash_count,
-                    coalesce(sum(net_dop) FILTER (WHERE account_type = 'asset_cash' AND net_dop > 0), 0)::numeric(20,2) AS pos_dop,
-                    coalesce(sum(-net_dop) FILTER (WHERE account_type = 'asset_cash' AND net_dop < 0), 0)::numeric(20,2) AS neg_dop
+                    count(*) FILTER (WHERE account_type <> 'asset_cash') AS non_cash_count
                 FROM entry_lines
                 GROUP BY entry_id
                 HAVING count(*) FILTER (WHERE account_type = 'asset_cash') > 0
@@ -406,79 +404,45 @@ final readonly class AureusLedger implements Ledger
                 WHERE el.account_type = 'asset_cash'
                 GROUP BY el.account_id, el.account_role, el.account_branch_id, el.account_currency
             ),
-            period_cash_split AS (
+            period_box_flows AS (
                 SELECT
                     el.account_id,
-                    el.reverses_entry_id,
-                    oc.orig_net_cash_dop,
-                    el.net_cur,
-                    el.net_dop,
-                    CASE
-                        WHEN es.non_cash_count = 0 THEN el.net_cur
-                        WHEN es.pos_dop > 0 AND es.neg_dop > 0 THEN
-                            CASE
-                                WHEN el.net_dop > 0 THEN round(el.net_cur * least(es.pos_dop, es.neg_dop) / es.pos_dop, 2)
-                                ELSE -round((-el.net_cur) * least(es.pos_dop, es.neg_dop) / es.neg_dop, 2)
-                            END
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN el.net_cur
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN 0::numeric(20,2)
+                        WHEN el.net_dop > 0 OR (el.net_dop = 0 AND el.net_cur > 0) THEN el.net_cur
                         ELSE 0::numeric(20,2)
-                    END AS transfer_cur,
-                    CASE
-                        WHEN es.non_cash_count = 0 THEN el.net_dop
-                        WHEN es.pos_dop > 0 AND es.neg_dop > 0 THEN
-                            CASE
-                                WHEN el.net_dop > 0 THEN round(el.net_dop * least(es.pos_dop, es.neg_dop) / es.pos_dop, 2)
-                                ELSE -round((-el.net_dop) * least(es.pos_dop, es.neg_dop) / es.neg_dop, 2)
-                            END
+                    END), 0)::numeric(20,2) AS inflows_cur,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN -el.net_cur
+                        WHEN el.net_dop < 0 OR (el.net_dop = 0 AND el.net_cur < 0) THEN -el.net_cur
                         ELSE 0::numeric(20,2)
-                    END AS transfer_dop
+                    END), 0)::numeric(20,2) AS outflows_cur,
+                    coalesce(sum(CASE WHEN es.non_cash_count = 0 THEN el.net_cur ELSE 0::numeric(20,2) END), 0)::numeric(20,2) AS transfers_cur,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN el.net_dop
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN 0::numeric(20,2)
+                        WHEN el.net_dop > 0 OR (el.net_dop = 0 AND el.net_cur > 0) THEN el.net_dop
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS inflows_dop,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN -el.net_dop
+                        WHEN el.net_dop < 0 OR (el.net_dop = 0 AND el.net_cur < 0) THEN -el.net_dop
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS outflows_dop,
+                    coalesce(sum(CASE WHEN es.non_cash_count = 0 THEN el.net_dop ELSE 0::numeric(20,2) END), 0)::numeric(20,2) AS transfers_dop
                 FROM entry_lines el
                 JOIN entry_stats es ON es.entry_id = el.entry_id
                 LEFT JOIN orig_cash oc ON oc.entry_id = el.reverses_entry_id
                 WHERE el.account_type = 'asset_cash'
                   AND el.entry_date >= ?
-            ),
-            period_cash_classified AS (
-                SELECT
-                    account_id,
-                    reverses_entry_id,
-                    orig_net_cash_dop,
-                    transfer_cur,
-                    transfer_dop,
-                    (net_cur - transfer_cur)::numeric(20,2) AS biz_cur,
-                    (net_dop - transfer_dop)::numeric(20,2) AS biz_dop
-                FROM period_cash_split
-            ),
-            period_box_flows AS (
-                SELECT
-                    account_id,
-                    coalesce(sum(CASE
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop > 0 THEN biz_cur
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop < 0 THEN 0::numeric(20,2)
-                        WHEN biz_dop > 0 OR (biz_dop = 0 AND biz_cur > 0) THEN biz_cur
-                        ELSE 0::numeric(20,2)
-                    END), 0)::numeric(20,2) AS inflows_cur,
-                    coalesce(sum(CASE
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop > 0 THEN 0::numeric(20,2)
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop < 0 THEN -biz_cur
-                        WHEN biz_dop < 0 OR (biz_dop = 0 AND biz_cur < 0) THEN -biz_cur
-                        ELSE 0::numeric(20,2)
-                    END), 0)::numeric(20,2) AS outflows_cur,
-                    coalesce(sum(transfer_cur), 0)::numeric(20,2) AS transfers_cur,
-                    coalesce(sum(CASE
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop > 0 THEN biz_dop
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop < 0 THEN 0::numeric(20,2)
-                        WHEN biz_dop > 0 OR (biz_dop = 0 AND biz_cur > 0) THEN biz_dop
-                        ELSE 0::numeric(20,2)
-                    END), 0)::numeric(20,2) AS inflows_dop,
-                    coalesce(sum(CASE
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop > 0 THEN 0::numeric(20,2)
-                        WHEN reverses_entry_id IS NOT NULL AND orig_net_cash_dop < 0 THEN -biz_dop
-                        WHEN biz_dop < 0 OR (biz_dop = 0 AND biz_cur < 0) THEN -biz_dop
-                        ELSE 0::numeric(20,2)
-                    END), 0)::numeric(20,2) AS outflows_dop,
-                    coalesce(sum(transfer_dop), 0)::numeric(20,2) AS transfers_dop
-                FROM period_cash_classified
-                GROUP BY account_id
+                GROUP BY el.account_id
             ),
             boxes_all AS (
                 SELECT

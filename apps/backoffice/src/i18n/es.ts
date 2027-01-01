@@ -5561,8 +5561,7 @@ export const es = {
           "El resumen y los motivos están en pesos (DOP) al valor en libros de cada asiento, sin volver a convertir con la tasa de hoy.",
         signHelp:
           "Una reversión o anulación resta en el motivo del movimiento original en la fecha de la reversión. Los traslados entre cajas y bancos propios no cuentan como entrada ni salida del negocio y suman cero en el total.",
-        unbalancedError:
-          "El flujo de efectivo no cuadra en ese periodo o no coincide con el balance general a la fecha final.",
+        unbalancedError: "El flujo de efectivo no cuadra en ese periodo.",
         summary: {
           title: "Resumen del periodo (DOP)",
           opening: "Saldo inicial",

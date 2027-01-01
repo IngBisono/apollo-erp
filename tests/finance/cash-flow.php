@@ -64,8 +64,7 @@ use Webkul\Account\Models\MoveLine;
     $user,
     $uuid,
 ): void {
-    // Set up an isolated clean timeline in 2032-02..2032-04? Wait: let's check open months/boxes in 2031-12 & 2032-01,
-    // and open 2032-02 and 2032-03, using branch-a (whose cash boxes are open) and branch-b (open in 2032+).
+    // Open Feb and Mar 2032, where branch-a's cash boxes are open, so every movement and reversal has its own clean period.
     $clock->day = '2032-02-20';
     $companyId = (int) DB::table('apollo_finance_books')->where('operator_id', OPERATOR)->value('company_id');
 
@@ -107,8 +106,8 @@ use Webkul\Account\Models\MoveLine;
         return (int) $account->getKey();
     });
 
-    $expense6101Id = $createAccount('cf_expense_6101', '6101', 'Gastos operativos sintéticos', AccountType::EXPENSE);
-    $otherCapitalId = $createAccount('cf_equity_3102', '3102', 'Aporte de efectivo sintético', AccountType::EQUITY);
+    $expense6991Id = $createAccount('cf_expense_6991', '6991', 'Gastos operativos sintéticos', AccountType::EXPENSE);
+    $otherCapitalId = $createAccount('cf_equity_3992', '3992', 'Aporte de efectivo sintético', AccountType::EQUITY);
     $cashAId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'cash_dop')->where('branch_id', 'branch-a')->value('account_id');
     $bankAId = (int) DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->where('role', 'bank_dop')->where('branch_id', 'branch-a')->value('account_id');
 
@@ -409,18 +408,18 @@ use Webkul\Account\Models\MoveLine;
     $revDepReq = $deposits->requestReversal($uuid(), $depToReverse['id'], 1, 'Reverso de depósito en marzo');
     $as($second, fn () => $approvals->decide($uuid(), $revDepReq['id'], 1, true));
 
-    // 6. March 10: Direct 61xx expense entry (credit cash_dop 75.00, debit 6101 75.00) + reversal of 25.00 expense on March 12!
+    // 6. March 10: Direct 69xx expense entry of type `expense` (credit cash_dop 75.00, debit 6991 75.00) + reversal of 25.00 expense on March 12.
     $sealDirect('2032-03-10', 'DIA/2032/90002', 'branch-a', [
-        [$expense6101Id, '75.00', '0.00', 'Compra de papelería'],
+        [$expense6991Id, '75.00', '0.00', 'Compra de papelería'],
         [$cashAId, '0.00', '75.00', 'Salida de caja por gasto'],
     ]);
     $expOrig2Id = $sealDirect('2032-03-10', 'DIA/2032/90003', 'branch-a', [
-        [$expense6101Id, '25.00', '0.00', 'Viático reembolsable'],
+        [$expense6991Id, '25.00', '0.00', 'Viático reembolsable'],
         [$cashAId, '0.00', '25.00', 'Pago viático'],
     ]);
     $sealDirect('2032-03-12', 'DIA/2032/90004', 'branch-a', [
         [$cashAId, '25.00', '0.00', 'Reembolso de viático'],
-        [$expense6101Id, '0.00', '25.00', 'Reverso gasto viático'],
+        [$expense6991Id, '0.00', '25.00', 'Reverso gasto viático'],
     ], $expOrig2Id);
 
     // 7. March 14: Cash closing on branch-a DOP with a cash difference (faltante of 10.00 DOP).
@@ -491,8 +490,11 @@ use Webkul\Account\Models\MoveLine;
     check($reasonsByKey['expenses']['inflows'] === '0.00'
         && $reasonsByKey['expenses']['outflows'] === '75.00',
         'Direct 61xx expense accounts group under expenses and reversals reduce outflows');
-    // Cash difference (faltante of 10.00 DOP or sobrante depending on closing count):
-    check(isset($reasonsByKey['cash_differences']), 'Cash closing adjustment appears under cash_differences');
+    // Cash difference (faltante of 10.00 DOP):
+    check($reasonsByKey['cash_differences']['inflows'] === '0.00'
+        && $reasonsByKey['cash_differences']['outflows'] === '10.00'
+        && $reasonsByKey['cash_differences']['net'] === '-10.00',
+        'Cash closing faltante of 10.00 appears as 10.00 outflow and 0.00 inflow under cash_differences');
 
     // C. Verify USD book value is preserved (Feb 100 USD @ 60.00 = 6000 + Mar 20 USD @ 62.50 = 1250 -> 7250 DOP for 120 USD, NOT 120 * 65.00 = 7800):
     $febMar = $entries->cashFlow('2032-02-01', '2032-03-31', 'branch-a');

@@ -1061,8 +1061,6 @@ export function CashFlowView({
             }
           />
 
-          <StatementSummaryRow label={cfCopy.summary.transfers} amount={data.summary.transfers} />
-
           <DataTable
             title={cfCopy.boxes.title}
             icon={<Landmark aria-hidden="true" />}
