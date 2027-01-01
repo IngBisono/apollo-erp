@@ -1084,7 +1084,10 @@ async function checkExpensesHttp({ guest, requests, fixture, reserve, branchRese
   await finance(path, 'POST', { ...createFirst, amount: '46.00' }, 409);
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, merchant: ' bomba  este ', receipt_number: 'be - 001' }), 409)).error.code, 'expense_receipt_repeated');
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, amount: '999999.00', receipt_number: 'BE-002' }), 409)).error.code, 'cash_insufficient');
-  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, currency: 'USD', method: 'transfer', expense_date: '2031-04-02', receipt_number: 'BE-003' }), 409)).error.code, 'rate_missing');
+  const [year, month] = today.slice(0, 7).split('-').map(Number);
+  const openNoRateMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
+  await finance('/finance/periods', 'POST', cmd({ month: openNoRateMonth }));
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, currency: 'USD', method: 'transfer', expense_date: `${openNoRateMonth}-15`, receipt_number: 'BE-003' }), 409)).error.code, 'rate_missing');
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, expense_date: '2025-01-02', receipt_number: 'BE-004' }), 409)).error.code, 'period_not_open');
 
   // Register USD transfer expense without receipt linked to reservation, and category other requiring description.
