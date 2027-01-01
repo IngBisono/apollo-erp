@@ -111,13 +111,14 @@ Por decisión del propietario (2026-12-18), mientras cierra el Tramo 1 el
 comparador aplica una exención temporal «en desarrollo» sobre la lista explícita
 de `tools/api-contracts/development-prefixes.json` (`/api/apollo/v1/catalog/`,
 `/api/apollo/v1/parties/`, `/api/apollo/v1/rates/`,
-`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/` y
-`/api/apollo/v1/excursions/`). La lista se lee **únicamente desde la base** de
+`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/`,
+`/api/apollo/v1/excursions/` y, desde 2027-01-01, `/api/apollo/v1/finance/`). La lista se lee **únicamente desde la base** de
 la comparación (nunca desde el diff de la PR candidata) y la salida de `compatible`
 informa qué operaciones salieron por esa exención. Sus operaciones pueden cambiar
 o eliminarse junto con las pantallas, pero cualquier esquema compartido con una
 operación congelada (sesión, identidad y resto) sigue comprobado y falla en CI
-si cambia. Al cerrar el Tramo 1 esta lista se vaciará en una PR propia.
+si cambia. Las seis primeras salen de la lista al cerrar el Tramo 1 y la de finanzas al
+cerrar el Tramo 2, en una PR propia.
 
 En la primera adición del borrador 0.1.0, si la base protegida todavía no contiene
 el archivo, CI lo informa como alta inicial y **no afirma compatibilidad con

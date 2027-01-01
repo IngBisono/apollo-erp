@@ -72,3 +72,7 @@ Recortar los filtros de los workflows de GitHub Actions queda como un spike apar
 - El CRM completo (`M5`, `#36` a `#43`) pasa a después del MVP; Krayin queda descartado y `#184` cerrado ([ADR-0029](0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md)).
 - El **Tramo 2** queda integrado únicamente por **finanzas básicas sin pasarela de pago** (`M6`). El **Tramo 1** no cambia.
 - Las dependencias financieras de Tramo 2 que apuntaban a CRM (`APOLLO-072` respecto a `APOLLO-066` y `APOLLO-074` respecto a `APOLLO-060`) se resuelven en el MVP consumiendo directamente `Parties`, `Catalog`, `Reservaciones` y `Operaciones`; la integración con CRM aplicará solo cuando M5 se retome después del MVP.
+
+### Precisión del propietario (2027-01-01)
+
+- Las rutas `/api/apollo/v1/finance/` quedan «en desarrollo» hasta que cierre el Tramo 2, con la misma lista y las mismas condiciones que la precisión del 2026-12-18.
