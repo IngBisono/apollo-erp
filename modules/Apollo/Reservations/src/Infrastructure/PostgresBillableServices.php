@@ -52,7 +52,21 @@ final readonly class PostgresBillableServices implements BillableServices
 
     public function directSale(string $operator, ?string $branchId, string $code): ?array
     {
-        $row = $this->owned($operator, $branchId)->where('code', $code)->whereNull('agency_id')->first(['id', 'code', 'holder_name', 'branch_id']);
+        return $this->findByCode($operator, $branchId, $code, directOnly: true);
+    }
+
+    public function reservation(string $operator, ?string $branchId, string $code): ?array
+    {
+        return $this->findByCode($operator, $branchId, $code, directOnly: false);
+    }
+
+    /** @return ?array{reservation_id: string, reservation_code: string, holder_name: string, branch_id: ?string} */
+    private function findByCode(string $operator, ?string $branchId, string $code, bool $directOnly): ?array
+    {
+        $row = $this->owned($operator, $branchId)
+            ->where('code', $code)
+            ->when($directOnly, static fn (Builder $query): Builder => $query->whereNull('agency_id'))
+            ->first(['id', 'code', 'holder_name', 'branch_id']);
 
         return $row === null ? null : ['reservation_id' => $row->id, 'reservation_code' => $row->code, 'holder_name' => $row->holder_name, 'branch_id' => $row->branch_id];
     }

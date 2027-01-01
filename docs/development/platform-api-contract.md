@@ -212,6 +212,12 @@ Con `finance.view`, la lista y el detalle de pagos muestran las decisiones. Para
 
 Con `finance.view`, `GET /finance/supplier-invoice-balances` lista el saldo pendiente de cada factura de proveedor registrada, junto con el importe ya pagado, lo propuesto en pagos pendientes de decisión (sin descontarlo del saldo) y quién registró la factura (`registered_by_user_id`). `GET /finance/payables-aging` agrupa por proveedor y moneda los saldos abiertos según la antigüedad desde la fecha de la factura, sin vencimientos acordados. `GET /finance/supplier-statement` muestra los movimientos de un proveedor en una moneda (facturas, anulaciones, pagos y reversos) junto con la deuda abierta y el anticipo restante por separado, sin compensarlos. Un miembro de una sucursal solo ve las facturas de su sucursal y los pagos de esa sucursal que no incluyan otras.
 
+## Gastos y caja chica
+
+Tesorería (`finance.treasury`) registra en `POST /finance/expenses` un gasto ya pagado en efectivo o transferencia (`DOP` o `USD`) con categoría fija (`vehicle_wash`, `souvenirs`, `fuel`, `tolls`, `parking`, `other`), destinatario corto, descripción (obligatoria en `other`) y reserva opcional consultada por el contrato publicado de Reservaciones (`GET /finance/reservations?code=...`). El comprobante exige comercio y número, o bien `no_receipt_reason` cuando no existe, nunca ambos ni ninguno; dos gastos vigentes no repiten comercio y número sin distinguir mayúsculas ni espacios (`409 expense_receipt_repeated`).
+
+El asiento se contabiliza en el momento en la cuenta de gasto (`61xx`, tipo `expense`) de `config/finance.php` contra la caja o el banco de la sucursal, aplicando mes abierto, día de caja no cerrado, bloqueo por sucursal, saldo suficiente en caja (`409 cash_insufficient`) y tasa aprobada en `USD`, de modo que aparece por sí solo en movimientos de caja/banco, cierre de caja, conciliación bancaria y estado de resultados. Un gasto no se edita ni se borra: `POST /finance/expenses/{id}/void` pide su anulación con motivo y, cuando otra persona la aprueba, un asiento inverso devuelve el dinero y libera el número del comprobante. `finance.view` lee lista y detalle (`GET /finance/expenses`, `GET /finance/expenses/{id}`) con filtros por fechas, categoría, sucursal, estado y `without_receipt`, limitados a la sucursal del actor cuando corresponde.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`

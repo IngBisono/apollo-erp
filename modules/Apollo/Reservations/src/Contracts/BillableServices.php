@@ -62,6 +62,13 @@ interface BillableServices
     public function directSale(string $operator, ?string $branchId, string $code): ?array;
 
     /**
+     * The reservation with exactly this code, in any status, whether direct sale or agency. Never exposes contacts, suppliers or costs.
+     *
+     * @return ?array{reservation_id: string, reservation_code: string, holder_name: string, branch_id: ?string}
+     */
+    public function reservation(string $operator, ?string $branchId, string $code): ?array;
+
+    /**
      * Keeps the reservations unchanged until the transaction of the caller ends.
      *
      * @param  list<string>  $reservationIds

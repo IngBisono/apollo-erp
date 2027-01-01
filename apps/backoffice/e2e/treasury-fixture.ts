@@ -3,6 +3,7 @@ import type {
   FinanceBoxId,
   FinanceCashClosing,
   FinanceDeposit,
+  FinanceExpense,
   FinanceTreasuryBox,
   FinanceTreasuryMovement,
   FinanceTreasuryRequest,
@@ -115,12 +116,13 @@ export const treasuryRequest = (
   ...patch,
 });
 
-type Kind = "deposit_reversal" | "cash_difference" | "cash_reopening";
+type Kind = "deposit_reversal" | "cash_difference" | "cash_reopening" | "expense_void";
 const KINDS: readonly string[] = [
   "deposit_reversal",
   "cash_difference",
   "cash_reopening",
   "bank_reopening",
+  "expense_void",
 ];
 
 export type TreasuryTools = {
@@ -144,6 +146,7 @@ export function createTreasury({
   userId: number;
   movements: readonly BoxMovement[];
   deposits: readonly FinanceDeposit[];
+  expenses?: readonly FinanceExpense[];
   closings: readonly FinanceCashClosing[];
   reconciliations: readonly Sheet[];
   tools: TreasuryTools;
@@ -152,6 +155,7 @@ export function createTreasury({
   const state = {
     movements: [...initial.movements],
     deposits: [...initial.deposits],
+    expenses: [...(initial.expenses ?? [])],
     closings: [...initial.closings],
   };
   const same = (one: FinanceBoxId, other: FinanceBoxId) =>
@@ -200,16 +204,18 @@ export function createTreasury({
 
   function approvalOf(
     kind: Kind,
-    item: FinanceDeposit | FinanceCashClosing,
+    item: FinanceDeposit | FinanceCashClosing | FinanceExpense,
     request: FinanceTreasuryRequest,
   ): FinanceApprovalListItem {
     const { currency, branch_id } = item;
     const subject =
-      "number" in item
-        ? `Reversar el depósito ${item.number} · ${currency} ${item.amount} · ${branch_id}`
-        : kind === "cash_reopening"
-          ? `Reabrir la caja ${currency} · ${branch_id} · ${item.closing_date}`
-          : `${item.difference_amount.startsWith("-") ? "Faltante" : "Sobrante"} de caja · ${currency} ${item.difference_amount.replace("-", "")} · ${branch_id} · ${item.closing_date}`;
+      kind === "expense_void" && "expense_date" in item
+        ? `Anular el gasto ${item.number} · ${currency} ${item.amount} · ${branch_id}`
+        : "number" in item
+          ? `Reversar el depósito ${item.number} · ${currency} ${item.amount} · ${branch_id}`
+          : kind === "cash_reopening"
+            ? `Reabrir la caja ${currency} · ${branch_id} · ${item.closing_date}`
+            : `${item.difference_amount.startsWith("-") ? "Faltante" : "Sobrante"} de caja · ${currency} ${item.difference_amount.replace("-", "")} · ${branch_id} · ${item.closing_date}`;
     const { approval_id, approval_revision, entry_id, number, entry_date, ...rest } = request;
     return {
       ...rest,
@@ -249,6 +255,9 @@ export function createTreasury({
       ...state.deposits.flatMap((item) =>
         item.reversal ? [approvalOf("deposit_reversal", item, item.reversal)] : [],
       ),
+      ...state.expenses.flatMap((item) =>
+        item.void ? [approvalOf("expense_void", item, item.void)] : [],
+      ),
       ...state.closings.flatMap((item) => [
         ...(item.adjustment ? [approvalOf("cash_difference", item, item.adjustment)] : []),
         ...(item.reopening ? [approvalOf("cash_reopening", item, item.reopening)] : []),
@@ -277,6 +286,30 @@ export function createTreasury({
             .filter((item) => between(url, item.entry_date))
             .sort((one, other) => other.entry_date.localeCompare(one.entry_date))
             .map(({ branch_id, type, currency, ...item }) => item),
+        );
+      }
+      if (resource === "expenses") {
+        const seen = state.expenses.filter(visible);
+        if (id) {
+          const found = seen.find((item) => item.id === id);
+          return found ? reply({ data: found }) : failure(404, "not_found");
+        }
+        return page(
+          url,
+          seen
+            .filter(
+              (item) =>
+                between(url, item.expense_date) &&
+                withStatus(url, item.status) &&
+                wanted("branch_id", item.branch_id) &&
+                wanted("currency", item.currency) &&
+                wanted("method", item.method) &&
+                wanted("category", item.category) &&
+                [null, String(item.without_receipt)].includes(
+                  url.searchParams.get("without_receipt"),
+                ),
+            )
+            .sort((one, other) => other.expense_date.localeCompare(one.expense_date)),
         );
       }
       const list =
@@ -314,6 +347,88 @@ export function createTreasury({
       blocked: (day: string, currency: string) => boolean,
     ): Reply | FinanceApprovalListItem | null {
       if (resource === "bank-reconciliations") return reconciliations.change(id, action, body);
+      if (resource === "expenses") {
+        if (id) {
+          const item = state.expenses.find((row) => row.id === id);
+          if (!item || !visible(item)) return failure(404, "not_found");
+          if (item.status !== "registered" || item.void?.status === "pending") {
+            return conflict();
+          }
+          const next = { ...item, void: asked(body) };
+          replace(state.expenses, next);
+          return approvalOf("expense_void", next, next.void);
+        }
+        const method = body.method as FinanceExpense["method"];
+        const box = boxOf(body, method === "cash" ? "cash" : "bank");
+        const day = String(body.expense_date);
+        const amount = String(body.amount);
+        if (!visible(box)) return failure(403, "access_denied");
+        if (blocked(day, box.currency)) return conflict();
+        if (method === "cash" && isClosed(box, day)) return failure(409, "cash_day_closed");
+        if (method === "cash") {
+          const later = state.movements
+            .filter((item) => same(item, box) && item.entry_date > day)
+            .map((item) => item.entry_date);
+          if (Math.min(...[day, ...later].map((date) => balance(box, date))) < cents(amount)) {
+            return failure(409, "cash_insufficient");
+          }
+        }
+        const keyOf = (text: string) => text.replace(/\s+/g, "").toUpperCase();
+        const merchant = typeof body.merchant === "string" ? body.merchant : null;
+        const receiptNumber = typeof body.receipt_number === "string" ? body.receipt_number : null;
+        const noReceiptReason =
+          typeof body.no_receipt_reason === "string" ? body.no_receipt_reason : null;
+        if (
+          merchant &&
+          receiptNumber &&
+          state.expenses.some(
+            (row) =>
+              row.status === "registered" &&
+              row.merchant !== null &&
+              row.receipt_number !== null &&
+              keyOf(row.merchant) === keyOf(merchant) &&
+              keyOf(row.receipt_number) === keyOf(receiptNumber),
+          )
+        ) {
+          return failure(409, "expense_receipt_repeated");
+        }
+        const entry = post(box, day, `-${amount}`, {
+          description: `Gasto: ${String(body.category)}`,
+          label:
+            merchant && receiptNumber ? `${merchant} · ${receiptNumber}` : String(body.recipient),
+        });
+        const reservationId = typeof body.reservation_id === "string" ? body.reservation_id : null;
+        const answer = {
+          id: String(body.operation_id),
+          number: entry.number,
+          status: "registered" as const,
+          revision: 1,
+          entry_id: entry.entry_id,
+          branch_id: box.branch_id,
+          method,
+          currency: box.currency,
+          rate: box.currency === "USD" ? "61.12345678" : null,
+          amount,
+          expense_date: day,
+          category: body.category as FinanceExpense["category"],
+          description: typeof body.description === "string" ? body.description : null,
+          recipient: String(body.recipient),
+          reservation_id: reservationId,
+          reservation_code: reservationId ? "R-000103" : null,
+          merchant,
+          receipt_number: receiptNumber,
+          no_receipt_reason: noReceiptReason,
+          without_receipt: receiptNumber === null,
+          registered_by_user_id: userId,
+          registered_at: NOW,
+        };
+        state.expenses.unshift({
+          ...answer,
+          registered_by_name: "Teresa Sintética",
+          void: null,
+        });
+        return reply({ data: answer });
+      }
       if (resource === "deposits") {
         if (id) {
           const item = state.deposits.find((row) => row.id === id);
@@ -417,6 +532,30 @@ export function createTreasury({
       });
       if (approval.kind === "bank_reopening") {
         return reconciliations.decide(approval, approving, decided);
+      }
+      if (approval.kind === "expense_void") {
+        const exp = state.expenses.find((row) => row.id === approval.subject_id);
+        if (!exp?.void) return false;
+        const box: FinanceBoxId = {
+          branch_id: exp.branch_id,
+          type: exp.method === "cash" ? "cash" : "bank",
+          currency: exp.currency,
+        };
+        if (approving && (!monthIsOpen || (exp.method === "cash" && isClosed(box, TODAY)))) {
+          return false;
+        }
+        const entry = approving
+          ? post(box, TODAY, exp.amount, {
+              description: `Anulación del gasto ${exp.number}`,
+              reverses_entry_id: exp.entry_id,
+            })
+          : null;
+        replace(state.expenses, {
+          ...exp,
+          ...(approving ? { status: "voided" as const, revision: 2 } : {}),
+          void: { ...exp.void, ...decided, ...(entry ? posted(entry) : {}) },
+        });
+        return true;
       }
       const item = state.deposits.find((row) => row.id === approval.subject_id);
       if (item?.reversal) {

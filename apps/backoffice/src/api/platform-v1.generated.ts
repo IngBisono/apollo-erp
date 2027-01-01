@@ -864,6 +864,108 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/reservations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Find a reservation to link to an expense
+         * @description Requires finance.treasury. Exact reservation code, in any status, whether direct sale or agency. A missing code, or one of another branch or operator, returns the same 404. Never returns contact details, suppliers or costs.
+         */
+        readonly get: operations["findFinanceExpenseReservation"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/expenses": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List the registered expenses
+         * @description Requires finance.view. Newest expense date first, up to 25 items per page. A member of one branch only sees its own.
+         */
+        readonly get: operations["listFinanceExpenses"];
+        readonly put?: never;
+        /**
+         * Register a branch expense
+         * @description Requires finance.treasury. Posts immediately in the journal of the cash box or bank of the branch, debiting the category expense account and crediting the box. Requires either merchant and receipt_number or no_receipt_reason, never both. Category other requires description. The operation id becomes the record id. An identical retry returns the original result.
+         */
+        readonly post: operations["registerFinanceExpense"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/expenses/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an expense
+         * @description Requires finance.view. Includes the last request to void it. Another operator's id, or another branch's for a branch member, returns the same 404 as a missing one.
+         */
+        readonly get: operations["getFinanceExpense"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/finance/expenses/{id}/void": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask to void an expense
+         * @description Requires finance.treasury. Nothing changes until a different person approves it through the decision of the returned request. Then a compensating entry returns the money to the box and frees the receipt number; the expense is never deleted. An identical retry returns the original result.
+         */
+        readonly post: operations["requestFinanceExpenseVoid"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/finance/cash-closings": {
         readonly parameters: {
             readonly query?: never;
@@ -5193,6 +5295,118 @@ export interface components {
         };
         readonly FinanceDepositPage: {
             readonly data: readonly components["schemas"]["FinanceDepositDetail"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly FinanceExpenseCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly method: "cash" | "transfer";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Greater than zero. */
+            readonly amount: string;
+            /**
+             * Format: date
+             * @description Day of the expense, not in the future. Its month must be open, cash cannot be closed on that day and, for dollars, the day needs an approved rate.
+             */
+            readonly expense_date: string;
+            /** @enum {string} */
+            readonly category: "vehicle_wash" | "souvenirs" | "fuel" | "tolls" | "parking" | "other";
+            /** @description Required when category is other. */
+            readonly description?: string;
+            /** @description Short text saying who received the money. */
+            readonly recipient: string;
+            readonly reservation_id?: components["schemas"]["Uuid"];
+            /** @description Required together with receipt_number unless no_receipt_reason is given. */
+            readonly merchant?: string;
+            /** @description Required together with merchant unless no_receipt_reason is given. */
+            readonly receipt_number?: string;
+            /** @description Required when there is no merchant or receipt_number; never together with them. */
+            readonly no_receipt_reason?: string;
+        };
+        /** @description rate_missing: the day has no approved rate for dollars. period_not_open: the month of the date is closed or was never opened. cash_day_closed: the cash box was already counted on that day or later. cash_insufficient: the cash box did not have that amount. expense_receipt_repeated: another active expense already used that merchant and receipt number ignoring capitals and spaces. conflict: anything else. */
+        readonly FinanceExpenseConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed" | "cash_insufficient" | "expense_receipt_repeated";
+                readonly message: string;
+            };
+        };
+        readonly FinanceExpense: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "voided";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly method: "cash" | "transfer";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day. Null in pesos. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** Format: date */
+            readonly expense_date: string;
+            /** @enum {string} */
+            readonly category: "vehicle_wash" | "souvenirs" | "fuel" | "tolls" | "parking" | "other";
+            readonly description: string | null;
+            readonly recipient: string;
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_code: string | null;
+            readonly merchant: string | null;
+            readonly receipt_number: string | null;
+            readonly no_receipt_reason: string | null;
+            readonly without_receipt: boolean;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+        };
+        readonly FinanceExpenseResponse: {
+            readonly data: components["schemas"]["FinanceExpense"];
+        };
+        readonly FinanceExpenseDetail: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly number: string;
+            /** @enum {string} */
+            readonly status: "registered" | "voided";
+            readonly revision: number;
+            readonly entry_id: components["schemas"]["Uuid"];
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly method: "cash" | "transfer";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description The approved one of the day. Null in pesos. */
+            readonly rate: string | null;
+            readonly amount: string;
+            /** Format: date */
+            readonly expense_date: string;
+            /** @enum {string} */
+            readonly category: "vehicle_wash" | "souvenirs" | "fuel" | "tolls" | "parking" | "other";
+            readonly description: string | null;
+            readonly recipient: string;
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_code: string | null;
+            readonly merchant: string | null;
+            readonly receipt_number: string | null;
+            readonly no_receipt_reason: string | null;
+            readonly without_receipt: boolean;
+            readonly registered_by_user_id: number;
+            readonly registered_at: components["schemas"]["UtcInstant"];
+            /** @description Null when nobody asked for it. */
+            readonly void: components["schemas"]["FinanceTreasuryRequest"] | null;
+            readonly registered_by_name: string | null;
+        };
+        readonly FinanceExpenseDetailResponse: {
+            readonly data: components["schemas"]["FinanceExpenseDetail"];
+        };
+        readonly FinanceExpensePage: {
+            readonly data: readonly components["schemas"]["FinanceExpenseDetail"][];
             readonly page: number;
             readonly has_more: boolean;
         };
@@ -11129,6 +11343,175 @@ export interface operations {
         };
     };
     readonly requestFinanceDepositReversal: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceReopeningRequest"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending request */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceApprovalRequestResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly findFinanceExpenseReservation: {
+        readonly parameters: {
+            readonly query: {
+                /** @description Reservation code. */
+                readonly code: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceDirectSaleResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listFinanceExpenses: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description First day, included. */
+                readonly from?: string;
+                /** @description Last day, included. */
+                readonly to?: string;
+                /** @description Only this branch. */
+                readonly branch_id?: string;
+                /** @description Only this currency. */
+                readonly currency?: "DOP" | "USD";
+                /** @description Filter by method. */
+                readonly method?: "cash" | "transfer";
+                /** @description Filter by category. */
+                readonly category?: "vehicle_wash" | "souvenirs" | "fuel" | "tolls" | "parking" | "other";
+                /** @description True for expenses registered without a receipt. */
+                readonly without_receipt?: "true" | "false";
+                /** @description Filter by status. */
+                readonly status?: "registered" | "voided";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Expenses */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExpensePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly registerFinanceExpense: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["FinanceExpenseCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Registered expense */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExpenseResponse"];
+                };
+            };
+            /** @description Operation conflict, with what can be done about it */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExpenseConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceExpense: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Expense */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceExpenseDetailResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestFinanceExpenseVoid: {
         readonly parameters: {
             readonly query?: never;
             readonly header: {

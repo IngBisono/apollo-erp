@@ -10,6 +10,7 @@ use Apollo\Finance\Application\CreditNoteDocuments;
 use Apollo\Finance\Application\Deposits;
 use Apollo\Finance\Application\Entries;
 use Apollo\Finance\Application\ExchangeRates;
+use Apollo\Finance\Application\Expenses;
 use Apollo\Finance\Application\FinanceConflict;
 use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\InvoiceDocuments;
@@ -28,6 +29,7 @@ use Apollo\Finance\Domain\DepositDraft;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\ExpenseDraft;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
 use Apollo\Finance\Domain\ReceiptDraft;
@@ -109,29 +111,30 @@ if (isset($argv[1])) {
     DB::statement("SET lock_timeout = '35s'");
     try {
         $result = match ($argv[1]) {
-            'post'       => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
-            'propose'    => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
-            'issue'      => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
-            'receive'    => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
-            'deposit'    => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
-            'match'      => $app->make(BankReconciliations::class)->close($input['id'], $input['reconciliation'], $input['revision']),
-            'mark'       => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
-            'count'      => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),
-            'explain'    => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
-            'bill'       => $app->make(SupplierInvoices::class)->register($input['id'], new SupplierInvoiceRequest($input['supplier'], $input['number'], BusinessDate::on($input['date']), 'DOP',
+            'post'    => $post->post($input['id'], $sale($input['date'], $input['currency'], '100.00')),
+            'propose' => $rates->propose($input['id'], BusinessDate::on($input['date']), new ExchangeRate('61')),
+            'issue'   => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
+            'receive' => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
+            'deposit' => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
+            'expense' => $app->make(Expenses::class)->register($input['id'], new ExpenseDraft('branch-a', 'cash', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'fuel', null, 'Chofer', null, $input['merchant'], $input['receipt_number'], null)),
+            'match'   => $app->make(BankReconciliations::class)->close($input['id'], $input['reconciliation'], $input['revision']),
+            'mark'    => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
+            'count'   => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),
+            'explain' => $app->make(CashClosings::class)->requestAdjustment($input['id'], $input['closing'], 1, 'Motivo'),
+            'bill'    => $app->make(SupplierInvoices::class)->register($input['id'], new SupplierInvoiceRequest($input['supplier'], $input['number'], BusinessDate::on($input['date']), 'DOP',
                 $input['total'], $input['lines'], null)),
             'advance' => $as(new AuthorizedActor($input['payer'], $uuid(), OPERATOR, null, ['finance.treasury']),
                 fn () => $app->make(SupplierApplications::class)->apply($uuid(), $input['payment'], $input['invoice'], $input['amount'])),
-            'apply'         => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
-            'print'         => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
-            'print-note'    => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
-            'receipt'       => ['pdf' => hash('sha256', $app->make(ReceiptDocuments::class)->download($input['id'], $input['receipt'])['pdf'])],
+            'apply'      => $app->make(Applications::class)->apply($input['id'], $input['receipt'], $input['invoice'], $input['amount']),
+            'print'      => ['pdf' => hash('sha256', $app->make(InvoiceDocuments::class)->download($input['id'], $input['invoice'])['pdf'])],
+            'print-note' => ['pdf' => hash('sha256', $app->make(CreditNoteDocuments::class)->download($input['id'], $input['note'])['pdf'])],
+            'receipt'    => ['pdf' => hash('sha256', $app->make(ReceiptDocuments::class)->download($input['id'], $input['receipt'])['pdf'])],
             // What the reservation module does to its row while cancelling.
-            'cancel'  => ['updated' => DB::table('apollo_reservations')->where('id', $input['id'])->update(['status' => 'cancelled', 'status_reason' => 'Motivo', 'revision' => DB::raw('revision + 1')])],
-            'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
-            'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
+            'cancel' => ['updated' => DB::table('apollo_reservations')->where('id', $input['id'])->update(['status' => 'cancelled', 'status_reason' => 'Motivo', 'revision' => DB::raw('revision + 1')])],
+            'close'  => $periods->close($uuid(), $input['id'], $input['revision']),
+            'decide' => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
                 fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
-            'revise'  => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'revise' => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
         };
     } catch (FinanceConflict) {
         $result = ['conflict' => true];
@@ -198,17 +201,17 @@ check($provision(OPERATOR, $company, ['branch-a']) === 0 && $provision(OTHER_OPE
 $catalog = fn (): array => [DB::table('accounts_accounts')->count(), DB::table('accounts_journals')->count(),
     DB::table('apollo_finance_accounts')->where('operator_id', OPERATOR)->count(), DB::table('apollo_finance_journals')->where('operator_id', OPERATOR)->count()];
 $before = $catalog();
-check($before === [24, 18, 12, 9], 'Minimum catalog: '.json_encode($before));
+check($before === [36, 18, 18, 9], 'Minimum catalog: '.json_encode($before));
 $refuses($migrations[array_key_last($migrations)]);
 check($provision(OPERATOR, $company, ['branch-a']) === 0 && $catalog() === $before, 'Repeating creates nothing');
-check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [28, 22, 16, 13], 'A new branch only adds its own');
+check($provision(OPERATOR, $company, ['branch-b']) === 0 && $catalog() === [40, 22, 22, 13], 'A new branch only adds its own');
 check($provision(OTHER_OPERATOR, $company, []) === 1 && $provision(OPERATOR, $otherCompany, []) === 1, 'One ledger per operator and company');
 $provisionings = static fn (): array => DB::table('apollo_finance_provisionings')->where('operator_id', OPERATOR)->orderBy('id')->get()
     ->map(static fn (stdClass $row): array => [...(array) $row, ...array_map(static fn (string $list): array => json_decode($list, true, flags: JSON_THROW_ON_ERROR),
         array_intersect_key((array) $row, array_flip(['branches', 'created_accounts', 'created_journals', 'changed_accounts'])))])->all();
 $log = $provisionings();
 check(array_map(static fn (array $row): array => [$row['branches'], count($row['created_accounts']), count($row['created_journals']), $row['changed_accounts']], $log)
-    === [[['branch-a'], 12, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
+    === [[['branch-a'], 18, 9, []], [['branch-b'], 4, 4, []]], 'Neither the repeated run nor the refused ones leave a record: '.json_encode($log));
 check((int) $log[0]['company_id'] === $company && $log[0]['database_role'] === DB::selectOne('SELECT session_user AS role')->role
     && abs(time() - strtotime($log[0]['occurred_at'])) < 300, 'Company, database role and time');
 check(in_array(['role' => 'cash_dop', 'branch_id' => 'branch-b', 'code' => '1101-BRANCH-B', 'name' => 'Caja DOP · branch-b'],
@@ -221,7 +224,7 @@ config(['apollo-finance.journals.sales.code' => 'VEN']);
 $log = $provisionings();
 check(count($log) === 3 && $log[2]['changed_accounts'] == [['role' => 'income', 'branch_id' => '', 'before' => ['code' => '4101'], 'after' => ['code' => '4999']]]
     && $log[2]['created_accounts'] === [] && $log[2]['created_journals'] === [], 'Before and after of what changed: '.json_encode($log[2] ?? null));
-check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 28, 'Every code is marked as provisional');
+check(DB::table('accounts_accounts')->where('note', 'like', '%provisional%')->count() === 40, 'Every code is marked as provisional');
 
 // Daily rate: one per day, approved apart, with history.
 $rateId = $uuid();
@@ -425,7 +428,7 @@ $frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->upd
 $frozen(fn () => DB::table('apollo_finance_periods')->where('id', $january)->update(['month' => '2031-08', 'revision' => 3]));
 $frozen(fn () => DB::table('apollo_finance_periods')->delete());
 $colleague = (int) User::withoutEvents(fn () => User::query()->forceCreate([
-    'name'     => 'Synthetic second person', 'email' => Str::uuid().'@example.invalid', 'password' => Hash::make(Str::random(32)), 'is_active' => true,
+    'name' => 'Synthetic second person', 'email' => Str::uuid().'@example.invalid', 'password' => Hash::make(Str::random(32)), 'is_active' => true,
 ])->getKey());
 $reopen = static fn (string $id, int $revision): array => $approvals->request((string) Str::uuid(), Periods::REOPENING, $id, $revision, 'Falta un asiento');
 $decide = static fn (AuthorizedActor $actor, string $id, bool $approve): array => $as($actor, fn () => $approvals->decide((string) Str::uuid(), $id, 1, $approve));
@@ -490,6 +493,7 @@ require __DIR__.'/supplier-volume.php';
 require __DIR__.'/receipt-documents.php';
 require __DIR__.'/trial-balance.php';
 require __DIR__.'/financial-statements.php';
+require __DIR__.'/expenses.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -544,6 +548,9 @@ $approve($ask($runtimeBill['id']));
 check($left($runtimePaid['id']) === '10.00' && $receivables->statement(['agency_id' => $duna, 'currency' => 'USD'], 1)['data'] !== [] && $receivables->aging([], 1)['data'] !== [], 'The runtime role applies, releases and reads balances');
 $runtimeDeposit = $deposit(['branchId' => 'branch-a', 'date' => '2031-12-05', 'amount' => '1.00']);
 $decide($second, $deposits->requestReversal($uuid(), $runtimeDeposit['id'], 1, 'Motivo')['id'], true);
+$runtimeExpense = $app->make(Expenses::class)->register($uuid(), new ExpenseDraft('branch-a', 'transfer', 'DOP', '1.00', BusinessDate::on('2031-12-05'), 'tolls', null, 'Chofer', null, 'Peaje Runtime', 'PR-1', null));
+$decide($second, $app->make(Expenses::class)->requestVoid($uuid(), $runtimeExpense['id'], 1, 'Motivo')['id'], true);
+check($app->make(Expenses::class)->find($runtimeExpense['id'])['status'] === 'voided', 'The runtime role registers and voids expenses');
 $runtimeClosing = $count('2031-12-05', '0.00', 'branch-a');
 $decide($second, $explain($runtimeClosing['id'])['id'], true);
 check($treasury->movements(new TreasuryBox('branch-a', 'cash', 'DOP'), [], 1)['data'] !== [], 'The runtime role reads what moved a box');
@@ -568,7 +575,7 @@ check(str_starts_with($runtimeCsv, "\xEF\xBB\xBF") && str_contains($runtimeCsv, 
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_supplier_payments', 'apollo_finance_supplier_allocations', 'apollo_finance_supplier_payment_postings', 'apollo_finance_supplier_payment_reversals', 'apollo_finance_supplier_applications', 'apollo_finance_supplier_release_requests', 'apollo_finance_supplier_releases', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_receipt_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_supplier_payments', 'apollo_finance_supplier_allocations', 'apollo_finance_supplier_payment_postings', 'apollo_finance_supplier_payment_reversals', 'apollo_finance_supplier_applications', 'apollo_finance_supplier_release_requests', 'apollo_finance_supplier_releases', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_receipt_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_expenses', 'apollo_finance_expense_voids', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

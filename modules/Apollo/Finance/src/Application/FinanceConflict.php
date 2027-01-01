@@ -20,6 +20,8 @@ final class FinanceConflict extends RuntimeException
 
     public const INVOICE_NUMBER_REPEATED = 'invoice_number_repeated';
 
+    public const EXPENSE_RECEIPT_REPEATED = 'expense_receipt_repeated';
+
     public const SERVICE_INVOICED = 'service_invoiced';
 
     public const OWN_INVOICE = 'supplier_invoice_registered_by_payer';

@@ -63,6 +63,20 @@ export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
 export type FinanceDeposit = Schemas["FinanceDepositDetail"];
 export type FinanceDepositRequest = Schemas["FinanceDepositCreate"];
+export type FinanceExpense = Schemas["FinanceExpenseDetail"];
+export type FinanceExpenseRequest = Schemas["FinanceExpenseCreate"];
+export type FinanceExpenseCategory = FinanceExpense["category"];
+export type FinanceExpenseFilter = {
+  from?: string;
+  to?: string;
+  branch_id?: string;
+  currency?: FinanceExpense["currency"];
+  method?: FinanceExpense["method"];
+  category?: FinanceExpenseCategory;
+  without_receipt?: "true" | "false";
+  status?: FinanceExpense["status"];
+  page?: number;
+};
 export type FinanceCashClosing = Schemas["FinanceCashClosingDetail"];
 export type FinanceCashClosingRequest = Schemas["FinanceCashClosingCreate"];
 export type FinanceTreasuryBox = Schemas["FinanceTreasuryBox"];
@@ -973,6 +987,71 @@ export function createFinanceApi(
       return data<FinanceApprovalRequest>(
         (signal) =>
           client.POST("/api/apollo/v1/finance/deposits/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    findExpenseReservation(actor: Membership, code: string, signal?: AbortSignal) {
+      return data<FinanceDirectSale>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/reservations", {
+            params: { header: requireMembershipHeader(actor), query: { code } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listExpenses(actor: Membership, filters: FinanceExpenseFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceExpensePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/expenses", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getExpense(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceExpense>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/expenses/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerExpense(actor: Membership, csrf: string, body: FinanceExpenseRequest) {
+      return data<Schemas["FinanceExpense"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/expenses", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    requestExpenseVoid(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/expenses/{id}/void", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,

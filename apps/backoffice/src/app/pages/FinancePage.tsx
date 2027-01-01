@@ -13,6 +13,7 @@ import {
   TrialBalanceView,
 } from "../../features/finance/EntriesView";
 import { ExchangeRatesView } from "../../features/finance/ExchangeRatesView";
+import { ExpenseDetailView, ExpensesView } from "../../features/finance/ExpensesView";
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
 import { PayablesView, SupplierStatementView } from "../../features/finance/PayablesView";
@@ -68,6 +69,7 @@ export type FinancePageView =
   | { kind: "supplierInvoice"; invoiceId: string }
   | { kind: "supplierPayment"; paymentId: string }
   | { kind: "deposit"; depositId: string }
+  | { kind: "expense"; expenseId: string }
   | { kind: "closing"; closingId: string }
   | { kind: "reconciliation"; reconciliationId: string }
   | { kind: "invoice"; invoiceId: string; serviceId?: string };
@@ -118,6 +120,7 @@ const titles = {
   movements: treasury.movements.tableTitle,
   deposits: treasury.deposits.title,
   deposit: treasury.deposits.detailFallback,
+  expense: es.finance.expenses.detailFallback,
   closings: treasury.closings.title,
   closing: treasury.closings.detailFallback,
   reconciliations: treasury.reconciliations.title,
@@ -237,6 +240,12 @@ function FinanceContent({
       )}
       {view.kind === "deposit" && (
         <DepositDetailView key={view.depositId} {...shared} depositId={view.depositId} />
+      )}
+      {view.kind === "expenses" && (
+        <ExpensesView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "expense" && (
+        <ExpenseDetailView key={view.expenseId} {...shared} expenseId={view.expenseId} />
       )}
       {view.kind === "closings" && (
         <ClosingsView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
