@@ -89,12 +89,12 @@ integral (CP3) con evidencia en la PR.
 ### APOLLO-020 — Identidad, roles y permisos
 
 - Estado: completada el 2027-01-01 con aprobación del propietario, con el alcance reducido de ADR-0030. Keycloak sigue aplazado hasta abrir portales externos.
-- Alcance vigente (ADR-0029/0030 y precisiones 2026-12-17 / 2026-12-24): tras el spike S1 (`docs/audits/keycloak-spike-2026-12.md`) y el descarte de Krayin en S3 (`#184`), se aplaza Keycloak hasta abrir portales externos; `modules/Apollo/Identity` (incluido el perfil `Ventas`) se conserva en el Tramo 1 y #9 deja de esperar a APOLLO-026 (#182). Lo pendiente de Identidad sigue detenido hasta que el propietario lo reactive; #9 permanece abierto y el Tramo 1 consume el contrato de identidad existente.
-- Estado de cierre (frente A, auditoría CP2 del 2026-12-02): integrados #126 (pantalla MFA administrativa), #123 (autoridad OS, observación del lector Unix resuelta), #132 (ejecutor y entrega privada del rescate del propietario), #129 (mantenimiento acotado de desafíos MFA), #131 (matriz de autorización con negativos API/navegador de los perfiles) y #133 (soporte técnico temporal). La segregación financiera se verifica con capacidades y casos sintéticos, sin construir el módulo financiero antes de M2/M6. La auditoría no halló brechas funcionales ni de pruebas; queda la aceptación conjunta humana de #9 (checklist de cierre, aceptación visual de apariencia, lector de pantalla y rescate en Windows real si aplica).
+- Alcance vigente (ADR-0029/0030 y precisiones 2026-12-17 / 2026-12-24): tras el spike S1 (`docs/audits/keycloak-spike-2026-12.md`) y el descarte de Krayin en S3 (`#184`), se aplaza Keycloak hasta abrir portales externos; `modules/Apollo/Identity` (incluido el perfil `Ventas`) se conserva en el Tramo 1 y #9 deja de esperar a APOLLO-026 (#182). El Tramo 1 consume el contrato de identidad existente.
+- Estado de cierre (frente A, auditoría CP2 del 2026-12-02): integrados #126 (pantalla MFA administrativa), #123 (autoridad OS, observación del lector Unix resuelta), #132 (ejecutor y entrega privada del rescate del propietario), #129 (mantenimiento acotado de desafíos MFA), #131 (matriz de autorización con negativos API/navegador de los perfiles) y #133 (soporte técnico temporal). La segregación financiera se verifica con capacidades y casos sintéticos, sin construir el módulo financiero antes de M2/M6. La auditoría no halló brechas funcionales ni de pruebas. El propietario cerró #9 el 2027-01-01 sin la aceptación conjunta humana prevista (lector de pantalla, apariencia y rescate en Windows real).
 - Recuperación personal: ADR-0021, inscripción #116/#118/#119, dominio/persistencia #120, registro #121, lector Windows #122, autoridad #123, interfaz #126 y ejecutor #132 integrados. El mantenimiento (#129) resolvió el bloqueo previo a timeout y la espera acotada de pruebas; tres seguimientos no bloqueantes se registran para #10/#13.
-- Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
-- Incremento actual: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad integrada mediante PR #82. Interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña integradas mediante PR #98/#101/#103; no cierran la aceptación conjunta. Historial: soporte temporal, recuperación de todos los factores y segregación financiera estaban pendientes en ese punto y se integraron después (PR #126, #131, #132 y #133). Las seis áreas de M1 conservan sus criterios completos.
-- Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones integradas; sesiones mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76, administración backend mediante PR #77, directorio/historial mediante PR #79 y motor de alta/bootstrap mediante PR #80. Los tramos posteriores (#116-#133) se rastrean en issue #9; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md`, `docs/development/membership-administration.md`, `docs/development/membership-queries.md` y `docs/development/user-onboarding.md`.
+- Criterio de cierre original, dispensado por el propietario el 2027-01-01: un único recorrido de administración, recuperación completa y autorización aceptado.
+- Historial de incrementos: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad integrada mediante PR #82. Interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña integradas mediante PR #98/#101/#103; no cierran la aceptación conjunta. Historial: soporte temporal, recuperación de todos los factores y segregación financiera estaban pendientes en ese punto y se integraron después (PR #126, #131, #132 y #133). Las seis áreas de M1 conservan sus criterios completos.
+- Historial: iniciada el 2026-10-05. Matriz/membresías y proyecciones integradas; sesiones mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76, administración backend mediante PR #77, directorio/historial mediante PR #79 y motor de alta/bootstrap mediante PR #80. Los tramos posteriores (#116-#133) se rastrean en issue #9; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md`, `docs/development/membership-administration.md`, `docs/development/membership-queries.md` y `docs/development/user-onboarding.md`.
 - Interfaz local de contexto: una membresía activa, navegación por capacidades sin unión de permisos, revalidación por área y revocación con navegador real (`docs/development/session-access-ui.md`). En ese incremento la aceptación integral API/UI quedaba pendiente, junto con soporte temporal y recuperación de todos los factores (integrados mediante PR #126, #131, #132 y #133); no se debe repetir la entrega de las pantallas ya integradas mediante PR #98/#101/#103.
 - Descripción: definir usuarios, roles, permisos por recurso/acción y segregación financiera.
 - Aceptación: matriz autorizada y pruebas negativas para operador, ventas, reservas, contabilidad y administración.
@@ -481,7 +481,7 @@ Ajuste 2026-12-24 (precisión de ADR-0029/0030): el CRM completo (`M5`, `#36` a 
 
 ### APOLLO-074 — Cuentas por cobrar, cobranzas y crédito
 
-- Decisión del propietario (2027-01-01): el plazo de pago de las agencias es variable y se define en un ajuste de configuración.
+- Decisión del propietario (2027-01-01), pendiente de implementar: el plazo de pago de las agencias es variable y se define en un ajuste de configuración.
 - Descripción: aging, vencimientos, estados de cuenta, anticipos, pagos parciales, créditos no aplicados, disputas, promesas, recordatorios y exposición de agencias.
 - Aceptación: Comercial/Reservaciones solo consumen una proyección; pagos recibidos no se suponen aplicados; una disputa suspende automatizaciones; límite, exposición y excepciones requieren permisos/aprobación.
 - Verificación: E2E de pago parcial, sobrepago, anticipo, múltiples facturas, disputa, promesa y vencido; reloj controlado, conciliación de saldos y pruebas negativas de edición desde CRM/Reservas.
@@ -497,22 +497,23 @@ Ajuste 2026-12-24 (precisión de ADR-0029/0030): el CRM completo (`M5`, `#36` a 
 
 ### APOLLO-076 — Cuentas por pagar y liquidación de proveedores
 
-- Decisión del propietario (2027-01-01): quien registra la factura de un proveedor también puede registrar su pago. El pago sigue necesitando la aprobación de una segunda persona.
+- Decisión del propietario (2027-01-01), pendiente de implementar: quien registra la factura de un proveedor también puede registrar su pago. El pago sigue necesitando la aprobación de una segunda persona.
 - Descripción: transformar costos documentados en candidatos de CxP, validar contrato/tarifa + ejecución + documento, resolver discrepancias y preparar obligaciones/corridas de pago.
 - Aceptación: estimado, comprometido y real no se sobrescriben; ningún costo se duplica o paga sin evidencia/excepción; una liquidación agrupada conserva el detalle por servicio/reserva.
-- Verificación: casos de flota externa, excursión con transporte incluido, diferencia tarifaria, anticipo, parcial, nota y duplicado; permisos, concurrencia, trazabilidad servicio→costo→obligación→pago.
+- Verificación: casos de flota externa, excursión con transporte incluido, diferencia tarifaria, anticipo, parcial, nota y duplicado; quien registra un pago no puede aprobarlo; permisos, concurrencia, trazabilidad servicio→costo→obligación→pago.
 - Dependencias: APOLLO-041, APOLLO-054, APOLLO-056, APOLLO-071, APOLLO-075.
 
 ### APOLLO-077 — Gastos, anticipos y caja chica
 
 - Alcance vigente (decisión del propietario, 2027-01-01): por ahora un gasto no necesita segunda persona. El dinero que se da a un chofer o empleado (lavar el vehículo, comprar souvenirs para los pasajeros) se registra como gasto al entregarlo, sin anticipo ni liquidación posterior. Se admite un gasto sin comprobante si lleva motivo y queda marcado.
-- Descripción: solicitudes, comprobantes, anticipos y liquidaciones de empleados/choferes para combustible, peajes, estacionamiento, espera, emergencias y otros gastos autorizados.
-- Aceptación: cada categoría aplica soportes y aprobación; el saldo del anticipo se liquida/reembolsa sin duplicidad; el gasto aprobado conserva misión/reserva/centro de costo cuando corresponda.
-- Verificación: E2E de anticipo completo/parcial/excedido, reembolso, soporte faltante y duplicado; permisos, límites, evidencias y conciliación al libro.
+- Descripción: gastos y comprobantes de empleados/choferes para lavado de vehículos, souvenirs, combustible, peajes, estacionamiento, espera, emergencias y otros gastos autorizados.
+- Aceptación: cada gasto lleva comprobante o motivo de que falte, con quién lo registró; un comprobante no se registra dos veces; el gasto conserva la reserva cuando corresponda y llega al libro en la cuenta de su categoría.
+- Verificación: E2E de registro y anulación, soporte faltante y duplicado; efectivo insuficiente, permisos, auditoría y conciliación al libro.
 - Dependencias: APOLLO-054, APOLLO-071, APOLLO-075.
 
 ## Checkpoint: Finanzas del MVP completas
 
+- [ ] `/api/apollo/v1/finance/` sale de `tools/api-contracts/development-prefixes.json` en una PR propia y su contrato queda congelado.
 - [ ] El spike de AureusERP y el ADR financiero están aprobados antes de extender módulos.
 - [ ] Los escenarios del núcleo financiero definidos para el MVP pasan con datos sintéticos y casos reales anonimizados.
 - [ ] Reserva/servicio → factura → pago → banco → conciliación → asiento y proveedor → costo → obligación → pago son trazables e idempotentes.
