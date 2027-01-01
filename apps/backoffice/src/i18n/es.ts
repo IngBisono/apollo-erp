@@ -4168,6 +4168,7 @@ export const es = {
         missing: {
           agency: "Elige la agencia que paga.",
           code: "Escribe el código de la reserva.",
+          searchReservation: "Busca la reserva o borra el código antes de registrar el gasto.",
           sale: "Busca la reserva para saber a nombre de quién queda el cobro.",
           branch: "Elige la sucursal que recibió el dinero.",
           method: "Elige cómo se recibió el dinero.",
@@ -5477,7 +5478,8 @@ export const es = {
         searchingReservation: "Buscando…",
         clearReservation: "Quitar reserva",
         reservationFound: (code: string, holder: string) => `Reserva ${code}, titular ${holder}`,
-        reservationNotFound: "No encontramos una reserva con ese código en esta sucursal.",
+        reservationNotFound: "No encontramos una reserva con ese código.",
+        reservationNotFoundBranch: "No encontramos una reserva con ese código en tu sucursal.",
         receiptMode: "Comprobante",
         receiptModes: {
           with: "Con comprobante",
@@ -5503,6 +5505,7 @@ export const es = {
           description: "Escribe una descripción para la categoría «Otros».",
           recipient: "Indica quién recibió el dinero.",
           code: "Escribe el código de la reserva.",
+          searchReservation: "Busca la reserva o borra el código antes de registrar el gasto.",
           merchant: "Escribe el comercio del comprobante.",
           receiptNumber: "Escribe el número del comprobante.",
           noReceiptReason: "Explica por qué no hay comprobante.",

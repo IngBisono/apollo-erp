@@ -115,7 +115,7 @@ use Illuminate\Support\Facades\DB;
     // 3. Receipt uniqueness (case and spaces ignored) & concurrent duplicate receipt conflict.
     check($codeOfRefusal(fn () => $register(['amount' => '5.00', 'merchant' => ' estación  alfa ', 'receiptNumber' => ' f-0 01 '])) === FinanceConflict::EXPENSE_RECEIPT_REPEATED, 'Duplicate receipt refused ignoring case and spaces');
     $contendReceiptSame = $contend('expense', [
-        'id' => $uuid(), 'date' => '2031-12-06', 'amount' => '5.00', 'merchant' => 'Lavado Express', 'receipt_number' => 'LE 77', 'today' => '2031-12-28',
+        'id' => $uuid(), 'method' => 'transfer', 'date' => '2031-12-06', 'amount' => '5.00', 'merchant' => 'Lavado Express', 'receipt_number' => 'LE 77', 'today' => '2031-12-28',
     ], fn () => $register(['amount' => '5.00', 'merchant' => 'lavado   express', 'receiptNumber' => 'le77']), 'transactionid');
     check($contendReceiptSame === ['conflict' => true], 'Concurrent duplicate receipt fails with conflict');
 

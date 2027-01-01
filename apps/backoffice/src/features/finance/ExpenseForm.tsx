@@ -131,6 +131,9 @@ export function ExpenseForm({ financeApi, membership, csrfToken, onSaved, onCanc
       }
       const recipient = values.recipient.replace(/\s+/g, " ").trim();
       if (!recipient) throw reject("recipient", copy.missing.recipient);
+      if (values.code.trim() && !reservation) {
+        throw reject("code", copy.missing.searchReservation);
+      }
 
       let receiptFields:
         | { merchant: string; receipt_number: string }
@@ -231,8 +234,12 @@ export function ExpenseForm({ financeApi, membership, csrfToken, onSaved, onCanc
       setReservation(await search.mutateAsync(code));
     } catch (error) {
       const missing = error instanceof ApiRequestError && [404, 422].includes(error.status);
+      const notFoundMessage =
+        membership.scope.branch_id === null
+          ? copy.reservationNotFound
+          : copy.reservationNotFoundBranch;
       setError("code", {
-        message: missing || !(error instanceof Error) ? copy.reservationNotFound : error.message,
+        message: missing || !(error instanceof Error) ? notFoundMessage : error.message,
       });
       setFocus("code");
     }

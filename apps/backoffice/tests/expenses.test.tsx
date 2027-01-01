@@ -164,6 +164,43 @@ describe("expenses", () => {
     expect(await within(editor).findByText(copy.form.receiptRepeated)).toBeTruthy();
   }, 15_000);
 
+  it("blocks submitting an unsearched reservation code and scopes reservation not-found text to branch", async () => {
+    const operatorWideBackend = createFinanceBackend();
+    openFinance(LIST, operatorWideBackend);
+    const wideEditor = await openForm();
+
+    await userEvent.selectOptions(field(wideEditor, copy.form.branch), "puj-01");
+    await userEvent.selectOptions(field(wideEditor, copy.form.category), "fuel");
+    await userEvent.type(field(wideEditor, copy.form.amount), "250.00");
+    await userEvent.type(field(wideEditor, copy.form.recipient), "Mario Chofer");
+    await userEvent.type(field(wideEditor, copy.form.merchant), "Estación Norte");
+    await userEvent.type(field(wideEditor, copy.form.receiptNumber), "EN-44");
+    await userEvent.type(field(wideEditor, copy.form.reservationCode), "R-000103");
+    await press(wideEditor, copy.form.submit);
+
+    expect(await within(wideEditor).findByText(copy.form.missing.searchReservation)).toBeTruthy();
+    expect(written(operatorWideBackend, "expenses")).toHaveLength(0);
+
+    await userEvent.clear(field(wideEditor, copy.form.reservationCode));
+    await userEvent.type(field(wideEditor, copy.form.reservationCode), "R-999999");
+    await press(wideEditor, copy.form.searchReservation);
+    expect(await within(wideEditor).findByText(copy.form.reservationNotFound)).toBeTruthy();
+    expect(within(wideEditor).queryByText(/sucursal/i, { selector: ".error" })).toBeNull();
+
+    await userEvent.clear(field(wideEditor, copy.form.reservationCode));
+    await press(wideEditor, copy.form.submit);
+    await screen.findByRole("link", { name: copy.seeSaved });
+    expect(written(operatorWideBackend, "expenses")[0].body.reservation_id).toBeUndefined();
+
+    cleanup();
+    const branchBackend = createFinanceBackend({ membership: branchOnly });
+    openFinance(LIST, branchBackend, { membership: branchOnly });
+    const branchEditor = await openForm();
+    await userEvent.type(field(branchEditor, copy.form.reservationCode), "R-999999");
+    await press(branchEditor, copy.form.searchReservation);
+    expect(await within(branchEditor).findByText(copy.form.reservationNotFoundBranch)).toBeTruthy();
+  }, 15_000);
+
   it("filters by without_receipt and category and hides registration for view-only users", async () => {
     const backend = createFinanceBackend({
       membership: viewer,
