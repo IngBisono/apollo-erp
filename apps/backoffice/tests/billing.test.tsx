@@ -358,6 +358,32 @@ describe("preview and issue", () => {
     expect(await region(copy.selection.label)).toBeTruthy();
   });
 
+  it("warns when no general term is configured without blocking issue, and rejects stale due dates", async () => {
+    const backend = createFinanceBackend({ rates: [approved] });
+    openFinance(PATH, backend);
+    await prepareSol();
+    expect(await screen.findByText(copy.preview.paymentTermMissingNotice)).toBeTruthy();
+    const link = screen.getByRole("link", { name: copy.preview.paymentTermMissingLink });
+    expect(link.getAttribute("href")).toBe("/app/finanzas/por-cobrar/plazos");
+
+    await issueButton();
+    backend.beforeNextWrite(() => {
+      backend.state.paymentTerms = {
+        revision: 1,
+        default_days: 30,
+        agencies: [],
+        saved_at: FINANCE_NOW,
+      };
+      return undefined;
+    });
+    await confirm();
+    expect(await screen.findByText(copy.preview.conflict)).toBeTruthy();
+    expect(await screen.findByText("24 ene 2027")).toBeTruthy();
+    expect(backend.state.invoices).toHaveLength(2);
+    await confirm();
+    expect(await region(copy.issued.title)).toBeTruthy();
+  });
+
   it("shows a refused invoice without losing the preview", async () => {
     const backend = createFinanceBackend({ rates: [approved] });
     openFinance(PATH, backend);

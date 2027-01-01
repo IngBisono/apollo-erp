@@ -17,6 +17,7 @@ import { ExpenseDetailView, ExpensesView } from "../../features/finance/Expenses
 import { InvoiceExceptionsView } from "../../features/finance/InvoiceExceptionsView";
 import { InvoiceDetailView, InvoicesView } from "../../features/finance/InvoicesView";
 import { PayablesView, SupplierStatementView } from "../../features/finance/PayablesView";
+import { PaymentTermsView } from "../../features/finance/PaymentTermsView";
 import { PeriodsView } from "../../features/finance/PeriodsView";
 import { ReceiptDetailView, ReceiptsView } from "../../features/finance/ReceiptsView";
 import { ReceivableView, StatementView } from "../../features/finance/ReceivableView";
@@ -64,6 +65,7 @@ export type FinancePageView =
       onNavigateSearch: (next: BalanceSheetUrlSearch) => void;
     }
   | { kind: "credit"; noteId: string }
+  | { kind: "paymentTerms" }
   | { kind: "receipt"; receiptId: string }
   | { kind: "treasury" }
   | { kind: "supplierInvoice"; invoiceId: string }
@@ -117,6 +119,7 @@ const titles = {
   invoice: es.finance.invoices.detailFallback,
   credit: es.finance.credits.detailFallback,
   receipt: es.finance.receipts.detailFallback,
+  paymentTerms: es.finance.receivable.paymentTerms.title,
   movements: treasury.movements.tableTitle,
   deposits: treasury.deposits.title,
   deposit: treasury.deposits.detailFallback,
@@ -188,6 +191,7 @@ function FinanceContent({
       {view.kind === "statement" && (
         <StatementView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
+      {view.kind === "paymentTerms" && <PaymentTermsView {...shared} />}
       {view.kind === "suppliers" && (
         <SupplierView<"suppliers"> {...shared} {...view} key={actor.membership.revision} />
       )}
@@ -206,12 +210,7 @@ function FinanceContent({
         />
       )}
       {view.kind === "supplierPayments" && (
-        <SupplierPaymentsView
-          {...shared}
-          {...view}
-          userId={userId}
-          key={actor.membership.revision}
-        />
+        <SupplierPaymentsView {...shared} {...view} key={actor.membership.revision} />
       )}
       {view.kind === "supplierPayment" && (
         <SupplierPaymentDetail

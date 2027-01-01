@@ -40,7 +40,7 @@ test("supplier payments list and registration form are keyboard-accessible and p
 
   const chooseFirst = form.getByRole("checkbox", { name: /Elegir TR-301/ });
   await expect(chooseFirst).toBeVisible();
-  await expect(form.getByText(/La registraste tú/)).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: /Elegir TR-303/ })).toBeEnabled();
   await expect(form.getByText(/quizá este pago ya está registrado/)).toBeVisible();
   await chooseFirst.focus();
   await page.keyboard.press("Space");

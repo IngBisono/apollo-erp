@@ -144,6 +144,12 @@ export function supplierBackend({ invoice = bill, membership = accountant, userI
           [
             service(1),
             service(3, { reason: "cost_rule_pending", committed_amount: null }),
+            service(7, {
+              reason: "cost_none",
+              committed_amount: null,
+              currency: null,
+              unrated_reason: "Traslado urgente por cambio de vuelo",
+            }),
             service(4, { currency: "USD", committed_amount: "71.88" }),
             service(6, { supplier: { id: id(22), name: "Bus del Sur" } }),
           ],

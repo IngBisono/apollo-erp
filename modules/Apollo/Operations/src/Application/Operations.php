@@ -54,26 +54,36 @@ final readonly class Operations
         private CommittedCosts $costs,
     ) {}
 
-    /** @return list<array{id: string, name: string}> */
-    public function suppliers(string $service = 'transport', ?string $excursionId = null): array
+    /** @return list<array{id: string, name: string, unrated?: bool}> */
+    public function suppliers(string $service = 'transport', ?string $excursionId = null, ?string $missionId = null, ?string $supplierId = null): array
     {
-        $operator = $this->access->authorizeAny(self::DISPATCH)->operatorId;
+        $actor = $this->access->authorizeAny(self::DISPATCH);
+        $operator = $actor->operatorId;
+        if (($missionId === null) !== ($supplierId === null)) {
+            throw new InvalidArgumentException('Preview requires a mission and supplier.');
+        }
         if ($excursionId !== null && ($service !== 'excursion' || ! OperationText::isId($excursionId))) {
             throw new InvalidArgumentException('Excursion filter requires excursion supplier service and a valid ID.');
         }
 
         $suppliers = $this->suppliers->suppliersForService($operator, $service);
-        if ($excursionId === null) {
+        if ($excursionId !== null) {
+            $allowed = $this->excursions->supplierIds($operator, $excursionId) ?? throw new OperationNotFound;
+            $allowedSet = array_flip($allowed);
+            $suppliers = array_values(array_filter($suppliers, static fn (array $supplier): bool => isset($allowedSet[$supplier['id']])));
+        }
+        if ($missionId === null || $supplierId === null) {
             return $suppliers;
         }
 
-        $allowed = $this->excursions->supplierIds($operator, $excursionId) ?? throw new OperationNotFound;
-        $allowedSet = array_flip($allowed);
+        $bundle = $this->store->findByMissionId($operator, $actor->branchId, $missionId) ?? throw new OperationNotFound;
+        $supplier = array_column($suppliers, null, 'id')[$supplierId] ?? throw new OperationNotFound;
+        if ($bundle['mission']['closed'] || ($bundle['service']['service_type'] === 'excursion') !== ($service === 'excursion')
+            || ($service === 'excursion' && ($this->services->detail($operator, $actor->branchId, $bundle['service'])['excursion_id'] ?? null) !== $excursionId)) {
+            throw new OperationNotFound;
+        }
 
-        return array_values(array_filter(
-            $suppliers,
-            static fn (array $supplier): bool => isset($allowedSet[$supplier['id']]),
-        ));
+        return [[...$supplier, 'unrated' => $this->costs->lacksRate($operator, $supplierId, $bundle['service'], $bundle['mission'])]];
     }
 
     /**
@@ -255,6 +265,11 @@ final readonly class Operations
                         $this->services->detail($operator, $branchId, $service), $reason, $acceptOverlap);
 
                     return ['assigned', $reason, [...$after, 'overlap_accepted' => $overlapAccepted]];
+                }
+                // Give the specific conflict before the generic in-progress reason check.
+                if ($mission['execution_status'] === 'in_progress' && $reason === null && $assignment->supplierId !== null
+                    && $mission['supplier_id'] !== $assignment->supplierId && $this->costs->lacksRate($operator, $assignment->supplierId, $service, $mission)) {
+                    CommittedCosts::unratedReason($reason);
                 }
                 $after = MissionState::applyAssignment($mission, $assignment, $reason);
 
@@ -529,7 +544,9 @@ final readonly class Operations
                 $occurredAt,
             );
             if (in_array($eventType, ['assigned', 'unassigned'], true)) {
-                $this->costs->follow($operator, $missionId, assigned: true);
+                $this->costs->follow($operator, $missionId,
+                    assigned: $bundle['mission']['supplier_id'] !== $savedMission['supplier_id'],
+                    assignmentReason: $reason, recheck: true);
             }
 
             return [

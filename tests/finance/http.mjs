@@ -533,7 +533,29 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([read.summary.received, read.summary.unapplied], ['100.00', '60.00']);
   const ages = await finance(aging);
   assert.deepEqual([ages.as_of, ages.data.length, ages.data[0].total, ages.totals[0].total], [today, 1, read.summary.receivable, read.summary.receivable]);
-  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
+  assert.equal(typeof ages.data[0].not_due, 'string');
+  assert.equal(typeof ages.data[0].days_1_30, 'string');
+  assert.equal(typeof read.summary.overdue, 'string');
+  assert.equal(read.as_of, today);
+  await finance(`${balances}?overdue=false`);
+  await finance(`${balances}?overdue=true`);
+  await finance('/finance/payment-terms');
+  await finance('/finance/payment-terms/history');
+  const terms0 = (await finance('/finance/payment-terms')).data;
+  const savedTerms = (await finance('/finance/payment-terms', 'POST', cmd({ default_days: 15, agencies: [{ agency_id: agency, days: 0 }] }, terms0.revision))).data;
+  assert.deepEqual([savedTerms.revision, savedTerms.default_days, savedTerms.agencies.length], [terms0.revision + 1, 15, 1]);
+  await finance('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, terms0.revision), 409);
+  for (const invalidBody of [
+    { default_days: 15, agencies: [{ agency_id: 123, days: 10 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: null }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: '15' }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 15.5 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: -1 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 181 }] },
+  ]) {
+    await finance('/finance/payment-terms', 'POST', cmd(invalidBody, savedTerms.revision), 422);
+  }
+  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?overdue=maybe`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
     `${statement}&reservation_id=${edge.id}`, '/finance/receivables-aging?as_of=2031-01-01']) await finance(url, 'GET', undefined, 422);
   await finance(`/finance/customer-statement?agency_id=${missing}&currency=USD`, 'GET', undefined, 404);
   const release = `${applications}/${applied.id}/release`;
@@ -547,12 +569,14 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([undone.status, undone.revision, undone.releases[0].cause, undone.releases[0].amount], ['released', 2, 'application_release', '40.00']);
   await guest.request(applying, 'POST', {}, 419);
   await guest.request(release, 'POST', {}, 419);
-  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging];
+  await guest.request('/finance/payment-terms', 'POST', {}, 419);
+  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging, '/finance/payment-terms', '/finance/payment-terms/history'];
   for (const url of balanceReads) await guest.request(url, 'GET', undefined, 401);
   fixture('clear-limits');
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of balanceReads) await requests[role](url, 'GET', undefined, 403);
     await requests[role](applying, 'POST', part, 403);
+    await requests[role]('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, savedTerms.revision), 403);
     await requests[role](release, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
   }
 
@@ -746,9 +770,9 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const supplier = await make('/parties/suppliers', { services: ['transport'], partner: { name: 'Transporte Por Pagar' } });
   const agree = (amount, vehicle) => make('/rates/supplier-transfers', { ...agreedTransfer(supplier.id, airport, zone, '2031-07-01'), ends_on: '2031-07-31', amount, vehicle });
   await agree('41.37', 'SUV Acordada');
-  const performed = async (reservation, day) => {
+  const performed = async (reservation, day, reason) => {
     const row = (await administrator(`/operations/services?date=${day}`)).data.find(service => service.reservation_id === reservation.id);
-    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id } }, row.revision))).data;
+    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id }, reason }, row.revision))).data;
     for (const target_status of ['in_progress', 'completed']) {
       ({ revision } = (await administrator(`/operations/missions/${row.mission_id}/transitions`, 'POST', cmd({ target_status }, revision))).data);
     }
@@ -758,7 +782,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const one = await performed(sold, '2031-07-02');
   const two = await performed(await reserve('2031-07-03'), '2031-07-03');
   const ofBranch = await performed(await branchReserve('2031-07-04'), '2031-07-04');
-  const early = await performed(await reserve('2031-06-28'), '2031-06-28');
+  const early = await performed(await reserve('2031-06-28'), '2031-06-28', 'Servicio urgente');
 
   // What there is to settle, with the reason of what cannot be yet.
   const listed = async (query = july, actor = finance) => (await actor(`${payable}?${query}`)).data;
@@ -766,7 +790,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   assert.deepEqual([first.service_id, first.reservation_code, first.supplier, first.currency, first.committed_amount, first.cost_revision, first.reason, first.execution_status],
     [one, sold.code, { id: supplier.id, name: 'Transporte Por Pagar' }, 'USD', '41.37', 1, null, 'completed']);
   assert.deepEqual((await listed(`${july}&supplier_id=${supplier.id}&currency=USD&execution_status=completed&page=1`)).map(row => row.service_id), [one, two, ofBranch]);
-  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason]), [[early, null, 'cost_none']]);
+  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason, row.unrated_reason]), [[early, null, 'cost_none', 'Servicio urgente']]);
   assert.deepEqual((await listed(july, branch)).map(row => row.service_id), [ofBranch]);
   await branch(`${payable}?${july}&branch_id=branch-b`, 'GET', undefined, 403);
   for (const query of ['', 'from=2031-07-01', 'from=2031-07-02&to=2031-07-01', 'from=2031-01-01&to=2031-12-31', `${july}&currency=EUR`, `${july}&execution_status=pending`, `${july}&page=0`, `${july}&other=1`]) {
@@ -921,7 +945,6 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await decision(advance.approval_id, 'rejected');
   await warning(false);
   assert.equal((await finance(`${path}/${advance.id}`)).data.status, 'rejected');
-  assert.equal((await finance(path, 'POST', cmd(payment), 409)).error.code, 'supplier_invoice_registered_by_payer');
   for (const fields of [{ amount: 1 }, { method: 'card' }, { reference: undefined }, { reference: {} }, { reference: '4111 1111 1111 1111' },
     { allocations: undefined }, { allocations: {} }, { allocations: [allocation, allocation] }, { allocations: [{ ...allocation, amount: '1.01' }] },
     { allocations: [{ ...allocation, rate: '61' }] }, { approval_id: randomUUID() }]) {
@@ -929,6 +952,9 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   }
   await administrator(path, 'POST', cmd({ ...payment, supplier_id: randomUUID() }), 404);
   await administrator(path, 'POST', cmd({ ...payment, currency: 'DOP' }), 409);
+  const sameRegistrar = (await finance(path, 'POST', cmd(payment))).data;
+  await finance(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
   const create = cmd(payment);
   const proposed = (await administrator(path, 'POST', create)).data;
   const detail = `${path}/${proposed.id}`;
@@ -966,13 +992,12 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await branch(byPayment, 'GET', undefined, 404);
   await finance(history, 'GET', undefined, 422);
   await finance(byPayment + '&invoice_id=' + owed.id, 'GET', undefined, 422);
-  assert.equal((await finance(applyPath, 'POST', useAdvance, 409)).error.code, 'supplier_invoice_registered_by_payer');
   await administrator(applyPath, 'POST', cmd({ ...allocation, amount: '0.00' }), 422);
-  const applied = (await administrator(applyPath, 'POST', useAdvance)).data;
-  assert.deepEqual((await administrator(applyPath, 'POST', useAdvance)).data, applied);
-  await administrator(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
+  const applied = (await finance(applyPath, 'POST', useAdvance)).data;
+  assert.deepEqual((await finance(applyPath, 'POST', useAdvance)).data, applied);
+  await finance(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
   assert.deepEqual([applied.payment_number, applied.invoice_number, applied.application_date, applied.applied_by_user_id, applied.status],
-    [posted.entry_number, owed.number, today, users.administrator.id, 'applied']);
+    [posted.entry_number, owed.number, today, users.finance.id, 'applied']);
   assert.deepEqual([applied.invoice_balance, applied.unapplied_amount], ['40.37', '0.00']);
   assert.equal((await finance(byPayment)).remaining_amount, '0.00');
   assert.equal((await finance(byInvoice)).remaining_amount, '40.37');

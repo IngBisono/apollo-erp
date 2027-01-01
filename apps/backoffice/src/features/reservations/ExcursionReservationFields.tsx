@@ -105,7 +105,13 @@ export function ExcursionReservationFields({
   }, [model.supplierCleared, setValue]);
 
   const fieldError = (
-    field: "excursion_id" | "service_date" | "shift_id" | "supplier_id" | "details",
+    field:
+      | "excursion_id"
+      | "service_date"
+      | "shift_id"
+      | "supplier_id"
+      | "supplier_reason"
+      | "details",
   ) => model.fieldErrors[`excursion.${field}`] ?? errors.excursion?.[field]?.message;
 
   return (
@@ -247,7 +253,13 @@ export function ExcursionReservationFields({
                 value={model.supplier}
                 aria-invalid={!!fieldError("supplier_id")}
                 aria-describedby={`${id}-supplier-help${fieldError("supplier_id") ? ` ${id}-supplier-error` : ""}`}
-                {...register("excursion.supplier_id", { onChange: () => setSupplierNotice(false) })}
+                {...register("excursion.supplier_id", {
+                  onChange: () => {
+                    setSupplierNotice(false);
+                    setValue("excursion.supplier_reason", "");
+                    clearErrors("excursion.supplier_reason");
+                  },
+                })}
               >
                 <option value="">{copy.unassigned}</option>
                 {draft.supplier_id &&
@@ -267,6 +279,27 @@ export function ExcursionReservationFields({
               <p className="help" id={`${id}-supplier-help`}>
                 {copy.supplierHelp}
               </p>
+              {model.unrated && (
+                <>
+                  <p role="status" id={`${id}-unrated`}>
+                    {es.operations.dialogs.unrated}
+                  </p>
+                  <label htmlFor={`${id}-reason`}>{copy.supplierReason} *</label>
+                  <textarea
+                    id={`${id}-reason`}
+                    className="input"
+                    rows={3}
+                    maxLength={500}
+                    aria-required="true"
+                    aria-invalid={!!fieldError("supplier_reason")}
+                    aria-describedby={`${id}-unrated ${id}-reason-error`}
+                    {...register("excursion.supplier_reason")}
+                  />
+                  <p className="field-error" id={`${id}-reason-error`}>
+                    {fieldError("supplier_reason")}
+                  </p>
+                </>
+              )}
               {supplierNotice && (
                 <p role="status" className="help">
                   {copy.supplierCleared}

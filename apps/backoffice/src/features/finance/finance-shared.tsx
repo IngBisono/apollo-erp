@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FinanceAgingTotal } from "../../api/finance-api";
+import type { FinanceAgingTotal, FinancePayablesAgingTotal } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
 import { createPartiesApi, loadAgenciesDirectory } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
@@ -401,13 +401,45 @@ export function ReservationCode({
 }
 
 export const FINANCE_CURRENCIES = ["DOP", "USD"] as const;
-const AGING_BUCKETS = ["days_0_30", "days_31_60", "days_61_90", "days_over_90", "total"] as const;
+const AGING_BUCKETS = [
+  "not_due",
+  "days_1_30",
+  "days_31_60",
+  "days_61_90",
+  "days_over_90",
+  "total",
+] as const;
+const PAYABLES_AGING_BUCKETS = [
+  "days_0_30",
+  "days_31_60",
+  "days_61_90",
+  "days_over_90",
+  "total",
+] as const;
 
-/** One column for each range of days; every row holds a single currency. */
+/** One column for each range of overdue days; every row holds a single currency. */
 export function agingBucketColumns<T extends FinanceAgingTotal>(): readonly DataTableColumn<T>[] {
   return AGING_BUCKETS.map((bucket) => ({
     key: bucket,
     header: copy.receivable.columns[bucket],
+    align: "right",
+    className: "tabular-amount",
+    render: (row) =>
+      bucket === "total" ? (
+        <strong>{formatAmount(row.total, row.currency)}</strong>
+      ) : (
+        formatAmount(row[bucket], row.currency)
+      ),
+  }));
+}
+
+/** Payables still count days from each supplier invoice date. */
+export function payablesAgingBucketColumns<
+  T extends FinancePayablesAgingTotal,
+>(): readonly DataTableColumn<T>[] {
+  return PAYABLES_AGING_BUCKETS.map((bucket) => ({
+    key: bucket,
+    header: copy.suppliers.payables.columns[bucket],
     align: "right",
     className: "tabular-amount",
     render: (row) =>

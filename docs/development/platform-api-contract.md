@@ -111,13 +111,14 @@ Por decisión del propietario (2026-12-18), mientras cierra el Tramo 1 el
 comparador aplica una exención temporal «en desarrollo» sobre la lista explícita
 de `tools/api-contracts/development-prefixes.json` (`/api/apollo/v1/catalog/`,
 `/api/apollo/v1/parties/`, `/api/apollo/v1/rates/`,
-`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/` y
-`/api/apollo/v1/excursions/`). La lista se lee **únicamente desde la base** de
+`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/`,
+`/api/apollo/v1/excursions/` y, desde 2027-01-01, `/api/apollo/v1/finance/`). La lista se lee **únicamente desde la base** de
 la comparación (nunca desde el diff de la PR candidata) y la salida de `compatible`
 informa qué operaciones salieron por esa exención. Sus operaciones pueden cambiar
 o eliminarse junto con las pantallas, pero cualquier esquema compartido con una
 operación congelada (sesión, identidad y resto) sigue comprobado y falla en CI
-si cambia. Al cerrar el Tramo 1 esta lista se vaciará en una PR propia.
+si cambia. Las seis primeras salen de la lista al cerrar el Tramo 1 y la de finanzas al
+cerrar el Tramo 2, en una PR propia.
 
 En la primera adición del borrador 0.1.0, si la base protegida todavía no contiene
 el archivo, CI lo informa como alta inicial y **no afirma compatibilidad con
@@ -158,6 +159,12 @@ Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que d
 
 `GET /finance/balance-sheet` calcula en SQL con `numeric` el balance general en pesos (`DOP`) a la fecha obligatoria `as_of`, clasificando por `accounts_accounts.account_type` (`assets` positivo deudor; `liabilities` y `equity` positivos acreedores) y sumando ingresos y gastos hasta `as_of` en `equity.accumulated_result` (`calculated: true`) al no haber cierre anual; verifica en la misma consulta que activo sea igual a pasivo más patrimonio (`balanced`), y expone en `unclassified` cualquier cuenta cuyo tipo no encaje en las secciones.
 
+### Plazos de pago y vencimiento de facturas
+
+`/finance/payment-terms` guarda el plazo general del operador (`default_days`, de 0 a 180 días enteros o `null` mientras no exista) y los plazos propios por agencia (`agencies`), con revisión esperada, historial en `/finance/payment-terms/history` y auditoría de actor e instante. Lo lee cualquiera con `finance.view`, también con límite de sucursal porque es un ajuste de todo el operador, y solo lo cambia `finance.receivable` sin límite de sucursal; cada agencia se valida con `AgencyDirectory` sin escribir el plazo en las tablas de Parties y una agencia desactivada solo puede conservarse sin cambios o retirarse.
+
+Al emitir una factura, la vista previa y la emisión calculan `due_date` sumando a `invoice_date` el plazo vigente (0 días para ventas directas a un titular o si aún no hay plazo general ni propio de la agencia, en cuyo caso la vista previa marca `payment_term_missing` sin bloquear). Si el plazo vigente cambia entre la vista previa y la emisión, la huella deja de valer; cambiar el ajuste después no mueve las facturas ya emitidas. `GET /finance/invoice-balances` expone `due_date`, `days_overdue` y el filtro `overdue`, `GET /finance/receivables-aging` agrupa desde `due_date` (`not_due`, `days_1_30`, `days_31_60`, `days_61_90`, `days_over_90`) y `GET /finance/customer-statement` añade el saldo vencido (`summary.overdue`) a la fecha de negocio en `America/Santo_Domingo` (`as_of`), calculada en el servidor. Cuentas por pagar no cambia.
+
 ## Tarifas de excursión y precio por edad
 
 `/rates/excursions` sigue el modelo de `/rates/transfers`, pero sus escrituras exigen todos los campos y usan `null` para los opcionales. `/options` incluye en `quote` el desglose para los pasajeros pedidos. En las tarifas por unidad usa el mínimo de unidades, o las pedidas en `units` si son más; la cantidad cobrada se lee en la línea.
@@ -176,7 +183,7 @@ Otros módulos preguntan el costo por el contrato interno `Apollo\Rates\Contract
 
 ## Costo comprometido con el proveedor
 
-Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. La asignación nunca se bloquea por falta de tarifa: el costo queda en `none`, `rule_pending` o `ambiguous`, sin importe.
+Al asignar un proveedor, Operaciones guarda en la misma transacción lo que se le debe por ese servicio: tarifa, revisión, desglose, importe, moneda y fecha. Cada ruta de un traslado tiene su costo; una excursión tiene uno solo, incluya o no el transporte. La flota propia no genera ninguno. Si se elige o cambia efectivamente el proveedor y no hay tarifa (`none`), la asignación exige `reason` en Operaciones o `excursion.supplier_reason` en Reservaciones. Sin motivo se devuelve 409 `supplier_rate_reason_required` y se revierte la operación. Los estados `rule_pending` y `ambiguous` no lo exigen. Tampoco se exige al recalcular, reactivar o restaurar. El historial de costos conserva el motivo, el autor y la fecha. Costos y servicios por pagar muestran el último motivo del servicio para ese proveedor en `unrated_reason`, si lo hay. En `GET /operations/suppliers`, los parámetros opcionales `mission_id` y `supplier_id` juntos permiten anticipar el aviso con `unrated` sin revelar precios.
 
 Si cambian el proveedor, la fecha, los pasajeros o la ruta se añade otro costo y el anterior queda en el historial. Revisar la tarifa después no altera lo comprometido. Volver a asignar el mismo proveedor busca tarifa otra vez solo si aún no había un importe. Quitar el proveedor o retirar el servicio añade `released`.
 
@@ -202,7 +209,7 @@ Mientras esté pendiente o registrada, la factura reserva los servicios y el nú
 
 ## Pagos a proveedores
 
-Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura recibe `supplier_invoice_registered_by_payer` si intenta incluirla. Combinar sucursales exige alcance de todo el operador.
+Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura puede registrar su pago o aplicarle un anticipo. Solo otra persona puede aprobar el pago. Combinar sucursales exige alcance de todo el operador.
 
 Otra persona con `finance.refund` o `approvals.manager` y alcance de todo el operador decide por la ruta habitual de aprobaciones. Al aprobar se vuelven a comprobar saldos, periodo y caja. Si algo impide contabilizar, la solicitud sigue pendiente. El pago usa la tasa aprobada de su fecha y cada deuda conserva la suya. Hay que volver a ejecutar `apollo:finance:provision` para añadir la cuenta de activo Anticipos a proveedores, con código provisional en `config/finance.php`.
 

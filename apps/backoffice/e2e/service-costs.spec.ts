@@ -52,7 +52,11 @@ function backend(
       supplier_id: supplierIds.boats,
       supplier_name: "Lanchas de Prueba",
       execution_status: "completed",
-      cost: { ...unresolvedCost, status: "none" },
+      cost: {
+        ...unresolvedCost,
+        status: "none",
+        unrated_reason: "Traslado urgente por cambio de vuelo",
+      },
     }),
     supplierRow({
       service_id: "aaaa1111-1111-4111-8111-111111111114",
@@ -235,6 +239,7 @@ test("the list reaches the unresolved costs and refuses a long period", async ({
   await page.getByRole("link", { name: "Costos" }).click();
   const table = page.getByRole("table");
   await expect(table.getByText("RD$ 12,500.00")).toBeVisible();
+  await expect(table.getByText("Traslado urgente por cambio de vuelo")).toBeVisible();
   await inspect(page, "costos", false, WIDTHS);
   await page.getByRole("button", { name: "Ver los que falta resolver" }).click();
   await expect(table.getByRole("row")).toHaveCount(3);

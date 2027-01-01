@@ -196,6 +196,7 @@ final readonly class PostgresOperationStore implements OperationStore
                     'cost.currency as cost_currency',
                     'cost.amount as cost_amount',
                 ])
+                ->selectSub($this->unratedReason(), 'unrated_reason')
                 ->selectRaw('to_char(cost.committed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"+00:00"\') AS cost_committed_at'),
         );
     }
@@ -538,6 +539,19 @@ final readonly class PostgresOperationStore implements OperationStore
             ]);
     }
 
+    // A recovery or recalculation keeps the last explanation for this service and supplier, with its original author.
+    private function unratedReason(): Builder
+    {
+        return $this->database->table('apollo_operations_service_costs as prior')
+            ->select('prior.unrated_reason')
+            ->whereColumn('prior.operator_id', 'svc.operator_id')
+            ->whereColumn('prior.service_id', 'svc.id')
+            ->whereColumn('prior.supplier_id', 'm.supplier_id')
+            ->whereNotNull('prior.unrated_reason')
+            ->whereRaw("cost.status = 'none'")
+            ->orderByDesc('prior.revision')->limit(1);
+    }
+
     private function datedSupplierQuery(string $operator, ?string $branchId, string $from, string $to, ?string $supplierId): Builder
     {
         return $this->supplierQuery($operator, $branchId, $supplierId, true)
@@ -563,6 +577,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'cost.currency as cost_currency',
                 'cost.amount as cost_amount',
             ])
+            ->selectSub($this->unratedReason(), 'unrated_reason')
             ->selectRaw('to_char(cost.committed_at AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"+00:00"\') AS cost_committed_at');
     }
 
@@ -577,7 +592,7 @@ final readonly class PostgresOperationStore implements OperationStore
             })
             ->selectRaw('NULL::varchar AS cost_status, NULL::integer AS cost_revision, NULL::date AS cost_service_date,
                 NULL::uuid AS cost_rate_id, NULL::integer AS cost_rate_revision, NULL::varchar AS cost_currency,
-                NULL::numeric AS cost_amount, NULL::text AS cost_committed_at');
+                NULL::numeric AS cost_amount, NULL::varchar AS unrated_reason, NULL::text AS cost_committed_at');
     }
 
     /**
@@ -602,13 +617,14 @@ final readonly class PostgresOperationStore implements OperationStore
                 'execution_status' => (string) $row->execution_status,
                 'withdrawn'        => (bool) $row->closed,
                 'cost'             => $supplierId === null ? null : [
-                    'status'        => $row->cost_status === null ? ServiceCost::NONE : (string) $row->cost_status,
-                    'revision'      => $row->cost_revision === null ? null : (int) $row->cost_revision,
-                    'rate_id'       => $row->cost_rate_id === null ? null : (string) $row->cost_rate_id,
-                    'rate_revision' => $row->cost_rate_revision === null ? null : (int) $row->cost_rate_revision,
-                    'currency'      => $row->cost_currency === null ? null : (string) $row->cost_currency,
-                    'amount'        => $row->cost_amount === null ? null : (string) $row->cost_amount,
-                    'committed_at'  => $row->cost_committed_at === null ? null : (string) $row->cost_committed_at,
+                    'status'         => $row->cost_status === null ? ServiceCost::NONE : (string) $row->cost_status,
+                    'revision'       => $row->cost_revision === null ? null : (int) $row->cost_revision,
+                    'rate_id'        => $row->cost_rate_id === null ? null : (string) $row->cost_rate_id,
+                    'rate_revision'  => $row->cost_rate_revision === null ? null : (int) $row->cost_rate_revision,
+                    'currency'       => $row->cost_currency === null ? null : (string) $row->cost_currency,
+                    'amount'         => $row->cost_amount === null ? null : (string) $row->cost_amount,
+                    'unrated_reason' => $row->unrated_reason,
+                    'committed_at'   => $row->cost_committed_at === null ? null : (string) $row->cost_committed_at,
                 ],
             ];
             if ($row->cost_service_date === null) {

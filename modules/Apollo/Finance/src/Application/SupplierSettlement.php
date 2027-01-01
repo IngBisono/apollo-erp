@@ -21,16 +21,12 @@ final readonly class SupplierSettlement
      * @param  ?BusinessDate  $date  Fixed for a payment proposal. An advance instead takes the later document date.
      * @return array{array, string} Invoice and amount already settled, under its lock.
      */
-    public function check(string $operator, ?string $branch, int $payer, string $supplier, string $currency, ?BusinessDate $date, array $line): array
+    public function check(string $operator, ?string $branch, string $supplier, string $currency, ?BusinessDate $date, array $line): array
     {
         $invoice = $this->invoices->find($operator, $branch, $line['invoice_id']) ?? throw new FinanceNotFound;
         if ($invoice['supplier']['id'] !== $supplier || $invoice['currency'] !== $currency || ($date !== null && $invoice['invoice_date'] > $date->value)
             || $invoice['status'] !== 'registered' || ($invoice['void']['status'] ?? null) === 'pending') {
             throw new FinanceConflict('The invoice cannot be paid.');
-        }
-        // Provisional segregation rule, independent from the mandatory second person for every decision.
-        if ($invoice['registered_by_user_id'] === $payer) {
-            throw new FinanceConflict('The payer registered the invoice.', FinanceConflict::OWN_INVOICE);
         }
         $settled = $this->used($operator, $invoice['id'], null);
         if ($settled + Cents::parse($line['amount']) > Cents::parse($invoice['total_amount'])

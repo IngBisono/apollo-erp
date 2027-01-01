@@ -49,7 +49,7 @@ final readonly class ReceivableController
     {
         return $this->respond(function () use ($request): array {
             $params = $this->query($request, ['invoice_id' => ['sometimes', ...$this->idRules()], ...$this->customerRules(), 'currency' => ['sometimes', ...$this->currencyRules()],
-                'status'                                   => ['sometimes', 'required', 'in:open,settled'], ...$this->dateRangeRules(), ...$this->pageRules()]);
+                'status'                                   => ['sometimes', 'required', 'in:open,settled'], 'overdue' => ['sometimes', 'required', 'in:true,false'], ...$this->dateRangeRules(), ...$this->pageRules()]);
 
             return $this->receivables->invoices($params, (int) ($params['page'] ?? 1));
         });

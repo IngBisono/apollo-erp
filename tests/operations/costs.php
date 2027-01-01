@@ -63,11 +63,11 @@ $book = static function (string $id, int $revision, array $routes, int $adults =
 };
 $servicesOf = static fn (array $reservation): array => array_map(static fn (array $route): string => (string) DB::table('apollo_operations_services')
     ->where('operator_id', OPS_OPERATOR)->where('route_id', $route['id'])->value('id'), $reservation['routes']);
-$give = static function (string $service, ?string $supplier, ?string $operation = null) use ($operations): array {
+$give = static function (string $service, ?string $supplier, ?string $operation = null, ?string $reason = null) use ($operations): array {
     $view = $operations->findService($service);
 
     return $operations->assign($view['mission_id'], $operation ?? (string) Str::uuid(), $view['revision'],
-        $supplier === null ? AssignmentInput::clear() : AssignmentInput::supplier($supplier, null, null), null);
+        $supplier === null ? AssignmentInput::clear() : AssignmentInput::supplier($supplier, null, null), $reason);
 };
 $entries = static fn (string $service): array => $costs->history($service, 1)['data'];
 $brief = static fn (string $service): array => array_map(static fn (array $entry): array => [$entry['status'], $entry['amount'], $entry['rate_revision']], $entries($service));
@@ -104,7 +104,10 @@ check($brief($arrival) === [['agreed', '41.00', 2], ['agreed', '25.00', 1]] && c
 $booking = $book($bookingId, 3, [$route($booking, 0, '2032-01-29T10:00:00-04:00'), $route($booking, 1, '2032-01-30T09:00:00-04:00')], 3, 1);
 check(array_column($entries($arrival), 'service_date') === ['2032-01-29', '2032-01-28', '2032-01-28'] && count($entries($departure)) === 2, 'A new date only reaches its own route');
 $second = $carrier('Costo Dos');
-$unpriced = $give($arrival, $second);
+fails(fn () => $give($arrival, $second), OperationConflict::class);
+check(count($entries($arrival)) === 3 && $operations->findService($arrival)['assignment']['supplier_id'] === $first, 'Missing reason rolls back the assignment and cost');
+$unpriced = $give($arrival, $second, reason: 'Transporte urgente');
+check($entries($arrival)[0]['reason'] === 'Transporte urgente' && $entries($arrival)[0]['actor_name'] === 'Ops Integration Actor', 'The cost history explains the assignment');
 check($unpriced['planning_status'] === 'assigned' && $brief($arrival)[0] === ['none', null, null] && $entries($arrival)[0]['supplier_name'] === 'Costo Dos'
     && count($entries($arrival)) === 4, 'A supplier without an agreed rate is assigned and the cost says so');
 $give($arrival, $second);
@@ -133,7 +136,7 @@ $give($own, null);
 check($entries($own) === [], 'Own fleet never generates a supplier cost');
 $interport = (string) Str::uuid();
 [$portToPort] = $servicesOf($book($interport, 0, [['destination' => OPS_AIRPORT_B, 'at' => '2032-01-28T12:00:00-04:00']]));
-$give($portToPort, $first);
+$give($portToPort, $first, reason: 'Traslado entre puertos');
 check($brief($portToPort) === [['none', null, null]], 'A route between ports has no agreed rate to look for');
 
 // 18e. Excursions commit one cost, also when Reservations proposes the supplier, and release it when they are withdrawn.
@@ -194,7 +197,7 @@ $found = array_keys($performed);
 sort($found);
 check($found === $expected && $performed[$departure]['execution_status'] === 'completed' && $performed[$departure]['service_date'] === '2032-01-30'
     && $performed[$departure]['cost']['amount'] === '41.00' && $performed[$departure]['cost']['rate_revision'] === 2 && $performed[$departure]['reservation_id'] === $bookingId
-    && $performed[$portToPort]['cost']['status'] === 'none' && $performed[$walkIn['id']]['reservation_id'] === null, 'Finance reads each supplier service with its status and committed cost');
+    && $performed[$portToPort]['cost']['unrated_reason'] === 'Traslado entre puertos' && $performed[$portToPort]['cost']['status'] === 'none' && $performed[$walkIn['id']]['reservation_id'] === null, 'Finance reads each supplier service with its status and committed cost');
 check(array_keys($performed[$departure]) === ['service_id', 'type', 'reservation_id', 'route_id', 'branch_id', 'supplier_id', 'service_date', 'execution_status', 'withdrawn', 'cost'],
     'The contract carries no customer data');
 $byId = array_column($supplied->byIds(OPS_OPERATOR, null, [$departure, $trip, $arrival, (string) Str::uuid()]), null, 'service_id');

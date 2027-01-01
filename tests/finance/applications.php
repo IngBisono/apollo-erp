@@ -234,7 +234,7 @@ $ofHolder = $receivables->statement(['reservation_id' => $direct['reservation'],
 check($ofHolder['customer']['type'] === 'holder' && $ofHolder['summary']['balance'] === '-500.00' && $ofHolder['summary']['unapplied'] === '500.00', 'A direct sale paid in advance: '.json_encode($ofHolder['summary']));
 check($receivables->statement(['agency_id' => $duna, 'currency' => 'DOP'], 1)['summary']['received'] === '126.00', 'Each currency apart');
 
-// Aging by the date of the invoice, at both edges of every bucket.
+// Aging from the due date (same as invoice date when no payment terms existed at issue), at both edges of every bucket.
 $aged = static function (string $day) use ($clock, $receivables, $duna): array {
     $clock->day = $day;
     $result = $receivables->aging(['agency_id' => $duna, 'currency' => 'USD'], 1);
@@ -243,7 +243,7 @@ $aged = static function (string $day) use ($clock, $receivables, $duna): array {
 
     return array_keys(array_filter(array_diff_key($result['data'][0], ['customer' => 1, 'currency' => 1, 'total' => 1]), static fn (string $amount): bool => $amount === '50.00'));
 };
-foreach (['2031-01-15' => 'days_0_30', '2031-02-14' => 'days_0_30', '2031-02-15' => 'days_31_60', '2031-03-16' => 'days_31_60', '2031-03-17' => 'days_61_90', '2031-04-15' => 'days_61_90', '2031-04-16' => 'days_over_90'] as $day => $bucket) {
+foreach (['2031-01-15' => 'not_due', '2031-01-16' => 'days_1_30', '2031-02-14' => 'days_1_30', '2031-02-15' => 'days_31_60', '2031-03-16' => 'days_31_60', '2031-03-17' => 'days_61_90', '2031-04-15' => 'days_61_90', '2031-04-16' => 'days_over_90'] as $day => $bucket) {
     check($aged($day) === [$bucket], $day.' is '.$bucket.': '.json_encode($aged($day)));
 }
 $everyone = $receivables->aging([], 1);

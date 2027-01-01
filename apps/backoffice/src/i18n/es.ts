@@ -1884,6 +1884,7 @@ export const es = {
         "La excursión ya no está disponible con estos datos. Revisa la fecha, el turno y las cantidades.",
       lodging: "Alojamiento",
       supplier: "Proveedor",
+      supplierReason: "Motivo para asignar el proveedor",
       supplierHelp: "Dato interno. No aparece en el voucher.",
       unassigned: "Por asignar",
       supplierUnavailable: "Selecciona un proveedor autorizado para esta excursión.",
@@ -2791,6 +2792,9 @@ export const es = {
       reasonOptionalLabel: "Motivo (opcional)",
       reasonHint: "Entre 1 y 500 caracteres.",
       reasonOptionalHint: "Máximo 500 caracteres.",
+      unrated: "No hay tarifa acordada.",
+      checkingRate: "Comprobando si hay tarifa acordada…",
+      noReason: "Sin motivo registrado",
       unassignTitle: (code: string) => `Quitar asignación · ${code}`,
       unassignExcursionTitle: (code: string) => `Quitar proveedor · ${code}`,
       unassignDescription:
@@ -3914,6 +3918,10 @@ export const es = {
         severalBranches: "Varias, o sin sucursal",
         date: "Fecha de la factura",
         dateHint: "Decide en qué mes se registra y, en dólares, qué tasa se usa.",
+        dueDate: "Vencimiento",
+        paymentTermMissingNotice:
+          "No hay un plazo general definido: esta factura vencerá el mismo día de su fecha.",
+        paymentTermMissingLink: "Ir a plazos de pago",
         base: "Importe",
         tax: "Impuesto",
         exempt: "Exento",
@@ -3987,6 +3995,7 @@ export const es = {
       columns: {
         number: "Número",
         date: "Fecha",
+        dueDate: "Vencimiento",
         customer: "Cliente",
         fortnight: "Quincena",
         issued: "Quién la emitió",
@@ -4168,7 +4177,6 @@ export const es = {
         missing: {
           agency: "Elige la agencia que paga.",
           code: "Escribe el código de la reserva.",
-          searchReservation: "Busca la reserva o borra el código antes de registrar el gasto.",
           sale: "Busca la reserva para saber a nombre de quién queda el cobro.",
           branch: "Elige la sucursal que recibió el dinero.",
           method: "Elige cómo se recibió el dinero.",
@@ -4272,7 +4280,7 @@ export const es = {
       loading: "Consultando servicios y facturas…",
       empty: "No hay servicios por liquidar con estos filtros.",
       missing: {
-        cost_none: "Operaciones aún no ha fijado un costo.",
+        cost_none: "Sin tarifa acordada",
         cost_rule_pending: "La tarifa sigue pendiente en Operaciones.",
         cost_ambiguous: "Hay varias tarifas posibles. Operaciones debe elegir una.",
         cost_out_of_range: "El costo supera el importe admitido. Pide a Operaciones que lo revise.",
@@ -4382,7 +4390,6 @@ export const es = {
         useAdvanceHint: "Abre el pago que tenga dinero sin aplicar y aplícalo desde allí.",
         availableAdvance: (amount: string) =>
           `Este proveedor tiene ${amount} en anticipos sin aplicar en esta moneda.`,
-        ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
       },
       applications: {
         title: {
@@ -4466,8 +4473,6 @@ export const es = {
           submit: "Aplicar ahora",
           periodClosed:
             "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
-          ownInvoice:
-            "No puedes aplicar este anticipo a una factura que registraste tú. Lo que escribiste se conserva.",
           conflict:
             "No se aplicó: cambió lo que queda del pago o el saldo de la factura mientras escribías. Lo que escribiste se conserva y la pantalla ya muestra lo último.",
         },
@@ -4621,8 +4626,6 @@ export const es = {
           applyCol: "Aplicar",
           pendingWarning: (amount: string) =>
             `Hay ${amount} pendiente de aprobación: quizá este pago ya está registrado.`,
-          ownInvoiceBlocked:
-            "La registraste tú: no puedes pagarla. Otra persona debe registrar este pago.",
           limitReached: "Máximo 50 facturas por pago.",
           futureInvoice: "La fecha de la factura es posterior a la del pago.",
           settledNoBalance: "Ya no tiene saldo: quítala.",
@@ -4656,8 +4659,6 @@ export const es = {
             tooManyInvoices: "Solo puedes elegir hasta 50 facturas en un mismo pago.",
           },
           conflicts: {
-            ownInvoice:
-              "No puedes incluir una factura que registraste tú. Quítala de la selección y conserva lo demás.",
             balanceChanged:
               "Cambió el saldo o el estado de una factura elegida, o no coincide la información. Revisa los saldos actualizados sin perder lo escrito.",
             generic:
@@ -4688,6 +4689,13 @@ export const es = {
         totalsTitle: "Total por moneda",
         totalsCaption: "Suma de todos los proveedores en cada moneda. Pesos y dólares no se suman.",
         supplierColumn: "Proveedor",
+        columns: {
+          days_0_30: "0 a 30 días",
+          days_31_60: "31 a 60 días",
+          days_61_90: "61 a 90 días",
+          days_over_90: "Más de 90 días",
+          total: "Total",
+        },
       },
       statement: {
         title: "Estado de cuenta del proveedor",
@@ -5285,6 +5293,8 @@ export const es = {
         credited: "Acreditado con notas",
         applied: "Cobrado",
         pending: "Pendiente",
+        dueDate: "Vencimiento",
+        daysOverdue: "Atraso",
         settled: "No queda nada por cobrar de esta factura.",
         freed: (amount: string) =>
           `Una nota de crédito liberó ${amount} de lo ya cobrado: la factura pasó a valer menos, y ese dinero quedó a favor del cliente para aplicarlo a otra factura.`,
@@ -5295,13 +5305,13 @@ export const es = {
       nav: "Por cobrar",
       title: "Por cobrar",
       subtitle:
-        "Quién debe y desde cuándo. Los días se cuentan desde la fecha de cada factura, porque todavía no hay plazos de pago acordados.",
+        "Quién debe y cuánto lleva vencido. Los días se cuentan desde la fecha de vencimiento de cada factura.",
       branchNotice:
         "Ves solo las facturas de tu sucursal. Lo que el cliente deba en otras, o por facturas que juntan varias, no aparece aquí.",
       asOf: (date: string) => `Situación al ${date}.`,
       loading: "Cargando saldos…",
       tableTitle: "Saldos por cliente",
-      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde cada factura",
+      tableCaption: "Lo que debe cada cliente en cada moneda, según los días desde el vencimiento",
       emptyTitle: "Nadie debe nada",
       emptyDescription: "Aparecerá aquí cada cliente con una factura pendiente.",
       totalsTitle: "Total por moneda",
@@ -5309,11 +5319,101 @@ export const es = {
       columns: {
         customer: "Cliente",
         currency: "Moneda",
-        days_0_30: "0 a 30 días",
+        not_due: "Por vencer",
+        days_1_30: "1 a 30 días",
         days_31_60: "31 a 60 días",
         days_61_90: "61 a 90 días",
         days_over_90: "Más de 90 días",
         total: "Total",
+      },
+      balances: {
+        title: "Saldos por factura",
+        caption: "Facturas emitidas con su fecha de vencimiento, días de atraso y saldo pendiente",
+        loading: "Cargando saldos por factura…",
+        emptyTitle: "No hay facturas para mostrar",
+        emptyDescription: "Ajusta los filtros o emite nuevas facturas.",
+        overdueLabel: "Vencimiento",
+        overdueOptions: {
+          all: "Todas",
+          overdue: "Solo vencidas",
+          notOverdue: "Por vencer o al día",
+        },
+        daysOverdue: (days: number) =>
+          days <= 0 ? "Por vencer" : days === 1 ? "1 día" : `${days} días`,
+        columns: {
+          number: "Factura",
+          customer: "Cliente",
+          date: "Fecha",
+          dueDate: "Vencimiento",
+          overdue: "Atraso",
+          pending: "Pendiente",
+        },
+      },
+      paymentTerms: {
+        open: "Plazos de pago",
+        title: "Plazos de pago",
+        subtitle:
+          "Cuántos días tiene cada agencia para pagar sus facturas emitidas. Cambiar un plazo aplica solo a facturas nuevas; las ventas directas vencen siempre el mismo día.",
+        back: "Volver a «Por cobrar»",
+        loading: "Cargando plazos de pago…",
+        error: "No se pudieron cargar los plazos de pago",
+        readOnly: "Solo puedes consultar los plazos de pago vigentes.",
+        notConfigured:
+          "Todavía no se definió un plazo general: las agencias sin plazo propio vencen el mismo día.",
+        lastSaved: (when: string) => `Último guardado: ${when}`,
+        defaultLabel: "Plazo general (días)",
+        defaultHint: "Número entero entre 0 y 180, o déjalo vacío si aún no hay plazo general.",
+        agenciesTitle: "Plazos propios por agencia",
+        agenciesHelp:
+          "Solo agrega las agencias que tienen un plazo distinto al general. Si quitas una agencia, vuelve a usar el plazo general.",
+        agencyColumn: "Agencia",
+        daysColumn: "Días",
+        actionsColumn: "Acciones",
+        noAgencies: "Ninguna agencia tiene plazo propio: todas usan el plazo general.",
+        addSection: "Agregar una agencia",
+        chooseAgency: "Elige una agencia",
+        agencyDaysLabel: "Plazo de la agencia (días)",
+        addButton: "Agregar a la lista",
+        remove: "Quitar",
+        removeAgency: (name: string) => `Quitar plazo propio de ${name}`,
+        deactivatedLabel: (name: string) => `${name} (desactivada)`,
+        deactivatedHelp:
+          "Esta agencia está desactivada en el catálogo: puedes conservar su plazo actual sin cambios o quitarla para volver al general.",
+        daysHint: "Entero de 0 a 180.",
+        validation: {
+          defaultRange: "El plazo general debe ser un entero entre 0 y 180 días, o quedar vacío.",
+          agencyMissing: "Elige una agencia.",
+          agencyRange: "El plazo de la agencia debe ser un entero entre 0 y 180 días.",
+          duplicate: "Esa agencia ya está en la lista: cámbiala o quítala arriba.",
+          pendingAgency:
+            "Tienes una agencia o un plazo por agregar: pulsa «Agregar a la lista» o borra esos campos antes de guardar.",
+        },
+        save: "Guardar plazos de pago",
+        saving: "Guardando…",
+        saved: "Se guardaron los plazos de pago.",
+        conflict:
+          "Otra persona guardó cambios en los plazos de pago antes. Ya ves lo último; revisa antes de volver a guardar.",
+        historyTitle: "Historial de cambios",
+        historyLoading: "Cargando historial…",
+        historyEmpty: "Todavía no hay cambios registrados.",
+        historyError: "No se pudo cargar el historial",
+        historyColumns: {
+          revision: "Revisión",
+          actor: "Quién lo cambió",
+          changes: "Qué cambió",
+        },
+        historyBy: (actor: string, when: string) => `${actor} · ${when}`,
+        historyRevision: (rev: number) => `Revisión ${rev}`,
+        historyChanges: {
+          noChanges: "Sin cambios registrados",
+          days: (count: number) => (count === 1 ? "1 día" : `${count} días`),
+          noDefault: "sin plazo general",
+          defaultSet: (to: string) => `Plazo general: ${to}`,
+          defaultChanged: (from: string, to: string) => `Plazo general: de ${from} a ${to}`,
+          agencyAdded: (name: string, days: string) => `${name}: agregado con ${days}`,
+          agencyChanged: (name: string, from: string, to: string) => `${name}: de ${from} a ${to}`,
+          agencyRemoved: (name: string, was: string) => `${name}: quitado (tenía ${was})`,
+        },
       },
     },
     statement: {
@@ -5338,6 +5438,7 @@ export const es = {
       received: "Cobrado, sin los reversados",
       balance: "Saldo",
       receivable: "Pendiente en facturas",
+      overdueAsOf: (date: string) => `Vencido al ${date}`,
       unapplied: "Cobrado sin aplicar",
       inFavor: (amount: string) => `${amount} a favor del cliente`,
       seeReceipts: "Ver sus cobros",

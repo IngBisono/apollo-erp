@@ -1199,6 +1199,22 @@ route('post', applicationPath + '/{id}/release', async local => {
 for (const path of ['/invoice-balances', '/receivables-aging'].map(tail => financePath + tail)) {
   route('get', path, async local => assert.deepEqual(expect(await admin(local, 'get', path), 200), []), foreignActor('get', path));
 }
+const paymentTermsPath = financePath + '/payment-terms';
+const paymentTermsBody = (local, revision) => exchangeRateBody({ default_days: 30, agencies: [{ agency_id: local.parties.agencies, days: 15 }] }, revision);
+route('get', paymentTermsPath, async local => {
+  const terms = expect(await admin(local, 'get', paymentTermsPath), 200);
+  assert.equal(terms.revision, 0);
+}, foreignActor('get', paymentTermsPath));
+route('post', paymentTermsPath, async local => {
+  const saved = expect(await admin(local, 'post', paymentTermsPath, paymentTermsBody(local, 0)), 200);
+  assert.deepEqual([saved.revision, saved.default_days, saved.agencies.length], [1, 30, 1]);
+}, async (local, other) => {
+  await foreignActor('post', paymentTermsPath, l => paymentTermsBody(l, 1))(local, other);
+  await equivalent(id => admin(local, 'post', paymentTermsPath, exchangeRateBody({ default_days: 30, agencies: [{ agency_id: id, days: 15 }] }, 1)), other.parties.agencies, absent.membership, 404, 'not_found');
+});
+route('get', paymentTermsPath + '/history', async local => {
+  assert.equal(expect(await admin(local, 'get', paymentTermsPath + '/history'), 200).length, 1);
+}, foreignActor('get', paymentTermsPath + '/history'));
 const depositPath = financePath + '/deposits';
 const closingPath = financePath + '/cash-closings';
 const treasuryBody = {

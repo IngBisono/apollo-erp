@@ -2588,6 +2588,9 @@ pre {
 <li><a href="#listFinanceInvoiceBalances"><span class="api-method">GET</span> /api/apollo/v1/finance/invoice-balances</a></li>
 <li><a href="#getFinanceCustomerStatement"><span class="api-method">GET</span> /api/apollo/v1/finance/customer-statement</a></li>
 <li><a href="#getFinanceReceivablesAging"><span class="api-method">GET</span> /api/apollo/v1/finance/receivables-aging</a></li>
+<li><a href="#getFinancePaymentTerms"><span class="api-method">GET</span> /api/apollo/v1/finance/payment-terms</a></li>
+<li><a href="#saveFinancePaymentTerms"><span class="api-method">POST</span> /api/apollo/v1/finance/payment-terms</a></li>
+<li><a href="#getFinancePaymentTermsHistory"><span class="api-method">GET</span> /api/apollo/v1/finance/payment-terms/history</a></li>
 <li><a href="#downloadFinanceCreditNote"><span class="api-method">POST</span> /api/apollo/v1/finance/credit-notes/{id}/pdf</a></li>
 <li><a href="#downloadFinanceInvoice"><span class="api-method">POST</span> /api/apollo/v1/finance/invoices/{id}/pdf</a></li>
 <li><a href="#listFinanceExchangeRates"><span class="api-method">GET</span> /api/apollo/v1/finance/exchange-rates</a></li>
@@ -4252,6 +4255,19 @@ pre {
     &quot;description&quot;: &quot;Last day, included.&quot;
   },
   {
+    &quot;name&quot;: &quot;overdue&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;true&quot;,
+        &quot;false&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;True for open invoices past their due date today in America/Santo_Domingo.&quot;
+  },
+  {
     &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
   }
 ]</code></pre></details>
@@ -4364,7 +4380,7 @@ pre {
 <section class="api-operation" aria-labelledby="getFinanceReceivablesAging">
 <h2 id="getFinanceReceivablesAging" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/receivables-aging</h2>
 <p><code>getFinanceReceivablesAging</code> · Sesión autenticada</p>
-<p lang="en">Requires finance.view. A member of one branch only gets what its invoices and receipts say. By days since the date of each invoice: no due date is agreed yet. The largest balance first, up to 25 items per page.</p>
+<p lang="en">Requires finance.view. A member of one branch only gets what its invoices and receipts say. By days past due date today in America/Santo_Domingo. The largest balance first, up to 25 items per page.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4419,6 +4435,121 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceAgingPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinancePaymentTerms">
+<h2 id="getFinancePaymentTerms" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/payment-terms</h2>
+<p><code>getFinancePaymentTerms</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Returns the current general term and per-agency overrides. Revision 0 means no payment terms were saved yet.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsResponse">FinancePaymentTermsResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Current payment terms&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="saveFinancePaymentTerms">
+<h2 id="saveFinancePaymentTerms" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/payment-terms</h2>
+<p><code>saveFinancePaymentTerms</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.receivable in a membership without branch. Replaces the general term and per-agency overrides, appending an immutable revision with actor and instant. Replay with identical actor and intent returns the recorded revision. Removing an agency returns it to the general term. Deactivated agencies cannot be added or changed.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsInput">FinancePaymentTermsInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsResponse">FinancePaymentTermsResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Saved payment terms&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinancePaymentTermsHistory">
+<h2 id="getFinancePaymentTermsHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/payment-terms/history</h2>
+<p><code>getFinancePaymentTermsHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Returns every saved revision newest first, up to 25 items per page, with its previous one and the visible actor name.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsHistoryPage">FinancePaymentTermsHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Saved payment term revisions&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsHistoryPage&quot;
       }
     }
   }
@@ -5908,7 +6039,7 @@ pre {
 <section class="api-operation" aria-labelledby="applyFinanceSupplierAdvance">
 <h2 id="applyFinanceSupplierAdvance" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/supplier-payments/{id}/applications</h2>
 <p><code>applyFinanceSupplierAdvance</code> · Sesión autenticada</p>
-<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The invoice registrar cannot apply it. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
+<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -9031,7 +9162,7 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationSuppliers">
 <h2 id="listOperationSuppliers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/suppliers</h2>
 <p><code>listOperationSuppliers</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name only.</p>
+<p lang="en">Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name. With mission_id and supplier_id together, previews only that supplier and whether no agreed rate exists. Never returns amounts.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -9058,6 +9189,22 @@ pre {
   },
   {
     &quot;name&quot;: &quot;excursion_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;mission_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
     &quot;in&quot;: &quot;query&quot;,
     &quot;required&quot;: false,
     &quot;schema&quot;: {
@@ -15675,6 +15822,9 @@ pre {
     &quot;branch_id&quot;,
     &quot;currency&quot;,
     &quot;invoice_date&quot;,
+    &quot;due_date&quot;,
+    &quot;payment_term_days&quot;,
+    &quot;payment_term_missing&quot;,
     &quot;fortnight_start&quot;,
     &quot;base_amount&quot;,
     &quot;tax_amount&quot;,
@@ -15773,6 +15923,34 @@ pre {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
       &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;due_date&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;payment_term_days&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 180
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;payment_term_missing&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;True for an agency invoice when neither an agency term nor a general term is configured.&quot;
     },
     &quot;fortnight_start&quot;: {
       &quot;anyOf&quot;: [
@@ -15898,6 +16076,7 @@ pre {
     &quot;currency&quot;,
     &quot;rate&quot;,
     &quot;invoice_date&quot;,
+    &quot;due_date&quot;,
     &quot;fortnight_start&quot;,
     &quot;base_amount&quot;,
     &quot;tax_amount&quot;,
@@ -16040,6 +16219,11 @@ pre {
     },
     &quot;issued_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    },
+    &quot;due_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
     }
   }
 }</code></pre></details></div>
@@ -16070,6 +16254,7 @@ pre {
     &quot;currency&quot;,
     &quot;rate&quot;,
     &quot;invoice_date&quot;,
+    &quot;due_date&quot;,
     &quot;fortnight_start&quot;,
     &quot;base_amount&quot;,
     &quot;tax_amount&quot;,
@@ -16223,6 +16408,11 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;due_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
     }
   }
 }</code></pre></details></div>
@@ -16280,6 +16470,7 @@ pre {
     &quot;currency&quot;,
     &quot;rate&quot;,
     &quot;invoice_date&quot;,
+    &quot;due_date&quot;,
     &quot;fortnight_start&quot;,
     &quot;base_amount&quot;,
     &quot;tax_amount&quot;,
@@ -16442,6 +16633,11 @@ pre {
       &quot;items&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceInvoiceLine&quot;
       }
+    },
+    &quot;due_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
     }
   }
 }</code></pre></details></div>
@@ -18874,6 +19070,8 @@ pre {
     &quot;invoice_id&quot;,
     &quot;number&quot;,
     &quot;invoice_date&quot;,
+    &quot;due_date&quot;,
+    &quot;days_overdue&quot;,
     &quot;branch_id&quot;,
     &quot;customer&quot;,
     &quot;currency&quot;,
@@ -18982,6 +19180,16 @@ pre {
         &quot;open&quot;,
         &quot;settled&quot;
       ]
+    },
+    &quot;due_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;days_overdue&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;description&quot;: &quot;Days past due date today in America/Santo_Domingo, or 0 when not due or settled.&quot;
     }
   }
 }</code></pre></details></div>
@@ -18992,7 +19200,8 @@ pre {
   &quot;required&quot;: [
     &quot;data&quot;,
     &quot;page&quot;,
-    &quot;has_more&quot;
+    &quot;has_more&quot;,
+    &quot;as_of&quot;
   ],
   &quot;properties&quot;: {
     &quot;data&quot;: {
@@ -19009,6 +19218,12 @@ pre {
     },
     &quot;has_more&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;as_of&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Today in America/Santo_Domingo.&quot;
     }
   }
 }</code></pre></details></div>
@@ -19070,7 +19285,8 @@ pre {
     &quot;has_more&quot;,
     &quot;customer&quot;,
     &quot;currency&quot;,
-    &quot;summary&quot;
+    &quot;summary&quot;,
+    &quot;as_of&quot;
   ],
   &quot;properties&quot;: {
     &quot;data&quot;: {
@@ -19148,6 +19364,7 @@ pre {
         &quot;received&quot;,
         &quot;balance&quot;,
         &quot;receivable&quot;,
+        &quot;overdue&quot;,
         &quot;unapplied&quot;
       ],
       &quot;properties&quot;: {
@@ -19178,8 +19395,19 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
           &quot;description&quot;: &quot;Received and not applied to any invoice: in favor of the customer.&quot;
+        },
+        &quot;overdue&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+          &quot;description&quot;: &quot;Open balance of invoices past their due date today in America/Santo_Domingo.&quot;
         }
       }
+    },
+    &quot;as_of&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Today in America/Santo_Domingo.&quot;
     }
   }
 }</code></pre></details></div>
@@ -19190,7 +19418,8 @@ pre {
   &quot;required&quot;: [
     &quot;customer&quot;,
     &quot;currency&quot;,
-    &quot;days_0_30&quot;,
+    &quot;not_due&quot;,
+    &quot;days_1_30&quot;,
     &quot;days_31_60&quot;,
     &quot;days_61_90&quot;,
     &quot;days_over_90&quot;,
@@ -19248,10 +19477,6 @@ pre {
         &quot;USD&quot;
       ]
     },
-    &quot;days_0_30&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
-    },
     &quot;days_31_60&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
@@ -19267,6 +19492,14 @@ pre {
     &quot;total&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;not_due&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;days_1_30&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
     }
   }
 }</code></pre></details></div>
@@ -19276,7 +19509,8 @@ pre {
   &quot;additionalProperties&quot;: false,
   &quot;required&quot;: [
     &quot;currency&quot;,
-    &quot;days_0_30&quot;,
+    &quot;not_due&quot;,
+    &quot;days_1_30&quot;,
     &quot;days_31_60&quot;,
     &quot;days_61_90&quot;,
     &quot;days_over_90&quot;,
@@ -19290,10 +19524,6 @@ pre {
         &quot;USD&quot;
       ]
     },
-    &quot;days_0_30&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
-    },
     &quot;days_31_60&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
@@ -19307,6 +19537,14 @@ pre {
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
     },
     &quot;total&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;not_due&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;days_1_30&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
     }
@@ -19352,6 +19590,306 @@ pre {
       &quot;format&quot;: &quot;date&quot;,
       &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;,
       &quot;description&quot;: &quot;Today in America/Santo_Domingo.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePayablesAgingTotal" tabindex="-1"><details><summary>FinancePayablesAgingTotal</summary>
+<pre tabindex="0" aria-label="FinancePayablesAgingTotal: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;currency&quot;,
+    &quot;days_0_30&quot;,
+    &quot;days_31_60&quot;,
+    &quot;days_61_90&quot;,
+    &quot;days_over_90&quot;,
+    &quot;total&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;days_0_30&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;days_31_60&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;days_61_90&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;days_over_90&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    },
+    &quot;total&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermAgency" tabindex="-1"><details><summary>FinancePaymentTermAgency</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermAgency: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;agency_id&quot;,
+    &quot;agency_name&quot;,
+    &quot;days&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;agency_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;agency_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;days&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 180
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermAgencyInput" tabindex="-1"><details><summary>FinancePaymentTermAgencyInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermAgencyInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;agency_id&quot;,
+    &quot;days&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;agency_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;days&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 180
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTerms" tabindex="-1"><details><summary>FinancePaymentTerms</summary><p>Referencias: <a href="#schemas-FinancePaymentTermAgency">FinancePaymentTermAgency</a> · <a href="#schemas-UtcInstant">UtcInstant</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTerms: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;revision&quot;,
+    &quot;default_days&quot;,
+    &quot;agencies&quot;,
+    &quot;saved_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;default_days&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 180
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agencies&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermAgency&quot;
+      }
+    },
+    &quot;saved_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermsResponse" tabindex="-1"><details><summary>FinancePaymentTermsResponse</summary><p>Referencias: <a href="#schemas-FinancePaymentTerms">FinancePaymentTerms</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermsResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTerms&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermsInput" tabindex="-1"><details><summary>FinancePaymentTermsInput</summary><p>Referencias: <a href="#schemas-FinancePaymentTermAgencyInput">FinancePaymentTermAgencyInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermsInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;default_days&quot;,
+    &quot;agencies&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;default_days&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 180
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agencies&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 500,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermAgencyInput&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermsSnapshot" tabindex="-1"><details><summary>FinancePaymentTermsSnapshot</summary><p>Referencias: <a href="#schemas-FinancePaymentTermAgency">FinancePaymentTermAgency</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermsSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;revision&quot;,
+    &quot;default_days&quot;,
+    &quot;agencies&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;default_days&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 180
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agencies&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermAgency&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermsChange" tabindex="-1"><details><summary>FinancePaymentTermsChange</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsSnapshot">FinancePaymentTermsSnapshot</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermsChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsSnapshot&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsSnapshot&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinancePaymentTermsHistoryPage" tabindex="-1"><details><summary>FinancePaymentTermsHistoryPage</summary><p>Referencias: <a href="#schemas-FinancePaymentTermsChange">FinancePaymentTermsChange</a></p>
+<pre tabindex="0" aria-label="FinancePaymentTermsHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePaymentTermsChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>
@@ -21699,6 +22237,18 @@ pre {
         }
       ],
       &quot;description&quot;: &quot;Why it cannot be invoiced until Operations settles its cost: no agreed rate, a rate that does not price one of the ages, or several rates that fit. Null when it can.&quot;
+    },
+    &quot;unrated_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
     }
   }
 }</code></pre></details></div>
@@ -21822,7 +22372,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;supplier_invoice_registered_by_payer: another person must record the payment. The other codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
+  &quot;description&quot;: &quot;The codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -21838,8 +22388,7 @@ pre {
             &quot;conflict&quot;,
             &quot;rate_missing&quot;,
             &quot;period_not_open&quot;,
-            &quot;cash_day_closed&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;cash_day_closed&quot;
           ]
         },
         &quot;message&quot;: {
@@ -22466,7 +23015,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;An application needs an open period, a different payer from the invoice registrar and sufficient balances on both documents.&quot;,
+  &quot;description&quot;: &quot;An application needs an open period and sufficient balances on both documents.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -22480,8 +23029,7 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;enum&quot;: [
             &quot;conflict&quot;,
-            &quot;period_not_open&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;period_not_open&quot;
           ]
         },
         &quot;message&quot;: {
@@ -24357,7 +24905,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-FinancePayablesAgingPage" tabindex="-1"><details><summary>FinancePayablesAgingPage</summary><p>Referencias: <a href="#schemas-FinanceAgingTotal">FinanceAgingTotal</a> · <a href="#schemas-FinancePayablesAgingRow">FinancePayablesAgingRow</a></p>
+<div id="schemas-FinancePayablesAgingPage" tabindex="-1"><details><summary>FinancePayablesAgingPage</summary><p>Referencias: <a href="#schemas-FinancePayablesAgingRow">FinancePayablesAgingRow</a> · <a href="#schemas-FinancePayablesAgingTotal">FinancePayablesAgingTotal</a></p>
 <pre tabindex="0" aria-label="FinancePayablesAgingPage: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -24388,7 +24936,7 @@ pre {
       &quot;type&quot;: &quot;array&quot;,
       &quot;maxItems&quot;: 2,
       &quot;items&quot;: {
-        &quot;$ref&quot;: &quot;#/components/schemas/FinanceAgingTotal&quot;
+        &quot;$ref&quot;: &quot;#/components/schemas/FinancePayablesAgingTotal&quot;
       },
       &quot;description&quot;: &quot;Of every supplier, by currency.&quot;
     },
@@ -30934,6 +31482,18 @@ pre {
               &quot;type&quot;: &quot;null&quot;
             }
           ]
+        },
+        &quot;unrated_reason&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 500
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
         }
       }
     }
@@ -31007,6 +31567,9 @@ pre {
     },
     &quot;name&quot;: {
       &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;unrated&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>
@@ -32015,7 +32578,8 @@ pre {
             &quot;capacity_exceeded&quot;,
             &quot;resource_overlap&quot;,
             &quot;route_not_linkable&quot;,
-            &quot;route_date_mismatch&quot;
+            &quot;route_date_mismatch&quot;,
+            &quot;supplier_rate_reason_required&quot;
           ]
         },
         &quot;message&quot;: {
@@ -33332,6 +33896,11 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceCreate&quot;
+    },
+    &quot;supplier_reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
     }
   }
 }</code></pre></details></div>
@@ -33424,6 +33993,11 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceRevision&quot;
+    },
+    &quot;supplier_reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
     }
   }
 }</code></pre></details></div>
@@ -37822,7 +38396,8 @@ pre {
             &quot;reschedule_required&quot;,
             &quot;service_date_past&quot;,
             &quot;invalid_restore_source&quot;,
-            &quot;voucher_unavailable&quot;
+            &quot;voucher_unavailable&quot;,
+            &quot;supplier_rate_reason_required&quot;
           ]
         },
         &quot;message&quot;: {

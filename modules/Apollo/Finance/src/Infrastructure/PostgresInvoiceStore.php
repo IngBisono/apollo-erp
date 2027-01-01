@@ -133,7 +133,7 @@ final readonly class PostgresInvoiceStore implements InvoiceStore
         return [
             'id'                => $row->id, 'number' => $row->number, 'status' => $row->status, 'entry_id' => $row->entry_id, 'branch_id' => $row->branch_id,
             'customer'          => ['type' => $row->customer_type, 'agency_id' => $row->agency_id, 'reservation_id' => $row->reservation_id, 'name' => $row->customer_name],
-            'currency'          => $row->currency, 'rate' => $row->rate, 'invoice_date' => $row->invoice_date, 'fortnight_start' => $row->fortnight_start,
+            'currency'          => $row->currency, 'rate' => $row->rate, 'invoice_date' => $row->invoice_date, 'due_date' => $row->due_date, 'fortnight_start' => $row->fortnight_start,
             'base_amount'       => $row->base_amount, 'tax_amount' => $row->tax_amount, 'total_amount' => $row->total_amount, 'notice' => $row->notice,
             'issued_by_user_id' => (int) $row->issued_by_user_id,
             'issued_at'         => (new DateTimeImmutable($row->issued_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),

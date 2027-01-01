@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Finance\Application;
 
 use Apollo\Finance\Domain\AccountingMonth;
+use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
@@ -34,6 +35,7 @@ final readonly class Invoices
         private PeriodStore $periods,
         private PostEntry $ledger,
         private ActorNames $actors,
+        private PaymentTerms $paymentTerms,
     ) {}
 
     /** @param array{agency_id?: string, customer?: 'direct', currency?: string, branch_id?: string} $filters */
@@ -72,8 +74,9 @@ final readonly class Invoices
             $this->services->hold($actor->operatorId, $held);
             // Read again: from here on nobody changes these reservations until the invoice is saved.
             $services = $this->select($actor, $request);
-            [$draft, $rate, $obstacles] = $this->propose($actor, $request, $services);
-            if ($obstacles !== [] || ! hash_equals($draft->fingerprint($request->date, $rate), $fingerprint)
+            [$draft, $rate, $term, $obstacles] = $this->propose($actor, $request, $services, holdTerms: true);
+            if ($obstacles !== [] || $term === null
+                || ! hash_equals($draft->fingerprint($request->date, $term['due_date'], $rate, $term['missing']), $fingerprint)
                 || array_diff(array_column($draft->lines, 'reservation_id'), $held) !== []) {
                 throw new FinanceConflict('The invoice is not the one of the preview.');
             }
@@ -83,12 +86,13 @@ final readonly class Invoices
                 new EntryDraft('sales', $request->date, (string) $draft->currency, mb_substr('Factura interna: '.$name, 0, 200),
                     [EntryLine::debit('receivable', $total, mb_substr($name, 0, 200)), EntryLine::credit('income', $total, 'Servicios')], $draft->branchId));
             $this->store->save($actor->operatorId, [
-                'id'             => $operationId, 'entry_id' => $entry['id'], 'status' => 'issued', 'branch_id' => $draft->branchId,
-                'customer_type'  => $draft->customer['type'], 'agency_id' => $draft->customer['agency_id'],
-                'reservation_id' => $draft->customer['reservation_id'], 'customer_name' => $name,
-                'currency'       => $draft->currency, 'invoice_date' => $request->date->value, 'fortnight_start' => $request->fortnight?->from,
-                'base_amount'    => Cents::format($draft->base), 'tax_amount' => Cents::format($draft->tax), 'total_amount' => $total,
-                'notice'         => InvoiceDraft::NOTICE, 'issued_by_user_id' => $actor->userId, 'issued_at' => gmdate('c'),
+                'id'              => $operationId, 'entry_id' => $entry['id'], 'status' => 'issued', 'branch_id' => $draft->branchId,
+                'customer_type'   => $draft->customer['type'], 'agency_id' => $draft->customer['agency_id'],
+                'reservation_id'  => $draft->customer['reservation_id'], 'customer_name' => $name,
+                'currency'        => $draft->currency, 'invoice_date' => $request->date->value, 'due_date' => $term['due_date']->value,
+                'fortnight_start' => $request->fortnight?->from,
+                'base_amount'     => Cents::format($draft->base), 'tax_amount' => Cents::format($draft->tax), 'total_amount' => $total,
+                'notice'          => InvoiceDraft::NOTICE, 'issued_by_user_id' => $actor->userId, 'issued_at' => gmdate('c'),
             ], $draft->lines);
 
             return [null, [...$this->store->find($actor->operatorId, null, $operationId) ?? throw new FinanceConflict, 'revision' => 1]];
@@ -155,17 +159,20 @@ final readonly class Invoices
 
     /**
      * @param  list<array<string, mixed>>  $services
-     * @return array{InvoiceDraft, ?string, list<string>} The draft, its rate and what prevents issuing it.
+     * @return array{InvoiceDraft, ?string, ?array{due_date: BusinessDate, days: int, missing: bool}, list<string>}
      */
-    private function propose(AuthorizedActor $actor, InvoiceRequest $request, array $services): array
+    private function propose(AuthorizedActor $actor, InvoiceRequest $request, array $services, bool $holdTerms = false): array
     {
         $operator = $actor->operatorId;
         $draft = new InvoiceDraft($request, $services, $this->store->invoiced($operator, array_column($services, 'service_id')));
         $foreign = $draft->currency !== null && $draft->currency !== EntryDraft::LOCAL_CURRENCY;
         $rate = $foreign ? $this->rates->approvedOn($operator, $request->date->value)['rate'] ?? null : null;
+        $term = $draft->customer === null
+            ? null
+            : $this->paymentTerms->resolveForInvoice($operator, $request->date, $draft->customer['agency_id'], $holdTerms);
 
-        return [$draft, $rate, array_keys(array_filter([
-            'nothing_to_invoice'     => $draft->lines === [],
+        return [$draft, $rate, $term, array_keys(array_filter([
+            'nothing_to_invoice' => $draft->lines === [],
             // A chosen service that cannot be charged is not dropped behind the back of the person.
             'service_not_billable'   => $request->serviceIds !== null && $draft->excluded !== [],
             'customer_unavailable'   => $draft->customer !== null && ($draft->customer['name'] ?? '') === '',
@@ -176,17 +183,24 @@ final readonly class Invoices
         ]))];
     }
 
-    /** @param list<string> $obstacles */
-    private function present(InvoiceRequest $request, InvoiceDraft $draft, ?string $rate, array $obstacles): array
+    /**
+     * @param  ?array{due_date: BusinessDate, days: int, missing: bool}  $term
+     * @param  list<string>  $obstacles
+     */
+    private function present(InvoiceRequest $request, InvoiceDraft $draft, ?string $rate, ?array $term, array $obstacles): array
     {
         $total = $draft->base + $draft->tax;
 
         return [
-            'customer'     => $draft->customer, 'branch_id' => $draft->branchId, 'currency' => $draft->currency,
-            'invoice_date' => $request->date->value, 'fortnight_start' => $request->fortnight?->from,
-            'base_amount'  => Cents::format($draft->base), 'tax_amount' => Cents::format($draft->tax), 'total_amount' => Cents::format($total),
-            'rate'         => $rate,
-            'total_pesos'  => match (true) {
+            'customer'             => $draft->customer, 'branch_id' => $draft->branchId, 'currency' => $draft->currency,
+            'invoice_date'         => $request->date->value,
+            'due_date'             => $term === null ? null : $term['due_date']->value,
+            'payment_term_days'    => $term === null ? null : $term['days'],
+            'payment_term_missing' => $term !== null && $term['missing'],
+            'fortnight_start'      => $request->fortnight?->from,
+            'base_amount'          => Cents::format($draft->base), 'tax_amount' => Cents::format($draft->tax), 'total_amount' => Cents::format($total),
+            'rate'                 => $rate,
+            'total_pesos'          => match (true) {
                 $rate !== null                                  => Cents::format((new ExchangeRate($rate))->pesos($total)),
                 $draft->currency === EntryDraft::LOCAL_CURRENCY => Cents::format($total),
                 default                                         => null,
@@ -194,7 +208,9 @@ final readonly class Invoices
             'notice'      => InvoiceDraft::NOTICE,
             'lines'       => array_map(static fn (array $line): array => array_diff_key($line, ['reservation_revision' => true]), $draft->lines),
             'excluded'    => $draft->excluded, 'obstacles' => $obstacles,
-            'fingerprint' => $obstacles === [] ? $draft->fingerprint($request->date, $rate) : null,
+            'fingerprint' => $obstacles === [] && $term !== null
+                ? $draft->fingerprint($request->date, $term['due_date'], $rate, $term['missing'])
+                : null,
         ];
     }
 

@@ -739,6 +739,14 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financePaymentTermsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar/plazos",
+    component: function FinancePaymentTermsRouteComp() {
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "paymentTerms" }} />;
+    },
+  });
+
   const financeReceiptRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/cobros/$receiptId",
@@ -1220,6 +1228,7 @@ export function createBusinessRouter(options: {
       financeReceiptRoute,
       financeReceivableRoute,
       financeStatementRoute,
+      financePaymentTermsRoute,
       suppliersRoute,
       supplierInvoicesRoute,
       supplierChangesRoute,

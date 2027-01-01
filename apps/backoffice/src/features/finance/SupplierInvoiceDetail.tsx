@@ -18,7 +18,6 @@ import {
   AffectedApplications,
   difference,
   invoiceStatus,
-  ownInvoiceRestriction,
   SupplierFrame,
   type SupplierProps,
   SupplierStatementLink,
@@ -55,8 +54,7 @@ export function SupplierInvoiceDetail({
   const canPayOpenInvoice =
     Boolean(invoice && invoice.status === "registered" && invoice.void?.status !== "pending") &&
     hasCapability(membership, "finance.treasury") &&
-    balanceQuery.data?.status === "open" &&
-    ownInvoiceRestriction(balanceQuery.data, userId) === null;
+    balanceQuery.data?.status === "open";
   const statementQuery = useQuery({
     queryKey: scopedQueryKey(
       membership,
@@ -185,10 +183,6 @@ export function SupplierInvoiceDetail({
                   hasCapability(membership, "finance.treasury") &&
                   invoice.void?.status !== "pending" &&
                   (() => {
-                    const restricted = ownInvoiceRestriction(balanceQuery.data, userId);
-                    if (restricted) {
-                      return <p className="help">{copy.balanceSection.ownInvoiceBlocked}</p>;
-                    }
                     const unappliedAdvance = statementQuery.data?.summary.unapplied ?? "0.00";
                     const hasAdvances = compareAmounts(unappliedAdvance, "0.00") > 0;
                     return (

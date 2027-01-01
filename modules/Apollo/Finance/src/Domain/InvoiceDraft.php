@@ -46,9 +46,9 @@ final readonly class InvoiceDraft
             $reason = isset($invoiced[$service['service_id']]) ? 'invoiced' : self::obstacle($service);
             if ($reason === null && $request->fortnight !== null) {
                 $reason = match (true) {
-                    $service['currency'] !== $request->currency                                                     => 'other_currency',
-                    $service['no_show'] && ! in_array($service['service_id'], $request->noShowIds, true)            => 'no_show',
-                    default                                                                                         => null,
+                    $service['currency'] !== $request->currency                                          => 'other_currency',
+                    $service['no_show'] && ! in_array($service['service_id'], $request->noShowIds, true) => 'no_show',
+                    default                                                                              => null,
                 };
             }
             if ($reason === null) {
@@ -82,13 +82,13 @@ final readonly class InvoiceDraft
     public static function obstacle(array $service): ?string
     {
         return match (true) {
-            $service['removed']                                                         => 'removed',
-            $service['status'] !== 'active'                                             => $service['status'],
-            $service['amount'] === null                                                 => 'price_pending',
-            ! in_array($service['currency'], EntryDraft::CURRENCIES, true)              => 'currency_unsupported',
-            $service['amount'] === '0.00'                                               => 'no_charge',
-            preg_match('/^'.Cents::AMOUNT.'$/D', $service['amount']) !== 1              => 'amount_out_of_range',
-            default                                                                     => null,
+            $service['removed']                                            => 'removed',
+            $service['status'] !== 'active'                                => $service['status'],
+            $service['amount'] === null                                    => 'price_pending',
+            ! in_array($service['currency'], EntryDraft::CURRENCIES, true) => 'currency_unsupported',
+            $service['amount'] === '0.00'                                  => 'no_charge',
+            preg_match('/^'.Cents::AMOUNT.'$/D', $service['amount']) !== 1 => 'amount_out_of_range',
+            default                                                        => null,
         };
     }
 
@@ -103,12 +103,14 @@ final readonly class InvoiceDraft
         return [...$service, 'reason' => $reason];
     }
 
-    /** Identifies what the person saw. Any change of customer, services, amounts or rate gives another one. */
-    public function fingerprint(BusinessDate $date, ?string $rate): string
+    /** Identifies what the person saw. Any change of customer, services, amounts, rate or payment term gives another one. */
+    public function fingerprint(BusinessDate $date, BusinessDate $dueDate, ?string $rate, bool $termMissing = false): string
     {
         $lines = array_map(static fn (array $line): array => array_diff_key($line, ['reservation_revision' => true]), $this->lines);
 
-        return hash('sha256', json_encode([$date->value, $rate, $this->customer, $this->currency, $this->branchId, $lines], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([
+            $date->value, $dueDate->value, $termMissing, $rate, $this->customer, $this->currency, $this->branchId, $lines,
+        ], JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string, mixed> $service @return array<string, mixed> */
