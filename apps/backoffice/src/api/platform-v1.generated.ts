@@ -1714,6 +1714,29 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/finance/cash-flow": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Read the accounting cash flow statement
+         * @description Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries) between mandatory from and to dates (from not after to). A membership limited to a branch sees only that branch and receives 403 when requesting another branch_id; an operator-wide membership may pass an optional branch_id. Reports per cash box and bank in each box's own currency plus DOP book-value totals (without re-converting at today's rate), grouped by counterpart reason (customer_receipts, supplier_payments, expenses, cash_differences, other). Internal transfers between own cash boxes and banks are separated into transfers and sum to zero. Reversals subtract from the original movement's reason on the reversal date. Server verifies opening + inflows - outflows = closing, transfers = 0, and closing_balance matches cash accounts on the balance sheet at to, exposing balanced=false if not.
+         */
+        readonly get: operations["getFinanceCashFlow"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/excursions": {
         readonly parameters: {
             readonly query?: never;
@@ -6337,6 +6360,75 @@ export interface components {
         };
         readonly FinanceBalanceSheetResponse: {
             readonly data: components["schemas"]["FinanceBalanceSheet"];
+        };
+        readonly FinanceCashFlowSummary: {
+            /** @description Book-value cash and bank balance in pesos (DOP) strictly before from. */
+            readonly opening_balance: string;
+            /** @description Business inflows in pesos (DOP) during [from, to], net of inflow reversals. */
+            readonly inflows: string;
+            /** @description Business outflows in pesos (DOP) during [from, to], net of outflow reversals. */
+            readonly outflows: string;
+            /** @description Net internal transfers between own cash boxes and banks in pesos (DOP); always zero when balanced. */
+            readonly transfers: string;
+            /** @description Book-value cash and bank balance in pesos (DOP) at to. */
+            readonly closing_balance: string;
+        };
+        readonly FinanceCashFlowReason: {
+            /** @enum {string} */
+            readonly reason: "customer_receipts" | "supplier_payments" | "expenses" | "cash_differences" | "other";
+            /** @description Inflows in pesos (DOP), net of reversals of original inflows. */
+            readonly inflows: string;
+            /** @description Outflows in pesos (DOP), net of reversals of original outflows. */
+            readonly outflows: string;
+            /** @description inflows minus outflows in pesos (DOP). */
+            readonly net: string;
+        };
+        readonly FinanceCashFlowBox: {
+            readonly branch_id: string;
+            /** @enum {string} */
+            readonly type: "cash" | "bank";
+            /** @enum {string} */
+            readonly currency: "DOP" | "USD";
+            /** @description Opening balance in the box currency. */
+            readonly opening_balance: string;
+            /** @description Business inflows in the box currency. */
+            readonly inflows: string;
+            /** @description Business outflows in the box currency. */
+            readonly outflows: string;
+            /** @description Net internal transfers in the box currency. */
+            readonly transfers: string;
+            /** @description Closing balance in the box currency. */
+            readonly closing_balance: string;
+            /** @description Book value of opening balance in pesos (DOP). */
+            readonly book_opening_balance: string;
+            /** @description Book value of business inflows in pesos (DOP). */
+            readonly book_inflows: string;
+            /** @description Book value of business outflows in pesos (DOP). */
+            readonly book_outflows: string;
+            /** @description Book value of net internal transfers in pesos (DOP). */
+            readonly book_transfers: string;
+            /** @description Book value of closing balance in pesos (DOP). */
+            readonly book_closing_balance: string;
+        };
+        readonly FinanceCashFlow: {
+            /** Format: date */
+            readonly from: string;
+            /** Format: date */
+            readonly to: string;
+            readonly branch_id: string | null;
+            /**
+             * @description Currency of summary and reason totals (book value in pesos).
+             * @constant
+             */
+            readonly currency: "DOP";
+            /** @description True when opening + inflows - outflows = closing, transfers = 0, reasons and boxes reconcile, and closing_balance matches cash accounts on the balance sheet at to. */
+            readonly balanced: boolean;
+            readonly summary: components["schemas"]["FinanceCashFlowSummary"];
+            readonly reasons: readonly components["schemas"]["FinanceCashFlowReason"][];
+            readonly boxes: readonly components["schemas"]["FinanceCashFlowBox"][];
+        };
+        readonly FinanceCashFlowResponse: {
+            readonly data: components["schemas"]["FinanceCashFlow"];
         };
         readonly FinanceEntriesExportRequest: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -12458,6 +12550,37 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["FinanceBalanceSheetResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getFinanceCashFlow: {
+        readonly parameters: {
+            readonly query: {
+                /** @description First day included. */
+                readonly from: string;
+                /** @description Last day included. */
+                readonly to: string;
+                /** @description Optional branch filter. */
+                readonly branch_id?: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Accounting cash flow */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FinanceCashFlowResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

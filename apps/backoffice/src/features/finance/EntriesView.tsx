@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, BookOpenText, Landmark, Scale, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, BookOpenText, Landmark, Scale, TrendingUp } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import type {
   FinanceApi,
+  FinanceCashFlowBox,
+  FinanceCashFlowReason,
   FinanceEntry,
   FinanceReportAccount,
   FinanceReportSection,
@@ -19,6 +21,7 @@ import { formatCalendarDate } from "../../lib/calendar-date";
 import { ApiRequestError } from "../../lib/server-errors";
 import {
   type BalanceSheetUrlSearch,
+  type CashFlowUrlSearch,
   type FinanceUrlSearch,
   type IncomeStatementUrlSearch,
   periodDays,
@@ -34,11 +37,14 @@ import {
   sumAmounts,
 } from "./finance-helpers";
 import { FinanceDateFilter, FinanceDateRange, FinancePageFrame } from "./finance-shared";
+import { SelectField } from "./SelectField";
+import { boxName, useTreasuryBoxes } from "./treasury-shared";
 
 const copy = es.finance.entries;
 const tbCopy = copy.trialBalance;
 const isCopy = copy.incomeStatement;
 const bsCopy = copy.balanceSheet;
+const cfCopy = copy.cashFlow;
 
 type Search = FinanceUrlSearch<"entries">;
 type ViewProps = {
@@ -51,7 +57,7 @@ const pesos = (amount: string) => formatAmount(amount, "DOP");
 const accountLabel = (account: { code: string | null; name: string }) =>
   account.code ? `${account.code} · ${account.name}` : account.name;
 
-type ReportKind = "trialBalance" | "incomeStatement" | "balanceSheet";
+type ReportKind = "trialBalance" | "incomeStatement" | "balanceSheet" | "cashFlow";
 
 function ReportsToolbar({ current }: { current: ReportKind }) {
   return (
@@ -84,6 +90,14 @@ function ReportsToolbar({ current }: { current: ReportKind }) {
         >
           <Landmark aria-hidden="true" />
           <span>{bsCopy.open}</span>
+        </Link>
+        <Link
+          to="/app/finanzas/asientos/flujo-efectivo"
+          aria-current={current === "cashFlow" ? "page" : undefined}
+          className="catalog-subnav-link"
+        >
+          <ArrowLeftRight aria-hidden="true" />
+          <span>{cfCopy.open}</span>
         </Link>
       </nav>
     </div>
@@ -194,6 +208,10 @@ export function EntriesView({
         <Link to="/app/finanzas/asientos/balance-general" className="button-link">
           <Landmark aria-hidden="true" />
           {bsCopy.open}
+        </Link>
+        <Link to="/app/finanzas/asientos/flujo-efectivo" className="button-link">
+          <ArrowLeftRight aria-hidden="true" />
+          {cfCopy.open}
         </Link>
         <DocumentDownload
           filename={`asientos-${search.from || "inicio"}-${search.to || "fin"}${search.journal ? `-${search.journal}` : ""}.csv`}
@@ -785,6 +803,319 @@ export function BalanceSheetView({
       )}
 
       <p className="help">{bsCopy.signHelp}</p>
+    </EntriesFrame>
+  );
+}
+
+const cashFlowReasonColumns: readonly DataTableColumn<FinanceCashFlowReason>[] = [
+  {
+    key: "reason",
+    header: cfCopy.reasons.columns.reason,
+    isRowHeader: true,
+    render: (row) => cfCopy.reasons.names[row.reason],
+  },
+  {
+    key: "inflows",
+    header: cfCopy.reasons.columns.inflows,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.inflows),
+  },
+  {
+    key: "outflows",
+    header: cfCopy.reasons.columns.outflows,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.outflows),
+  },
+  {
+    key: "net",
+    header: cfCopy.reasons.columns.net,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => pesos(row.net),
+  },
+];
+
+const cashFlowBoxColumns: readonly DataTableColumn<FinanceCashFlowBox>[] = [
+  {
+    key: "box",
+    header: cfCopy.boxes.columns.box,
+    isRowHeader: true,
+    render: (row) => boxName(row),
+  },
+  {
+    key: "opening",
+    header: cfCopy.boxes.columns.opening,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => formatAmount(row.opening_balance, row.currency),
+  },
+  {
+    key: "inflows",
+    header: cfCopy.boxes.columns.inflows,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => formatAmount(row.inflows, row.currency),
+  },
+  {
+    key: "outflows",
+    header: cfCopy.boxes.columns.outflows,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => formatAmount(row.outflows, row.currency),
+  },
+  {
+    key: "transfers",
+    header: cfCopy.boxes.columns.transfers,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => formatAmount(row.transfers, row.currency),
+  },
+  {
+    key: "closing",
+    header: cfCopy.boxes.columns.closing,
+    align: "right",
+    className: "tabular-amount",
+    render: (row) => <strong>{formatAmount(row.closing_balance, row.currency)}</strong>,
+  },
+];
+
+export function CashFlowView({
+  financeApi,
+  membership,
+  headingRef,
+  search,
+  onSearchChange,
+}: ViewProps & {
+  search: CashFlowUrlSearch;
+  onSearchChange: (next: CashFlowUrlSearch) => void;
+}) {
+  const operatorWide = membership.scope.branch_id === null;
+  const boxesQuery = useTreasuryBoxes(financeApi, membership);
+  const branches = [
+    ...new Set([
+      ...(search.branch_id ? [search.branch_id] : []),
+      ...(boxesQuery.data ?? []).map((box) => box.branch_id),
+    ]),
+  ];
+  const validRange = Boolean(search.from && search.to && search.from <= search.to);
+  const query = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "finance",
+      "cash-flow",
+      search.from,
+      search.to,
+      search.branch_id,
+    ),
+    queryFn: ({ signal }) =>
+      financeApi.getCashFlow(
+        membership,
+        {
+          from: search.from,
+          to: search.to,
+          ...(search.branch_id ? { branch_id: search.branch_id } : {}),
+        },
+        signal,
+      ),
+    enabled: validRange,
+  });
+  const data = query.data;
+  const hasAnyData =
+    data !== undefined &&
+    (data.boxes.length > 0 ||
+      data.reasons.length > 0 ||
+      data.summary.opening_balance !== "0.00" ||
+      data.summary.inflows !== "0.00" ||
+      data.summary.outflows !== "0.00" ||
+      data.summary.closing_balance !== "0.00");
+  const reasonsNet = data ? sumAmounts(data.reasons.map((row) => row.net)) : "0.00";
+
+  return (
+    <EntriesFrame
+      membership={membership}
+      headingRef={headingRef}
+      title={cfCopy.title}
+      subtitle={cfCopy.subtitle}
+    >
+      <ReportsToolbar current="cashFlow" />
+
+      <form
+        className="filter-bar"
+        aria-label={es.patterns.filters.ariaLabel}
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <div className="filter-bar-fields">
+          <FinanceDateRange
+            from={search.from}
+            to={search.to}
+            onChange={(range) => onSearchChange({ ...search, ...range })}
+          />
+          {operatorWide && (
+            <div className="filter-field filter-date">
+              <SelectField
+                label={cfCopy.branchLabel}
+                value={search.branch_id || "all"}
+                options={[
+                  { value: "all", label: cfCopy.allBranches },
+                  ...branches.map((branch) => ({ value: branch, label: branch })),
+                ]}
+                onChange={(event) =>
+                  onSearchChange({
+                    ...search,
+                    branch_id: event.target.value === "all" ? "" : event.target.value,
+                  })
+                }
+              />
+            </div>
+          )}
+        </div>
+      </form>
+
+      {data && !data.balanced && (
+        <p className="error" role="alert">
+          {cfCopy.unbalancedError}
+        </p>
+      )}
+
+      {!validRange ? (
+        <StatePanel kind="error" title={cfCopy.invalidRange} />
+      ) : query.isPending ? (
+        <section className="list-panel" aria-label={cfCopy.tableTitle}>
+          <StatePanel kind="loading" title={cfCopy.loading} />
+        </section>
+      ) : query.isError ? (
+        <section className="list-panel" aria-label={cfCopy.tableTitle}>
+          <StatePanel
+            kind="error"
+            title={es.patterns.table.defaultError}
+            description={query.error?.message}
+            onRetry={() => void query.refetch()}
+          />
+        </section>
+      ) : !hasAnyData ? (
+        <section className="list-panel" aria-label={cfCopy.tableTitle}>
+          <StatePanel
+            kind="empty"
+            title={cfCopy.emptyTitle}
+            description={cfCopy.emptyDescription}
+          />
+        </section>
+      ) : (
+        <>
+          <section className="editor" aria-label={cfCopy.summary.title}>
+            <h2>{cfCopy.summary.title}</h2>
+            <dl className="context-details amounts">
+              <dt>{cfCopy.summary.opening}</dt>
+              <dd className="tabular-amount">{pesos(data.summary.opening_balance)}</dd>
+              <dt>{cfCopy.summary.inflows}</dt>
+              <dd className="tabular-amount">{pesos(data.summary.inflows)}</dd>
+              <dt>{cfCopy.summary.outflows}</dt>
+              <dd className="tabular-amount">{pesos(data.summary.outflows)}</dd>
+              <dt>{cfCopy.summary.transfers}</dt>
+              <dd className="tabular-amount">{pesos(data.summary.transfers)}</dd>
+              <dt>{cfCopy.summary.closing}</dt>
+              <dd className="tabular-amount">
+                <strong>{pesos(data.summary.closing_balance)}</strong>
+              </dd>
+            </dl>
+            <p className="help">{cfCopy.bookValueHelp}</p>
+          </section>
+
+          <DataTable
+            title={cfCopy.reasons.title}
+            icon={<ArrowLeftRight aria-hidden="true" />}
+            caption={cfCopy.reasons.caption}
+            columns={cashFlowReasonColumns}
+            rows={data.reasons}
+            getRowKey={(row) => row.reason}
+            status="ready"
+            emptyTitle={cfCopy.reasons.emptyTitle}
+            footer={
+              data.reasons.length > 0 ? (
+                <tr>
+                  <th scope="row" data-label={cfCopy.reasons.columns.reason}>
+                    {cfCopy.reasons.totals}
+                  </th>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.reasons.columns.inflows}
+                  >
+                    {pesos(data.summary.inflows)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.reasons.columns.outflows}
+                  >
+                    {pesos(data.summary.outflows)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.reasons.columns.net}
+                  >
+                    <strong>{pesos(reasonsNet)}</strong>
+                  </td>
+                </tr>
+              ) : undefined
+            }
+          />
+
+          <StatementSummaryRow label={cfCopy.summary.transfers} amount={data.summary.transfers} />
+
+          <DataTable
+            title={cfCopy.boxes.title}
+            icon={<Landmark aria-hidden="true" />}
+            caption={cfCopy.boxes.caption}
+            columns={cashFlowBoxColumns}
+            rows={data.boxes}
+            getRowKey={(row) => `${row.branch_id}-${row.type}-${row.currency}`}
+            status="ready"
+            emptyTitle={cfCopy.boxes.emptyTitle}
+            footer={
+              data.boxes.length > 0 ? (
+                <tr>
+                  <th scope="row" data-label={cfCopy.boxes.columns.box}>
+                    {cfCopy.boxes.totalsDop}
+                  </th>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.boxes.columns.opening}
+                  >
+                    {pesos(data.summary.opening_balance)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.boxes.columns.inflows}
+                  >
+                    {pesos(data.summary.inflows)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.boxes.columns.outflows}
+                  >
+                    {pesos(data.summary.outflows)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.boxes.columns.transfers}
+                  >
+                    {pesos(data.summary.transfers)}
+                  </td>
+                  <td
+                    className="tabular-amount align-right"
+                    data-label={cfCopy.boxes.columns.closing}
+                  >
+                    <strong>{pesos(data.summary.closing_balance)}</strong>
+                  </td>
+                </tr>
+              ) : undefined
+            }
+          />
+        </>
+      )}
+
+      <p className="help">{cfCopy.signHelp}</p>
     </EntriesFrame>
   );
 }

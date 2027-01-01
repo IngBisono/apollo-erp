@@ -8,6 +8,7 @@ const entries = '/finance/entries';
 const trialBalance = '/finance/trial-balance';
 const incomeStatement = '/finance/income-statement';
 const balanceSheet = '/finance/balance-sheet';
+const cashFlow = '/finance/cash-flow';
 const entriesExport = '/finance/entries/export';
 const cmd = (fields = {}, expected_revision = 0) => ({ operation_id: randomUUID(), expected_revision, ...fields });
 
@@ -17,7 +18,8 @@ export async function checkFinanceHttp(client, users, fixture) {
   const missing = randomUUID();
   const guest = client();
   for (const path of [base, `${base}/${missing}`, `${base}/${missing}/history`, entries, `${entries}/${missing}`,
-    `${trialBalance}?from=2031-05-01&to=2031-05-31`, `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`]) {
+    `${trialBalance}?from=2031-05-01&to=2031-05-31`, `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`,
+    `${cashFlow}?from=2031-05-01&to=2031-05-31`]) {
     await guest.request(path, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
@@ -124,6 +126,21 @@ export async function checkFinanceHttp(client, users, fixture) {
     await finance(`${balanceSheet}${query}`, 'GET', undefined, 422);
   }
 
+  const cfFull = (await finance(`${cashFlow}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.deepEqual([cfFull.from, cfFull.to, cfFull.branch_id, cfFull.currency, cfFull.balanced],
+    ['2031-05-01', '2031-05-31', null, 'DOP', true]);
+  assert.equal(cfFull.summary.transfers, '0.00');
+  const cfFilterBranch = (await finance(`${cashFlow}?from=2031-05-01&to=2031-05-31&branch_id=branch-a`)).data;
+  assert.deepEqual([cfFilterBranch.branch_id, cfFilterBranch.balanced], ['branch-a', true]);
+  const cfBranch = (await branch(`${cashFlow}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.deepEqual([cfBranch.branch_id, cfBranch.balanced], ['branch-a', true]);
+  assert.deepEqual((await branch(`${cashFlow}?from=2031-05-01&to=2031-05-31&branch_id=branch-a`)).data, cfBranch);
+  await branch(`${cashFlow}?from=2031-05-01&to=2031-05-31&branch_id=branch-b`, 'GET', undefined, 403);
+  for (const query of ['', '?from=2031-05-01', '?to=2031-05-31', '?from=2031-05-02&to=2031-05-01',
+    '?from=2031-05-01&to=2031-05-31&branch_id=BAD!', '?from=2031-05-01&to=2031-05-31&page=1']) {
+    await finance(`${cashFlow}${query}`, 'GET', undefined, 422);
+  }
+
   const exportCmd = { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31' };
   const exported = await finance(entriesExport, 'POST', exportCmd);
   assert.equal(exported.disposition, 'attachment; filename="asientos-2031-05-01-2031-05-31.csv"');
@@ -198,7 +215,7 @@ export async function checkFinanceHttp(client, users, fixture) {
   await branch(`${path}/approval`, 'POST', cmd({}, 3), 403);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of [base, path, `${path}/history`, entries, `${entries}/${seeded.shared}`, `${trialBalance}?from=2031-05-01&to=2031-05-31`,
-      `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`]) {
+      `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`, `${cashFlow}?from=2031-05-01&to=2031-05-31`]) {
       assert.deepEqual(await requests[role](url, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
     await requests[role](entriesExport, 'POST', { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31' }, 403);

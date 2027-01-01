@@ -17,6 +17,7 @@ import { todayInSantoDomingo } from "../features/catalog/catalog-format";
 import { es } from "../i18n/es";
 import {
   type BalanceSheetUrlSearch,
+  type CashFlowUrlSearch,
   createDefaultOperationsUrlSearch,
   defaultCatalogUrlSearch,
   defaultFleetUrlSearch,
@@ -27,6 +28,7 @@ import {
   isPrivateReservationSearch,
   type OperationsUrlSearch,
   parseBalanceSheetUrlSearch,
+  parseCashFlowUrlSearch,
   parseCatalogUrlSearch,
   parseFinanceUrlSearch,
   parseFleetUrlSearch,
@@ -41,6 +43,7 @@ import {
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
   serializeBalanceSheetUrlSearch,
+  serializeCashFlowUrlSearch,
   serializeFinanceUrlSearch,
   serializeFleetUrlSearch,
   serializeIncomeStatementUrlSearch,
@@ -1143,6 +1146,35 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const cashFlowSearchMiddleware: SearchMiddleware<CashFlowUrlSearch> = ({ search, next }) =>
+    serializeCashFlowUrlSearch(parseCashFlowUrlSearch(next(search))) as never;
+
+  const financeCashFlowRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/asientos/flujo-efectivo",
+    validateSearch: (search: Record<string, unknown>) => parseCashFlowUrlSearch(search),
+    search: { middlewares: [cashFlowSearchMiddleware] },
+    component: function FinanceCashFlowRouteComp() {
+      const search = financeCashFlowRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "cashFlow",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/finanzas/asientos/flujo-efectivo",
+                search: next,
+                replace: true,
+              }),
+          }}
+        />
+      );
+    },
+  });
+
   const voucherSettingsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/ajustes/voucher",
@@ -1210,6 +1242,7 @@ export function createBusinessRouter(options: {
       financeTrialBalanceRoute,
       financeIncomeStatementRoute,
       financeBalanceSheetRoute,
+      financeCashFlowRoute,
       financeEntryRoute,
       voucherSettingsRoute,
       catchAllRoute,

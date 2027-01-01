@@ -235,6 +235,7 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/trial-balance', [EntryController::class, 'trialBalance']);
             Route::get('/income-statement', [EntryController::class, 'incomeStatement']);
             Route::get('/balance-sheet', [EntryController::class, 'balanceSheet']);
+            Route::get('/cash-flow', [EntryController::class, 'cashFlow']);
         });
     }
 }

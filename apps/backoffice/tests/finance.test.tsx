@@ -17,6 +17,7 @@ import {
   unusedRate,
   usedRate,
 } from "../e2e/finance-fixture";
+import type { FinanceEntry } from "../src/api/finance-api";
 import {
   canChangeFinance,
   describeApproval,
@@ -849,5 +850,155 @@ describe("income statement and balance sheet", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       entries.balanceSheet.unbalancedError,
     );
+  });
+
+  it("renders accounting cash flow with summary, reasons, transfers, USD/DOP boxes, branch filter, and unbalanced alert", async () => {
+    const cashFlowEntries: FinanceEntry[] = [
+      {
+        ...pesoEntry,
+        id: "77777777-0000-4000-8000-000000000001",
+        number: "CJD/2026/0001",
+        journal: "cash_dop",
+        branch_id: "puj-01",
+        entry_date: "2026-11-15",
+        description: "Cobro en caja DOP noviembre",
+        lines: [
+          {
+            account: { role: "cash_dop", code: "1101-PUJ-01", name: "Caja DOP · puj-01" },
+            label: "Efectivo",
+            debit: "1000.00",
+            credit: "0.00",
+            amount: "1000.00",
+          },
+          {
+            account: { role: "customer_advances", code: "2102", name: "Anticipos de clientes" },
+            label: "Cliente",
+            debit: "0.00",
+            credit: "1000.00",
+            amount: "-1000.00",
+          },
+        ],
+      },
+      {
+        ...pesoEntry,
+        id: "77777777-0000-4000-8000-000000000002",
+        number: "CJU/2026/0001",
+        journal: "cash_usd",
+        branch_id: "puj-01",
+        entry_date: "2026-12-05",
+        currency: "USD",
+        rate_id: usedRate.id,
+        rate: "60.00000000",
+        description: "Cobro USD en caja",
+        lines: [
+          {
+            account: { role: "cash_usd", code: "1102-PUJ-01", name: "Caja USD · puj-01" },
+            label: "Efectivo USD",
+            debit: "6000.00",
+            credit: "0.00",
+            amount: "100.00",
+          },
+          {
+            account: { role: "customer_advances", code: "2102", name: "Anticipos de clientes" },
+            label: "Cliente USD",
+            debit: "0.00",
+            credit: "6000.00",
+            amount: "-100.00",
+          },
+        ],
+      },
+      {
+        ...pesoEntry,
+        id: "77777777-0000-4000-8000-000000000003",
+        number: "CJD/2026/0002",
+        journal: "cash_dop",
+        branch_id: "puj-01",
+        entry_date: "2026-12-10",
+        description: "Depósito de caja a banco",
+        lines: [
+          {
+            account: { role: "bank_dop", code: "1111-PUJ-01", name: "Banco DOP · puj-01" },
+            label: "Volante 1",
+            debit: "400.00",
+            credit: "0.00",
+            amount: "400.00",
+          },
+          {
+            account: { role: "cash_dop", code: "1101-PUJ-01", name: "Caja DOP · puj-01" },
+            label: "Volante 1",
+            debit: "0.00",
+            credit: "400.00",
+            amount: "-400.00",
+          },
+        ],
+      },
+      {
+        ...pesoEntry,
+        id: "77777777-0000-4000-8000-000000000004",
+        number: "DIA/2026/0009",
+        journal: "general",
+        branch_id: "sdq-01",
+        entry_date: "2026-12-12",
+        description: "Gasto administrativo",
+        lines: [
+          {
+            account: { role: null, code: "6101", name: "Gastos administrativos" },
+            label: "Papelería",
+            debit: "250.00",
+            credit: "0.00",
+            amount: "250.00",
+          },
+          {
+            account: { role: "cash_dop", code: "1101-SDQ-01", name: "Caja DOP · sdq-01" },
+            label: "Pago en caja",
+            debit: "0.00",
+            credit: "250.00",
+            amount: "-250.00",
+          },
+        ],
+      },
+    ];
+
+    const router = open(
+      "/app/finanzas/asientos/flujo-efectivo?from=2026-12-01&to=2026-12-25",
+      createFinanceBackend({ entries: cashFlowEntries, accountTypes: { "6101": "expense" } }),
+    );
+    expect(await screen.findByText(entries.cashFlow.summary.title)).toBeTruthy();
+    const summaryRegion = screen.getByRole("region", { name: entries.cashFlow.summary.title });
+    expect(textOf(summaryRegion)).toContain("RD$ 1,000.00");
+    expect(textOf(summaryRegion)).toContain("RD$ 6,000.00");
+    expect(textOf(summaryRegion)).toContain("RD$ 250.00");
+    expect(textOf(summaryRegion)).toContain("RD$ 6,750.00");
+    expect(textOf(await row(/Cobros de clientes/))).toContain("RD$ 6,000.00");
+    expect(textOf(await row(/Gastos/))).toContain("RD$ 250.00");
+    expect(textOf(await row(/Caja en dólares de la sucursal puj-01/))).toMatch(/100\.00\s+USD/);
+    expect(textOf(await row(/Banco en pesos de la sucursal puj-01/))).toContain("RD$ 400.00");
+
+    // Filter by branch_id and verify URL + filtered data.
+    await userEvent.selectOptions(screen.getByLabelText(entries.cashFlow.branchLabel), "puj-01");
+    await waitFor(() =>
+      expect(router.state.location.searchStr).toBe(
+        "?from=2026-12-01&to=2026-12-25&branch_id=puj-01",
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText(/sdq-01/)).toBeNull());
+    cleanup();
+
+    open(
+      "/app/finanzas/asientos/flujo-efectivo?from=2020-01-01&to=2020-12-31",
+      createFinanceBackend({ entries: cashFlowEntries, accountTypes: { "6101": "expense" } }),
+    );
+    expect(await screen.findByText(entries.cashFlow.emptyTitle)).toBeTruthy();
+    cleanup();
+
+    open(
+      "/app/finanzas/asientos/flujo-efectivo?from=2026-12-01&to=2026-12-25",
+      createFinanceBackend({
+        entries: cashFlowEntries,
+        accountTypes: { "6101": "expense" },
+        balanced: false,
+      }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(entries.cashFlow.unbalancedError);
   });
 });

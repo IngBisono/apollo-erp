@@ -25,6 +25,10 @@ export type FinanceReportSection = Schemas["FinanceReportSection"];
 export type FinanceIncomeStatement = Schemas["FinanceIncomeStatement"];
 export type FinanceBalanceSheet = Schemas["FinanceBalanceSheet"];
 export type FinanceBalanceSheetEquity = Schemas["FinanceBalanceSheetEquity"];
+export type FinanceCashFlow = Schemas["FinanceCashFlow"];
+export type FinanceCashFlowSummary = Schemas["FinanceCashFlowSummary"];
+export type FinanceCashFlowReason = Schemas["FinanceCashFlowReason"];
+export type FinanceCashFlowBox = Schemas["FinanceCashFlowBox"];
 export type FinanceEntriesExportRequest = Schemas["FinanceEntriesExportRequest"];
 export type FinanceBillableService = Schemas["FinanceBillableService"];
 export type FinanceExcludedService = Schemas["FinanceExcludedService"];
@@ -1348,6 +1352,29 @@ export function createFinanceApi(
         (bounded) =>
           client.GET("/api/apollo/v1/finance/balance-sheet", {
             params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getCashFlow(
+      actor: Membership,
+      filters: { from: string; to: string; branch_id?: string },
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceCashFlow>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/cash-flow", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                from: filters.from,
+                to: filters.to,
+                ...(filters.branch_id ? { branch_id: filters.branch_id } : {}),
+              },
+            },
             signal: bounded,
           }),
         errors.read,

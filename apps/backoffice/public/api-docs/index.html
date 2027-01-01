@@ -2639,6 +2639,7 @@ pre {
 <li><a href="#getFinanceTrialBalance"><span class="api-method">GET</span> /api/apollo/v1/finance/trial-balance</a></li>
 <li><a href="#getFinanceIncomeStatement"><span class="api-method">GET</span> /api/apollo/v1/finance/income-statement</a></li>
 <li><a href="#getFinanceBalanceSheet"><span class="api-method">GET</span> /api/apollo/v1/finance/balance-sheet</a></li>
+<li><a href="#getFinanceCashFlow"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-flow</a></li>
 <li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#createExcursion"><span class="api-method">POST</span> /api/apollo/v1/excursions</a></li>
 <li><a href="#getExcursion"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}</a></li>
@@ -7385,6 +7386,71 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/FinanceBalanceSheetResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getFinanceCashFlow">
+<h2 id="getFinanceCashFlow" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/finance/cash-flow</h2>
+<p><code>getFinanceCashFlow</code> · Sesión autenticada</p>
+<p lang="en">Requires finance.view. Counts only sealed Apollo entries (apollo_finance_entries) between mandatory from and to dates (from not after to). A membership limited to a branch sees only that branch and receives 403 when requesting another branch_id; an operator-wide membership may pass an optional branch_id. Reports per cash box and bank in each box&#39;s own currency plus DOP book-value totals (without re-converting at today&#39;s rate), grouped by counterpart reason (customer_receipts, supplier_payments, expenses, cash_differences, other). Internal transfers between own cash boxes and banks are separated into transfers and sum to zero. Reversals subtract from the original movement&#39;s reason on the reversal date. Server verifies opening + inflows - outflows = closing, transfers = 0, and closing_balance matches cash accounts on the balance sheet at to, exposing balanced=false if not.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;First day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;description&quot;: &quot;Last day included.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;branch_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;description&quot;: &quot;Optional branch filter.&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-FinanceCashFlowResponse">FinanceCashFlowResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Accounting cash flow&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashFlowResponse&quot;
       }
     }
   }
@@ -24772,6 +24838,247 @@ pre {
   &quot;properties&quot;: {
     &quot;data&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/FinanceBalanceSheet&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashFlowSummary" tabindex="-1"><details><summary>FinanceCashFlowSummary</summary>
+<pre tabindex="0" aria-label="FinanceCashFlowSummary: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;opening_balance&quot;,
+    &quot;inflows&quot;,
+    &quot;outflows&quot;,
+    &quot;transfers&quot;,
+    &quot;closing_balance&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;opening_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book-value cash and bank balance in pesos (DOP) strictly before from.&quot;
+    },
+    &quot;inflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Business inflows in pesos (DOP) during [from, to], net of inflow reversals.&quot;
+    },
+    &quot;outflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Business outflows in pesos (DOP) during [from, to], net of outflow reversals.&quot;
+    },
+    &quot;transfers&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Net internal transfers between own cash boxes and banks in pesos (DOP); always zero when balanced.&quot;
+    },
+    &quot;closing_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book-value cash and bank balance in pesos (DOP) at to.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashFlowReason" tabindex="-1"><details><summary>FinanceCashFlowReason</summary>
+<pre tabindex="0" aria-label="FinanceCashFlowReason: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;reason&quot;,
+    &quot;inflows&quot;,
+    &quot;outflows&quot;,
+    &quot;net&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;customer_receipts&quot;,
+        &quot;supplier_payments&quot;,
+        &quot;expenses&quot;,
+        &quot;cash_differences&quot;,
+        &quot;other&quot;
+      ]
+    },
+    &quot;inflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Inflows in pesos (DOP), net of reversals of original inflows.&quot;
+    },
+    &quot;outflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Outflows in pesos (DOP), net of reversals of original outflows.&quot;
+    },
+    &quot;net&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;inflows minus outflows in pesos (DOP).&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashFlowBox" tabindex="-1"><details><summary>FinanceCashFlowBox</summary>
+<pre tabindex="0" aria-label="FinanceCashFlowBox: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;branch_id&quot;,
+    &quot;type&quot;,
+    &quot;currency&quot;,
+    &quot;opening_balance&quot;,
+    &quot;inflows&quot;,
+    &quot;outflows&quot;,
+    &quot;transfers&quot;,
+    &quot;closing_balance&quot;,
+    &quot;book_opening_balance&quot;,
+    &quot;book_inflows&quot;,
+    &quot;book_outflows&quot;,
+    &quot;book_transfers&quot;,
+    &quot;book_closing_balance&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;branch_id&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;cash&quot;,
+        &quot;bank&quot;
+      ]
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;DOP&quot;,
+        &quot;USD&quot;
+      ]
+    },
+    &quot;opening_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Opening balance in the box currency.&quot;
+    },
+    &quot;inflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Business inflows in the box currency.&quot;
+    },
+    &quot;outflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Business outflows in the box currency.&quot;
+    },
+    &quot;transfers&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Net internal transfers in the box currency.&quot;
+    },
+    &quot;closing_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Closing balance in the box currency.&quot;
+    },
+    &quot;book_opening_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book value of opening balance in pesos (DOP).&quot;
+    },
+    &quot;book_inflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book value of business inflows in pesos (DOP).&quot;
+    },
+    &quot;book_outflows&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book value of business outflows in pesos (DOP).&quot;
+    },
+    &quot;book_transfers&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book value of net internal transfers in pesos (DOP).&quot;
+    },
+    &quot;book_closing_balance&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^-?(?:0|[1-9][0-9]{0,17})\\.[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Book value of closing balance in pesos (DOP).&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashFlow" tabindex="-1"><details><summary>FinanceCashFlow</summary><p>Referencias: <a href="#schemas-FinanceCashFlowBox">FinanceCashFlowBox</a> · <a href="#schemas-FinanceCashFlowReason">FinanceCashFlowReason</a> · <a href="#schemas-FinanceCashFlowSummary">FinanceCashFlowSummary</a></p>
+<pre tabindex="0" aria-label="FinanceCashFlow: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;from&quot;,
+    &quot;to&quot;,
+    &quot;branch_id&quot;,
+    &quot;currency&quot;,
+    &quot;balanced&quot;,
+    &quot;summary&quot;,
+    &quot;reasons&quot;,
+    &quot;boxes&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;from&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;to&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^[2-9][0-9]{3}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;currency&quot;: {
+      &quot;const&quot;: &quot;DOP&quot;,
+      &quot;description&quot;: &quot;Currency of summary and reason totals (book value in pesos).&quot;
+    },
+    &quot;balanced&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;True when opening + inflows - outflows = closing, transfers = 0, reasons and boxes reconcile, and closing_balance matches cash accounts on the balance sheet at to.&quot;
+    },
+    &quot;summary&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashFlowSummary&quot;
+    },
+    &quot;reasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashFlowReason&quot;
+      }
+    },
+    &quot;boxes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashFlowBox&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FinanceCashFlowResponse" tabindex="-1"><details><summary>FinanceCashFlowResponse</summary><p>Referencias: <a href="#schemas-FinanceCashFlow">FinanceCashFlow</a></p>
+<pre tabindex="0" aria-label="FinanceCashFlowResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/FinanceCashFlow&quot;
     }
   }
 }</code></pre></details></div>

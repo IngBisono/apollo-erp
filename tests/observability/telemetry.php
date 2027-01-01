@@ -81,7 +81,7 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups/priva
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/availability', 'POST') === 'other');
 foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/private', 'PATCH exchange-rates/private',
-    'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'POST entries/export', 'GET entries/private', 'GET trial-balance', 'GET income-statement', 'GET balance-sheet',
+    'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'POST entries/export', 'GET entries/private', 'GET trial-balance', 'GET income-statement', 'GET balance-sheet', 'GET cash-flow',
     'GET periods', 'POST periods', 'GET periods/private/history', 'POST periods/private/closure', 'POST periods/private/reopening',
     'GET approvals', 'POST approvals/private/decision', 'GET billable-services', 'GET invoices', 'POST invoices', 'POST invoices/preview',
     'GET invoices/exceptions', 'GET invoices/private', 'POST invoices/private/pdf', 'GET credit-notes', 'POST credit-notes', 'GET credit-notes/private', 'POST credit-notes/private/pdf',

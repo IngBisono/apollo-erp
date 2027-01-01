@@ -56,6 +56,19 @@ interface Ledger
     public function balanceSheet(int $companyId, string $operatorId, ?string $branchId, string $asOf): array;
 
     /**
+     * Accounting cash flow in [$from, $to] for sealed Apollo entries: per-box figures in each box's
+     * currency plus DOP book-value totals, grouped by counterpart reason, with internal transfers separated.
+     *
+     * @return array{
+     *   balanced: bool,
+     *   summary: array{opening_balance: string, inflows: string, outflows: string, transfers: string, closing_balance: string},
+     *   reasons: list<array{reason: string, inflows: string, outflows: string, net: string}>,
+     *   boxes: list<array{branch_id: string, type: string, currency: string, opening_balance: string, inflows: string, outflows: string, transfers: string, closing_balance: string, book_opening_balance: string, book_inflows: string, book_outflows: string, book_transfers: string, book_closing_balance: string}>
+     * }
+     */
+    public function cashFlow(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array;
+
+    /**
      * Streams sealed Apollo entry lines in chunks ordered by entry_date, number, and line id.
      *
      * @param  callable(list<array{number: string, entry_date: string, journal: string, branch_id: ?string, description: string, account_code: ?string, account_name: string, label: string, debit: string, credit: string, currency: string, amount: string, rate: ?string}>): void  $onChunk
