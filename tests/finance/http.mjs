@@ -920,7 +920,6 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await decision(advance.approval_id, 'rejected');
   await warning(false);
   assert.equal((await finance(`${path}/${advance.id}`)).data.status, 'rejected');
-  assert.equal((await finance(path, 'POST', cmd(payment), 409)).error.code, 'supplier_invoice_registered_by_payer');
   for (const fields of [{ amount: 1 }, { method: 'card' }, { reference: undefined }, { reference: {} }, { reference: '4111 1111 1111 1111' },
     { allocations: undefined }, { allocations: {} }, { allocations: [allocation, allocation] }, { allocations: [{ ...allocation, amount: '1.01' }] },
     { allocations: [{ ...allocation, rate: '61' }] }, { approval_id: randomUUID() }]) {
@@ -928,6 +927,9 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   }
   await administrator(path, 'POST', cmd({ ...payment, supplier_id: randomUUID() }), 404);
   await administrator(path, 'POST', cmd({ ...payment, currency: 'DOP' }), 409);
+  const sameRegistrar = (await finance(path, 'POST', cmd(payment))).data;
+  await finance(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(sameRegistrar.approval_id), 'POST', cmd({ decision: 'rejected' }, 1));
   const create = cmd(payment);
   const proposed = (await administrator(path, 'POST', create)).data;
   const detail = `${path}/${proposed.id}`;
@@ -965,13 +967,12 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   await branch(byPayment, 'GET', undefined, 404);
   await finance(history, 'GET', undefined, 422);
   await finance(byPayment + '&invoice_id=' + owed.id, 'GET', undefined, 422);
-  assert.equal((await finance(applyPath, 'POST', useAdvance, 409)).error.code, 'supplier_invoice_registered_by_payer');
   await administrator(applyPath, 'POST', cmd({ ...allocation, amount: '0.00' }), 422);
-  const applied = (await administrator(applyPath, 'POST', useAdvance)).data;
-  assert.deepEqual((await administrator(applyPath, 'POST', useAdvance)).data, applied);
-  await administrator(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
+  const applied = (await finance(applyPath, 'POST', useAdvance)).data;
+  assert.deepEqual((await finance(applyPath, 'POST', useAdvance)).data, applied);
+  await finance(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
   assert.deepEqual([applied.payment_number, applied.invoice_number, applied.application_date, applied.applied_by_user_id, applied.status],
-    [posted.entry_number, owed.number, today, users.administrator.id, 'applied']);
+    [posted.entry_number, owed.number, today, users.finance.id, 'applied']);
   assert.deepEqual([applied.invoice_balance, applied.unapplied_amount], ['40.37', '0.00']);
   assert.equal((await finance(byPayment)).remaining_amount, '0.00');
   assert.equal((await finance(byInvoice)).remaining_amount, '40.37');

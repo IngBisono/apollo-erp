@@ -202,7 +202,7 @@ Mientras esté pendiente o registrada, la factura reserva los servicios y el nú
 
 ## Pagos a proveedores
 
-Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura recibe `supplier_invoice_registered_by_payer` si intenta incluirla. Combinar sucursales exige alcance de todo el operador.
+Tesorería (`finance.treasury`) registra en `POST /finance/supplier-payments` un pago ya realizado por caja o transferencia, con referencia obligatoria para las transferencias. `allocations` admite hasta 50 facturas registradas del mismo proveedor y moneda. El resto queda como anticipo. Quien registró una factura puede registrar su pago o aplicarle un anticipo. Solo otra persona puede aprobar el pago. Combinar sucursales exige alcance de todo el operador.
 
 Otra persona con `finance.refund` o `approvals.manager` y alcance de todo el operador decide por la ruta habitual de aprobaciones. Al aprobar se vuelven a comprobar saldos, periodo y caja. Si algo impide contabilizar, la solicitud sigue pendiente. El pago usa la tasa aprobada de su fecha y cada deuda conserva la suya. Hay que volver a ejecutar `apollo:finance:provision` para añadir la cuenta de activo Anticipos a proveedores, con código provisional en `config/finance.php`.
 

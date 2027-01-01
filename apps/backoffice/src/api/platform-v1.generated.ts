@@ -1055,7 +1055,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Apply a payment to an invoice
-         * @description Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The invoice registrar cannot apply it. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.
+         * @description Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.
          */
         readonly post: operations["applyFinanceSupplierAdvance"];
         readonly delete?: never;
@@ -5507,11 +5507,11 @@ export interface components {
             readonly reference?: string;
             readonly allocations: readonly components["schemas"]["FinanceSupplierAllocationInput"][];
         };
-        /** @description supplier_invoice_registered_by_payer: another person must record the payment. The other codes distinguish a missing rate, a closed day, a period that is not open and other conflicts. */
+        /** @description The codes distinguish a missing rate, a closed day, a period that is not open and other conflicts. */
         readonly FinanceSupplierPaymentConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed" | "supplier_invoice_registered_by_payer";
+                readonly code: "conflict" | "rate_missing" | "period_not_open" | "cash_day_closed";
                 readonly message: string;
             };
         };
@@ -5622,11 +5622,11 @@ export interface components {
         readonly FinanceSupplierPaymentDetailResponse: {
             readonly data: components["schemas"]["FinanceSupplierPaymentDetail"];
         };
-        /** @description An application needs an open period, a different payer from the invoice registrar and sufficient balances on both documents. */
+        /** @description An application needs an open period and sufficient balances on both documents. */
         readonly FinanceSupplierAdvanceConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "period_not_open" | "supplier_invoice_registered_by_payer";
+                readonly code: "conflict" | "period_not_open";
                 readonly message: string;
             };
         };

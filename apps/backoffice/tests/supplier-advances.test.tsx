@@ -2,13 +2,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  december,
-  FINANCE_NOW,
-  financeFailure,
-  financeMembership,
-  MANAGER_ID,
-} from "../e2e/finance-fixture";
+import { december, FINANCE_NOW, financeMembership, MANAGER_ID } from "../e2e/finance-fixture";
 import { payablesBackend, supplierStatementPath } from "../e2e/payables-fixture";
 import { supplier } from "../e2e/supplier-invoice-fixture";
 import {
@@ -75,7 +69,7 @@ afterEach(() => {
 const region = (name: string) => screen.findByRole("region", { name });
 
 describe("supplier advance applications", () => {
-  it("shows remaining unapplied advance, original allocations, later applications, and paginated open invoices with ownInvoiceRestriction", async () => {
+  it("shows remaining unapplied advance, original allocations, later applications, and paginated open invoices including own invoices", async () => {
     const backend = supplierPaymentBackend({
       payments: [dopAdvancePayment],
       balances: [openInvoice1, ownInvoice, openInvoice2, dopExtraInvoice, usdInvoice],
@@ -96,8 +90,7 @@ describe("supplier advance applications", () => {
     const candidatesTable = await region(appCopy.candidates.title);
     expect(within(candidatesTable).getByRole("row", { name: /TR-301/ })).toBeTruthy();
     const ownRow = within(candidatesTable).getByRole("row", { name: /TR-303/ });
-    expect(within(ownRow).queryByRole("button")).toBeNull();
-    expect(textOf(ownRow)).toContain(suppliersCopy.payments.form.ownInvoiceBlocked);
+    expect(within(ownRow).getByRole("button")).toBeTruthy();
 
     // Pagination reaches page 2 (TR-302 and TR-309) and filters out USD invoice
     await press(candidatesTable, es.patterns.table.nextPage);
@@ -141,7 +134,7 @@ describe("supplier advance applications", () => {
     expect(textOf(newRow)).toContain(appCopy.applied);
   }, 15_000);
 
-  it("explains closed month, changed balance, and own invoice without losing typed amount, and retries lost reply with same operation_id", async () => {
+  it("explains closed month, changed balance without losing typed amount, and retries lost reply with same operation_id", async () => {
     const backend = supplierPaymentBackend({
       payments: [dopAdvancePayment],
       balances: [openInvoice1, openInvoice2],
@@ -166,15 +159,10 @@ describe("supplier advance applications", () => {
     expect(await within(dialog).findByText(appCopy.dialog.periodClosed)).toBeTruthy();
     expect(amountInput.value).toBe("300");
 
-    // Open period again and test 2) own-invoice conflict from server
     backend.state.periods[0] = { ...december, status: "open" };
-    backend.beforeNextWrite(() => financeFailure(409, "supplier_invoice_registered_by_payer"));
-    await press(dialog, appCopy.dialog.submit);
-    expect(await within(dialog).findByText(appCopy.dialog.ownInvoice)).toBeTruthy();
-    expect(amountInput.value).toBe("300");
-    await press(dialog, es.finance.actions.close);
+    await press(dialog, es.catalog.actions.cancelForm);
 
-    // 3) Balance changed while typing
+    // 2) Balance changed while typing
     await userEvent.click(within(candidates).getByRole("button", { name: "Aplicar a TR-301" }));
     const dialog2 = await screen.findByRole("alertdialog");
     const input2 = within(dialog2).getByLabelText<HTMLInputElement>(appCopy.dialog.amount);
@@ -193,11 +181,11 @@ describe("supplier advance applications", () => {
     backend.beforeNextWrite(() => "lose-reply");
     await press(dialog3, appCopy.dialog.submit);
     await within(dialog3).findByText(es.patterns.form.uncertainTitle);
-    expect(backend.writes).toHaveLength(4);
+    expect(backend.writes).toHaveLength(3);
     await press(dialog3, es.patterns.form.uncertainRetryOriginal);
     await screen.findByText(/Se aplicaron RD\$\s200\.00/);
-    expect(backend.writes).toHaveLength(5);
-    expect(backend.writes[4].body.operation_id).toBe(backend.writes[3].body.operation_id);
+    expect(backend.writes).toHaveLength(4);
+    expect(backend.writes[3].body.operation_id).toBe(backend.writes[2].body.operation_id);
     expect(
       backend.supplierApplications.filter((a) => a.invoice_id === openInvoice1.invoice_id),
     ).toHaveLength(2);

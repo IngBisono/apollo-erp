@@ -4365,7 +4365,6 @@ export const es = {
         useAdvanceHint: "Abre el pago que tenga dinero sin aplicar y aplícalo desde allí.",
         availableAdvance: (amount: string) =>
           `Este proveedor tiene ${amount} en anticipos sin aplicar en esta moneda.`,
-        ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
       },
       applications: {
         title: {
@@ -4449,8 +4448,6 @@ export const es = {
           submit: "Aplicar ahora",
           periodClosed:
             "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
-          ownInvoice:
-            "No puedes aplicar este anticipo a una factura que registraste tú. Lo que escribiste se conserva.",
           conflict:
             "No se aplicó: cambió lo que queda del pago o el saldo de la factura mientras escribías. Lo que escribiste se conserva y la pantalla ya muestra lo último.",
         },
@@ -4604,8 +4601,6 @@ export const es = {
           applyCol: "Aplicar",
           pendingWarning: (amount: string) =>
             `Hay ${amount} pendiente de aprobación: quizá este pago ya está registrado.`,
-          ownInvoiceBlocked:
-            "La registraste tú: no puedes pagarla. Otra persona debe registrar este pago.",
           limitReached: "Máximo 50 facturas por pago.",
           futureInvoice: "La fecha de la factura es posterior a la del pago.",
           settledNoBalance: "Ya no tiene saldo: quítala.",
@@ -4639,8 +4634,6 @@ export const es = {
             tooManyInvoices: "Solo puedes elegir hasta 50 facturas en un mismo pago.",
           },
           conflicts: {
-            ownInvoice:
-              "No puedes incluir una factura que registraste tú. Quítala de la selección y conserva lo demás.",
             balanceChanged:
               "Cambió el saldo o el estado de una factura elegida, o no coincide la información. Revisa los saldos actualizados sin perder lo escrito.",
             generic:

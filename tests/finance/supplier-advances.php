@@ -41,7 +41,6 @@ $frozen(function () use ($advancePayment, $advanceBill, $payments, $uuid, $colle
     ]);
 });
 $applyHere = static fn (): array => $advances->apply($uuid(), $advancePayment['id'], $advanceBill['id'], '0.01');
-check($refusal($applyHere) === FinanceConflict::OWN_INVOICE, 'The registrar cannot settle an invoice with an advance');
 fails(fn () => $as($reviewer, $applyHere), AccessDenied::class);
 foreach ([$member(OTHER_OPERATOR), $member(OPERATOR, 'branch-b')] as $outside) {
     fails(fn () => $as($outside, $applyHere), FinanceNotFound::class);

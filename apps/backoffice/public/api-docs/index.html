@@ -5581,7 +5581,7 @@ pre {
 <section class="api-operation" aria-labelledby="applyFinanceSupplierAdvance">
 <h2 id="applyFinanceSupplierAdvance" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/supplier-payments/{id}/applications</h2>
 <p><code>applyFinanceSupplierAdvance</code> · Sesión autenticada</p>
-<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The invoice registrar cannot apply it. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
+<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -20909,7 +20909,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;supplier_invoice_registered_by_payer: another person must record the payment. The other codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
+  &quot;description&quot;: &quot;The codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -20925,8 +20925,7 @@ pre {
             &quot;conflict&quot;,
             &quot;rate_missing&quot;,
             &quot;period_not_open&quot;,
-            &quot;cash_day_closed&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;cash_day_closed&quot;
           ]
         },
         &quot;message&quot;: {
@@ -21553,7 +21552,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;An application needs an open period, a different payer from the invoice registrar and sufficient balances on both documents.&quot;,
+  &quot;description&quot;: &quot;An application needs an open period and sufficient balances on both documents.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -21567,8 +21566,7 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;enum&quot;: [
             &quot;conflict&quot;,
-            &quot;period_not_open&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;period_not_open&quot;
           ]
         },
         &quot;message&quot;: {

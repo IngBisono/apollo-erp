@@ -6,7 +6,6 @@ import type {
   FinanceApi,
   FinanceApprovalRequest,
   FinancePayableService,
-  FinanceSupplierInvoiceBalance,
   FinanceSupplierInvoiceItem,
   FinanceSupplierPaymentItem,
 } from "../../api/finance-api";
@@ -113,17 +112,6 @@ export function paymentStatus(payment: Pick<FinanceSupplierPaymentItem, "status"
   return payment.status === "posted" && payment.reversal?.status === "pending"
     ? copy.payments.reversalPending
     : copy.payments.statuses[payment.status];
-}
-
-/**
- * Provisional segregation rule: whoever registered a supplier invoice cannot pay it.
- * Kept in one place so removing or changing the rule touches nothing else.
- */
-export function ownInvoiceRestriction(
-  invoice: Pick<FinanceSupplierInvoiceBalance, "registered_by_user_id">,
-  userId: number,
-): string | null {
-  return invoice.registered_by_user_id === userId ? copy.payments.form.ownInvoiceBlocked : null;
 }
 
 export function InvoiceLink({ id, children }: { id: string; children: ReactNode }) {

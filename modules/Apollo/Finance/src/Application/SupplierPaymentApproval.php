@@ -49,7 +49,7 @@ final readonly class SupplierPaymentApproval implements ApprovedAction
         }
         $invoices = [];
         foreach ($payment['allocations'] as $line) {
-            [$invoices[]] = $this->settlement->check($operator, null, $payment['registered_by_user_id'], $payment['supplier']['id'], $payment['currency'], $date, $line);
+            [$invoices[]] = $this->settlement->check($operator, null, $payment['supplier']['id'], $payment['currency'], $date, $line);
         }
         $box = self::box($payment);
         $amount = $payment['amount'];

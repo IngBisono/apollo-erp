@@ -22,8 +22,6 @@ final class FinanceConflict extends RuntimeException
 
     public const SERVICE_INVOICED = 'service_invoiced';
 
-    public const OWN_INVOICE = 'supplier_invoice_registered_by_payer';
-
     public const SERVICE_CHANGED = 'service_changed';
 
     public const EXPORT_TOO_LARGE = 'export_too_large';

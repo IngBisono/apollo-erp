@@ -33,10 +33,8 @@ type SavedPayment = Pick<FinanceSupplierPayment, "id" | "amount" | "currency">;
 export function SupplierPaymentsView({
   search,
   onNavigateSearch,
-  userId,
   ...props
 }: SupplierProps & {
-  userId: number;
   search: Search;
   onNavigateSearch: (next: Search) => void;
 }) {
@@ -162,7 +160,6 @@ export function SupplierPaymentsView({
           financeApi={financeApi}
           membership={membership}
           csrfToken={csrfToken}
-          userId={userId}
           suppliers={suppliers.options}
           initialInvoiceId={search.invoice}
           initialSupplier={search.supplier}

@@ -50,7 +50,6 @@ final class ApiFailureBoundary
         'service_changed'         => 'Uno de los servicios cambió desde que se consultó. Actualiza la lista.',
         'export_too_large'        => 'Hay demasiadas líneas para exportar de una vez. Elige un rango de fechas menor.',
 
-        'supplier_invoice_registered_by_payer' => 'Otra persona debe registrar el pago de las facturas que registraste.',
 
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',

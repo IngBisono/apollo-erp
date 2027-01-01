@@ -203,12 +203,7 @@ function FinanceContent({
         />
       )}
       {view.kind === "supplierPayments" && (
-        <SupplierPaymentsView
-          {...shared}
-          {...view}
-          userId={userId}
-          key={actor.membership.revision}
-        />
+        <SupplierPaymentsView {...shared} {...view} key={actor.membership.revision} />
       )}
       {view.kind === "supplierPayment" && (
         <SupplierPaymentDetail
