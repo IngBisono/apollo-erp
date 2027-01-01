@@ -459,6 +459,11 @@ use Webkul\Account\Models\MoveLine;
             return $this->inner->balanceSheet($companyId, $operatorId, $branchId, $asOf);
         }
 
+        public function cashFlow(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+        {
+            return $this->inner->cashFlow($companyId, $operatorId, $branchId, $from, $to);
+        }
+
         public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void
         {
             $onChunk([$this->sampleRow, $this->sampleRow]);
