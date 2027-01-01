@@ -119,10 +119,10 @@ use Illuminate\Support\Facades\DB;
     ], fn () => $register(['amount' => '5.00', 'merchant' => 'lavado   express', 'receiptNumber' => 'le77']), 'transactionid');
     check($contendReceiptSame === ['conflict' => true], 'Concurrent duplicate receipt fails with conflict');
 
-    // 4. Closed cash day (branch-b closed through 2031-12-24 in treasury.php), closed/unopened month (2031-02), and missing USD rate (2031-12-04).
+    // 4. Closed cash day (branch-b closed through 2031-12-23 in treasury.php after 2031-12-24 reopening), closed/unopened month (2031-02), and missing USD rate (2031-12-04).
     $state = $expenseState();
     foreach ([
-        [['branchId' => 'branch-b', 'date' => '2031-12-24', 'amount' => '1.00', 'merchant' => 'M1', 'receiptNumber' => 'N1'], FinanceConflict::CASH_DAY_CLOSED],
+        [['branchId' => 'branch-b', 'date' => '2031-12-23', 'amount' => '1.00', 'merchant' => 'M1', 'receiptNumber' => 'N1'], FinanceConflict::CASH_DAY_CLOSED],
         [['date' => '2031-02-10', 'amount' => '1.00', 'merchant' => 'M2', 'receiptNumber' => 'N2'], FinanceConflict::PERIOD_NOT_OPEN],
         [['currency' => 'USD', 'date' => '2031-12-04', 'amount' => '1.00', 'merchant' => 'M3', 'receiptNumber' => 'N3'], FinanceConflict::RATE_MISSING],
         [['branchId' => 'branch-z', 'amount' => '1.00', 'merchant' => 'M4', 'receiptNumber' => 'N4'], 'conflict'],
