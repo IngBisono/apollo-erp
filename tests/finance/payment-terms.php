@@ -97,7 +97,7 @@ use Illuminate\Support\Facades\DB;
 
     // Deactivate $agencyDeactivated in Parties: keeping unchanged days works, changing fails, adding another deactivated fails, removing returns to general.
     $partnerId = (int) DB::table('apollo_parties_profiles')->where('id', $agencyDeactivated)->value('partner_id');
-    $existingPartner = $app->make(PartnerDirectory::class)->partner($partnerId);
+    $existingPartner = $app->make(PartnerDirectory::class)->find($partnerId);
     $app->make(PartyStore::class)->save(OPERATOR, new PartyProfile(PartyKind::Agency, $agencyDeactivated, $partnerId, null, false, 2, 'optional', []));
     fails(fn () => $saveTerms(30, [
         ['agency_id' => $agencyZero, 'days' => 0],
@@ -123,10 +123,10 @@ use Illuminate\Support\Facades\DB;
     check($existingPartner !== null && DB::table('apollo_parties_profiles')->where('id', $agencyDeactivated)->value('active') === false, 'Finance never writes Parties tables');
 
     // Concurrent edit on revision 3: one wins, the other sees FinanceConflict.
-    $lostConcurrency = $contend('payment-terms', ['revision' => 3], fn () => $saveTerms(30, [
+    $lostConcurrency = $contend('payment-terms', ['id' => $uuid(), 'revision' => 3], fn () => $saveTerms(30, [
         ['agency_id' => $agencyZero, 'days' => 0],
         ['agency_id' => $agencyCustom, 'days' => 45],
-    ], 3), 'transactionid');
+    ], 3), 'advisory');
     check($lostConcurrency === ['conflict' => true], 'Concurrent save on same revision rejects second writer');
     check($paymentTerms->show()['revision'] === 4, 'Revision advanced cleanly');
     check($paymentTerms->history(1)['data'][0]['actor_name'] === 'Synthetic finance actor', 'History records actor audit');

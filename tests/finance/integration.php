@@ -16,6 +16,7 @@ use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Payables;
 use Apollo\Finance\Application\PaymentTerms;
+use Apollo\Finance\Application\PaymentTermsCommand;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Application\ReceiptDocuments;
@@ -31,6 +32,7 @@ use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\PaymentTermsDraft;
 use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\SupplierInvoiceRequest;
 use Apollo\Finance\Domain\TreasuryBox;
@@ -132,7 +134,8 @@ if (isset($argv[1])) {
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
             'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
                 fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
-            'revise'  => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'revise'        => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'payment-terms' => $app->make(PaymentTerms::class)->save(new PaymentTermsCommand($input['id'], $input['revision'], new PaymentTermsDraft(30, []))),
         };
     } catch (FinanceConflict) {
         $result = ['conflict' => true];
