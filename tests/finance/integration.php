@@ -117,7 +117,7 @@ if (isset($argv[1])) {
             'issue'   => $app->make(Invoices::class)->issue($input['id'], InvoiceRequest::ofServices(BusinessDate::on($input['date'] ?? '2031-01-15'), $input['services']), $input['fingerprint']),
             'receive' => $app->make(Receipts::class)->register($input['id'], new ReceiptDraft($input['agency'], null, $input['branch'] ?? 'branch-a', 'cash', 'DOP', '9.00', BusinessDate::on($input['date']), null)),
             'deposit' => $app->make(Deposits::class)->register($input['id'], new DepositDraft('branch-b', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'Volante')),
-            'expense' => $app->make(Expenses::class)->register($input['id'], new ExpenseDraft($input['branch'] ?? 'branch-a', $input['method'] ?? 'cash', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'fuel', null, 'Chofer', null, $input['merchant'], $input['receipt_number'], null)),
+            'expense' => $app->make(Expenses::class)->register($input['id'], new ExpenseDraft($input['branch'] ?? 'branch-a', $input['method'] ?? 'cash', 'DOP', $input['amount'], BusinessDate::on($input['date']), 'fuel', null, $input['recipient'] ?? 'Chofer de turno', null, $input['merchant'], $input['receipt_number'], null)),
             'match'   => $app->make(BankReconciliations::class)->close($input['id'], $input['reconciliation'], $input['revision']),
             'mark'    => $app->make(BankReconciliations::class)->revise($input['id'], $input['reconciliation'], $input['revision'], [], [], [$input['entry']]),
             'count'   => $app->make(CashClosings::class)->close($input['id'], new CashCount('branch-b', 'DOP', BusinessDate::on($input['date']), $input['amount'])),

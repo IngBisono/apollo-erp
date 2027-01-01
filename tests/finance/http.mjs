@@ -1082,7 +1082,7 @@ async function checkExpensesHttp({ guest, requests, fixture, reserve, branchRese
     [createFirst.operation_id, 'registered', 1, false, 'fuel']);
   assert.deepEqual((await finance(path, 'POST', createFirst)).data, first);
   await finance(path, 'POST', { ...createFirst, amount: '46.00' }, 409);
-  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, merchant: ' bomba  este ', receipt_number: 'be 001' }), 409)).error.code, 'expense_receipt_repeated');
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, merchant: ' bomba  este ', receipt_number: 'be - 001' }), 409)).error.code, 'expense_receipt_repeated');
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, amount: '999999.00', receipt_number: 'BE-002' }), 409)).error.code, 'cash_insufficient');
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, currency: 'USD', method: 'transfer', expense_date: '2031-04-02', receipt_number: 'BE-003' }), 409)).error.code, 'rate_missing');
   assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, expense_date: '2025-01-02', receipt_number: 'BE-004' }), 409)).error.code, 'period_not_open');
