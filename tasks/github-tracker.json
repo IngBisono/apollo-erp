@@ -151,7 +151,7 @@
       "id": "APOLLO-020",
       "title": "Identidad, roles y permisos",
       "milestone": "M1",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 9,
       "url": "https://github.com/IngBisono/apollo-erp/issues/9"
     },
@@ -175,7 +175,7 @@
       "id": "APOLLO-023",
       "title": "Design system neutral",
       "milestone": "M1",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 12,
       "url": "https://github.com/IngBisono/apollo-erp/issues/12"
     },
@@ -183,7 +183,7 @@
       "id": "APOLLO-024",
       "title": "Validación local y entornos",
       "milestone": "M1",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 13,
       "url": "https://github.com/IngBisono/apollo-erp/issues/13"
     },
@@ -223,7 +223,7 @@
       "id": "APOLLO-031",
       "title": "Reserva de llegada",
       "milestone": "M2",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 16,
       "url": "https://github.com/IngBisono/apollo-erp/issues/16"
     },
@@ -231,7 +231,7 @@
       "id": "APOLLO-032",
       "title": "Operación de llegada",
       "milestone": "M2",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 17,
       "url": "https://github.com/IngBisono/apollo-erp/issues/17"
     },
@@ -263,7 +263,7 @@
       "id": "APOLLO-042",
       "title": "Todos los transfers",
       "milestone": "M3",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 21,
       "url": "https://github.com/IngBisono/apollo-erp/issues/21"
     },
@@ -455,7 +455,7 @@
       "id": "APOLLO-070",
       "title": "Decisiones financieras y spike de AureusERP",
       "milestone": "M6",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 44,
       "url": "https://github.com/IngBisono/apollo-erp/issues/44"
     },
