@@ -1368,6 +1368,8 @@ function AssignActionForm({
       preview.data?.some((item) => item.id === currentSupplierId && item.unrated) === true);
   requireReasonRef.current = requireReason || unrated;
   const effectiveRequireReason = requireReason || requiresOverlapAcceptance || unrated;
+  const saveBlockedReason =
+    ownSaveBlockedReason || (preview.isFetching ? es.operations.dialogs.checkingRate : "");
 
   const isLegacyOwnFreeText =
     baseService.type === "transfer" &&
@@ -1729,9 +1731,9 @@ function AssignActionForm({
         )}
       </div>
 
-      {ownSaveBlockedReason && (
+      {saveBlockedReason && (
         <p id={saveBlockedId} className="help" role="status">
-          {ownSaveBlockedReason}
+          {saveBlockedReason}
         </p>
       )}
       <div className="actions dialog-actions">
@@ -1741,8 +1743,8 @@ function AssignActionForm({
         <Button
           type="submit"
           variant="primary"
-          disabled={Boolean(ownSaveBlockedReason) || preview.isFetching}
-          aria-describedby={ownSaveBlockedReason ? saveBlockedId : undefined}
+          disabled={Boolean(saveBlockedReason)}
+          aria-describedby={saveBlockedReason ? saveBlockedId : undefined}
           pending={pending}
           pendingLabel={es.patterns.dialog.defaultPending}
         >

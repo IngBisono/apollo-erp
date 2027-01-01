@@ -3135,10 +3135,15 @@ test("unrated supplier assignment warns before saving and requires a reason", as
     if (m.type() === "error") errors.push(m.text());
   });
   await installMockOperationsBackend(page);
+  let answerRate = () => {};
+  const rateAnswer = new Promise<void>((resolve) => {
+    answerRate = resolve;
+  });
   await page.route("**/api/apollo/v1/operations/suppliers?*", async (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (!params.has("mission_id")) return route.fallback();
     expect(params.get("supplier_id")).toBe(SUPPLIER_1_ID);
+    await rateAnswer;
     await route.fulfill({
       json: { data: [{ id: SUPPLIER_1_ID, name: "Transporte Este", unrated: true }] },
     });
@@ -3151,8 +3156,12 @@ test("unrated supplier assignment warns before saving and requires a reason", as
   await dialog
     .getByRole("combobox", { name: /Proveedor de transporte/i })
     .selectOption(SUPPLIER_1_ID);
+  const save = dialog.getByRole("button", { name: "Guardar" });
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(/Comprobando si hay tarifa/);
+  answerRate();
   await expect(dialog.getByText("No hay tarifa acordada.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await save.click();
   await expect(dialog.getByText(/Indica el motivo/)).toBeVisible();
   const reason = dialog.getByRole("textbox", { name: /Motivo/ });
   await reason.fill("Servicio urgente");
@@ -3161,7 +3170,6 @@ test("unrated supplier assignment warns before saving and requires a reason", as
   await reason.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  const save = dialog.getByRole("button", { name: "Guardar" });
   await expect(save).toBeFocused();
   await expect(save).toBeInViewport({ ratio: 1 });
   await inspect(page, "asignacion-sin-tarifa", true, [360]);

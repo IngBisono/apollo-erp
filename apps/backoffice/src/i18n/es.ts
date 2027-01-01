@@ -2793,6 +2793,7 @@ export const es = {
       reasonHint: "Entre 1 y 500 caracteres.",
       reasonOptionalHint: "Máximo 500 caracteres.",
       unrated: "No hay tarifa acordada.",
+      checkingRate: "Comprobando si hay tarifa acordada…",
       noReason: "Sin motivo registrado",
       unassignTitle: (code: string) => `Quitar asignación · ${code}`,
       unassignExcursionTitle: (code: string) => `Quitar proveedor · ${code}`,
