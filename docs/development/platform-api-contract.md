@@ -111,13 +111,14 @@ Por decisión del propietario (2026-12-18), mientras cierra el Tramo 1 el
 comparador aplica una exención temporal «en desarrollo» sobre la lista explícita
 de `tools/api-contracts/development-prefixes.json` (`/api/apollo/v1/catalog/`,
 `/api/apollo/v1/parties/`, `/api/apollo/v1/rates/`,
-`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/` y
-`/api/apollo/v1/excursions/`). La lista se lee **únicamente desde la base** de
+`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/`,
+`/api/apollo/v1/excursions/` y, desde 2027-01-01, `/api/apollo/v1/finance/`). La lista se lee **únicamente desde la base** de
 la comparación (nunca desde el diff de la PR candidata) y la salida de `compatible`
 informa qué operaciones salieron por esa exención. Sus operaciones pueden cambiar
 o eliminarse junto con las pantallas, pero cualquier esquema compartido con una
 operación congelada (sesión, identidad y resto) sigue comprobado y falla en CI
-si cambia. Al cerrar el Tramo 1 esta lista se vaciará en una PR propia.
+si cambia. Las seis primeras salen de la lista al cerrar el Tramo 1 y la de finanzas al
+cerrar el Tramo 2, en una PR propia.
 
 En la primera adición del borrador 0.1.0, si la base protegida todavía no contiene
 el archivo, CI lo informa como alta inicial y **no afirma compatibilidad con
@@ -147,6 +148,16 @@ Mientras no haya ajustes guardados, los datos salen de la configuración del ser
 Cada nota de crédito aprobada da a su factura una versión nueva del PDF, que devuelve la descarga siguiente: con las notas y el importe acreditado o, si ya no queda nada por cobrar, con «ANULADA» en todas las páginas y el número y la fecha de la nota que la anuló. El total original no cambia y las versiones anteriores se conservan; repetir el `operation_id` de una descarga devuelve la versión que se descargó entonces.
 
 `POST /finance/credit-notes/{id}/pdf` descarga el PDF de una nota aprobada con el permiso y la sucursal de verla. Una solicitud pendiente o rechazada responde `409`. La primera descarga lo fija y cada una queda registrada. Nunca imprime el motivo, que se escribe para quien decide, ni quién la pidió o la aprobó.
+
+`POST /finance/receipts/{id}/pdf` descarga el PDF de un cobro con el permiso y la sucursal de verlo (`finance.view`); un cobro ajeno o inexistente responde `404`. La primera descarga fija los datos de la empresa y el logo; si el cobro se reversa después, la siguiente descarga genera la versión marcada como «REVERSADO» con su fecha, sin imprimir el motivo interno ni enumerar facturas aplicadas. Cada solicitud queda registrada con su autor y su instante, y repetir un `operation_id` devuelve la versión que descargó entonces sin registrarla dos veces.
+
+`GET /finance/trial-balance` calcula en SQL con `numeric` el balance de comprobación en pesos (`DOP`) para el rango obligatorio `from`..`to` (`from <= to`), contando solo los asientos sellados de Apollo con el mismo alcance de sucursal que la lista. Los saldos llevan signo (positivo deudor, negativo acreedor) y el saldo inicial acumula todo lo anterior a `from` (incluidos ingresos y costos, al no existir cierre anual). El servidor verifica que débitos y créditos cuadren y expone `balanced: false` si hay descuadre.
+
+`POST /finance/entries/export` lee por bloques y entrega completo con `Content-Length` un CSV UTF-8 con BOM (RFC 4180, cabeceras en español, punto decimal sin separador de miles) de las líneas de asientos en un rango obligatorio de hasta 366 días (`journal` opcional), con permiso `finance.view`, alcance de sucursal, clave de idempotencia y auditoría de actor, filtros y cantidad de líneas escritas sin registrar descripciones ni conservar el archivo en disco. Un reintento idéntico se audita una sola vez y reconstruye el archivo con el libro actual, así que puede incluir asientos posteriores. Neutraliza con un apóstrofo los textos iniciados en `=`, `+`, `-`, `@` (también tras espacios), tabulador o retorno, manteniendo numéricos los importes negativos, y rechaza con `409 export_too_large` o el error correspondiente antes de responder si supera el límite de líneas o falla la lectura, sin entregar un archivo truncado ni registrar auditoría.
+
+`GET /finance/income-statement` calcula en SQL con `numeric` el estado de resultados en pesos (`DOP`) para el rango obligatorio `from`..`to` (`from <= to`), agrupando las cuentas por `accounts_accounts.account_type` sobre los asientos sellados de Apollo con el mismo alcance de sucursal: `income` (positivo acreedor), `direct_cost` (positivo deudor, resta en `gross_profit`), `other_expenses` (`expense` y `expense_depreciation`, positivo deudor, resta en `net_income`) y `other_income` (`income_other` para diferencias de cambio y caja, positivo acreedor, suma en `net_income`), mostrando cualquier saldo contrario en negativo y exponiendo en `unclassified` las cuentas fuera de balance o sin sección.
+
+`GET /finance/balance-sheet` calcula en SQL con `numeric` el balance general en pesos (`DOP`) a la fecha obligatoria `as_of`, clasificando por `accounts_accounts.account_type` (`assets` positivo deudor; `liabilities` y `equity` positivos acreedores) y sumando ingresos y gastos hasta `as_of` en `equity.accumulated_result` (`calculated: true`) al no haber cierre anual; verifica en la misma consulta que activo sea igual a pasivo más patrimonio (`balanced`), y expone en `unclassified` cualquier cuenta cuyo tipo no encaje en las secciones.
 
 ## Tarifas de excursión y precio por edad
 

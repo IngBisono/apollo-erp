@@ -63,7 +63,13 @@ export function openFinance(
       const file = typeof reply.body === "string";
       return new Response(file ? String(reply.body) : JSON.stringify(reply.body), {
         status: reply.status,
-        headers: { "Content-Type": file ? "application/pdf" : "application/json" },
+        headers: {
+          "Content-Type": file
+            ? String(reply.body).startsWith("\uFEFF")
+              ? "text/csv; charset=UTF-8"
+              : "application/pdf"
+            : "application/json",
+        },
       });
     }),
   );

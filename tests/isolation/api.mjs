@@ -36,7 +36,7 @@ async function send(installation, method, path, body, headers) {
     body: JSON.stringify(body),
   });
   assert.equal(result.headers.get('cache-control'), 'no-store, private');
-  if (result.headers.get('content-type') === 'application/pdf') {
+  if (/^(?:application\/pdf|text\/csv; charset=utf-8)$/i.test(result.headers.get('content-type') ?? '')) {
     return { status: result.status, value: { data: await result.text() }, cookies: result.headers.getSetCookie() };
   }
   assert.match(result.headers.get('content-type') ?? '', /^application\/json/);
@@ -1157,6 +1157,10 @@ const receiptReversal = `${receiptPath}/${absent.membership}/reversal`;
 route('post', receiptPath + '/{id}/reversal', async local => {
   expect(await admin(local, 'post', receiptReversal, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', receiptReversal, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
+const receiptPdf = `${receiptPath}/${absent.membership}/pdf`;
+route('post', receiptPath + '/{id}/pdf', async local => {
+  expect(await admin(local, 'post', receiptPdf, { operation_id: randomUUID() }), 404, 'not_found');
+}, foreignActor('post', receiptPdf, () => ({ operation_id: randomUUID() })), { changesState: false });
 const applicationPath = financePath + '/receipt-applications';
 const applying = `${receiptPath}/${absent.membership}/applications`;
 const applyingBody = () => exchangeRateBody({ invoice_id: absent.membership, amount: '1.00' });
@@ -1239,6 +1243,19 @@ route('post', billPath + '/{id}/void', async local => {
   expect(await admin(local, 'post', billVoid, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
 }, foreignActor('post', billVoid, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 const supplierPayments = financePath + '/supplier-payments';
+const supplierApplications = financePath + '/supplier-applications';
+const applySupplierAdvance = supplierPayments + '/' + absent.membership + '/applications';
+const listSupplierApplications = supplierApplications + '?payment_id=' + absent.membership;
+const releaseSupplierApplication = supplierApplications + '/' + absent.membership + '/release';
+route('post', supplierPayments + '/{id}/applications', async local => {
+  expect(await admin(local, 'post', applySupplierAdvance, applyingBody()), 404, 'not_found');
+}, foreignActor('post', applySupplierAdvance, applyingBody), { changesState: false });
+route('get', supplierApplications, async local => {
+  expect(await admin(local, 'get', listSupplierApplications), 404, 'not_found');
+}, foreignActor('get', listSupplierApplications));
+route('post', supplierApplications + '/{id}/release', async local => {
+  expect(await admin(local, 'post', releaseSupplierApplication, exchangeRateBody({ reason: 'Motivo' }, 1)), 404, 'not_found');
+}, foreignActor('post', releaseSupplierApplication, () => exchangeRateBody({ reason: 'Motivo' }, 1)), { changesState: false });
 const paymentBody = (supplier_id, allocations = []) => exchangeRateBody({ supplier_id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '5.00', payment_date: '2026-01-02', allocations });
 route('post', supplierPayments, async local => {
   // The isolation ledger has no provisioned branches. A local supplier reaches this check.
@@ -1285,6 +1302,26 @@ route('get', financePath + '/entries', async local => {
 route('get', financePath + '/entries/{id}', async local => {
   expect(await admin(local, 'get', `${financePath}/entries/${absent.membership}`), 404, 'not_found');
 }, foreignActor('get', `${financePath}/entries/${absent.membership}`));
+const balanceOf = `${financePath}/trial-balance?from=2031-01-01&to=2031-01-31`;
+route('get', financePath + '/trial-balance', async local => {
+  const balance = expect(await admin(local, 'get', balanceOf), 200);
+  assert.deepEqual([balance.rows, balance.balanced], [[], true]);
+}, foreignActor('get', balanceOf));
+const incomeOf = `${financePath}/income-statement?from=2031-01-01&to=2031-01-31`;
+route('get', financePath + '/income-statement', async local => {
+  const statement = expect(await admin(local, 'get', incomeOf), 200);
+  assert.deepEqual([statement.income.accounts, statement.net_income, statement.unclassified.accounts], [[], '0.00', []]);
+}, foreignActor('get', incomeOf));
+const sheetOf = `${financePath}/balance-sheet?as_of=2031-01-31`;
+route('get', financePath + '/balance-sheet', async local => {
+  const sheet = expect(await admin(local, 'get', sheetOf), 200);
+  assert.deepEqual([sheet.assets.accounts, sheet.equity.accumulated_result.amount, sheet.balanced], [[], '0.00', true]);
+}, foreignActor('get', sheetOf));
+const exportBody = () => ({ operation_id: randomUUID(), from: '2031-01-01', to: '2031-01-31' });
+route('post', financePath + '/entries/export', async local => {
+  const csv = expect(await admin(local, 'post', financePath + '/entries/export', exportBody()), 200);
+  assert.match(csv, /^\uFEFF?Número,Fecha,[^\n]+\r\n$/);
+}, foreignActor('post', financePath + '/entries/export', exportBody));
 
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);

@@ -36,10 +36,14 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
         .totals { width: 46%; margin: 10pt 0 0 54%; page-break-inside: avoid; }
         .totals td { padding: 0 0 4pt; }
         .totals .total td { padding-top: 5pt; border-top: 1pt solid #9aa5b1; font-size: 11pt; font-weight: bold; }
+        .details { margin: 6pt 0 10pt; font-size: 8.5pt; }
+        .details td { padding: 4pt 8pt 4pt 0; border-bottom: 0.5pt solid #cbd2d9; }
+        .details th { width: 28%; padding: 4pt 8pt 4pt 0; border-bottom: 0.5pt solid #cbd2d9; color: #52606d; font-weight: normal; }
         .corrects { margin-top: 5pt; }
         .credit { margin-top: 10pt; page-break-inside: avoid; }
         .voided { position: fixed; top: -21pt; left: 0; right: 0; color: #9b1c1c; font-size: 9.5pt; font-weight: bold; text-align: center; }
         .stamp { position: fixed; top: 270pt; left: 0; right: 0; color: #f7dcdc; font-size: 92pt; font-weight: bold; line-height: 1; text-align: center; transform: rotate(-35deg); z-index: -1; }
+        .stamp.reversed { font-size: 74pt; }
         .notice { margin-top: 14pt; padding: 6pt 8pt; border: 0.75pt solid #9aa5b1; text-align: center; font-weight: bold; page-break-inside: avoid; }
         .foot { position: fixed; bottom: -34pt; left: 0; right: 0; border-top: 0.75pt solid #cbd2d9; padding-top: 4pt; color: #52606d; font-size: 7pt; text-align: center; }
         CSS;
@@ -56,18 +60,19 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
         return $this->printer->print($this->html($document, $logo), $document['title'].' '.$document['number']);
     }
 
+    public function renderReceipt(array $document, ?string $logo): string
+    {
+        return $this->printer->print($this->receiptHtml($document, $logo), $document['title'].' '.$document['number']);
+    }
+
     /** @param array<string, mixed> $document */
     private function html(array $document, ?string $logo): string
     {
-        $company = $document['company'];
         $fortnight = $document['fortnight'];
         $corrects = $document['corrects'];
         $credit = $document['credit'];
 
-        $header = '<table class="head"><tr><td>'
-            .($logo === null ? '' : '<img alt="'.self::e($company['trade_name']).'" src="data:image/png;base64,'.base64_encode($logo).'">')
-            .'</td><td class="right text"><div class="trade">'.self::e($company['trade_name']).'</div><div>'.self::e($company['legal_name'])
-            .'</div><div>RNC: '.self::e($company['tax_id']).'</div></td></tr></table>'
+        $header = $this->companyHeader($document['company'], $logo)
             .'<table><tr><td><h1>'.self::e($document['title']).'</h1><div class="number">'.self::e($document['number']).'</div></td><td class="right"><div>Fecha: '
             .PdfPrinter::date($document['date']).'</div>'
             .($fortnight === null ? '' : '<div>Quincena: '.PdfPrinter::date($fortnight['from']).' al '.PdfPrinter::date($fortnight['to']).'</div>')
@@ -76,12 +81,72 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
             .($corrects === null ? '' : '<span class="label corrects">Factura que corrige</span><span class="value">'.self::e($corrects['number']).' del '.PdfPrinter::date($corrects['date']).'</span>')
             .'</div>';
 
-        return '<!DOCTYPE html><html lang="'.PdfPrinter::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e($document['title'].' '.$document['number'])
+        return $this->wrapDocument(
+            $document['title'].' '.$document['number'],
+            $document['company'],
+            ($credit !== null && $credit['voided'] ? $this->voided($credit['notes']) : '')
+            .$header.$this->lines($document['lines']).$this->totals($document).($credit === null ? '' : $this->credit($credit, $document['currency']))
+            .'<div class="notice text">'.self::e($document['notice']).'</div>',
+        );
+    }
+
+    /** @param array<string, mixed> $document */
+    private function receiptHtml(array $document, ?string $logo): string
+    {
+        $currency = $document['currency'];
+        $payer = $document['customer_type'] === 'agency'
+            ? '<span class="label">Agencia</span><span class="value">'.self::e($document['customer_name']).'</span>'
+            : '<span class="label">Titular</span><span class="value">'.self::e($document['customer_name']).'</span>'
+                .($document['reservation_code'] === null ? '' : '<span class="label corrects">Reserva (venta directa)</span><span class="value">'.self::e($document['reservation_code']).'</span>');
+
+        $header = $this->companyHeader($document['company'], $logo)
+            .'<table><tr><td><h1>'.self::e($document['title']).'</h1><div class="number">'.self::e($document['number']).'</div></td><td class="right"><div>Fecha: '
+            .PdfPrinter::date($document['date']).'</div><div>Moneda: '.self::e($currency).'</div></td></tr></table>'
+            .'<div class="customer text">'.$payer.'</div>';
+
+        $details = '<table class="details">'
+            .'<tr><th>Medio de pago</th><td class="text">'.self::e($document['method']).'</td></tr>'
+            .'<tr><th>Referencia</th><td class="text">'.self::e($document['reference'] ?? 'Sin referencia').'</td></tr>'
+            .'<tr><th>Sucursal</th><td class="text">'.self::e($document['branch_id']).'</td></tr>'
+            .'<tr><th>Registrado por</th><td class="text">'.self::e($document['registered_by_name'] ?? '—').'</td></tr>'
+            .'</table>';
+
+        $totals = [
+            ['total', 'Importe recibido', self::money($document['amount'], $currency)],
+            ...$this->rateRows($document),
+        ];
+        $amounts = '<table class="totals">'.implode('', array_map(
+            static fn (array $row): string => '<tr class="'.$row[0].'"><td>'.$row[1].'</td><td class="right">'.self::e($row[2]).'</td></tr>', $totals,
+        )).'</table>';
+
+        $reversed = $document['reversal_date'] === null ? ''
+            : '<div class="stamp reversed">REVERSADO</div><div class="voided">REVERSADO el '.PdfPrinter::date($document['reversal_date']).'</div>';
+
+        return $this->wrapDocument(
+            $document['title'].' '.$document['number'],
+            $document['company'],
+            $reversed.$header.$details.$amounts
+            .'<div class="credit text">Este recibo deja constancia del importe recibido; no enumera facturas aplicadas ni acredita su saldo.</div>'
+            .'<div class="notice text">'.self::e($document['notice']).'</div>',
+        );
+    }
+
+    /** @param array<string, string> $company */
+    private function companyHeader(array $company, ?string $logo): string
+    {
+        return '<table class="head"><tr><td>'
+            .($logo === null ? '' : '<img alt="'.self::e($company['trade_name']).'" src="data:image/png;base64,'.base64_encode($logo).'">')
+            .'</td><td class="right text"><div class="trade">'.self::e($company['trade_name']).'</div><div>'.self::e($company['legal_name'])
+            .'</div><div>RNC: '.self::e($company['tax_id']).'</div></td></tr></table>';
+    }
+
+    /** @param array<string, string> $company */
+    private function wrapDocument(string $title, array $company, string $body): string
+    {
+        return '<!DOCTYPE html><html lang="'.PdfPrinter::LANGUAGE.'"><head><meta charset="utf-8"><title>'.self::e($title)
             .'</title><style>'.self::CSS.'</style></head><body><div class="foot text">'
             .self::e(implode(' · ', array_filter([$company['address'], $company['phone'], $company['email'], $company['website']])))
-            .'</div>'.($credit !== null && $credit['voided'] ? $this->voided($credit['notes']) : '')
-            .$header.$this->lines($document['lines']).$this->totals($document).($credit === null ? '' : $this->credit($credit, $document['currency']))
-            .'<div class="notice text">'.self::e($document['notice']).'</div></body></html>';
+            .'</div>'.$body.'</body></html>';
     }
 
     /** On every page. The last note is the one that left nothing to charge. @param non-empty-list<array{number: string, date: string}> $notes */
@@ -124,15 +189,28 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
             ['', 'Base', self::money($document['base_amount'], $currency)],
             ['', 'Impuesto', $document['tax_amount'] === null ? 'Exento' : self::money($document['tax_amount'], $currency)],
             ['total', 'Total', self::money($document['total_amount'], $currency)],
+            ...$this->rateRows($document),
         ];
-        if ($document['rate'] !== null) {
-            $rows[] = ['', 'Tasa', 'RD$ '.preg_replace('/(\.[0-9]{2}[0-9]*?)0+$/', '$1', $document['rate']).' por '.$currency];
-            $rows[] = ['', 'Equivalente en pesos', self::money($document['total_pesos'], EntryDraft::LOCAL_CURRENCY)];
-        }
 
         return '<table class="totals">'.implode('', array_map(
             static fn (array $row): string => '<tr class="'.$row[0].'"><td>'.$row[1].'</td><td class="right">'.self::e($row[2]).'</td></tr>', $rows,
         )).'</table>';
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @return list<array{string, string, string}>
+     */
+    private function rateRows(array $document): array
+    {
+        if ($document['rate'] === null) {
+            return [];
+        }
+
+        return [
+            ['', 'Tasa', 'RD$ '.preg_replace('/(\.[0-9]{2}[0-9]*?)0+$/', '$1', $document['rate']).' por '.$document['currency']],
+            ['', 'Equivalente en pesos', self::money($document['total_pesos'], EntryDraft::LOCAL_CURRENCY)],
+        ];
     }
 
     private static function money(string $amount, string $currency): string

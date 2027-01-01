@@ -11,6 +11,7 @@ use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\CashCount;
 use Apollo\Finance\Domain\Cents;
 use Apollo\Finance\Domain\DepositDraft;
+use Apollo\Finance\Domain\EntriesExport;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
@@ -18,6 +19,7 @@ use Apollo\Finance\Domain\Fortnight;
 use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\ReceiptDocument;
 use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\ServicePeriod;
 use Apollo\Finance\Domain\SupplierInvoiceDraft;
@@ -295,6 +297,43 @@ $local = $plain(implode(pdfPages($renderer->render(InvoiceDocument::ofNote($note
 check(str_contains($local, $plain('Total RD$ 1,234.50')) && ! preg_match('/Tasa|Equivalente/', $local), 'A note in pesos has no rate');
 check(InvoiceDocument::filename('nota-de-credito', 'NCR/2026/00001') === 'nota-de-credito-NCR-2026-00001.pdf', 'File name of the note');
 
+// Receipt PDF: USD agency, DOP direct sale with accents and long name, and reversed without reason.
+$receiptSample = static fn (array $changes = []): array => [
+    'id'                    => 'SECRETO-ID', 'number' => 'BCU/2026/00007', 'status' => 'registered', 'revision' => 1, 'entry_id' => 'SECRETO-ENTRY', 'branch_id' => 'branch-a',
+    'customer'              => ['type' => 'agency', 'agency_id' => 'SECRETO-AGENCY', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
+    'method'                => 'transfer', 'currency' => 'USD', 'rate' => '60.50000000', 'amount' => '1234.50', 'unapplied_amount' => '0.00',
+    'receipt_date'          => '2026-02-28', 'reference' => 'TRX-2026-001', 'registered_by_user_id' => 1, 'registered_by_name' => 'Íñigo Registrador', 'reversal' => null, ...$changes,
+];
+$receiptDoc = ReceiptDocument::of($receiptSample(), $company);
+check(array_keys($receiptDoc) === ['title', 'company', 'number', 'date', 'customer_type', 'customer_name', 'reservation_code', 'branch_id', 'method', 'reference', 'currency', 'amount', 'rate', 'total_pesos', 'registered_by_name', 'reversal_date', 'notice']
+    && $receiptDoc['total_pesos'] === '74687.25' && $receiptDoc['reversal_date'] === null, 'Exact fields of the receipt document');
+$receiptUsdPages = pdfPages($renderer->renderReceipt($receiptDoc, null));
+$receiptUsdText = $plain(implode($receiptUsdPages));
+check(count($receiptUsdPages) === 1, 'A USD receipt is one page');
+foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-0100', 'Recibo de cobro', 'BCU/2026/00007', 'Fecha: 28 feb 2026', 'Moneda: USD', 'Agencia & Cía',
+    'Transferencia', 'TRX-2026-001', 'branch-a', 'Íñigo Registrador', '1,234.50 USD', 'RD$ 60.50 por USD', 'Equivalente en pesos RD$ 74,687.25', InvoiceDraft::NOTICE] as $expected) {
+    check(str_contains($receiptUsdText, $plain($expected)), 'The USD receipt prints: '.$expected);
+}
+check(preg_match('/SECRETO|REVERSADO|factura-que-salde/ui', $receiptUsdText) === 0, 'No secrets or reversal on a registered receipt');
+
+$longHolder = 'Ángel María Ñúñez de la Concepción y Altagracia '.str_repeat('TildeÁÉÍÓÚÑ', 6);
+$directReceipt = $receiptSample([
+    'number'    => 'CJD/2026/00009', 'method' => 'cash', 'currency' => 'DOP', 'rate' => null, 'amount' => '9999999999.99', 'reference' => null,
+    'customer'  => ['type' => 'holder', 'agency_id' => null, 'reservation_id' => 'SECRETO-RES', 'name' => $longHolder],
+]);
+$receiptDopPages = pdfPages($renderer->renderReceipt(ReceiptDocument::of($directReceipt, $company, 'R-000103'), null));
+$receiptDopText = $plain(implode($receiptDopPages));
+foreach (['Recibo de cobro', 'CJD/2026/00009', $longHolder, 'R-000103', 'Efectivo', 'Sin referencia', 'RD$ 9,999,999,999.99', InvoiceDraft::NOTICE] as $expected) {
+    check(str_contains($receiptDopText, $plain($expected)), 'The DOP direct-sale receipt prints: '.$expected);
+}
+check(! preg_match('/SECRETO|Tasa|Equivalente|REVERSADO/', $receiptDopText), 'A DOP receipt has no rate and no reversal');
+
+$reversedReceipt = $receiptSample(['status' => 'reversed', 'revision' => 2, 'reversal' => ['status' => 'issued', 'reversal_date' => '2026-03-02', 'reason' => 'SECRETO-MOTIVO-REVERSO']]);
+$reversedPages = pdfPages($renderer->renderReceipt(ReceiptDocument::of($reversedReceipt, $company), null));
+$reversedText = $plain(implode($reversedPages));
+check(str_contains($reversedText, $plain('REVERSADO el 2 mar 2026')) && substr_count($reversedPages[0], 'REVERSADO') === 2 && ! str_contains($reversedText, 'SECRETO'), 'Reversed receipt prints date without reason');
+check(InvoiceDocument::filename('recibo', 'BCU/2026/00007') === 'recibo-BCU-2026-00007.pdf', 'File name of the receipt');
+
 // Supplier invoices: what is charged next to what was agreed.
 $supplied = static fn (string $id, array $change = [], array $cost = []): array => [...['service_id' => $id, 'type' => 'transfer', 'reservation_id' => null, 'route_id' => null, 'branch_id' => 'branch-a', 'supplier_id' => $id, 'service_date' => '2031-01-05',
     'execution_status'                                                                               => 'completed', 'withdrawn' => false], ...$change, 'cost' => $cost === ['none'] ? null : [...['status' => 'agreed', 'revision' => 1, 'currency' => 'DOP', 'amount' => '100.00'], ...$cost]];
@@ -338,5 +377,41 @@ foreach ([[$lastBill, $lastBill], [(object) ['invoice_id'                       
 foreach ([['0.00', 'A', 'transfer'], ['0.001', 'A', 'cash'], ['1.00', null, 'transfer'], ['1.00', '4111 1111 1111 1111', 'transfer'], ['1.00', 'A', 'card']] as $bad) {
     fails(fn () => $paymentDraft([], ...$bad), InvalidArgumentException::class);
 }
+
+// Entry export: 366-day range, UTF-8 BOM, RFC 4180 quoting, spreadsheet formula neutralization and numeric negative amounts.
+new EntriesExport('2024-01-01', '2024-12-31', 'sales');
+foreach ([
+    ['2024-01-01', '2025-01-01', null],
+    ['2024-05-02', '2024-05-01', null],
+    ['2024-05-01', '2024-05-02', 'Bad Journal'],
+] as [$from, $to, $journal]) {
+    fails(fn () => new EntriesExport($from, $to, $journal), InvalidArgumentException::class);
+}
+check(EntriesExport::filename('2026-12-01', '2026-12-31', 'sales') === 'asientos-2026-12-01-2026-12-31-sales.csv', 'Export filename');
+foreach ([' =1+1' => "' =1+1", " \t@x" => "' \t@x", ' Traslado - ida' => ' Traslado - ida', 'A=1' => 'A=1', '' => ''] as $text => $safe) {
+    check(EntriesExport::safeText((string) $text) === $safe, 'Formulas after leading blanks are neutralized');
+}
+$header = EntriesExport::csvHeader();
+check(str_starts_with($header, "\xEF\xBB\xBF") && str_ends_with($header, "\r\n") && str_contains($header, 'Número,Fecha,Diario,Sucursal,Descripción,Código de cuenta,Nombre de cuenta,Etiqueta,Débito,Crédito,Moneda,Importe en su moneda,Tasa'), 'CSV header with BOM');
+$csvRow = EntriesExport::csvLine([
+    'number'       => 'VEN/2026/00001',
+    'entry_date'   => '2026-12-05',
+    'journal'      => 'sales',
+    'branch_id'    => null,
+    'description'  => "=SUM(A1), \"Cliente ÁÉÍÓÚÑ\"\nSegunda línea",
+    'account_code' => null,
+    'account_name' => '+Cuenta @Riesgo',
+    'label'        => "\t-Etiqueta\r\n",
+    'debit'        => '0.00',
+    'credit'       => '12345.67',
+    'currency'     => 'USD',
+    'amount'       => '-200.50',
+    'rate'         => '61.57441397',
+]);
+check(str_ends_with($csvRow, "\r\n"), 'RFC 4180 CRLF line ending');
+check(str_contains($csvRow, "\"'=SUM(A1), \"\"Cliente ÁÉÍÓÚÑ\"\"\nSegunda línea\""), 'Neutralized formula, escaped quotes and newline');
+check(str_contains($csvRow, ",'+Cuenta @Riesgo,"), 'Neutralized + text');
+check(str_contains($csvRow, "\"'\t-Etiqueta\r\n\""), 'Neutralized tab text');
+check(str_contains($csvRow, ',0.00,12345.67,USD,-200.50,61.57441397'), 'Numeric decimal dot without thousands separator and unprefixed negative amount');
 
 echo "Apollo finance domain verified\n";

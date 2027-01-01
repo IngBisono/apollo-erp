@@ -81,11 +81,11 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups/priva
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickups', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/availability', 'POST') === 'other');
 foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/private', 'PATCH exchange-rates/private',
-    'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'GET entries/private',
+    'GET exchange-rates/private/history', 'POST exchange-rates/private/approval', 'GET entries', 'POST entries/export', 'GET entries/private', 'GET trial-balance', 'GET income-statement', 'GET balance-sheet',
     'GET periods', 'POST periods', 'GET periods/private/history', 'POST periods/private/closure', 'POST periods/private/reopening',
     'GET approvals', 'POST approvals/private/decision', 'GET billable-services', 'GET invoices', 'POST invoices', 'POST invoices/preview',
     'GET invoices/exceptions', 'GET invoices/private', 'POST invoices/private/pdf', 'GET credit-notes', 'POST credit-notes', 'GET credit-notes/private', 'POST credit-notes/private/pdf',
-    'GET receipt-branches', 'GET direct-sales', 'GET receipts', 'POST receipts', 'GET receipts/private', 'POST receipts/private/reversal',
+    'GET receipt-branches', 'GET direct-sales', 'GET receipts', 'POST receipts', 'GET receipts/private', 'POST receipts/private/pdf', 'POST receipts/private/reversal',
     'POST receipts/private/applications', 'GET receipt-applications', 'POST receipt-applications/private/release', 'GET invoice-balances', 'GET customer-statement', 'GET receivables-aging',
     'GET deposits', 'POST deposits', 'GET deposits/private', 'POST deposits/private/reversal', 'GET cash-closings', 'POST cash-closings', 'GET cash-closings/private',
     'POST cash-closings/private/difference', 'POST cash-closings/private/reopening', 'GET treasury-boxes', 'GET treasury-movements',
@@ -93,6 +93,7 @@ foreach (['GET exchange-rates', 'POST exchange-rates', 'GET exchange-rates/priva
     'POST bank-reconciliations/private/closure', 'POST bank-reconciliations/private/discard', 'POST bank-reconciliations/private/reopening',
     'GET payable-services', 'GET supplier-invoices', 'POST supplier-invoices', 'GET supplier-invoices/exceptions', 'GET supplier-invoices/private', 'POST supplier-invoices/private/void',
     'GET supplier-payments', 'POST supplier-payments', 'GET supplier-payments/private', 'GET supplier-payments/pending-cash',
+    'POST supplier-payments/private/applications', 'GET supplier-applications', 'POST supplier-applications/private/release',
     'POST supplier-payments/private/reversal', 'GET approvals/private/supplier-applications', 'GET supplier-invoice-balances', 'GET payables-aging', 'GET supplier-statement'] as $endpoint) {
     [$method, $path] = explode(' ', $endpoint);
     telemetryCheck(RedMetrics::route('api/apollo/v1/finance/'.$path, $method) === 'catalog');

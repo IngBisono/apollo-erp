@@ -211,6 +211,7 @@ export const es = {
       createPlace: "Nuevo lugar",
       createAgency: "Nueva agencia",
       createContact: "Nuevo contacto",
+      importContactsAction: "Importar contactos",
       createSupplier: "Nuevo proveedor",
       createRate: "Nueva tarifa",
       newValidity: "Nueva vigencia",
@@ -611,6 +612,9 @@ export const es = {
       copyUnavailable: "No se pudo copiar automáticamente; puedes seleccionarlos manualmente.",
       headersHint: (headersText: string) => `Columnas esperadas: ${headersText}`,
       placesZoneTodayHint: "Si indicas una zona, se asignará vigente desde hoy.",
+      contactsAgencyHint:
+        "Cada fila debe indicar al menos Agencia o RNC de la agencia; si indicas ambos, deben corresponder a la misma agencia activa.",
+      contactsAgencyHeaderRequired: "Agencia o RNC de la agencia",
       previewHeading: "Vista previa antes de enviar",
       ignoredColumns: (cols: string) => `Columnas ignoradas: ${cols}`,
       missingHeadersError: (cols: string) => `Faltan columnas obligatorias: ${cols}`,
@@ -658,6 +662,7 @@ export const es = {
       stopImport: "Detener",
       retryRow: "Reintentar",
       retryZonesDirectory: "Reintentar carga de zonas",
+      retryAgenciesDirectory: "Reintentar carga de agencias",
       copyPending: "Copiar filas pendientes",
       pendingCopied: "Filas pendientes copiadas con su motivo para corregir en Excel.",
       closePanel: "Cerrar importación",
@@ -673,6 +678,12 @@ export const es = {
         "No se pudo cargar el directorio de zonas activas. Las filas que asignan zona no se pueden validar ni importar todavía.",
       zonesTruncatedNotice:
         "El directorio de zonas supera el máximo consultado y está incompleto. No es posible validar ni importar filas que asignan zona.",
+      agenciesWaitingNotice:
+        "Cargando el directorio completo de agencias; la vista previa se recalculará al terminar.",
+      agenciesErrorNotice:
+        "No se pudo cargar el directorio de agencias. No es posible validar ni importar contactos todavía.",
+      agenciesTruncatedNotice:
+        "El directorio de agencias supera el máximo consultado y está incompleto. No es posible validar ni importar contactos.",
       stoppedNotice:
         "Importación detenida. Puedes reanudar las filas detenidas, copiar las pendientes o cerrar el panel.",
       authHaltedNotice:
@@ -684,6 +695,8 @@ export const es = {
       reviewReasons: {
         partyNeedsManualLink: (kindLabel: string, entityName: string) =>
           `Existe en AureusERP con ese nombre o RNC, pero no aparece en el listado de ${kindLabel} como "${entityName}". Dala de alta a mano desde el formulario usando "Usar el registro existente".`,
+        contactNeedsManualLink: (entityName: string, agencyName: string) =>
+          `Existe en AureusERP bajo la agencia "${agencyName}" con ese nombre, pero no aparece en su listado de contactos como "${entityName}". Dalo de alta a mano en esa agencia usando "Usar el registro existente".`,
         partyCheckFailed:
           "No se pudo comprobar en el listado si esta empresa ya existe aquí; revísala o créala manualmente.",
         zoneConflict: (code: string, name: string) =>
@@ -715,11 +728,30 @@ export const es = {
           `Política no reconocida "${raw}". Usa obligatoria, opcional o no utilizada.`,
         serviceInvalid: (raw: string) =>
           `Servicio no reconocido "${raw}". Usa transporte o excursión.`,
+        contactAgencyRequired: "Debes indicar la agencia por nombre o RNC.",
+        contactAgencyLoading: "Esperando la carga completa del directorio de agencias…",
+        contactAgencyLoadError: "No se pudo cargar el directorio de agencias.",
+        contactAgencyDirectoryTruncated:
+          "El directorio de agencias está incompleto; no se puede validar esta agencia.",
+        contactAgencyTaxIdInvalid: (raw: string) => `RNC de agencia no válido: "${raw}".`,
+        contactAgencyNotFound: (raw: string) => `Agencia no encontrada: "${raw}".`,
+        contactAgencyTaxIdNotFound: (raw: string) => `Agencia no encontrada para el RNC "${raw}".`,
+        contactAgencyInactive: (raw: string) =>
+          `La agencia "${raw}" está inactiva o no disponible.`,
+        contactAgencyAmbiguousName: (raw: string) =>
+          `Hay más de una agencia con el nombre "${raw}". Indica también el RNC de la agencia.`,
+        contactAgencyAmbiguousTaxId: (raw: string) =>
+          `Hay más de una agencia con el RNC "${raw}". Indica también el nombre de la agencia.`,
+        contactAgencyMismatch: (name: string, taxId: string) =>
+          `El nombre "${name}" y el RNC "${taxId}" no corresponden a la misma agencia.`,
+        contactAgencyAmbiguousBoth: (name: string, taxId: string) =>
+          `El nombre "${name}" y el RNC "${taxId}" coinciden con más de una agencia.`,
       },
       kinds: {
         zones: "zonas",
         places: "lugares",
         agencies: "agencias",
+        contacts: "contactos",
         suppliers: "proveedores",
       },
     },
@@ -3509,6 +3541,8 @@ export const es = {
       write: "No se pudo guardar el cambio.",
       downloadInvoice: "No se pudo preparar el PDF de la factura. Inténtalo de nuevo.",
       downloadCreditNote: "No se pudo preparar el PDF de la nota de crédito. Inténtalo de nuevo.",
+      downloadReceipt: "No se pudo preparar el PDF del recibo. Inténtalo de nuevo.",
+      exportEntries: "No se pudieron exportar los asientos. Inténtalo de nuevo.",
       tooManyPages: "Hay demasiados registros para revisarlos todos desde esta pantalla.",
     },
     actions: { column: "Acciones", close: "Cerrar" },
@@ -3700,6 +3734,30 @@ export const es = {
       waiting: "Espera la decisión de una persona autorizada.",
       reviewNote: "Revisar y decidir",
       seeNote: "Ver la nota",
+      reviewRelease: "Revisar y decidir",
+      seeRelease: "Ver detalle",
+      releaseDialog: {
+        title: (what: string) => `Revisar: ${what}`,
+        description:
+          "Comprueba el pago, la factura, el importe, el motivo y cómo quedarán los saldos antes de decidir.",
+        payment: "Pago",
+        invoice: "Factura",
+        amount: "Importe a retirar",
+        requestedBy: "Quién lo pidió",
+        reason: "Motivo",
+        balancesTitle: "Qué pasará con cada saldo",
+        paymentBalance: "Anticipo sin aplicar del pago",
+        invoiceBalance: "Saldo pendiente de la factura",
+        now: "Ahora",
+        ifApproved: "Si se aprueba",
+        ifRejected:
+          "Si se rechaza, no cambia nada: la aplicación sigue vigente y los saldos no se mueven.",
+        unavailable: "No disponible",
+        invoiceBalanceMissing:
+          "No se pudo consultar el saldo actual de la factura: solo puedes rechazar o cerrar.",
+        loading: "Cargando los datos de la aplicación y sus saldos…",
+        error: "No se pudieron cargar los datos de esta solicitud.",
+      },
       seeSource: {
         receipt_reversal: "Ver el cobro",
         deposit_reversal: "Ver el depósito",
@@ -4120,6 +4178,8 @@ export const es = {
       detailFallback: "Detalle del cobro",
       detailTitle: (number: string) => `Cobro ${number}`,
       back: "Volver a los cobros",
+      download: "Descargar recibo",
+      downloading: "Preparando recibo…",
       missingTitle: "No encontramos este cobro",
       missingDescription: "No existe o pertenece a otra sucursal.",
       summary: "Resumen del cobro",
@@ -4301,7 +4361,101 @@ export const es = {
         pendingHint:
           "El importe pendiente de aprobación aún no se descuenta del saldo hasta que otra persona lo apruebe.",
         registerPayment: "Registrar pago",
+        useAdvance: "Usar un anticipo",
+        useAdvanceHint: "Abre el pago que tenga dinero sin aplicar y aplícalo desde allí.",
+        availableAdvance: (amount: string) =>
+          `Este proveedor tiene ${amount} en anticipos sin aplicar en esta moneda.`,
         ownInvoiceBlocked: "La registraste tú: otra persona de Tesorería debe registrar su pago.",
+      },
+      applications: {
+        title: {
+          payment: "Aplicaciones de este pago",
+          invoice: "Pagos aplicados",
+        },
+        releaseSubject: (amount: string, payment: string, invoice: string, supplier: string) =>
+          `Retirar ${amount} del pago ${payment} · ${invoice} · ${supplier}`,
+        caption: {
+          payment:
+            "Aplicaciones del reparto original y posteriores, de la más reciente a la más antigua",
+          invoice: "Aplicaciones recibidas por esta factura, de la más reciente a la más antigua",
+        },
+        loading: "Cargando aplicaciones…",
+        empty: {
+          payment: "Todavía no se aplicó a ninguna factura.",
+          invoice: "Todavía no se le aplicó ningún pago.",
+        },
+        columns: {
+          payment: "Pago",
+          invoice: "Factura",
+          date: "Fecha",
+          by: "Quién la hizo",
+          amount: "Importe",
+          entry: "Asiento",
+          status: "Estado",
+          balance: "Saldo",
+        },
+        origins: {
+          allocation: "Reparto original",
+          advance: "Del anticipo",
+        },
+        applied: "Aplicada",
+        released: "Retirada",
+        releaseCauses: {
+          supplier_application_release: "Otra persona aprobó retirar la aplicación.",
+          supplier_payment_reversal: "Se reversó el pago.",
+          supplier_invoice_void: "Se anuló la factura.",
+        },
+        releaseDetails: (date: string) => `Retirada el ${date}.`,
+        releaseEntryFallback: "Asiento de retiro",
+        releasePending: "Pendiente de retirada",
+        releasePendingLink: "Ver en aprobaciones",
+        releaseRejected: "Se rechazó la retirada: no se retiró y sigue aplicada.",
+        askRelease: "Pedir la retirada",
+        askReleaseOne: (document: string) => `Pedir la retirada: ${document}`,
+        releaseTitle: (payment: string, invoice: string) =>
+          `Pedir la retirada de ${payment} en ${invoice}`,
+        releaseDescription:
+          "No pasa nada hasta que otra persona lo apruebe. Quien lo pide no puede aprobarlo.",
+        releaseEffect: (amount: string) =>
+          `Si se aprueba, la factura volverá a deber ${amount} y ese importe volverá al anticipo sin aplicar del pago.`,
+        releaseSubmit: "Enviar solicitud",
+        releaseReason: "Explica por qué hay que retirar esta aplicación.",
+        releaseConflict:
+          "No se registró la solicitud: la aplicación cambió, ya tiene una retirada pendiente o el documento tiene un reverso o anulación pendiente.",
+        releaseRequested:
+          "Se pidió la retirada de la aplicación. Otra persona debe aprobarla en Aprobaciones.",
+        candidates: {
+          title: "Aplicar a una factura",
+          caption: "Facturas abiertas de este proveedor en la misma moneda",
+          help: "Facturas registradas de este proveedor y moneda que todavía tienen saldo. Se contabiliza al momento cuando confirmes.",
+          empty: "Este proveedor no tiene facturas abiertas en esta moneda.",
+          apply: "Aplicar",
+          applyOne: (document: string) => `Aplicar a ${document}`,
+          pendingHint: (amount: string) => `Pendiente de decisión: ${amount}`,
+        },
+        dialog: {
+          title: (payment: string, invoice: string) => `Aplicar ${payment} a ${invoice}`,
+          description:
+            "Se contabiliza al momento: baja el anticipo sin aplicar del pago y la factura pasa a deber menos. Para retirarlo después hará falta otra persona.",
+          now: "Ahora",
+          after: "Después",
+          paymentLeft: (number: string) => `Sin aplicar del pago ${number}`,
+          invoiceLeft: (number: string) => `Saldo de la factura ${number}`,
+          amount: "Importe que se aplica",
+          hint: (max: string) =>
+            `Se propone ${max} (el menor entre lo que queda del pago y el saldo de la factura). Puedes cambiarlo por un importe menor.`,
+          useMax: (max: string) => `Usar ${max}`,
+          tooMuch: (max: string) => `No puede ser más de ${max}.`,
+          submit: "Aplicar ahora",
+          periodClosed:
+            "No se aplicó: el mes contable en el que se registraría no está abierto. Lo que escribiste se conserva.",
+          ownInvoice:
+            "No puedes aplicar este anticipo a una factura que registraste tú. Lo que escribiste se conserva.",
+          conflict:
+            "No se aplicó: cambió lo que queda del pago o el saldo de la factura mientras escribías. Lo que escribiste se conserva y la pantalla ya muestra lo último.",
+        },
+        appliedNotice: (amount: string, payment: string, invoice: string) =>
+          `Se aplicaron ${amount} del pago ${payment} a la factura ${invoice}.`,
       },
       affectedApplications: {
         title: "Aplicaciones vinculadas",
@@ -4370,6 +4524,7 @@ export const es = {
         appliedTotal: "Repartido entre facturas",
         advanceLeft: "Anticipo que queda",
         advanceProposed: "Quedará como anticipo",
+        unavailable: "No disponible",
         entry: "Asiento del pago",
         recordedBy: "Quién lo registró",
         decidedBy: "Quién decidió",
@@ -4542,6 +4697,7 @@ export const es = {
         unapplied: "Anticipo sin aplicar",
         inFavor: (amount: string) => `${amount} a favor de la empresa`,
         seePayments: "Ver sus pagos",
+        seeAdvancePayments: "Buscar el anticipo en sus pagos",
         seeInvoices: "Ver sus facturas",
         tableTitle: "Movimientos",
         tableCaption: "Movimientos del proveedor, del más reciente al más antiguo",
@@ -5279,6 +5435,117 @@ export const es = {
         credit: "Haber",
         amount: (currency: string) => `Importe en ${currency}`,
         help: "El debe y el haber están siempre en pesos. El importe está en la moneda del asiento y es negativo cuando va al haber.",
+      },
+      export: {
+        action: "Exportar asientos",
+        pending: "Exportando CSV…",
+        missingBoth: "Elige las fechas «Desde» y «Hasta» para exportar los asientos.",
+        missingFrom: "Elige la fecha «Desde» para exportar los asientos.",
+        missingTo: "Elige la fecha «Hasta» para exportar los asientos.",
+        invalidOrder: "La fecha «Desde» no puede ser posterior a «Hasta».",
+        rangeTooLong: "El rango para exportar no puede superar 366 días.",
+        hintNeedsDates: "Elige «Desde» y «Hasta» (máximo 366 días) para exportar.",
+      },
+      reports: {
+        navLabel: "Informes contables",
+      },
+      trialBalance: {
+        open: "Balance de comprobación",
+        title: "Balance de comprobación",
+        subtitle:
+          "Saldos y movimientos en pesos por cuenta. Suma solo los asientos registrados en el libro.",
+        back: "Volver a los asientos",
+        loading: "Calculando el balance…",
+        tableTitle: "Cuentas en pesos (DOP)",
+        tableCaption:
+          "Balance de comprobación en pesos con saldo inicial, débitos, créditos y saldo final",
+        emptyTitle: "No hay movimientos hasta esa fecha",
+        emptyDescription:
+          "Cuando existan asientos registrados hasta la fecha final aparecerán aquí.",
+        openingHelp:
+          "El saldo inicial suma todos los movimientos anteriores a la fecha «Desde», también en ingresos y costos, porque todavía no hay cierre anual.",
+        signHelp:
+          "Todos los importes están en pesos (DOP). Los saldos positivos son deudores y los negativos, acreedores.",
+        unbalancedError:
+          "El libro no cuadra en ese rango: los débitos y los créditos totales no son iguales.",
+        invalidRange: "Elige «Desde» y «Hasta» válidas, sin que «Desde» sea posterior a «Hasta».",
+        columns: {
+          account: "Cuenta",
+          opening: "Saldo inicial",
+          debit: "Débitos",
+          credit: "Créditos",
+          closing: "Saldo final",
+        },
+        totals: "Totales",
+      },
+      incomeStatement: {
+        open: "Estado de resultados",
+        title: "Estado de resultados",
+        subtitle:
+          "Cuánto se ganó o se perdió en el periodo, en pesos. Suma solo los asientos registrados en el libro.",
+        loading: "Calculando el estado de resultados…",
+        tableTitle: "Resultado del periodo en pesos (DOP)",
+        tableCaption: "Estado de resultados en pesos por secciones según el tipo de cuenta",
+        emptyTitle: "No hay ingresos ni gastos en ese rango",
+        emptyDescription:
+          "Cuando existan movimientos de ingresos, costos o gastos en esas fechas aparecerán aquí.",
+        invalidRange: "Elige «Desde» y «Hasta» válidas, sin que «Desde» sea posterior a «Hasta».",
+        signHelp:
+          "Todos los importes están en pesos (DOP). Ingresos y ganancias suman en positivo; costos y gastos se muestran en positivo dentro de su sección y restan en el resultado. Un saldo contrario se muestra negativo.",
+        unclassifiedNotice:
+          "Hay cuentas fuera de balance o sin clasificación contable con movimiento en el periodo.",
+        sections: {
+          income: "Ingresos",
+          directCost: "Costo directo",
+          grossProfit: "Resultado bruto",
+          otherExpenses: "Otros gastos",
+          otherIncome: "Otros ingresos y diferencias (cambio y caja)",
+          netIncome: "Resultado del periodo",
+          unclassified: "Cuentas sin clasificación",
+        },
+        subtotal: (section: string) => `Subtotal ${section.toLowerCase()}`,
+        emptySection: "Sin movimientos en el periodo",
+        columns: {
+          item: "Cuenta o concepto",
+          amount: "Importe (DOP)",
+        },
+      },
+      balanceSheet: {
+        open: "Balance general",
+        title: "Balance general",
+        subtitle:
+          "Qué se tiene y qué se debe a una fecha, en pesos. Suma solo los asientos registrados en el libro.",
+        asOfLabel: "A fecha",
+        loading: "Calculando el balance general…",
+        tableTitle: "Situación en pesos (DOP)",
+        tableCaption:
+          "Balance general en pesos con activo, pasivo, patrimonio y resultado acumulado",
+        emptyTitle: "No hay saldos hasta esa fecha",
+        emptyDescription: "Cuando existan asientos registrados hasta esa fecha aparecerán aquí.",
+        invalidDate: "Elige una fecha válida para consultar el balance general.",
+        accumulatedHelp:
+          "El resultado acumulado se calcula sumando ingresos y gastos hasta la fecha porque todavía no hay cierre anual ni cuentas de capital; no es una cuenta del libro.",
+        signHelp:
+          "Todos los importes están en pesos (DOP). El activo va en positivo deudor; el pasivo y el patrimonio van en positivo acreedor. Un saldo contrario se muestra negativo.",
+        unbalancedError:
+          "El balance no cuadra a esa fecha: el activo no es igual al pasivo más el patrimonio.",
+        unclassifiedNotice:
+          "Hay cuentas fuera de balance o sin clasificación contable con saldo a esa fecha.",
+        sections: {
+          assets: "Activo",
+          liabilities: "Pasivo",
+          equity: "Patrimonio",
+          liabilitiesAndEquity: "Total pasivo y patrimonio",
+          unclassified: "Cuentas sin clasificación",
+        },
+        accumulatedResult: "Resultado acumulado",
+        calculatedTag: "Calculado",
+        subtotal: (section: string) => `Subtotal ${section.toLowerCase()}`,
+        emptySection: "Sin saldo a la fecha",
+        columns: {
+          item: "Cuenta o concepto",
+          amount: "Importe (DOP)",
+        },
       },
     },
   },

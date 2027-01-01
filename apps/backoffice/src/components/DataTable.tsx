@@ -40,6 +40,7 @@ type Props<T> = {
   errorDescription?: string;
   onRetry?: () => void;
   pagination?: DataTablePagination;
+  footer?: ReactNode;
   ariaLabel?: string;
 };
 
@@ -60,6 +61,7 @@ export function DataTable<T>({
   errorDescription,
   onRetry,
   pagination,
+  footer,
   ariaLabel,
 }: Props<T>) {
   const isLoading = status === "loading";
@@ -155,6 +157,7 @@ export function DataTable<T>({
                 </tr>
               ))}
             </tbody>
+            {footer && <tfoot>{footer}</tfoot>}
           </table>
         </section>
       )}

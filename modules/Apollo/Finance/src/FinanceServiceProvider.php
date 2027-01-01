@@ -30,9 +30,11 @@ use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\PayableStore;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PeriodStore;
+use Apollo\Finance\Application\ReceiptDocuments;
 use Apollo\Finance\Application\ReceiptReversal;
 use Apollo\Finance\Application\ReceiptStore;
 use Apollo\Finance\Application\ReceivableStore;
+use Apollo\Finance\Application\SupplierApplicationRelease;
 use Apollo\Finance\Application\SupplierInvoiceApproval;
 use Apollo\Finance\Application\SupplierInvoiceStore;
 use Apollo\Finance\Application\SupplierInvoiceVoid;
@@ -78,6 +80,7 @@ use Apollo\Finance\Interfaces\PayableController;
 use Apollo\Finance\Interfaces\PeriodController;
 use Apollo\Finance\Interfaces\ReceiptController;
 use Apollo\Finance\Interfaces\ReceivableController;
+use Apollo\Finance\Interfaces\SupplierApplicationController;
 use Apollo\Finance\Interfaces\SupplierInvoiceController;
 use Apollo\Finance\Interfaces\SupplierPaymentController;
 use Apollo\Finance\Interfaces\TreasuryController;
@@ -100,6 +103,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(FinanceClock::class, SystemFinanceClock::class);
         $this->app->when(InvoiceDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_invoice_documents'));
         $this->app->when(CreditNoteDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_credit_note_documents'));
+        $this->app->when(ReceiptDocuments::class)->needs(DocumentStore::class)->give(fn () => new PostgresDocumentStore(DB::connection(), 'apollo_finance_receipt_documents'));
         $this->app->bind(InvoiceRenderer::class, fn () => new DompdfInvoiceRenderer(new PdfPrinter($this->app->storagePath('framework/cache'))));
         $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
         $this->app->bind(ApplicationStore::class, fn () => new PostgresApplicationStore(DB::connection()));
@@ -116,7 +120,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class), $this->app->make(ReceiptReversal::class),
             $this->app->make(ApplicationRelease::class), $this->app->make(DepositReversal::class), $this->app->make(CashDifference::class), $this->app->make(CashReopening::class),
             $this->app->make(BankReopening::class), $this->app->make(SupplierInvoiceApproval::class), $this->app->make(SupplierInvoiceVoid::class),
-            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class)]);
+            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class), $this->app->make(SupplierApplicationRelease::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -164,6 +168,8 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/receipts', [ReceiptController::class, 'index']);
             Route::post('/receipts', [ReceiptController::class, 'register'])->middleware('throttle:apollo-business-write');
             Route::get('/receipts/{id}', [ReceiptController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/receipts/{id}/pdf', [InvoiceDocumentController::class, 'downloadReceipt'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::post('/receipts/{id}/reversal', [ReceiptController::class, 'requestReversal'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::post('/receipts/{id}/applications', [ReceivableController::class, 'apply'])->where('id', FinanceText::UUID)
@@ -200,6 +206,11 @@ final class FinanceServiceProvider extends ServiceProvider
                 ->middleware('throttle:apollo-business-write');
             Route::post('/bank-reconciliations/{id}/reopening', [BankReconciliationController::class, 'requestReopening'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
+            Route::get('/supplier-applications', [SupplierApplicationController::class, 'applications']);
+            Route::post('/supplier-payments/{id}/applications', [SupplierApplicationController::class, 'apply'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::post('/supplier-applications/{id}/release', [SupplierApplicationController::class, 'requestRelease'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::get('/supplier-payments', [SupplierPaymentController::class, 'index']);
             Route::post('/supplier-payments', [SupplierPaymentController::class, 'register'])->middleware('throttle:apollo-business-write');
             Route::get('/supplier-payments/pending-cash', [SupplierPaymentController::class, 'pendingCash']);
@@ -219,7 +230,11 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/payables-aging', [PayableController::class, 'aging']);
             Route::get('/supplier-statement', [PayableController::class, 'statement']);
             Route::get('/entries', [EntryController::class, 'index']);
+            Route::post('/entries/export', [EntryController::class, 'export'])->middleware('throttle:apollo-business-write');
             Route::get('/entries/{id}', [EntryController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::get('/trial-balance', [EntryController::class, 'trialBalance']);
+            Route::get('/income-statement', [EntryController::class, 'incomeStatement']);
+            Route::get('/balance-sheet', [EntryController::class, 'balanceSheet']);
         });
     }
 }

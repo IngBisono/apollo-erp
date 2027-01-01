@@ -17,6 +17,15 @@ export type FinancePeriodChange = Schemas["FinancePeriodChange"];
 export type FinanceApprovalRequest = Schemas["FinanceApprovalRequest"];
 export type FinanceApprovalListItem = Schemas["FinanceApprovalListItem"];
 export type FinanceEntry = Schemas["FinanceEntry"];
+export type FinanceTrialBalance = Schemas["FinanceTrialBalance"];
+export type FinanceTrialBalanceRow = Schemas["FinanceTrialBalanceRow"];
+export type FinanceTrialBalanceTotals = Schemas["FinanceTrialBalanceTotals"];
+export type FinanceReportAccount = Schemas["FinanceReportAccount"];
+export type FinanceReportSection = Schemas["FinanceReportSection"];
+export type FinanceIncomeStatement = Schemas["FinanceIncomeStatement"];
+export type FinanceBalanceSheet = Schemas["FinanceBalanceSheet"];
+export type FinanceBalanceSheetEquity = Schemas["FinanceBalanceSheetEquity"];
+export type FinanceEntriesExportRequest = Schemas["FinanceEntriesExportRequest"];
 export type FinanceBillableService = Schemas["FinanceBillableService"];
 export type FinanceExcludedService = Schemas["FinanceExcludedService"];
 export type FinanceInvoiceRequest = Schemas["FinanceInvoicePreviewRequest"];
@@ -43,6 +52,9 @@ export type FinanceSupplierPaymentItem = Schemas["FinanceSupplierPaymentListItem
 export type FinanceSupplierPaymentDetail = Schemas["FinanceSupplierPaymentDetail"];
 export type FinanceSupplierAllocation = Schemas["FinanceSupplierAllocation"];
 export type FinanceSupplierApplication = Schemas["FinanceSupplierApplication"];
+export type FinanceSupplierAdvance = Schemas["FinanceSupplierAdvance"];
+export type FinanceSupplierAdvanceItem = Schemas["FinanceSupplierAdvanceItem"];
+export type FinanceSupplierAdvancePage = Schemas["FinanceSupplierAdvancePage"];
 export type FinancePayablesAgingRow = Schemas["FinancePayablesAgingRow"];
 export type FinanceSupplierStatementMovement = Schemas["FinanceSupplierStatementMovement"];
 
@@ -438,6 +450,26 @@ export function createFinanceApi(
       );
     },
 
+    downloadReceipt(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceInvoiceDownload"],
+    ) {
+      return runPlatformCall<Blob>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/receipts/{id}/pdf", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            parseAs: "blob",
+            signal,
+          }),
+        errors.downloadReceipt,
+        undefined,
+        "application/pdf",
+      );
+    },
+
     /** Invoiced services whose reservation says something else today. */
     listInvoiceExceptions(actor: Membership, page = 1, signal?: AbortSignal) {
       return runPlatformCall<Schemas["FinanceInvoiceExceptionPage"]>(
@@ -646,6 +678,56 @@ export function createFinanceApi(
       return data<FinanceApprovalRequest>(
         (signal) =>
           client.POST("/api/apollo/v1/finance/supplier-payments/{id}/reversal", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    applySupplierAdvance(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceApplicationRequest"],
+    ) {
+      return data<FinanceSupplierAdvance>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-payments/{id}/applications", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    listSupplierApplications(
+      actor: Membership,
+      filters: { payment_id?: string; invoice_id?: string; page?: number },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<FinanceSupplierAdvancePage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/supplier-applications", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    requestSupplierApplicationRelease(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/supplier-applications/{id}/release", {
             params: { header: requireWriteHeaders(actor, csrf), path: { id } },
             body,
             signal,
@@ -1226,6 +1308,65 @@ export function createFinanceApi(
           }),
         errors.read,
         signal,
+      );
+    },
+
+    getTrialBalance(
+      actor: Membership,
+      filters: { from: string; to: string },
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceTrialBalance>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/trial-balance", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getIncomeStatement(
+      actor: Membership,
+      filters: { from: string; to: string },
+      signal?: AbortSignal,
+    ) {
+      return data<FinanceIncomeStatement>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/income-statement", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getBalanceSheet(actor: Membership, filters: { as_of: string }, signal?: AbortSignal) {
+      return data<FinanceBalanceSheet>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/balance-sheet", {
+            params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    exportEntries(actor: Membership, csrf: string, body: FinanceEntriesExportRequest) {
+      return runPlatformCall<Blob>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/entries/export", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            parseAs: "blob",
+            signal,
+          }),
+        errors.exportEntries,
+        undefined,
+        "text/csv",
       );
     },
   };

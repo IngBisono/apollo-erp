@@ -3126,3 +3126,67 @@ test("F29c driver privacy: dispatch sees phone and unavailability reason; operat
 
   expect(errors).toEqual([]);
 });
+
+test("scrollable assign dialog stays reachable and scrollable by keyboard at 360x640 while saving", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await installMockOperationsBackend(page);
+
+  let releaseSave!: () => void;
+  const saveGate = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route("**/api/apollo/v1/operations/missions/*/assignment", async (route) => {
+    if (route.request().method() === "POST") {
+      await saveGate;
+    }
+    await route.fallback();
+  });
+
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(`/app/operaciones/${SERVICE_1_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operación R-0101" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Asignar", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("radio", { name: /Proveedor de transporte/i }).check();
+  await dialog
+    .getByRole("combobox", { name: /Proveedor de transporte/i })
+    .selectOption(SUPPLIER_1_ID);
+
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog.getByRole("button", { name: /Procesando/i })).toBeDisabled();
+
+  const metrics = await dialog.evaluate((el) => ({
+    innerWidth: window.innerWidth,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    scrollTop: el.scrollTop,
+  }));
+  expect(metrics.innerWidth).toBe(360);
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(axe.violations).toEqual([]);
+
+  await page.keyboard.press("Tab");
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press("PageUp");
+  await expect.poll(() => dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => dialog.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+  releaseSave();
+  await expect(dialog).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

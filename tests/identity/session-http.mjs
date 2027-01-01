@@ -33,9 +33,13 @@ function sessionClient(base, password, initialCookies = []) {
           throw new Error(`${method} ${path}: ${error.name}${error.cause?.code ? ` (${error.cause.code})` : ''}`);
         });
         const bytes = Buffer.from(await response.arrayBuffer());
-        const file = response.headers.get('content-type') === 'application/pdf';
+        const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        const file = contentType === 'application/pdf';
+        const csv = contentType === 'text/csv';
         const text = bytes.toString(file ? 'latin1' : 'utf8');
-        const value = file ? { pdf: bytes, disposition: response.headers.get('content-disposition') } : JSON.parse(text);
+        const value = file ? { pdf: bytes, disposition: response.headers.get('content-disposition') }
+          : csv ? { csv: bytes, disposition: response.headers.get('content-disposition'), contentType: response.headers.get('content-type'), contentLength: response.headers.get('content-length') }
+          : JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -58,10 +62,11 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:supplier-)?(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/(?:(?:exchange-rates|periods)\/[^/]+\/history|approvals|(?:invoices|credit-notes|receipts|receipt-applications|deposits|cash-closings|bank-reconciliations|supplier-invoices|supplier-payments)(?:\/[^/]+)?)|operations\/(?:services\/[^/]+\/(?:events|costs)|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
-        // Choosing the cost of a service answers with the history entry it adds, which names its author.
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|excursions(?:\/[^/]+\/pickups)?|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/(?:supplier-)?(?:transfers|excursions)|reservations)\/[^/]+\/history|reservations\/[^/]+\/voucher|finance\/(?:(?:exchange-rates|periods)\/[^/]+\/history|approvals|(?:invoices|credit-notes|receipts|receipt-applications|supplier-applications|deposits|cash-closings|bank-reconciliations|supplier-invoices|supplier-payments)(?:\/[^/]+)?)|operations\/(?:services\/[^/]+\/(?:events|costs)|(?:drivers|vehicles)\/[^/]+\/history|unplanned-services\/[^/]+\/regularization-events)|reservations\/representatives)(?:\?|$)/.test(path);
+        // Choosing the cost of a service answers with the history entry it adds, and a receipt PDF prints who registered it.
         const choosesCost = method === 'POST' && status === 200 && /^\/operations\/services\/[^/]+\/costs$/.test(path);
-        if (!publicActorName && !choosesCost && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
+        const receiptDocument = method === 'POST' && status === 200 && /^\/finance\/receipts\/[^/]+\/pdf$/.test(path);
+        if (!publicActorName && !choosesCost && !receiptDocument && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
           cookies.set(pair.slice(0, position), pair.slice(position + 1));

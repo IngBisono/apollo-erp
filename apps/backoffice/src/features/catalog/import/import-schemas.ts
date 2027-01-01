@@ -6,6 +6,8 @@ import type {
 } from "../../../api/catalog-api";
 import type {
   PartyAgencyCreateInput,
+  PartyAgencyRead,
+  PartyContactCreateInput,
   PartyReferencePolicy,
   PartyService,
   PartySupplierCreateInput,
@@ -14,6 +16,7 @@ import { es } from "../../../i18n/es";
 import { isHubPlaceType, todayInSantoDomingo } from "../catalog-format";
 import {
   buildCompanyPartnerPayload,
+  buildContactPartnerPayload,
   EMAIL_REGEX,
   normalizeTaxIdForCompare,
   PHONE_REGEX,
@@ -21,13 +24,20 @@ import {
 } from "../parties-helpers";
 import type { ParsedTabularRow } from "./tabular-parser";
 
-export type CatalogImportKind = "zones" | "places" | "agencies" | "suppliers";
+export type CatalogImportKind = "zones" | "places" | "agencies" | "suppliers" | "contacts";
+
+export type ContactImportPayload = {
+  agencyId: string;
+  agencyName: string;
+  body: Omit<Extract<PartyContactCreateInput, { partner: unknown }>, "operation_id">;
+};
 
 export type CatalogImportPayloadByKind = {
   zones: Omit<CatalogZoneCreateInput, "operation_id">;
   places: Omit<CatalogPlaceCreateInput, "operation_id">;
   agencies: Omit<Extract<PartyAgencyCreateInput, { partner: unknown }>, "operation_id">;
   suppliers: Omit<Extract<PartySupplierCreateInput, { partner: unknown }>, "operation_id">;
+  contacts: ContactImportPayload;
 };
 
 export type PreparedImportRow<K extends CatalogImportKind = CatalogImportKind> = {
@@ -41,13 +51,15 @@ export type PreparedImportRow<K extends CatalogImportKind = CatalogImportKind> =
   payload?: CatalogImportPayloadByKind[K];
 };
 
-export type ImportZoneDirectoryStatus = "loading" | "error" | "ready";
+export type ImportDirectoryStatus = "loading" | "error" | "ready";
+export type ImportZoneDirectoryStatus = ImportDirectoryStatus;
 
 export type PreparedImportSheet<K extends CatalogImportKind = CatalogImportKind> = {
   rawHeaders: string[];
   ignoredColumns: string[];
   missingColumnsError?: string;
   usesZones: boolean;
+  usesAgencies: boolean;
   rows: PreparedImportRow<K>[];
 };
 
@@ -58,6 +70,7 @@ const CANONICAL_HEADERS: Record<CatalogImportKind, readonly string[]> = {
   places: ["Tipo", "Nombre", "Código IATA", "Otros nombres", "Instrucciones de acceso", "Zona"],
   agencies: ["Nombre", "RNC", "Correo", "Teléfono", "Política de referencia"],
   suppliers: ["Nombre", "RNC", "Correo", "Teléfono", "Servicios"],
+  contacts: ["Agencia", "RNC de la agencia", "Nombre", "Correo", "Teléfono"],
 };
 
 const HEADER_ALIASES: Record<CatalogImportKind, Readonly<Record<string, string>>> = {
@@ -108,6 +121,25 @@ const HEADER_ALIASES: Record<CatalogImportKind, Readonly<Record<string, string>>
     servicio: "services",
     services: "services",
   },
+  contacts: {
+    agencia: "agency_name",
+    "nombre de la agencia": "agency_name",
+    "nombre agencia": "agency_name",
+    agency: "agency_name",
+    "agency name": "agency_name",
+    "rnc de la agencia": "agency_tax_id",
+    "rnc agencia": "agency_tax_id",
+    rnc: "agency_tax_id",
+    "agency tax id": "agency_tax_id",
+    "tax id": "agency_tax_id",
+    nombre: "name",
+    name: "name",
+    correo: "email",
+    "correo electronico": "email",
+    email: "email",
+    telefono: "phone",
+    phone: "phone",
+  },
 };
 
 const REQUIRED_FIELDS: Record<CatalogImportKind, ReadonlyArray<{ key: string; label: string }>> = {
@@ -124,6 +156,7 @@ const REQUIRED_FIELDS: Record<CatalogImportKind, ReadonlyArray<{ key: string; la
     { key: "name", label: "Nombre" },
     { key: "services", label: "Servicios" },
   ],
+  contacts: [{ key: "name", label: "Nombre" }],
 };
 
 export function normalizeImportKey(value: string): string {
@@ -208,13 +241,118 @@ function resolveExactActiveZone(
   return { zoneId: uniqueIds[0] };
 }
 
+type AgencyLookupIndex = {
+  byName: ReadonlyMap<string, readonly PartyAgencyRead[]>;
+  byTaxId: ReadonlyMap<string, readonly PartyAgencyRead[]>;
+};
+
+function buildAgencyLookupIndex(agencies: readonly PartyAgencyRead[]): AgencyLookupIndex {
+  const byName = new Map<string, PartyAgencyRead[]>();
+  const byTaxId = new Map<string, PartyAgencyRead[]>();
+
+  for (const agency of agencies) {
+    if (agency.name !== null) {
+      const nameKey = normalizeImportKey(agency.name);
+      if (nameKey) {
+        const list = byName.get(nameKey);
+        if (list) list.push(agency);
+        else byName.set(nameKey, [agency]);
+      }
+    }
+    const taxKey = normalizeTaxIdForCompare(agency.tax_id);
+    if (taxKey) {
+      const list = byTaxId.get(taxKey);
+      if (list) list.push(agency);
+      else byTaxId.set(taxKey, [agency]);
+    }
+  }
+
+  return { byName, byTaxId };
+}
+
+function resolveExactActiveAgency(
+  rawAgencyName: string,
+  rawAgencyTaxId: string,
+  agencyIndex: AgencyLookupIndex,
+): { agency?: PartyAgencyRead; error?: string } {
+  const { validation } = es.catalog.import;
+  const hasName = rawAgencyName.length > 0;
+  const hasTaxId = rawAgencyTaxId.length > 0;
+
+  if (!hasName && !hasTaxId) {
+    return { error: validation.contactAgencyRequired };
+  }
+
+  let taxKey: string | null = null;
+  if (hasTaxId) {
+    taxKey = normalizeTaxIdForCompare(rawAgencyTaxId);
+    if (!taxKey || !TAX_ID_REGEX.test(rawAgencyTaxId)) {
+      return { error: validation.contactAgencyTaxIdInvalid(rawAgencyTaxId) };
+    }
+  }
+
+  const nameKey = hasName ? normalizeImportKey(rawAgencyName) : "";
+  if (hasName && !nameKey) {
+    return { error: validation.contactAgencyNotFound(rawAgencyName) };
+  }
+
+  const nameMatches = hasName ? (agencyIndex.byName.get(nameKey) ?? []) : [];
+  const taxMatches = taxKey ? (agencyIndex.byTaxId.get(taxKey) ?? []) : [];
+
+  let candidate: PartyAgencyRead;
+  if (hasName && hasTaxId) {
+    if (nameMatches.length === 0) {
+      return { error: validation.contactAgencyNotFound(rawAgencyName) };
+    }
+    if (taxMatches.length === 0) {
+      return { error: validation.contactAgencyTaxIdNotFound(rawAgencyTaxId) };
+    }
+    const taxIds = new Set(taxMatches.map((agency) => agency.id));
+    const intersection = nameMatches.filter((agency) => taxIds.has(agency.id));
+    if (intersection.length === 0) {
+      return { error: validation.contactAgencyMismatch(rawAgencyName, rawAgencyTaxId) };
+    }
+    if (intersection.length > 1) {
+      return { error: validation.contactAgencyAmbiguousBoth(rawAgencyName, rawAgencyTaxId) };
+    }
+    candidate = intersection[0];
+  } else if (hasName) {
+    if (nameMatches.length === 0) {
+      return { error: validation.contactAgencyNotFound(rawAgencyName) };
+    }
+    if (nameMatches.length > 1) {
+      return { error: validation.contactAgencyAmbiguousName(rawAgencyName) };
+    }
+    candidate = nameMatches[0];
+  } else {
+    if (taxMatches.length === 0) {
+      return { error: validation.contactAgencyTaxIdNotFound(rawAgencyTaxId) };
+    }
+    if (taxMatches.length > 1) {
+      return { error: validation.contactAgencyAmbiguousTaxId(rawAgencyTaxId) };
+    }
+    candidate = taxMatches[0];
+  }
+
+  if (!candidate.active || !candidate.available) {
+    return {
+      error: validation.contactAgencyInactive(candidate.name ?? (rawAgencyName || rawAgencyTaxId)),
+    };
+  }
+
+  return { agency: candidate };
+}
+
 export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
   kind: K;
   headers: readonly string[];
   rows: readonly ParsedTabularRow[];
   activeZones?: readonly CatalogZone[];
-  zoneDirectoryStatus?: ImportZoneDirectoryStatus;
+  zoneDirectoryStatus?: ImportDirectoryStatus;
   zoneDirectoryTruncated?: boolean;
+  agencies?: readonly PartyAgencyRead[];
+  agencyDirectoryStatus?: ImportDirectoryStatus;
+  agencyDirectoryTruncated?: boolean;
   today?: string;
 }): PreparedImportSheet<K> {
   const {
@@ -224,6 +362,9 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
     activeZones = [],
     zoneDirectoryStatus = "ready",
     zoneDirectoryTruncated = false,
+    agencies = [],
+    agencyDirectoryStatus = "ready",
+    agencyDirectoryTruncated = false,
     today = todayInSantoDomingo(),
   } = options;
   const aliases = HEADER_ALIASES[kind];
@@ -245,12 +386,17 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
     .filter((req) => !columnMap.has(req.key))
     .map((req) => req.label);
 
+  if (kind === "contacts" && !columnMap.has("agency_name") && !columnMap.has("agency_tax_id")) {
+    missing.unshift(es.catalog.import.contactsAgencyHeaderRequired);
+  }
+
   if (missing.length > 0) {
     return {
       rawHeaders: [...headers],
       ignoredColumns,
       missingColumnsError: es.catalog.import.missingHeadersError(missing.join(", ")),
       usesZones: false,
+      usesAgencies: false,
       rows: [],
     };
   }
@@ -264,6 +410,8 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
   const seenPrimaryKeys = new Map<string, number>();
   const seenSecondaryKeys = new Map<string, number>();
   let usesZones = false;
+  let usesAgencies = false;
+  const agencyIndex = kind === "contacts" ? buildAgencyLookupIndex(agencies) : null;
 
   const prepared: PreparedImportRow<K>[] = [];
 
@@ -472,6 +620,101 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
       continue;
     }
 
+    if (kind === "contacts") {
+      usesAgencies = true;
+      const rawAgencyName = readField(row, "agency_name");
+      const rawAgencyTaxId = readField(row, "agency_tax_id");
+      const name = readField(row, "name");
+      const email = readField(row, "email");
+      const phone = readField(row, "phone");
+
+      let error: string | undefined;
+      if (!name) error = es.catalog.parties.nameRequired;
+      else if (name.length > 160) error = es.catalog.import.validation.zoneNameTooLong;
+      else if (email && (email.length > 254 || !EMAIL_REGEX.test(email))) {
+        error = es.catalog.parties.emailInvalid;
+      } else if (phone && !PHONE_REGEX.test(phone)) {
+        error = es.catalog.parties.phoneInvalid;
+      } else if (!rawAgencyName && !rawAgencyTaxId) {
+        error = es.catalog.import.validation.contactAgencyRequired;
+      } else if (
+        rawAgencyTaxId &&
+        (!normalizeTaxIdForCompare(rawAgencyTaxId) || !TAX_ID_REGEX.test(rawAgencyTaxId))
+      ) {
+        error = es.catalog.import.validation.contactAgencyTaxIdInvalid(rawAgencyTaxId);
+      }
+
+      let resolvedAgency: PartyAgencyRead | undefined;
+      if (!error) {
+        if (agencyDirectoryStatus === "loading") {
+          error = es.catalog.import.validation.contactAgencyLoading;
+        } else if (agencyDirectoryStatus === "error") {
+          error = es.catalog.import.validation.contactAgencyLoadError;
+        } else if (agencyDirectoryTruncated) {
+          error = es.catalog.import.validation.contactAgencyDirectoryTruncated;
+        } else {
+          const agencyResolution = resolveExactActiveAgency(
+            rawAgencyName,
+            rawAgencyTaxId,
+            agencyIndex ?? buildAgencyLookupIndex(agencies),
+          );
+          if (agencyResolution.error) error = agencyResolution.error;
+          else resolvedAgency = agencyResolution.agency;
+        }
+      }
+
+      const agencyDisplay = resolvedAgency?.name ?? (rawAgencyName || rawAgencyTaxId || "—");
+      const summaryText = [name || "—", agencyDisplay].join(" · ");
+
+      if (error || !resolvedAgency) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "error",
+          errorMessage: error,
+        });
+        continue;
+      }
+
+      const contactKey = `${resolvedAgency.id}::${normalizeImportKey(name)}`;
+      const dupLine = seenPrimaryKeys.get(contactKey);
+      if (dupLine !== undefined) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "duplicate_in_file",
+          errorMessage: es.catalog.import.duplicateInFileReason(dupLine),
+        });
+        continue;
+      }
+      seenPrimaryKeys.set(contactKey, row.lineNumber);
+
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "ready",
+        payload: {
+          agencyId: resolvedAgency.id,
+          agencyName: resolvedAgency.name ?? (rawAgencyName || rawAgencyTaxId),
+          body: {
+            expected_revision: 0,
+            active: true,
+            partner: buildContactPartnerPayload({ name, email, phone }),
+          },
+        } as unknown as CatalogImportPayloadByKind[K],
+      });
+      continue;
+    }
+
     // Agencies or Suppliers
     const name = readField(row, "name");
     const taxId = readField(row, "tax_id");
@@ -577,6 +820,7 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
     rawHeaders: [...headers],
     ignoredColumns,
     usesZones,
+    usesAgencies,
     rows: prepared,
   };
 }

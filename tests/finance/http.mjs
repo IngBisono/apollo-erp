@@ -5,6 +5,10 @@ import { pdfText } from '../reservations/http.mjs';
 
 const base = '/finance/exchange-rates';
 const entries = '/finance/entries';
+const trialBalance = '/finance/trial-balance';
+const incomeStatement = '/finance/income-statement';
+const balanceSheet = '/finance/balance-sheet';
+const entriesExport = '/finance/entries/export';
 const cmd = (fields = {}, expected_revision = 0) => ({ operation_id: randomUUID(), expected_revision, ...fields });
 
 export async function checkFinanceHttp(client, users, fixture) {
@@ -12,10 +16,12 @@ export async function checkFinanceHttp(client, users, fixture) {
   const seeded = JSON.parse(fixture('finance-seed', undefined, { user_id: users.finance.id, membership_id: users.finance.membership }));
   const missing = randomUUID();
   const guest = client();
-  for (const path of [base, `${base}/${missing}`, `${base}/${missing}/history`, entries, `${entries}/${missing}`]) {
+  for (const path of [base, `${base}/${missing}`, `${base}/${missing}/history`, entries, `${entries}/${missing}`,
+    `${trialBalance}?from=2031-05-01&to=2031-05-31`, `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`]) {
     await guest.request(path, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
+  await guest.request(entriesExport, 'POST', {}, 419);
   await guest.request(`${base}/${missing}`, 'PATCH', {}, 419);
   await guest.request(`${base}/${missing}/approval`, 'POST', {}, 419);
   const requests = {};
@@ -78,6 +84,66 @@ export async function checkFinanceHttp(client, users, fixture) {
   assert.deepEqual(await ids(branch), [seeded.branch_a]);
   for (const id of [seeded.shared, seeded.branch_b, missing]) await branch(`${entries}/${id}`, 'GET', undefined, 404);
 
+  // Trial balance and CSV export.
+  const tb = (await finance(`${trialBalance}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.deepEqual([tb.from, tb.to, tb.currency, tb.balanced], ['2031-05-01', '2031-05-31', 'DOP', true]);
+  assert.equal(tb.totals.debit, tb.totals.credit);
+  assert.ok(tb.rows.length >= 2);
+  const tbBranch = (await branch(`${trialBalance}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.equal(tbBranch.balanced, true);
+  assert.ok(Number(tbBranch.totals.debit) < Number(tb.totals.debit));
+  for (const query of ['', '?from=2031-05-01', '?to=2031-05-31', '?from=2031-05-02&to=2031-05-01', '?from=2031-05-01&to=2031-05-31&page=1']) {
+    await finance(`${trialBalance}${query}`, 'GET', undefined, 422);
+  }
+
+  // Income statement and balance sheet.
+  const isFull = (await finance(`${incomeStatement}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.deepEqual([isFull.from, isFull.to, isFull.currency], ['2031-05-01', '2031-05-31', 'DOP']);
+  assert.ok(isFull.income.accounts.length >= 1);
+  assert.equal(isFull.unclassified.accounts.length, 0);
+  const isBranch = (await branch(`${incomeStatement}?from=2031-05-01&to=2031-05-31`)).data;
+  assert.ok(Number(isBranch.net_income) < Number(isFull.net_income));
+  for (const query of ['', '?from=2031-05-01', '?to=2031-05-31', '?from=2031-05-02&to=2031-05-01', '?from=2031-05-01&to=2031-05-31&page=1']) {
+    await finance(`${incomeStatement}${query}`, 'GET', undefined, 422);
+  }
+
+  const bsBefore = (await finance(`${balanceSheet}?as_of=2031-04-30`)).data;
+  const bsEnd = (await finance(`${balanceSheet}?as_of=2031-05-31`)).data;
+  assert.deepEqual([bsEnd.as_of, bsEnd.currency, bsEnd.balanced], ['2031-05-31', 'DOP', true]);
+  assert.equal(bsEnd.equity.accumulated_result.calculated, true);
+  assert.equal(bsEnd.assets.subtotal, bsEnd.liabilities_and_equity);
+  const toCents = amount => BigInt(amount.replace('.', ''));
+  assert.equal(
+    toCents(bsEnd.equity.accumulated_result.amount) - toCents(bsBefore.equity.accumulated_result.amount),
+    toCents(isFull.net_income),
+  );
+  const bsBranch = (await branch(`${balanceSheet}?as_of=2031-05-31`)).data;
+  assert.equal(bsBranch.balanced, true);
+  assert.ok(toCents(bsBranch.assets.subtotal) < toCents(bsEnd.assets.subtotal));
+  for (const query of ['', '?as_of=2031-02-29', '?as_of=2031-05-31&page=1']) {
+    await finance(`${balanceSheet}${query}`, 'GET', undefined, 422);
+  }
+
+  const exportCmd = { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31' };
+  const exported = await finance(entriesExport, 'POST', exportCmd);
+  assert.equal(exported.disposition, 'attachment; filename="asientos-2031-05-01-2031-05-31.csv"');
+  assert.equal(exported.contentLength, String(exported.csv.length));
+  assert.ok(exported.csv.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF])));
+  const csvText = exported.csv.toString('utf8');
+  assert.ok(csvText.includes('Número,Fecha,Diario,Sucursal,Descripción,Código de cuenta,Nombre de cuenta,Etiqueta,Débito,Crédito,Moneda,Importe en su moneda,Tasa\r\n'));
+  const replayed = await finance(entriesExport, 'POST', exportCmd);
+  assert.equal(replayed.contentLength, String(exported.csv.length));
+  assert.ok(replayed.csv.equals(exported.csv));
+  await finance(entriesExport, 'POST', { ...exportCmd, journal: 'sales' }, 409);
+  await requests.administrator(entriesExport, 'POST', exportCmd, 409);
+  const branchExport = await branch(entriesExport, 'POST', { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31', journal: 'sales' });
+  assert.equal(branchExport.disposition, 'attachment; filename="asientos-2031-05-01-2031-05-31-sales.csv"');
+  assert.equal(branchExport.contentLength, String(branchExport.csv.length));
+  for (const bad of [{}, { operation_id: '1', from: '2031-05-01', to: '2031-05-31' }, { operation_id: randomUUID(), from: '2031-05-02', to: '2031-05-01' },
+    { operation_id: randomUUID(), from: '2031-01-01', to: '2032-01-02' }, { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31', journal: 'Invalid!' }]) {
+    await finance(entriesExport, 'POST', bad, 422);
+  }
+
   // Months: open, closed, and open again only with another person.
   const periods = '/finance/periods';
   const approvals = '/finance/approvals';
@@ -131,9 +197,11 @@ export async function checkFinanceHttp(client, users, fixture) {
   await branch(base, 'POST', cmd({ rate_date: '2031-06-03', rate: '60' }), 403);
   await branch(`${path}/approval`, 'POST', cmd({}, 3), 403);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
-    for (const url of [base, path, `${path}/history`, entries, `${entries}/${seeded.shared}`]) {
+    for (const url of [base, path, `${path}/history`, entries, `${entries}/${seeded.shared}`, `${trialBalance}?from=2031-05-01&to=2031-05-31`,
+      `${incomeStatement}?from=2031-05-01&to=2031-05-31`, `${balanceSheet}?as_of=2031-05-31`]) {
       assert.deepEqual(await requests[role](url, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
+    await requests[role](entriesExport, 'POST', { operation_id: randomUUID(), from: '2031-05-01', to: '2031-05-31' }, 403);
     await requests[role](base, 'POST', cmd({ rate_date: '2031-06-03', rate: '60' }), 403);
     await requests[role](path, 'PATCH', cmd({ rate: '61' }, 3), 403);
     await requests[role](`${path}/approval`, 'POST', cmd({}, 3), 403);
@@ -368,6 +436,28 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   await branch(receipts, 'POST', cmd(money), 403);
   await branch(`${receipt}/reversal`, 'POST', cmd({ reason: 'Motivo' }, 1), 404);
 
+  // Its PDF: USD agency, DOP direct sale, branch scope, audit and reversal.
+  const receiptPdf = `${receipt}/pdf`;
+  const receiptDownload = { operation_id: randomUUID() };
+  const printedReceipt = await finance(receiptPdf, 'POST', receiptDownload);
+  assert.equal(printedReceipt.disposition, `attachment; filename="recibo-${paid.number.replaceAll('/', '-')}.pdf"`);
+  const receiptText = pdfText(printedReceipt.pdf);
+  for (const part of [paid.number, 'Recibo de cobro', 'Agencia Facturas', 'Transferencia', 'TRX-77', 'branch-b', 'Synthetic session user', '100.00 USD', '6,150.00', 'Documento interno']) {
+    assert.ok(receiptText.includes(part), `The receipt PDF must print ${part}`);
+  }
+  assert.doesNotMatch(receiptText, /REVERSADO|NOTA-INTERNA|555-0177|SUV Facturas|supplier|cost/i);
+  assert.ok((await finance(receiptPdf, 'POST', receiptDownload)).pdf.equals(printedReceipt.pdf));
+  assert.ok((await administrator(receiptPdf, 'POST', { operation_id: randomUUID() })).pdf.equals(printedReceipt.pdf));
+  await administrator(receiptPdf, 'POST', receiptDownload, 409);
+  await finance(`${receipts}/${missing}/pdf`, 'POST', { operation_id: randomUUID() }, 404);
+  await branch(receiptPdf, 'POST', { operation_id: randomUUID() }, 404);
+  for (const body of [{}, { operation_id: '1' }, { ...receiptDownload, reason: 'Otro' }]) await finance(receiptPdf, 'POST', body, 422);
+  const directPaid = (await finance(receipts, 'POST', cmd({ agency_id: undefined, reservation_id: direct.id, branch_id: 'branch-b', method: 'cash', currency: 'DOP', amount: '250.00', receipt_date: today }))).data;
+  const directPdf = pdfText((await finance(`${receipts}/${directPaid.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf);
+  for (const part of [directPaid.number, direct.holder_name, direct.code, 'Efectivo', 'Sin referencia', 'RD$ 250.00']) assert.ok(directPdf.includes(part), `Direct receipt PDF must print ${part}`);
+  assert.doesNotMatch(directPdf, /Tasa|Equivalente|REVERSADO/);
+  assert.match((await branch(`${receipts}/${ownPaid.id}/pdf`, 'POST', { operation_id: randomUUID() })).pdf.toString('latin1'), /^%PDF-/);
+
   // Taking it back needs another person and compensates it.
   for (const reason of ['', undefined]) await finance(`${receipt}/reversal`, 'POST', cmd({ reason }, 1), 422);
   await finance(`${receipt}/reversal`, 'POST', cmd({ reason: 'Motivo' }, 2), 409);
@@ -380,12 +470,17 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   const gone = (await finance(receipt)).data;
   assert.deepEqual([gone.status, gone.revision, gone.reversal.status, gone.reversal.reversal_date, gone.reversal.reason], ['reversed', 2, 'issued', today, 'Se registró dos veces']);
   assert.deepEqual((await finance(`${entries}/${gone.reversal.entry_id}`)).data.lines.map(line => [line.account.role, line.debit, line.credit]), [['customer_advances', '6150.00', '0.00'], ['bank_usd', '0.00', '6150.00']]);
-  for (const url of [receipts, `${receipt}/reversal`]) await guest.request(url, 'POST', {}, 419);
+  const reversedReceiptPdf = await finance(receiptPdf, 'POST', { operation_id: randomUUID() });
+  const reversedReceiptText = pdfText(reversedReceiptPdf.pdf);
+  assert.ok(reversedReceiptText.includes('REVERSADO el ') && !reversedReceiptText.includes('Se registró dos veces') && !reversedReceiptPdf.pdf.equals(printedReceipt.pdf));
+  assert.ok((await finance(receiptPdf, 'POST', receiptDownload)).pdf.equals(printedReceipt.pdf));
+  for (const url of [receipts, `${receipt}/reversal`, receiptPdf]) await guest.request(url, 'POST', {}, 419);
   for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await guest.request(url, 'GET', undefined, 401);
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of [receipts, receipt, branches, `${sales}?code=${direct.code}`]) await requests[role](url, 'GET', undefined, 403);
     await requests[role](receipts, 'POST', paying, 403);
     await requests[role](`${receipt}/reversal`, 'POST', taking, 403);
+    await requests[role](receiptPdf, 'POST', { operation_id: randomUUID() }, 403);
   }
 
   // Paying an invoice with what was received, and what is left to collect.
@@ -857,6 +952,43 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   const filters = `supplier_id=${supplier.id}&currency=USD&branch_id=branch-b&status=posted&from=${today}&to=${today}&page=1`;
   assert.deepEqual((await finance(`${path}?${filters}`)).data.map(row => row.id), [proposed.id]);
   await finance(`${path}?status=voided`, 'GET', undefined, 422);
+  fixture('clear-limits');
+  const applyPath = detail + '/applications';
+  const history = '/finance/supplier-applications';
+  const byPayment = history + '?payment_id=' + posted.id;
+  const byInvoice = history + '?invoice_id=' + owed.id;
+  const useAdvance = cmd({ invoice_id: owed.id, amount: '0.99' });
+  await guest.request(byPayment, 'GET', undefined, 401);
+  await requests.sales(byPayment, 'GET', undefined, 403);
+  await requests.sales(applyPath, 'POST', useAdvance, 403);
+  await branch(applyPath, 'POST', useAdvance, 404);
+  await branch(byPayment, 'GET', undefined, 404);
+  await finance(history, 'GET', undefined, 422);
+  await finance(byPayment + '&invoice_id=' + owed.id, 'GET', undefined, 422);
+  assert.equal((await finance(applyPath, 'POST', useAdvance, 409)).error.code, 'supplier_invoice_registered_by_payer');
+  await administrator(applyPath, 'POST', cmd({ ...allocation, amount: '0.00' }), 422);
+  const applied = (await administrator(applyPath, 'POST', useAdvance)).data;
+  assert.deepEqual((await administrator(applyPath, 'POST', useAdvance)).data, applied);
+  await administrator(applyPath, 'POST', { ...useAdvance, amount: '0.98' }, 409);
+  assert.deepEqual([applied.payment_number, applied.invoice_number, applied.application_date, applied.applied_by_user_id, applied.status],
+    [posted.entry_number, owed.number, today, users.administrator.id, 'applied']);
+  assert.deepEqual([applied.invoice_balance, applied.unapplied_amount], ['40.37', '0.00']);
+  assert.equal((await finance(byPayment)).remaining_amount, '0.00');
+  assert.equal((await finance(byInvoice)).remaining_amount, '40.37');
+  assert.deepEqual((await finance(detail)).data.allocations, posted.allocations);
+  const releasePath = history + '/' + applied.id + '/release';
+  const releaseRequest = cmd({ reason: 'Imputación incorrecta' }, 1);
+  await administrator(releasePath, 'POST', cmd({ reason: ' ' }, 1), 422);
+  await branch(releasePath, 'POST', releaseRequest, 404);
+  const release = (await administrator(releasePath, 'POST', releaseRequest)).data;
+  assert.deepEqual((await administrator(releasePath, 'POST', releaseRequest)).data, release);
+  assert.equal((await finance(byPayment)).data[0].release.status, 'pending');
+  await administrator(verdict(release.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await decision(release.id);
+  const afterRelease = await finance(byPayment);
+  assert.deepEqual([afterRelease.remaining_amount, afterRelease.data[0].release.status, afterRelease.data[0].status], ['0.99', 'approved', 'released']);
+  assert.ok(afterRelease.data[0].release.entry_id);
+  fixture('clear-limits');
   const undo = detail + '/reversal';
   const ask = cmd({ reason: 'Referencia incorrecta' }, 2);
   await administrator(undo, 'POST', cmd({ reason: ' ' }, 2), 422);
