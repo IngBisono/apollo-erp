@@ -569,12 +569,14 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([undone.status, undone.revision, undone.releases[0].cause, undone.releases[0].amount], ['released', 2, 'application_release', '40.00']);
   await guest.request(applying, 'POST', {}, 419);
   await guest.request(release, 'POST', {}, 419);
-  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging];
+  await guest.request('/finance/payment-terms', 'POST', {}, 419);
+  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging, '/finance/payment-terms', '/finance/payment-terms/history'];
   for (const url of balanceReads) await guest.request(url, 'GET', undefined, 401);
   fixture('clear-limits');
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of balanceReads) await requests[role](url, 'GET', undefined, 403);
     await requests[role](applying, 'POST', part, 403);
+    await requests[role]('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, savedTerms.revision), 403);
     await requests[role](release, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
   }
 
