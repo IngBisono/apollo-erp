@@ -482,7 +482,7 @@ Ajuste 2026-12-24 (precisión de ADR-0029/0030): el CRM completo (`M5`, `#36` a 
 
 ### APOLLO-074 — Cuentas por cobrar, cobranzas y crédito
 
-- Decisión del propietario (2027-01-01), pendiente de implementar: el plazo de pago de las agencias es variable y se define en un ajuste de configuración.
+- Decisión del propietario (2027-01-01): el plazo de pago de las agencias es variable y se define en un ajuste de configuración.
 - Descripción: aging, vencimientos, estados de cuenta, anticipos, pagos parciales, créditos no aplicados, disputas, promesas, recordatorios y exposición de agencias.
 - Aceptación: Comercial/Reservaciones solo consumen una proyección; pagos recibidos no se suponen aplicados; una disputa suspende automatizaciones; límite, exposición y excepciones requieren permisos/aprobación.
 - Verificación: E2E de pago parcial, sobrepago, anticipo, múltiples facturas, disputa, promesa y vencido; reloj controlado, conciliación de saldos y pruebas negativas de edición desde CRM/Reservas.

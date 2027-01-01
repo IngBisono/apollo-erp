@@ -1,6 +1,6 @@
 import type {
-  FinanceAgingTotal,
   FinancePayablesAgingRow,
+  FinancePayablesAgingTotal,
   FinanceSupplierInvoiceItem,
   FinanceSupplierPaymentDetail,
   FinanceSupplierStatementMovement,
@@ -97,8 +97,8 @@ const defaultAgingRows: readonly FinancePayablesAgingRow[] = [
   },
 ];
 
-const sumBuckets = (rows: readonly FinancePayablesAgingRow[]): FinanceAgingTotal[] => {
-  const byCurrency = new Map<"DOP" | "USD", FinanceAgingTotal>();
+const sumBuckets = (rows: readonly FinancePayablesAgingRow[]): FinancePayablesAgingTotal[] => {
+  const byCurrency = new Map<"DOP" | "USD", FinancePayablesAgingTotal>();
   for (const row of rows) {
     const existing = byCurrency.get(row.currency) ?? {
       currency: row.currency,

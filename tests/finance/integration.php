@@ -15,6 +15,8 @@ use Apollo\Finance\Application\FinanceNotFound;
 use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\Invoices;
 use Apollo\Finance\Application\Payables;
+use Apollo\Finance\Application\PaymentTerms;
+use Apollo\Finance\Application\PaymentTermsCommand;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PostEntry;
 use Apollo\Finance\Application\ReceiptDocuments;
@@ -30,6 +32,7 @@ use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
 use Apollo\Finance\Domain\FinanceClock;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\PaymentTermsDraft;
 use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\SupplierInvoiceRequest;
 use Apollo\Finance\Domain\TreasuryBox;
@@ -131,7 +134,8 @@ if (isset($argv[1])) {
             'close'   => $periods->close($uuid(), $input['id'], $input['revision']),
             'decide'  => $as(new AuthorizedActor($input['decider'], $uuid(), OPERATOR, null, ['approvals.manager']),
                 fn () => $approvals->decide($uuid(), $input['id'], 1, true)),
-            'revise'  => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'revise' => $rates->revise($uuid(), $input['id'], 2, new ExchangeRate('61')),
+            'terms'  => $app->make(PaymentTerms::class)->save(new PaymentTermsCommand($input['id'], $input['revision'], new PaymentTermsDraft(30, []))),
         };
     } catch (FinanceConflict) {
         $result = ['conflict' => true];
@@ -490,6 +494,7 @@ require __DIR__.'/supplier-volume.php';
 require __DIR__.'/receipt-documents.php';
 require __DIR__.'/trial-balance.php';
 require __DIR__.'/financial-statements.php';
+require __DIR__.'/payment-terms.php';
 
 // The runtime role of a dedicated installation can post and read, and cannot rewrite.
 DB::statement('CREATE ROLE apollo_finance_runtime');
@@ -558,6 +563,7 @@ check($sheets->discard($uuid(), $runtimeSheet['id'], 5)['status'] === 'discarded
 $runtime = $post->post($uuid(), $sale('2031-01-15', 'USD', '12.00'));
 check($entries->find($runtime['id'])['lines'][0]['debit'] === '707.85', 'The runtime role posts');
 check($entries->trialBalance('2031-01-01', '2031-12-31')['balanced'] === true, 'The runtime role reads trial balance');
+check($app->make(PaymentTerms::class)->show()['revision'] >= 0, 'The runtime role reads payment terms');
 check($entries->incomeStatement('2031-01-01', '2031-12-31')['currency'] === 'DOP', 'The runtime role reads income statement');
 check($entries->balanceSheet('2031-12-31')['currency'] === 'DOP', 'The runtime role reads balance sheet');
 $runtimeCsv = '';
@@ -568,7 +574,7 @@ check(str_starts_with($runtimeCsv, "\xEF\xBB\xBF") && str_contains($runtimeCsv, 
 $rates->propose($uuid(), BusinessDate::on('2031-04-01'), new ExchangeRate('60'));
 $periods->close($uuid(), $january, 5);
 $decide($second, $reopen($january, 6)['id'], true);
-foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_supplier_payments', 'apollo_finance_supplier_allocations', 'apollo_finance_supplier_payment_postings', 'apollo_finance_supplier_payment_reversals', 'apollo_finance_supplier_applications', 'apollo_finance_supplier_release_requests', 'apollo_finance_supplier_releases', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_receipt_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
+foreach (['apollo_finance_entries', 'apollo_finance_operations', 'apollo_finance_periods', 'apollo_finance_approvals', 'apollo_finance_payment_terms', 'apollo_finance_invoices', 'apollo_finance_invoice_lines', 'apollo_finance_supplier_invoices', 'apollo_finance_supplier_invoice_lines', 'apollo_finance_supplier_invoice_postings', 'apollo_finance_supplier_invoice_voids', 'apollo_finance_supplier_payments', 'apollo_finance_supplier_allocations', 'apollo_finance_supplier_payment_postings', 'apollo_finance_supplier_payment_reversals', 'apollo_finance_supplier_applications', 'apollo_finance_supplier_release_requests', 'apollo_finance_supplier_releases', 'apollo_finance_invoice_documents', 'apollo_finance_credit_note_documents', 'apollo_finance_receipt_documents', 'apollo_finance_credit_requests', 'apollo_finance_credit_notes', 'apollo_finance_credit_note_lines', 'apollo_finance_receipts', 'apollo_finance_receipt_reversals', 'apollo_finance_receipt_applications', 'apollo_finance_receipt_releases', 'apollo_finance_deposits', 'apollo_finance_deposit_reversals', 'apollo_finance_cash_closings', 'apollo_finance_cash_reopenings', 'apollo_finance_cash_adjustments', 'apollo_finance_bank_reconciliations', 'accounts_account_moves', 'accounts_account_move_lines'] as $table) {
     fails(fn () => DB::transaction(fn () => DB::table($table)->delete()), QueryException::class);
 }
 DB::statement('RESET ROLE');

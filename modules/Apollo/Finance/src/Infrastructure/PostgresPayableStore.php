@@ -12,6 +12,9 @@ use stdClass;
 
 final readonly class PostgresPayableStore implements PayableStore
 {
+    /** Days since the date of the supplier invoice. Payables keep invoice-date aging unchanged. */
+    private const BUCKETS = ['days_0_30' => '<= 30', 'days_31_60' => 'BETWEEN 31 AND 60', 'days_61_90' => 'BETWEEN 61 AND 90', 'days_over_90' => '> 90'];
+
     public function __construct(private ConnectionInterface $database) {}
 
     public function invoices(string $operator, ?string $branchId, array $filters, int $page): array
@@ -83,13 +86,13 @@ final readonly class PostgresPayableStore implements PayableStore
                 SQL)
             ->value('total');
 
-        return [...$totals, 'payable'    => $this->balances($operator, $branchId, $filters)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
-            'unapplied'                  => $unapplied];
+        return [...$totals, 'payable' => $this->balances($operator, $branchId, $filters)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
+            'unapplied'               => $unapplied];
     }
 
     public function aging(string $operator, ?string $branchId, string $today, array $filters, int $page): array
     {
-        [$sums, $days, $amounts] = PostgresReceivableStore::agingParts($today);
+        [$sums, $days, $amounts] = self::agingParts($today);
         $open = fn (): Builder => $this->balances($operator, $branchId, $filters)->where('balance', '>', 0);
         $rows = $open()->groupBy('supplier_id', 'currency')
             ->selectRaw('supplier_id, currency, (array_agg(supplier_name ORDER BY invoice_date DESC, registered_at DESC, id))[1] AS supplier_name, '.$sums, $days)
@@ -101,6 +104,17 @@ final readonly class PostgresPayableStore implements PayableStore
         ])->all(), $page),
             'totals' => $open()->groupBy('currency')->orderBy('currency')->selectRaw('currency, '.$sums, $days)->get()
                 ->map(static fn (stdClass $row): array => ['currency' => $row->currency, ...$amounts($row)])->all()];
+    }
+
+    /** @return array{string, list<string>, callable(stdClass): array<string, string>} */
+    private static function agingParts(string $today): array
+    {
+        $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - invoice_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
+            array_keys(self::BUCKETS), self::BUCKETS)).', sum(balance)::numeric(20,2)::text AS total';
+        $days = array_fill(0, count(self::BUCKETS), $today);
+        $amounts = static fn (stdClass $row): array => array_intersect_key((array) $row, [...self::BUCKETS, 'total' => true]);
+
+        return [$sums, $days, $amounts];
     }
 
     /** Registered, non-voided supplier invoices with paid, pending decision and open balance. */

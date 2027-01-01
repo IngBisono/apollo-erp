@@ -12,12 +12,18 @@ use stdClass;
 
 final readonly class PostgresReceivableStore implements ReceivableStore
 {
-    /** Days since the date of the invoice. No due date is agreed yet. */
-    private const BUCKETS = ['days_0_30' => '<= 30', 'days_31_60' => 'BETWEEN 31 AND 60', 'days_61_90' => 'BETWEEN 61 AND 90', 'days_over_90' => '> 90'];
+    /** Days since the due date of each invoice. */
+    private const BUCKETS = [
+        'not_due'      => '<= 0',
+        'days_1_30'    => 'BETWEEN 1 AND 30',
+        'days_31_60'   => 'BETWEEN 31 AND 60',
+        'days_61_90'   => 'BETWEEN 61 AND 90',
+        'days_over_90' => '> 90',
+    ];
 
     public function __construct(private ConnectionInterface $database) {}
 
-    public function invoices(string $operator, ?string $branchId, array $filters, int $page): array
+    public function invoices(string $operator, ?string $branchId, string $today, array $filters, int $page): array
     {
         $query = $this->balances($operator, $branchId, $filters);
         PostgresOperationLog::betweenDates($query, 'invoice_date', $filters);
@@ -27,12 +33,31 @@ final readonly class PostgresReceivableStore implements ReceivableStore
         if (isset($filters['status'])) {
             $query->where('balance', $filters['status'] === 'open' ? '>' : '=', 0);
         }
-        $rows = $query->orderByDesc('invoice_date')->orderByDesc('number')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
+        if (isset($filters['overdue'])) {
+            if ($filters['overdue'] === 'true') {
+                $query->where('balance', '>', 0)->where('due_date', '<', $today);
+            } else {
+                $query->where(static fn (Builder $nested): Builder => $nested->where('balance', '=', 0)->orWhere('due_date', '>=', $today));
+            }
+        }
+        $rows = $query->select('*')
+            ->selectRaw('CASE WHEN balance > 0 AND due_date < ?::date THEN (?::date - due_date)::integer ELSE 0 END AS days_overdue', [$today, $today])
+            ->orderByDesc('invoice_date')->orderByDesc('number')->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 
         return PostgresOperationLog::page($rows->map(static fn (stdClass $row): array => [
-            'invoice_id' => $row->id, 'number' => $row->number, 'invoice_date' => $row->invoice_date, 'branch_id' => $row->branch_id, 'customer' => self::customer($row),
-            'currency'   => $row->currency, 'total_amount' => $row->total_amount, 'credited_amount' => $row->credited, 'applied_amount' => $row->applied, 'balance' => $row->balance,
-            'status'     => $row->balance === '0.00' ? 'settled' : 'open',
+            'invoice_id'      => $row->id,
+            'number'          => $row->number,
+            'invoice_date'    => $row->invoice_date,
+            'due_date'        => $row->due_date,
+            'days_overdue'    => (int) $row->days_overdue,
+            'branch_id'       => $row->branch_id,
+            'customer'        => self::customer($row),
+            'currency'        => $row->currency,
+            'total_amount'    => $row->total_amount,
+            'credited_amount' => $row->credited,
+            'applied_amount'  => $row->applied,
+            'balance'         => $row->balance,
+            'status'          => $row->balance === '0.00' ? 'settled' : 'open',
         ])->all(), $page);
     }
 
@@ -49,7 +74,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
         ])->all(), $page);
     }
 
-    public function summary(string $operator, ?string $branchId, array $filters): array
+    public function summary(string $operator, ?string $branchId, string $today, array $filters): array
     {
         [$source, $bindings] = $this->documents($operator, $branchId, $filters);
         $totals = (array) $this->database->selectOne(<<<SQL
@@ -61,8 +86,11 @@ final readonly class PostgresReceivableStore implements ReceivableStore
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('receipt.branch_id', $branchId));
         self::ofCustomer($receipts, $filters, 'receipt.');
 
-        return [...$totals, 'receivable' => $this->balances($operator, $branchId, $filters)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
-            'unapplied'                  => $receipts->selectRaw('coalesce(sum('.PostgresReceiptStore::UNAPPLIED.'), 0)::numeric(20,2)::text AS total')->value('total')];
+        return [...$totals,
+            'receivable' => $this->balances($operator, $branchId, $filters)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
+            'overdue'    => $this->balances($operator, $branchId, $filters)->where('due_date', '<', $today)->selectRaw('coalesce(sum(balance), 0)::numeric(20,2)::text AS total')->value('total'),
+            'unapplied'  => $receipts->selectRaw('coalesce(sum('.PostgresReceiptStore::UNAPPLIED.'), 0)::numeric(20,2)::text AS total')->value('total'),
+        ];
     }
 
     public function aging(string $operator, ?string $branchId, string $today, array $filters, int $page): array
@@ -79,9 +107,9 @@ final readonly class PostgresReceivableStore implements ReceivableStore
     }
 
     /** @return array{string, list<string>, callable(stdClass): array<string, string>} */
-    public static function agingParts(string $today): array
+    private static function agingParts(string $today): array
     {
-        $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - invoice_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
+        $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - due_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
             array_keys(self::BUCKETS), self::BUCKETS)).', sum(balance)::numeric(20,2)::text AS total';
         $days = array_fill(0, count(self::BUCKETS), $today);
         $amounts = static fn (stdClass $row): array => array_intersect_key((array) $row, [...self::BUCKETS, 'total' => true]);
@@ -98,7 +126,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
             })
             ->where('invoice.operator_id', $operator)
             ->when($branchId !== null, static fn (Builder $query): Builder => $query->where('invoice.branch_id', $branchId))
-            ->select(['invoice.id', 'invoice.agency_id', 'invoice.reservation_id', 'invoice.customer_name', 'invoice.branch_id', 'invoice.currency', 'invoice.invoice_date', 'invoice.total_amount', 'entry.number'])
+            ->select(['invoice.id', 'invoice.agency_id', 'invoice.reservation_id', 'invoice.customer_name', 'invoice.branch_id', 'invoice.currency', 'invoice.invoice_date', 'invoice.due_date', 'invoice.total_amount', 'entry.number'])
             ->selectRaw(<<<'SQL'
                 (SELECT coalesce(sum(c.total_amount), 0)::numeric(20,2) FROM apollo_finance_credit_note_lines c WHERE c.operator_id = invoice.operator_id AND c.invoice_id = invoice.id) AS credited,
                 (SELECT coalesce(sum(a.amount), 0)::numeric(20,2) FROM apollo_finance_receipt_applications a WHERE a.operator_id = invoice.operator_id AND a.invoice_id = invoice.id)

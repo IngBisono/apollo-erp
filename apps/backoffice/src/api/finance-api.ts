@@ -87,6 +87,11 @@ export type FinanceInvoiceBalance = Schemas["FinanceInvoiceBalance"];
 export type FinanceStatementMovement = Schemas["FinanceStatementMovement"];
 export type FinanceAgingRow = Schemas["FinanceAgingRow"];
 export type FinanceAgingTotal = Schemas["FinanceAgingTotal"];
+export type FinancePayablesAgingTotal = Schemas["FinancePayablesAgingTotal"];
+export type FinancePaymentTermAgency = Schemas["FinancePaymentTermAgency"];
+export type FinancePaymentTerms = Schemas["FinancePaymentTerms"];
+export type FinancePaymentTermsInput = Schemas["FinancePaymentTermsInput"];
+export type FinancePaymentTermsChange = Schemas["FinancePaymentTermsChange"];
 /** An agency, or the reservation of a direct sale. */
 export type FinanceCustomerFilter = { agency_id?: string; reservation_id?: string };
 
@@ -1197,6 +1202,7 @@ export function createFinanceApi(
         invoice_id?: string;
         currency?: "DOP" | "USD";
         status?: FinanceInvoiceBalance["status"];
+        overdue?: "true" | "false";
         page?: number;
       },
       signal?: AbortSignal,
@@ -1348,6 +1354,42 @@ export function createFinanceApi(
         (bounded) =>
           client.GET("/api/apollo/v1/finance/balance-sheet", {
             params: { header: requireMembershipHeader(actor), query: filters },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getPaymentTerms(actor: Membership, signal?: AbortSignal) {
+      return data<FinancePaymentTerms>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payment-terms", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    savePaymentTerms(actor: Membership, csrf: string, body: FinancePaymentTermsInput) {
+      return data<FinancePaymentTerms>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/payment-terms", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getPaymentTermsHistory(actor: Membership, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinancePaymentTermsHistoryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payment-terms/history", {
+            params: { header: requireMembershipHeader(actor), query: { page } },
             signal: bounded,
           }),
         errors.read,

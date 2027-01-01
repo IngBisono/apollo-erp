@@ -19,6 +19,7 @@ use Apollo\Finance\Domain\Fortnight;
 use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\PaymentTermsDraft;
 use Apollo\Finance\Domain\ReceiptDocument;
 use Apollo\Finance\Domain\ReceiptDraft;
 use Apollo\Finance\Domain\ServicePeriod;
@@ -197,12 +198,42 @@ fails(fn () => new InvoiceDraft($byHand, [$service(0), $service(1, ['currency' =
 fails(fn () => new InvoiceDraft($byHand, [$service(0), $service(1, ['agency_id' => null])], []), $invalid);
 fails(fn () => new InvoiceDraft($byHand, [$service(0, ['agency_id' => null]), $service(1, ['agency_id' => null])], []), $invalid);
 fails(fn () => new InvoiceDraft($byHand, [$service(0, ['amount' => '9999999999.99']), $service(1)], []), $invalid);
-$print = static fn (array $changes = [], ?string $rate = '60.00000000'): string => (new InvoiceDraft($byHand, [$service(0, $changes)], []))->fingerprint($date, $rate);
+$due = BusinessDate::on('2026-01-30');
+$print = static fn (array $changes = [], ?string $rate = '60.00000000', ?BusinessDate $dueDate = null, bool $termMissing = false): string => (new InvoiceDraft($byHand, [$service(0, $changes)], []))->fingerprint($date, $dueDate ?? $due, $rate, $termMissing);
 check($print() === $print(['reservation_revision' => 7]), 'A revision that changes nothing visible keeps the fingerprint');
 foreach ([['amount' => '10.11'], ['holder_name' => 'Otro'], ['service_date' => '2026-01-11'], ['agency_name' => 'Otra'], ['quantity' => 2], ['description' => 'Otro']] as $changes) {
     check($print() !== $print($changes), 'The fingerprint notices '.key($changes));
 }
 check($print() !== $print([], '61.00000000'), 'The fingerprint notices the rate');
+check($print() !== $print([], '60.00000000', BusinessDate::on('2026-01-31')), 'The fingerprint notices the due date');
+check($print() !== $print([], '60.00000000', $due, true), 'The fingerprint notices whether a general term exists');
+
+// Payment terms: 0..180 days, month/year crossings, leap day, direct sale and fallback.
+check(BusinessDate::on('2031-01-31')->addDays(15)->value === '2031-02-15', 'January 31 plus 15 days');
+check(BusinessDate::on('2031-01-31')->addDays(30)->value === '2031-03-02', 'January 31 plus 30 days in non-leap year');
+check(BusinessDate::on('2032-02-28')->addDays(1)->value === '2032-02-29', 'Leap year crossing');
+check(BusinessDate::on('2031-12-31')->addDays(15)->value === '2032-01-15', 'Year crossing');
+$terms = new PaymentTermsDraft(30, [['agency_id' => $serviceIds[1], 'days' => 15], ['agency_id' => $serviceIds[0], 'days' => 0]]);
+check(array_column($terms->agencies, 'agency_id') === [$serviceIds[0], $serviceIds[1]], 'Agencies sorted canonically');
+$jan31 = BusinessDate::on('2031-01-31');
+check($terms->dueDate($jan31, null)['due_date']->value === '2031-01-31' && ! $terms->dueDate($jan31, null)['missing'], 'Direct sale due same day');
+check($terms->dueDate($jan31, $serviceIds[0])['due_date']->value === '2031-01-31' && $terms->dueDate($jan31, $serviceIds[0])['days'] === 0, 'Agency with term 0');
+check($terms->dueDate($jan31, $serviceIds[1])['due_date']->value === '2031-02-15', 'Agency override replaces general term');
+check($terms->dueDate($jan31, $serviceIds[2])['due_date']->value === '2031-03-02', 'Other agency uses general term');
+$noDefault = new PaymentTermsDraft(null, [['agency_id' => $serviceIds[1], 'days' => 15]]);
+check($noDefault->dueDate($jan31, $serviceIds[2])['due_date']->value === '2031-01-31' && $noDefault->dueDate($jan31, $serviceIds[2])['missing'] === true, 'Agency without general term falls back to invoice date and warns');
+check($noDefault->dueDate($jan31, $serviceIds[1])['missing'] === false, 'Agency with own term does not warn even without general term');
+check($noDefault->dueDate($jan31, null)['missing'] === false, 'Direct sale never warns');
+foreach ([
+    fn () => new PaymentTermsDraft(-1, []),
+    fn () => new PaymentTermsDraft(181, []),
+    fn () => new PaymentTermsDraft(10, [['agency_id' => 'bad', 'days' => 10]]),
+    fn () => new PaymentTermsDraft(10, [['agency_id' => $serviceIds[0], 'days' => -1]]),
+    fn () => new PaymentTermsDraft(10, [['agency_id' => $serviceIds[0], 'days' => 181]]),
+    fn () => new PaymentTermsDraft(10, [['agency_id' => $serviceIds[0], 'days' => 10], ['agency_id' => $serviceIds[0], 'days' => 20]]),
+] as $badTerms) {
+    fails($badTerms, $invalid);
+}
 
 // Converted in parts, each one with what preceded it, the pesos add up to the whole.
 foreach (['58.98765432', '60.5', '0.33333333', '99.99999999'] as $value) {
@@ -226,19 +257,19 @@ $line = static fn (int $n, array $changes = []): array => [
     'holder_name'   => 'Íñigo Muñoz <script>', 'service_date' => '2026-01-10', 'description' => 'Traslado: Aeropuerto → Hotel', 'charge_unit' => 'service', 'quantity' => 3, 'base_amount' => '1234.50',
     'supplier_name' => 'SECRETO-PROVEEDOR', 'cost_amount' => 'SECRETO-COSTO', 'internal_notes' => 'SECRETO-NOTA', 'tax_treatment' => 'exempt', 'tax_amount' => '0.00', 'total_amount' => '1234.50', ...$changes];
 $invoice = static fn (array $changes = []): array => [
-    'id'        => 'SECRETO-ID', 'number' => 'VEN/2026/00007', 'status' => 'issued', 'entry_id' => 'SECRETO-ID', 'branch_id' => 'SECRETO-SUCURSAL', 'customer' => ['type' => 'agency', 'agency_id' => 'SECRETO-ID', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
-    'currency'  => 'USD', 'rate' => '60.50000000', 'invoice_date' => '2026-02-28', 'fortnight_start' => '2026-02-16', 'base_amount' => '1234.50', 'tax_amount' => '0.00', 'total_amount' => '1234.50',
-    'notice'    => InvoiceDraft::NOTICE, 'issued_by_user_id' => 1, 'issued_by_name' => 'SECRETO-EMISOR', 'lines' => [$line(1, ['agency_reference' => 'AG-77'])], ...$changes];
+    'id'       => 'SECRETO-ID', 'number' => 'VEN/2026/00007', 'status' => 'issued', 'entry_id' => 'SECRETO-ID', 'branch_id' => 'SECRETO-SUCURSAL', 'customer' => ['type' => 'agency', 'agency_id' => 'SECRETO-ID', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
+    'currency' => 'USD', 'rate' => '60.50000000', 'invoice_date' => '2026-02-28', 'due_date' => '2026-03-15', 'fortnight_start' => '2026-02-16', 'base_amount' => '1234.50', 'tax_amount' => '0.00', 'total_amount' => '1234.50',
+    'notice'   => InvoiceDraft::NOTICE, 'issued_by_user_id' => 1, 'issued_by_name' => 'SECRETO-EMISOR', 'lines' => [$line(1, ['agency_reference' => 'AG-77'])], ...$changes];
 $document = InvoiceDocument::of($invoice(), $company);
-check(array_keys($document) === ['title', 'company', 'number', 'date', 'corrects', 'fortnight', 'customer_name', 'currency', 'lines', 'base_amount', 'tax_amount', 'total_amount', 'rate', 'total_pesos', 'credit', 'notice']
+check(array_keys($document) === ['title', 'company', 'number', 'date', 'due_date', 'corrects', 'fortnight', 'customer_name', 'currency', 'lines', 'base_amount', 'tax_amount', 'total_amount', 'rate', 'total_pesos', 'credit', 'notice']
     && array_keys($document['lines'][0]) === ['reservation_code', 'agency_reference', 'holder_name', 'service_date', 'description', 'quantity', 'amount'], 'Exact fields of the document');
-check($document['fortnight'] === ['from' => '2026-02-16', 'to' => '2026-02-28'] && $document['tax_amount'] === null && $document['total_pesos'] === '74687.25', 'Fortnight, exempt tax and pesos at the saved rate');
+check($document['fortnight'] === ['from' => '2026-02-16', 'to' => '2026-02-28'] && $document['due_date'] === '2026-03-15' && $document['tax_amount'] === null && $document['total_pesos'] === '74687.25', 'Fortnight, due date, exempt tax and pesos at the saved rate');
 $renderer = new DompdfInvoiceRenderer(new PdfPrinter(sys_get_temp_dir()));
 $plain = static fn (string $text): string => (string) preg_replace('/\s+/u', '', $text);
 $print = static fn (array $changes = [], array $notes = []): array => pdfPages($renderer->render(InvoiceDocument::of($invoice($changes), $company, $notes), null));
 $pages = $print();
 check(count($pages) === 1, 'A short invoice is one page');
-foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-0100', 'VEN/2026/00007', 'Fecha: 28 feb 2026', 'Quincena: 16 feb 2026 al 28 feb 2026', 'Moneda: USD', 'Agencia & Cía', 'R-000001', 'AG-77',
+foreach (['Marca <b>Sintética</b>', 'Sintética SRL', 'RNC: 000-1', '809-555-0100', 'VEN/2026/00007', 'Fecha: 28 feb 2026', 'Vence el 15 mar 2026', 'Quincena: 16 feb 2026 al 28 feb 2026', 'Moneda: USD', 'Agencia & Cía', 'R-000001', 'AG-77',
     'Íñigo Muñoz <script>', '10 ene 2026', 'Traslado: Aeropuerto → Hotel', 'Impuesto Exento', 'Total 1,234.50 USD', 'RD$ 60.50 por USD', 'Equivalente en pesos RD$ 74,687.25', InvoiceDraft::NOTICE] as $text) {
     check(str_contains($plain($pages[0]), $plain($text)), 'The invoice prints: '.$text);
 }
@@ -292,17 +323,17 @@ foreach (['Nota de crédito NCR/2026/00001', 'Fecha: 1 mar 2026', 'Factura que c
     'Base 1,234.50 USD', 'Impuesto Exento', 'Total 1,234.50 USD', 'RD$ 60.50 por USD', 'Equivalente en pesos RD$ 74,687.25', InvoiceDraft::NOTICE] as $expected) {
     check(str_contains($text, $plain($expected)), 'The note prints: '.$expected);
 }
-check(count($pages) === 1 && preg_match('/SECRETO|Quincena|ANULADA/', $text) === 0, 'Neither supplier, cost, reason, people nor ids');
+check(count($pages) === 1 && preg_match('/SECRETO|Quincena|ANULADA|Vence el/', $text) === 0, 'Neither supplier, cost, reason, people, due date nor ids');
 $local = $plain(implode(pdfPages($renderer->render(InvoiceDocument::ofNote($note(['currency' => 'DOP', 'rate' => null]), $company), null))));
 check(str_contains($local, $plain('Total RD$ 1,234.50')) && ! preg_match('/Tasa|Equivalente/', $local), 'A note in pesos has no rate');
 check(InvoiceDocument::filename('nota-de-credito', 'NCR/2026/00001') === 'nota-de-credito-NCR-2026-00001.pdf', 'File name of the note');
 
 // Receipt PDF: USD agency, DOP direct sale with accents and long name, and reversed without reason.
 $receiptSample = static fn (array $changes = []): array => [
-    'id'                    => 'SECRETO-ID', 'number' => 'BCU/2026/00007', 'status' => 'registered', 'revision' => 1, 'entry_id' => 'SECRETO-ENTRY', 'branch_id' => 'branch-a',
-    'customer'              => ['type' => 'agency', 'agency_id' => 'SECRETO-AGENCY', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
-    'method'                => 'transfer', 'currency' => 'USD', 'rate' => '60.50000000', 'amount' => '1234.50', 'unapplied_amount' => '0.00',
-    'receipt_date'          => '2026-02-28', 'reference' => 'TRX-2026-001', 'registered_by_user_id' => 1, 'registered_by_name' => 'Íñigo Registrador', 'reversal' => null, ...$changes,
+    'id'           => 'SECRETO-ID', 'number' => 'BCU/2026/00007', 'status' => 'registered', 'revision' => 1, 'entry_id' => 'SECRETO-ENTRY', 'branch_id' => 'branch-a',
+    'customer'     => ['type' => 'agency', 'agency_id' => 'SECRETO-AGENCY', 'reservation_id' => null, 'name' => 'Agencia & Cía'],
+    'method'       => 'transfer', 'currency' => 'USD', 'rate' => '60.50000000', 'amount' => '1234.50', 'unapplied_amount' => '0.00',
+    'receipt_date' => '2026-02-28', 'reference' => 'TRX-2026-001', 'registered_by_user_id' => 1, 'registered_by_name' => 'Íñigo Registrador', 'reversal' => null, ...$changes,
 ];
 $receiptDoc = ReceiptDocument::of($receiptSample(), $company);
 check(array_keys($receiptDoc) === ['title', 'company', 'number', 'date', 'customer_type', 'customer_name', 'reservation_code', 'branch_id', 'method', 'reference', 'currency', 'amount', 'rate', 'total_pesos', 'registered_by_name', 'reversal_date', 'notice']
@@ -318,8 +349,8 @@ check(preg_match('/SECRETO|REVERSADO|factura-que-salde/ui', $receiptUsdText) ===
 
 $longHolder = 'Ángel María Ñúñez de la Concepción y Altagracia '.str_repeat('TildeÁÉÍÓÚÑ', 6);
 $directReceipt = $receiptSample([
-    'number'    => 'CJD/2026/00009', 'method' => 'cash', 'currency' => 'DOP', 'rate' => null, 'amount' => '9999999999.99', 'reference' => null,
-    'customer'  => ['type' => 'holder', 'agency_id' => null, 'reservation_id' => 'SECRETO-RES', 'name' => $longHolder],
+    'number'   => 'CJD/2026/00009', 'method' => 'cash', 'currency' => 'DOP', 'rate' => null, 'amount' => '9999999999.99', 'reference' => null,
+    'customer' => ['type' => 'holder', 'agency_id' => null, 'reservation_id' => 'SECRETO-RES', 'name' => $longHolder],
 ]);
 $receiptDopPages = pdfPages($renderer->renderReceipt(ReceiptDocument::of($directReceipt, $company, 'R-000103'), null));
 $receiptDopText = $plain(implode($receiptDopPages));

@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Hourglass, ListOrdered, Sigma } from "lucide-react";
 import type { RefObject } from "react";
 import type {
-  FinanceAgingTotal,
   FinanceApi,
   FinancePayablesAgingRow,
+  FinancePayablesAgingTotal,
   FinanceSupplierStatementMovement,
 } from "../../api/finance-api";
 import type { Membership } from "../../api/identity-response";
@@ -19,10 +19,10 @@ import { ApiRequestError } from "../../lib/server-errors";
 import type { FinanceUrlSearch } from "../../lib/url-filters";
 import { compareAmounts, formatAmount } from "./finance-helpers";
 import {
-  agingBucketColumns,
   CurrencySwitch,
   FINANCE_CURRENCIES,
   FinanceDateRange,
+  payablesAgingBucketColumns,
 } from "./finance-shared";
 import {
   InvoiceLink,
@@ -63,17 +63,17 @@ const rowColumns: readonly DataTableColumn<FinancePayablesAgingRow>[] = [
     header: receivableCols.currency,
     render: ({ currency }) => billing.currencies[currency],
   },
-  ...agingBucketColumns<FinancePayablesAgingRow>(),
+  ...payablesAgingBucketColumns<FinancePayablesAgingRow>(),
 ];
 
-const totalColumns: readonly DataTableColumn<FinanceAgingTotal>[] = [
+const totalColumns: readonly DataTableColumn<FinancePayablesAgingTotal>[] = [
   {
     key: "currency",
     header: receivableCols.currency,
     isRowHeader: true,
     render: ({ currency }) => billing.currencies[currency],
   },
-  ...agingBucketColumns<FinanceAgingTotal>(),
+  ...payablesAgingBucketColumns<FinancePayablesAgingTotal>(),
 ];
 
 /** Who is owed, how much and since when. */
