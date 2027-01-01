@@ -64,25 +64,22 @@ use Webkul\Account\Models\MoveLine;
     $user,
     $uuid,
 ): void {
-    // Open Feb and Mar 2032, where branch-a's cash boxes are open, so every movement and reversal has its own clean period.
-    $clock->day = '2032-02-20';
+    // Open Jun and Jul 2034, completely separate from 2031/2032/2033 periods used by earlier tests.
+    $clock->day = '2034-06-20';
     $companyId = (int) DB::table('apollo_finance_books')->where('operator_id', OPERATOR)->value('company_id');
 
     $periods = $app->make(Periods::class);
-    $openMonths = array_column($periods->list(['status' => 'open'], 1)['data'], 'month');
-    foreach (['2032-02', '2032-03'] as $month) {
-        if (! in_array($month, $openMonths, true)) {
-            $periods->open($uuid(), new AccountingMonth($month));
-        }
+    foreach (['2034-06', '2034-07'] as $month) {
+        $periods->open($uuid(), new AccountingMonth($month));
     }
 
-    // Approve different USD rates on two different days so book value vs today's rate differs visibly.
-    $rateFeb1 = $rates->propose($uuid(), BusinessDate::on('2032-02-01'), new ExchangeRate('60.00000000'));
-    $rates->approve($uuid(), $rateFeb1['id'], 1);
-    $rateMar1 = $rates->propose($uuid(), BusinessDate::on('2032-03-01'), new ExchangeRate('62.50000000'));
-    $rates->approve($uuid(), $rateMar1['id'], 1);
-    $rateMar15 = $rates->propose($uuid(), BusinessDate::on('2032-03-15'), new ExchangeRate('65.00000000'));
-    $rates->approve($uuid(), $rateMar15['id'], 1);
+    // Approve different USD rates on three different days so book value vs today's rate differs visibly.
+    $rateJun1 = $rates->propose($uuid(), BusinessDate::on('2034-06-01'), new ExchangeRate('60.00000000'));
+    $rates->approve($uuid(), $rateJun1['id'], 1);
+    $rateJul1 = $rates->propose($uuid(), BusinessDate::on('2034-07-01'), new ExchangeRate('62.50000000'));
+    $rates->approve($uuid(), $rateJul1['id'], 1);
+    $rateJul15 = $rates->propose($uuid(), BusinessDate::on('2034-07-15'), new ExchangeRate('65.00000000'));
+    $rates->approve($uuid(), $rateJul15['id'], 1);
 
     // Create a 61xx expense account (same shape as the upcoming expenses branch) and a custom equity account.
     $createAccount = static fn (string $role, string $code, string $name, AccountType $type): int => BoundCompanyContext::during($companyId, static function () use ($role, $code, $name, $type, $companyId, $user): int {
@@ -371,89 +368,91 @@ use Webkul\Account\Models\MoveLine;
     $boxesStore = $app->make(BoxStore::class);
     $second = new AuthorizedActor($colleague, $uuid(), OPERATOR, null, ['finance.view', 'finance.refund', 'approvals.manager']);
 
-    // Seed an operational timeline in Feb-Mar 2032 on branch-a:
-    // 1. Feb 1: USD receipt of 100.00 USD (rate 60.00 -> 6,000.00 DOP) into cash_usd, then deposit 40.00 USD (2,400.00 DOP) to bank_usd.
-    $clock->day = '2032-02-01';
-    $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'cash', 'USD', '100.00', BusinessDate::on('2032-02-01'), null));
-    $deposits->register($uuid(), new DepositDraft('branch-a', 'USD', '40.00', BusinessDate::on('2032-02-01'), 'Depósito USD Feb'));
+    // Seed an operational timeline in Jun-Jul 2034 on branch-a:
+    // 1. Jun 1: USD receipt of 100.00 USD (rate 60.00 -> 6,000.00 DOP) into cash_usd, then deposit 40.00 USD (2,400.00 DOP) to bank_usd.
+    $clock->day = '2034-06-01';
+    $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'cash', 'USD', '100.00', BusinessDate::on('2034-06-01'), null));
+    $deposits->register($uuid(), new DepositDraft('branch-a', 'USD', '40.00', BusinessDate::on('2034-06-01'), 'Depósito USD Jun'));
 
-    // 2. Feb 15: DOP receipt of 500.00 DOP into cash_dop (to be reversed in March!) and cash contribution of 300.00 DOP from equity (`other`).
-    $clock->day = '2032-02-15';
-    $febDopReceipt = $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'cash', 'DOP', '500.00', BusinessDate::on('2032-02-15'), null));
-    $sealDirect('2032-02-15', 'DIA/2032/90001', 'branch-a', [
+    // 2. Jun 15: DOP receipt of 500.00 DOP into cash_dop (to be reversed in July!) and cash contribution of 300.00 DOP from equity (`other`).
+    $clock->day = '2034-06-15';
+    $junDopReceipt = $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'cash', 'DOP', '500.00', BusinessDate::on('2034-06-15'), null));
+    $sealDirect('2034-06-15', 'DIA/2034/90001', 'branch-a', [
         [$cashAId, '300.00', '0.00', 'Aporte en efectivo'],
         [$otherCapitalId, '0.00', '300.00', 'Capital aportado'],
     ]);
 
-    // 3. Feb 20: Supplier payment (advance of 200.00 DOP from bank_dop on Feb 20), with supplier invoice applied ONLY in March (application moves NO cash!).
-    // Plus a second supplier payment of 150.00 DOP on Feb 20 that is REVERSED in March, and a 20.00 DOP deposit reversed in March!
-    $clock->day = '2032-02-20';
-    $deposits->register($uuid(), new DepositDraft('branch-a', 'DOP', '400.00', BusinessDate::on('2032-02-20'), 'Depósito DOP Feb'));
-    $depToReverse = $deposits->register($uuid(), new DepositDraft('branch-a', 'DOP', '20.00', BusinessDate::on('2032-02-20'), 'Depósito a reversar'));
-    $advPayment = $payCarrier([], ['supplierId' => $carrier, 'branchId' => 'branch-a', 'currency' => 'DOP', 'method' => 'transfer', 'date' => '2032-02-20', 'amount' => '200.00', 'reference' => 'TRF-ADV-2032']);
+    // 3. Jun 20: Supplier payment (advance of 200.00 DOP from bank_dop on Jun 20), with supplier invoice applied ONLY in July (application moves NO cash!).
+    // Plus a second supplier payment of 150.00 DOP on Jun 20 that is REVERSED in July, and a 20.00 DOP deposit reversed in July!
+    $clock->day = '2034-06-20';
+    $deposits->register($uuid(), new DepositDraft('branch-a', 'DOP', '400.00', BusinessDate::on('2034-06-20'), 'Depósito DOP Jun'));
+    $depToReverse = $deposits->register($uuid(), new DepositDraft('branch-a', 'DOP', '20.00', BusinessDate::on('2034-06-20'), 'Depósito a reversar'));
+    $advPayment = $payCarrier([], ['supplierId' => $carrier, 'branchId' => 'branch-a', 'currency' => 'DOP', 'method' => 'transfer', 'date' => '2034-06-20', 'amount' => '200.00', 'reference' => 'TRF-ADV-2034']);
     $confirmPayment($advPayment);
-    $revPayment = $payCarrier([], ['supplierId' => $carrier, 'branchId' => 'branch-a', 'currency' => 'DOP', 'method' => 'transfer', 'date' => '2032-02-20', 'amount' => '150.00', 'reference' => 'TRF-REV-2032']);
+    $revPayment = $payCarrier([], ['supplierId' => $carrier, 'branchId' => 'branch-a', 'currency' => 'DOP', 'method' => 'transfer', 'date' => '2034-06-20', 'amount' => '150.00', 'reference' => 'TRF-REV-2034']);
     $confirmPayment($revPayment);
 
-    // 4. March 1: USD receipt of 20.00 USD at rate 62.50 (= 1,250.00 DOP) into bank_usd (proves book value keeps 60.00 for Feb + 62.50 for Mar without re-converting at Mar 15's 65.00!).
-    $clock->day = '2032-03-01';
-    $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'transfer', 'USD', '20.00', BusinessDate::on('2032-03-01'), 'TRF-USD-MAR'));
+    // 4. Jul 1: USD receipt of 20.00 USD at rate 62.50 (= 1,250.00 DOP) into bank_usd (proves book value keeps 60.00 for Jun + 62.50 for Jul without re-converting at Jul 15's 65.00!).
+    $clock->day = '2034-07-01';
+    $receipts->register($uuid(), new ReceiptDraft($costa, null, 'branch-a', 'transfer', 'USD', '20.00', BusinessDate::on('2034-07-01'), 'TRF-USD-JUL'));
 
-    // 5. March 5: Reverse Feb's 500.00 DOP receipt AND reverse Feb's 150.00 DOP supplier payment (cross-month reversals!).
-    $clock->day = '2032-03-05';
-    $revReceiptReq = $receipts->requestReversal($uuid(), $febDopReceipt['id'], 1, 'Devolución en otro mes');
+    // 5. Jul 5: Reverse Jun's 500.00 DOP receipt, Jun's 150.00 DOP supplier payment, and Jun's 20.00 DOP deposit (cross-month reversals!).
+    $clock->day = '2034-07-05';
+    $revReceiptReq = $receipts->requestReversal($uuid(), $junDopReceipt['id'], 1, 'Devolución en otro mes');
     $as($second, fn () => $approvals->decide($uuid(), $revReceiptReq['id'], 1, true));
     $revPayReq = $reversePayment($revPayment);
     $decide($reviewer, $revPayReq['id'], true);
-    $revDepReq = $deposits->requestReversal($uuid(), $depToReverse['id'], 1, 'Reverso de depósito en marzo');
+    $revDepReq = $deposits->requestReversal($uuid(), $depToReverse['id'], 1, 'Reverso de depósito en julio');
     $as($second, fn () => $approvals->decide($uuid(), $revDepReq['id'], 1, true));
 
-    // 6. March 10: Direct 69xx expense entry of type `expense` (credit cash_dop 75.00, debit 6991 75.00) + reversal of 25.00 expense on March 12.
-    $sealDirect('2032-03-10', 'DIA/2032/90002', 'branch-a', [
+    // 6. Jul 10: Direct 69xx expense entry of type `expense` (credit cash_dop 75.00, debit 6991 75.00) + reversal of 25.00 expense on Jul 12.
+    $sealDirect('2034-07-10', 'DIA/2034/90002', 'branch-a', [
         [$expense6991Id, '75.00', '0.00', 'Compra de papelería'],
         [$cashAId, '0.00', '75.00', 'Salida de caja por gasto'],
     ]);
-    $expOrig2Id = $sealDirect('2032-03-10', 'DIA/2032/90003', 'branch-a', [
+    $expOrig2Id = $sealDirect('2034-07-10', 'DIA/2034/90003', 'branch-a', [
         [$expense6991Id, '25.00', '0.00', 'Viático reembolsable'],
         [$cashAId, '0.00', '25.00', 'Pago viático'],
     ]);
-    $sealDirect('2032-03-12', 'DIA/2032/90004', 'branch-a', [
+    $sealDirect('2034-07-12', 'DIA/2034/90004', 'branch-a', [
         [$cashAId, '25.00', '0.00', 'Reembolso de viático'],
         [$expense6991Id, '0.00', '25.00', 'Reverso gasto viático'],
     ], $expOrig2Id);
 
-    // 7. March 14: Cash closing on branch-a DOP with a cash difference (faltante of 10.00 DOP).
-    $clock->day = '2032-03-14';
-    $expectedCash = $boxesStore->balance(OPERATOR, 'branch-a', 'cash_dop', '2032-03-14');
+    // 7. Jul 14: Cash closing on branch-a DOP with a cash difference (faltante of 10.00 DOP), then reopen so branch-a stays open for runtime checks.
+    $clock->day = '2034-07-14';
+    $expectedCash = $boxesStore->balance(OPERATOR, 'branch-a', 'cash_dop', '2034-07-14');
     $countedCash = Cents::format(Cents::signed($expectedCash) - 1000);
-    $closing = $closings->close($uuid(), new CashCount('branch-a', 'DOP', BusinessDate::on('2032-03-14'), $countedCash));
+    $closing = $closings->close($uuid(), new CashCount('branch-a', 'DOP', BusinessDate::on('2034-07-14'), $countedCash));
     $diffReq = $closings->requestAdjustment($uuid(), $closing['id'], 1, 'Faltante de prueba');
     $as($second, fn () => $approvals->decide($uuid(), $diffReq['id'], 1, true));
+    $reopenCashReq = $closings->requestReopening($uuid(), $closing['id'], $closings->find($closing['id'])['revision'], 'Reabrir caja tras ajuste');
+    $as($second, fn () => $approvals->decide($uuid(), $reopenCashReq['id'], 1, true));
 
-    // 8. March 15: Apply the Feb 20 supplier advance (200.00 DOP) to a supplier bill, plus a pure non-cash USD sale on Mar 15 (rate 65.00) — NEITHER moves cash!
-    $clock->day = '2032-03-15';
-    $post->post($uuid(), new EntryDraft('sales', BusinessDate::on('2032-03-15'), 'USD', 'Venta USD sin movimiento de caja', [
+    // 8. Jul 15: Apply the Jun 20 supplier advance (200.00 DOP) to a supplier bill, plus a pure non-cash USD sale on Jul 15 (rate 65.00) — NEITHER moves cash!
+    $clock->day = '2034-07-15';
+    $post->post($uuid(), new EntryDraft('sales', BusinessDate::on('2034-07-15'), 'USD', 'Venta USD sin movimiento de caja', [
         EntryLine::debit('receivable', '50.00', 'Por cobrar'),
         EntryLine::credit('income', '50.00', 'Ingreso'),
     ], 'branch-a'));
-    $bill = $charge([$serve(['supplier' => $carrier, 'date' => '2032-03-15', 'amount' => '200.00'])], ['date' => '2032-03-15']);
-    $beforeAppCash = $entries->cashFlow('2032-03-15', '2032-03-15', 'branch-a');
+    $bill = $charge([$serve(['supplier' => $carrier, 'date' => '2034-07-15', 'amount' => '200.00'])], ['date' => '2034-07-15']);
+    $beforeAppCash = $entries->cashFlow('2034-07-15', '2034-07-15', 'branch-a');
     $applyAdvance($advPayment, $bill, '200.00');
-    $afterAppCash = $entries->cashFlow('2032-03-15', '2032-03-15', 'branch-a');
+    $afterAppCash = $entries->cashFlow('2034-07-15', '2034-07-15', 'branch-a');
     check($afterAppCash === $beforeAppCash, 'Supplier advance application moves zero cash');
 
     // A. Verify exact match with independent line calculation across all periods, boundaries, and branch filters.
     foreach ([
-        ['2032-02-01', '2032-02-29', null],
-        ['2032-03-01', '2032-03-31', null],
-        ['2032-02-01', '2032-03-31', null],
-        ['2032-02-01', '2032-02-01', 'branch-a'],
-        ['2032-03-05', '2032-03-05', 'branch-a'],
-        ['2032-03-10', '2032-03-14', 'branch-a'],
-        ['2032-02-01', '2032-03-31', 'branch-a'],
-        ['2032-02-01', '2032-03-31', 'branch-b'],
+        ['2034-06-01', '2034-06-30', null],
+        ['2034-07-01', '2034-07-31', null],
+        ['2034-06-01', '2034-07-31', null],
+        ['2034-06-01', '2034-06-01', 'branch-a'],
+        ['2034-07-05', '2034-07-05', 'branch-a'],
+        ['2034-07-10', '2034-07-14', 'branch-a'],
+        ['2034-06-01', '2034-07-31', 'branch-a'],
+        ['2034-06-01', '2034-07-31', 'branch-b'],
         ['2020-01-01', '2020-12-31', null],
-        ['2033-01-01', '2033-01-31', 'branch-a'], // carried-forward period with zero movements!
+        ['2034-08-01', '2034-08-31', 'branch-a'], // carried-forward period with zero movements!
     ] as [$from, $to, $branch]) {
         $actual = $entries->cashFlow($from, $to, $branch);
         $expected = $independentCashFlow(OPERATOR, $branch, $from, $to);
@@ -474,45 +473,45 @@ use Webkul\Account\Models\MoveLine;
             'Cash flow closing_balance matches balance sheet cash at '.$to.' branch='.($branch ?? 'all'));
     }
 
-    // B. Verify specific business assertions on March 2032 (branch-a):
-    $march = $entries->cashFlow('2032-03-01', '2032-03-31', 'branch-a');
-    $reasonsByKey = array_column($march['reasons'], null, 'reason');
-    // March 1 USD receipt (+20 USD @ 62.50 = +1,250.00 DOP) minus March 5 DOP receipt reversal (-500.00 DOP) = +750.00 DOP inflows!
+    // B. Verify specific business assertions on July 2034 (branch-a):
+    $july = $entries->cashFlow('2034-07-01', '2034-07-31', 'branch-a');
+    $reasonsByKey = array_column($july['reasons'], null, 'reason');
+    // Jul 1 USD receipt (+20 USD @ 62.50 = +1,250.00 DOP) minus Jul 5 DOP receipt reversal (-500.00 DOP) = +750.00 DOP inflows!
     check($reasonsByKey['customer_receipts']['inflows'] === '750.00'
         && $reasonsByKey['customer_receipts']['outflows'] === '0.00',
         'Cross-month receipt reversal reduces customer_receipts inflows rather than creating an outflow');
-    // March 5 supplier payment reversal reduces supplier_payments outflows (-150.00 DOP) rather than creating an inflow!
+    // Jul 5 supplier payment reversal reduces supplier_payments outflows (-150.00 DOP) rather than creating an inflow!
     check($reasonsByKey['supplier_payments']['inflows'] === '0.00'
         && $reasonsByKey['supplier_payments']['outflows'] === '-150.00'
         && $reasonsByKey['supplier_payments']['net'] === '150.00',
         'Cross-month supplier payment reversal reduces supplier_payments outflows');
-    // Direct 61xx expense: 75 + 25 - 25 reversal = 75.00 DOP outflow.
+    // Direct 69xx expense: 75 + 25 - 25 reversal = 75.00 DOP outflow.
     check($reasonsByKey['expenses']['inflows'] === '0.00'
         && $reasonsByKey['expenses']['outflows'] === '75.00',
-        'Direct 61xx expense accounts group under expenses and reversals reduce outflows');
+        'Direct 69xx expense accounts group under expenses and reversals reduce outflows');
     // Cash difference (faltante of 10.00 DOP):
     check($reasonsByKey['cash_differences']['inflows'] === '0.00'
         && $reasonsByKey['cash_differences']['outflows'] === '10.00'
         && $reasonsByKey['cash_differences']['net'] === '-10.00',
         'Cash closing faltante of 10.00 appears as 10.00 outflow and 0.00 inflow under cash_differences');
 
-    // C. Verify USD book value is preserved (Feb 100 USD @ 60.00 = 6000 + Mar 20 USD @ 62.50 = 1250 -> 7250 DOP for 120 USD, NOT 120 * 65.00 = 7800):
-    $febMar = $entries->cashFlow('2032-02-01', '2032-03-31', 'branch-a');
-    $usdCash = array_values(array_filter($febMar['boxes'], static fn (array $b): bool => $b['type'] === 'cash' && $b['currency'] === 'USD'))[0];
-    $usdBank = array_values(array_filter($febMar['boxes'], static fn (array $b): bool => $b['type'] === 'bank' && $b['currency'] === 'USD'))[0];
+    // C. Verify USD book value is preserved (Jun 100 USD @ 60.00 = 6000 + Jul 20 USD @ 62.50 = 1250 -> 7250 DOP for 120 USD, NOT 120 * 65.00 = 7800):
+    $junJul = $entries->cashFlow('2034-06-01', '2034-07-31', 'branch-a');
+    $usdCash = array_values(array_filter($junJul['boxes'], static fn (array $b): bool => $b['type'] === 'cash' && $b['currency'] === 'USD'))[0];
+    $usdBank = array_values(array_filter($junJul['boxes'], static fn (array $b): bool => $b['type'] === 'bank' && $b['currency'] === 'USD'))[0];
     check($usdCash['transfers'] === '-40.00' && $usdBank['transfers'] === '40.00', 'USD deposit moves from cash_usd to bank_usd in transfers');
     $usdNetDeltaDop = (Cents::signed($usdCash['book_closing_balance']) - Cents::signed($usdCash['book_opening_balance']))
         + (Cents::signed($usdBank['book_closing_balance']) - Cents::signed($usdBank['book_opening_balance']));
     check($usdNetDeltaDop === 725000,
         'USD period book value uses historical entry rates (6000 + 1250 = 7250 DOP) without re-converting at 65.00');
-    check($febMar['summary']['transfers'] === '0.00', 'Deposits and deposit reversals sum to zero in business total');
+    check($junJul['summary']['transfers'] === '0.00', 'Deposits and deposit reversals sum to zero in business total');
 
     // D. Verify empty period & carried-forward period without movements:
     $empty = $entries->cashFlow('2020-01-01', '2020-12-31');
     check($empty['balanced'] === true && $empty['reasons'] === [] && $empty['boxes'] === []
         && $empty['summary'] === ['opening_balance' => '0.00', 'inflows' => '0.00', 'outflows' => '0.00', 'transfers' => '0.00', 'closing_balance' => '0.00'],
         'Period with no entries returns zero summary and empty lists');
-    $carried = $entries->cashFlow('2033-01-01', '2033-01-31', 'branch-a');
+    $carried = $entries->cashFlow('2034-08-01', '2034-08-31', 'branch-a');
     check($carried['balanced'] === true && $carried['reasons'] === []
         && $carried['summary']['inflows'] === '0.00' && $carried['summary']['outflows'] === '0.00'
         && $carried['summary']['opening_balance'] === $carried['summary']['closing_balance']
@@ -520,15 +519,15 @@ use Webkul\Account\Models\MoveLine;
         'Carried-forward period with no movements preserves opening == closing balances');
 
     // E. Validation, branch scope, other operator isolation, and permissions:
-    fails(fn () => $entries->cashFlow('2032-03-02', '2032-03-01'), InvalidArgumentException::class);
-    fails(fn () => $entries->cashFlow('2032-02-29', '2032-03-01', 'INVALID!'), InvalidArgumentException::class);
-    fails(fn () => $as($branchA, fn () => $entries->cashFlow('2032-02-01', '2032-03-31', 'branch-b')), AccessDenied::class);
-    check($as($branchA, fn () => $entries->cashFlow('2032-02-01', '2032-03-31')) === $febMar, 'Branch-a member defaults to own branch');
-    check($as($branchA, fn () => $entries->cashFlow('2032-02-01', '2032-03-31', 'branch-a')) === $febMar, 'Branch-a member may explicitly pass own branch');
-    check($as($member(OTHER_OPERATOR), fn () => $entries->cashFlow('2032-02-01', '2032-03-31'))
-        === $independentCashFlow(OTHER_OPERATOR, null, '2032-02-01', '2032-03-31'), 'Other operator cash flow isolated');
-    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->cashFlow('2032-02-01', '2032-03-31')), AccessDenied::class);
-    check($as($member(OPERATOR, null, ['finance.view']), fn () => $entries->cashFlow('2032-02-01', '2032-03-31', 'branch-a')) === $febMar, 'finance.view reads cash flow');
+    fails(fn () => $entries->cashFlow('2034-07-02', '2034-07-01'), InvalidArgumentException::class);
+    fails(fn () => $entries->cashFlow('2034-06-30', '2034-07-01', 'INVALID!'), InvalidArgumentException::class);
+    fails(fn () => $as($branchA, fn () => $entries->cashFlow('2034-06-01', '2034-07-31', 'branch-b')), AccessDenied::class);
+    check($as($branchA, fn () => $entries->cashFlow('2034-06-01', '2034-07-31')) === $junJul, 'Branch-a member defaults to own branch');
+    check($as($branchA, fn () => $entries->cashFlow('2034-06-01', '2034-07-31', 'branch-a')) === $junJul, 'Branch-a member may explicitly pass own branch');
+    check($as($member(OTHER_OPERATOR), fn () => $entries->cashFlow('2034-06-01', '2034-07-31'))
+        === $independentCashFlow(OTHER_OPERATOR, null, '2034-06-01', '2034-07-31'), 'Other operator cash flow isolated');
+    fails(fn () => $as($member(OPERATOR, null, ['reservations.view']), fn () => $entries->cashFlow('2034-06-01', '2034-07-31')), AccessDenied::class);
+    check($as($member(OPERATOR, null, ['finance.view']), fn () => $entries->cashFlow('2034-06-01', '2034-07-31', 'branch-a')) === $junJul, 'finance.view reads cash flow');
 
     // F. Mock unbalanced Ledger check (never hidden).
     $unbalancedEntries = new Entries(
@@ -576,7 +575,7 @@ use Webkul\Account\Models\MoveLine;
             public function streamExportLines(int $companyId, string $operatorId, ?string $branchId, string $from, string $to, ?string $journal, int $chunkSize, callable $onChunk): void {}
         },
     );
-    check($unbalancedEntries->cashFlow('2032-02-01', '2032-03-31')['balanced'] === false, 'Unbalanced cash flow flag is surfaced');
+    check($unbalancedEntries->cashFlow('2034-06-01', '2034-07-31')['balanced'] === false, 'Unbalanced cash flow flag is surfaced');
 
     $clock->day = '2031-12-05';
 })();
