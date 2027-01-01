@@ -5712,7 +5712,7 @@ pre {
 <section class="api-operation" aria-labelledby="applyFinanceSupplierAdvance">
 <h2 id="applyFinanceSupplierAdvance" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/finance/supplier-payments/{id}/applications</h2>
 <p><code>applyFinanceSupplierAdvance</code> · Sesión autenticada</p>
-<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The invoice registrar cannot apply it. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
+<p lang="en">Requires finance.treasury. Applies an already approved advance immediately to a registered invoice of the same supplier and currency, using both historical rates. The posting date is today in Santo Domingo or the later document date. Identical retries return the original result.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -8835,7 +8835,7 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationSuppliers">
 <h2 id="listOperationSuppliers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/suppliers</h2>
 <p><code>listOperationSuppliers</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name only.</p>
+<p lang="en">Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name. With mission_id and supplier_id together, previews only that supplier and whether no agreed rate exists. Never returns amounts.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -8862,6 +8862,22 @@ pre {
   },
   {
     &quot;name&quot;: &quot;excursion_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;mission_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
     &quot;in&quot;: &quot;query&quot;,
     &quot;required&quot;: false,
     &quot;schema&quot;: {
@@ -21308,6 +21324,18 @@ pre {
         }
       ],
       &quot;description&quot;: &quot;Why it cannot be invoiced until Operations settles its cost: no agreed rate, a rate that does not price one of the ages, or several rates that fit. Null when it can.&quot;
+    },
+    &quot;unrated_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
     }
   }
 }</code></pre></details></div>
@@ -21431,7 +21459,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;supplier_invoice_registered_by_payer: another person must record the payment. The other codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
+  &quot;description&quot;: &quot;The codes distinguish a missing rate, a closed day, a period that is not open and other conflicts.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -21447,8 +21475,7 @@ pre {
             &quot;conflict&quot;,
             &quot;rate_missing&quot;,
             &quot;period_not_open&quot;,
-            &quot;cash_day_closed&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;cash_day_closed&quot;
           ]
         },
         &quot;message&quot;: {
@@ -22075,7 +22102,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;An application needs an open period, a different payer from the invoice registrar and sufficient balances on both documents.&quot;,
+  &quot;description&quot;: &quot;An application needs an open period and sufficient balances on both documents.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -22089,8 +22116,7 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;enum&quot;: [
             &quot;conflict&quot;,
-            &quot;period_not_open&quot;,
-            &quot;supplier_invoice_registered_by_payer&quot;
+            &quot;period_not_open&quot;
           ]
         },
         &quot;message&quot;: {
@@ -30543,6 +30569,18 @@ pre {
               &quot;type&quot;: &quot;null&quot;
             }
           ]
+        },
+        &quot;unrated_reason&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 500
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
         }
       }
     }
@@ -30616,6 +30654,9 @@ pre {
     },
     &quot;name&quot;: {
       &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;unrated&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>
@@ -31624,7 +31665,8 @@ pre {
             &quot;capacity_exceeded&quot;,
             &quot;resource_overlap&quot;,
             &quot;route_not_linkable&quot;,
-            &quot;route_date_mismatch&quot;
+            &quot;route_date_mismatch&quot;,
+            &quot;supplier_rate_reason_required&quot;
           ]
         },
         &quot;message&quot;: {
@@ -32941,6 +32983,11 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceCreate&quot;
+    },
+    &quot;supplier_reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
     }
   }
 }</code></pre></details></div>
@@ -33033,6 +33080,11 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationExcursionRateChoiceRevision&quot;
+    },
+    &quot;supplier_reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
     }
   }
 }</code></pre></details></div>
@@ -37431,7 +37483,8 @@ pre {
             &quot;reschedule_required&quot;,
             &quot;service_date_past&quot;,
             &quot;invalid_restore_source&quot;,
-            &quot;voucher_unavailable&quot;
+            &quot;voucher_unavailable&quot;,
+            &quot;supplier_rate_reason_required&quot;
           ]
         },
         &quot;message&quot;: {

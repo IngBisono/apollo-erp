@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Operations\Application;
 
 use Apollo\Catalog\Contracts\CatalogDirectory;
+use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\ServiceCost;
 use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Rates\Contracts\SupplierCosts;
@@ -13,8 +14,7 @@ use Apollo\Rates\Contracts\SupplierTransferSearch;
 
 /**
  * Keeps the committed cost of a service in step with its mission. It runs in the transaction that changed the mission
- * and after that change, so the cost and the assignment are recorded together or not at all. Nothing here blocks an
- * assignment: without an agreed rate, the entry says so.
+ * and after that change, so the cost and the assignment are recorded together or not at all.
  */
 final readonly class CommittedCosts
 {
@@ -27,25 +27,45 @@ final readonly class CommittedCosts
     ) {}
 
     /**
-     * @param  bool  $assigned  Whether somebody has just assigned the supplier, instead of the service having changed.
+     * @param  bool  $assigned  A person chose a new supplier for this mission.
+     * @param  bool  $recheck  Assigning the same supplier again can pick up a newly agreed rate.
      * @param  ?array{operation_id: string, actor_user_id: int, actor_membership_id: string, committed_at: string}  $author  Whoever changed the service without changing its mission.
      */
-    public function follow(string $operator, string $missionId, bool $assigned = false, ?array $author = null): void
+    public function follow(string $operator, string $missionId, bool $assigned = false, ?array $author = null, ?string $assignmentReason = null, bool $recheck = false): void
     {
         ['service' => $service, 'mission' => $mission] = $this->missions->findByMissionId($operator, null, $missionId) ?? throw new OperationNotFound;
         $last = $this->costs->current($operator, [$service['id']])[$service['id']] ?? null;
         $supplierId = $mission['closed'] ? null : $mission['supplier_id'];
         $basis = $supplierId === null ? null : $this->basis($operator, $service, $mission);
-        if (ServiceCost::stands($last, $supplierId, $basis, $assigned)) {
+        if (ServiceCost::stands($last, $supplierId, $basis, $assigned || $recheck)) {
             return;
         }
 
         $entry = $supplierId === null || $basis === null
             ? ServiceCost::released()
             : ServiceCost::entry($supplierId, $basis, $this->agreed($operator, $supplierId, $service['service_type'], $basis), $last);
+        if ($assigned && $entry['status'] === ServiceCost::NONE) {
+            $entry['unrated_reason'] = self::unratedReason($assignmentReason);
+        }
         if (! ServiceCost::repeats($last, $entry)) {
             $this->record($operator, $service, $mission, $last, $entry, $author);
         }
+    }
+
+    public static function unratedReason(?string $reason): string
+    {
+        return OperationText::normalizeOptionalReason($reason) ?? throw new OperationConflict('supplier_rate_reason_required');
+    }
+
+    /**
+     * @param  array<string, mixed>  $service
+     * @param  array<string, mixed>  $mission
+     */
+    public function lacksRate(string $operator, string $supplierId, array $service, array $mission): bool
+    {
+        $basis = $this->basis($operator, $service, $mission);
+
+        return $this->agreed($operator, $supplierId, $service['service_type'], $basis)['status'] === ServiceCost::NONE;
     }
 
     /**

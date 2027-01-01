@@ -112,6 +112,7 @@ export type ExcursionDraft = {
   shift_id: string;
   lodging_id: string;
   supplier_id: string;
+  supplier_reason?: string;
   details: string;
   pickup: { time: string; location: string };
   modifyTime: boolean;

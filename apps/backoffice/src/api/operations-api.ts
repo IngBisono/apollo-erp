@@ -152,6 +152,8 @@ export type ListOperationServicesFilter = {
 export type ListOperationSuppliersFilter = {
   service?: "transport" | "excursion";
   excursion_id?: string;
+  mission_id?: string;
+  supplier_id?: string;
 };
 
 export type ListOperationFleetFilter = {
@@ -267,6 +269,8 @@ export function createOperationsApi(
               query: {
                 ...(filter?.service ? { service: filter.service } : {}),
                 ...(filter?.excursion_id ? { excursion_id: filter.excursion_id } : {}),
+                ...(filter?.mission_id ? { mission_id: filter.mission_id } : {}),
+                ...(filter?.supplier_id ? { supplier_id: filter.supplier_id } : {}),
               },
             },
             signal: bounded,

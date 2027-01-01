@@ -41,7 +41,6 @@ $frozen(function () use ($advancePayment, $advanceBill, $payments, $uuid, $colle
     ]);
 });
 $applyHere = static fn (): array => $advances->apply($uuid(), $advancePayment['id'], $advanceBill['id'], '0.01');
-check($refusal($applyHere) === FinanceConflict::OWN_INVOICE, 'The registrar cannot settle an invoice with an advance');
 fails(fn () => $as($reviewer, $applyHere), AccessDenied::class);
 foreach ([$member(OTHER_OPERATOR), $member(OPERATOR, 'branch-b')] as $outside) {
     fails(fn () => $as($outside, $applyHere), FinanceNotFound::class);
@@ -98,6 +97,8 @@ $confirmPayment($sharedAdvance);
 $farBill = $charge([$serve(['supplier' => $advanceSupplier, 'branch' => 'branch-b'])]);
 fails(fn () => $as($localPayer, fn () => $advances->apply($uuid(), $sharedAdvance['id'], $farBill['id'], '0.01')), FinanceNotFound::class);
 $farLine = $applyAdvance($sharedAdvance, $farBill, '0.01');
+$ownLine = $advances->apply($uuid(), $sharedAdvance['id'], $advanceBill['id'], '0.01');
+check($ownLine['applied_by_user_id'] === $advanceBill['registered_by_user_id'], 'The registrar of the invoice may settle it with an advance');
 $localReader = $member(OPERATOR, 'branch-a');
 fails(fn () => $as($localReader, fn () => $historyOf($sharedAdvance)), FinanceNotFound::class);
 fails(fn () => $as($localReader, fn () => $payments->find($sharedAdvance['id'])), FinanceNotFound::class);

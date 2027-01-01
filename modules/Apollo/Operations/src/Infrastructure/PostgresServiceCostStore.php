@@ -114,7 +114,7 @@ final readonly class PostgresServiceCostStore implements ServiceCostStore
         $entry = [
             ...self::entry($row),
             'chosen'        => $row->fingerprint !== null,
-            'reason'        => $row->reason,
+            'reason'        => $row->unrated_reason ?? $row->reason,
             'actor_user_id' => (int) $row->signed_by,
         ];
         unset($entry['service_id']);

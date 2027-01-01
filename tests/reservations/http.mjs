@@ -766,6 +766,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   await create({ excursion: { ...excursion, pickup: { time: null, location: {} } } }, 422);
   await create({ excursion: { ...excursion, rate: { choice: 'keep' } } }, 422);
   await resActor(base, 'POST', cmd({ ...payload, type: undefined }), 422);
+  assert.equal((await create({ excursion: { ...excursion, supplier_id: secondSupplier } }, 409)).error.code, 'supplier_rate_reason_required');
   const manualPickupIds = [];
   for (const [time, location, pending] of [
     ['07:10', 'Manual meeting point', false],
@@ -774,16 +775,20 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
     [null, null, true],
   ]) {
     const pickup = { time, location };
-    const created = (await create({ excursion: { ...excursion, lodging_id: null, pickup } }, 200)).data;
+    const created = (await create({ excursion: {
+      ...excursion, lodging_id: null, pickup, supplier_id: secondSupplier, supplier_reason: 'PRIVATE REASON SENTINEL',
+    } }, 200)).data;
     manualPickupIds.push(created.id);
     const detail = (await resActor(base + '/' + created.id)).data;
     for (const reservation of [created, detail]) {
+      assert.doesNotMatch(JSON.stringify(reservation), /supplier_reason|PRIVATE REASON SENTINEL/);
       assert.equal(reservation.excursion.pickup.configuration_id, null);
       assert.equal(reservation.excursion.pickup.pending, pending);
       assert.equal(reservation.excursion.pickup.time, time);
       assert.equal(reservation.excursion.pickup.location, location);
     }
     const voucher = (await resActor(base + '/' + created.id + '/voucher')).data;
+    assert.doesNotMatch(JSON.stringify(voucher), /supplier_reason|PRIVATE REASON SENTINEL/);
     assert.deepEqual(voucher.excursion.pickup, { ...pickup, zone_name: null, instructions: null, pending });
   }
 
@@ -816,7 +821,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   const printed = pdfText((await resActor(`${path}/voucher/issues/${issue.id}/pdf`)).pdf);
   for (const text of ['Reserva de Excursión', setup.name, 'Supplier A entrance', 'Wait outside the entrance.']) assert.ok(printed.includes(text), `The PDF must print ${text}`);
   for (const text of [JSON.stringify(voucher), printed]) {
-    assert.doesNotMatch(text, /supplier_id|Excursion reservation supplier|PRIVATE (NOTES|DETAILS) SENTINEL/);
+    assert.doesNotMatch(text, /supplier_id|Excursion reservation supplier|PRIVATE (NOTES|DETAILS|REASON) SENTINEL/);
   }
 
   const change = cmd({ ...payload, excursion: { ...excursion, supplier_id: secondSupplier } }, 1);
@@ -1242,7 +1247,7 @@ async function checkOperationalStatusEndpoint(admin, resActor, branchActor, bran
     evidence: { available: true, kinds: ['verbal'], note: 'GOSHOW-EVIDENCE-SECRET' },
   }))).data;
   await admin(`/operations/missions/${goShow.mission_id}/assignment`, 'POST', cmd({
-    assignment: { kind: 'supplier', supplier_id: goShowSupplierId, driver_name: 'GOSHOW-DRIVER-SECRET', vehicle_label: 'GOSHOW-VEHICLE-SECRET' },
+    reason: 'Servicio no previsto', assignment: { kind: 'supplier', supplier_id: goShowSupplierId, driver_name: 'GOSHOW-DRIVER-SECRET', vehicle_label: 'GOSHOW-VEHICLE-SECRET' },
   }, goShow.revision));
   await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, goShow.revision + 1));
   await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, goShow.revision + 2));

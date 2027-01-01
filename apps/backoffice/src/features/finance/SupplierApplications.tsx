@@ -46,7 +46,7 @@ import {
 } from "./finance-helpers";
 import { readObstacles } from "./posting-obstacles";
 import { ReasonDialog } from "./ReasonDialog";
-import { InvoiceLink, ownInvoiceRestriction, PaymentLink } from "./supplier-shared";
+import { InvoiceLink, PaymentLink } from "./supplier-shared";
 
 const suppliersCopy = es.finance.suppliers;
 const copy = suppliersCopy.applications;
@@ -387,10 +387,6 @@ export function SupplierApplications({
       header: es.finance.actions.column,
       align: "right",
       render: (inv) => {
-        const restricted = ownInvoiceRestriction(inv, userId);
-        if (restricted) {
-          return <span className="help">{restricted}</span>;
-        }
         const label = inv.number ?? suppliersCopy.undocumented;
         return (
           <Button
@@ -617,11 +613,6 @@ function ApplySupplierAdvanceDialog({
         return await mutation.mutateAsync({ amount, operationId });
       } catch (error) {
         if (!(error instanceof ApiRequestError) || error.status !== 409) throw error;
-        if (error.code === "supplier_invoice_registered_by_payer") {
-          setRejected(true);
-          onStale();
-          throw explainedConflict(text.ownInvoice);
-        }
         const day =
           [todayInSantoDomingo(), payment.payment_date, invoice.invoice_date].sort().at(-1) ?? "";
         const closed =

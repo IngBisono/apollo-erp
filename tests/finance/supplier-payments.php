@@ -38,7 +38,6 @@ $firstDebt = $charge([$serve()]);
 $nextDebt = $charge([$serve()]);
 $split = [$firstDebt['id'] => '100.00', $nextDebt['id'] => '0.01'];
 $partial = [$nextDebt['id'] => '0.01'];
-check($refusal(fn () => $payments->register($uuid(), $draftPayment($partial))) === FinanceConflict::OWN_INVOICE, 'Cannot pay a bill registered by the same person');
 foreach (['finance.view', 'finance.payable', 'operations.costs', 'approvals.manager'] as $capability) {
     fails(fn () => $as($member(OPERATOR, null, [$capability]), fn () => $payments->register($uuid(), $draftPayment([]))), AccessDenied::class);
 }

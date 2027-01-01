@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Apollo\Operations\Infrastructure;
 
 use Apollo\Operations\Application\CommittedCosts;
+use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
+use Apollo\Reservations\Contracts\SupplierRateReasonRequired;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -25,6 +27,12 @@ final readonly class PostgresRouteSync implements RouteSync
     {
         try {
             return $this->synchronize($request);
+        } catch (OperationConflict $conflict) {
+            if ($conflict->errorCode === 'supplier_rate_reason_required') {
+                throw new SupplierRateReasonRequired(previous: $conflict);
+            }
+
+            throw $conflict;
         } catch (QueryException $error) {
             if ($error->getCode() === '23505' || ($error->errorInfo[0] ?? null) === '23505') {
                 throw new RouteSyncConflict(previous: $error);
@@ -106,7 +114,7 @@ final readonly class PostgresRouteSync implements RouteSync
         $changes = match (true) {
             $request->withdrawal !== null => ['closed' => true, 'route_changed' => false],
             $request->isReactivation      => [
-                'closed'           => false,
+                'closed' => false,
                 ...$this->initialAssignmentState($request),
                 'execution_status' => 'pending',
                 'route_changed'    => false,
@@ -152,7 +160,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($afterState), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
-        $this->costs->follow($request->operatorId, $missionId);
+        $this->costs->follow($request->operatorId, $missionId, assigned: $request->supplierChosen && isset($changes['supplier_id']), assignmentReason: $request->supplierReason);
 
         return true;
     }
@@ -190,7 +198,7 @@ final readonly class PostgresRouteSync implements RouteSync
         $serviceId = (string) Str::uuid();
         $missionId = (string) Str::uuid();
         $initialMission = [
-            'id'               => $missionId,
+            'id' => $missionId,
             ...$this->initialAssignmentState($request),
             'execution_status' => 'pending',
             'route_changed'    => false,
@@ -259,7 +267,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'after'               => json_encode(OperationServiceProjection::eventState($initialMission), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
-        $this->costs->follow($request->operatorId, $missionId);
+        $this->costs->follow($request->operatorId, $missionId, assigned: $request->supplierChosen, assignmentReason: $request->supplierReason);
     }
 
     /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null, driver_id: null, vehicle_id: null} */

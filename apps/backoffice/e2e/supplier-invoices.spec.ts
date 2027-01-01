@@ -13,6 +13,7 @@ test("payable services and a disputed invoice are accessible by keyboard and at 
   const errors = await start(page, backend, payables, options);
   const choose = page.getByRole("checkbox", { name: /Elegir RES-1 / });
   await expect(choose).toBeVisible();
+  await expect(page.getByText("Traslado urgente por cambio de vuelo")).toBeVisible();
   await inspect(page, "proveedores-servicios", false, widths);
   await choose.focus();
   await page.keyboard.press("Space");

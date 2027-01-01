@@ -935,7 +935,7 @@ function AssignActionForm({
 
   const requireReason = baseService.execution_status === "in_progress";
   const requireReasonRef = useRef(requireReason);
-  requireReasonRef.current = requireReason;
+  const [unratedSupplier, setUnratedSupplier] = useState("");
   const requiresOverlapRef = useRef(false);
 
   const defaultValues: AssignFormValues = useMemo(() => {
@@ -1064,6 +1064,18 @@ function AssignActionForm({
           }),
         );
       } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.code === "supplier_rate_reason_required" &&
+          prepared.assignment?.kind === "supplier"
+        ) {
+          setUnratedSupplier(prepared.assignment.supplier_id);
+          queueMicrotask(() => controller.form.setFocus("reason"));
+          throw new ApiRequestError(409, error.code, es.operations.dialogs.unrated, {
+            fieldErrors: { reason: es.operations.validation.reasonRequired },
+            uncertain: false,
+          });
+        }
         if (
           error instanceof ApiRequestError &&
           error.status === 409 &&
@@ -1320,7 +1332,44 @@ function AssignActionForm({
     (msg): msg is string => Boolean(msg),
   );
 
-  const effectiveRequireReason = requireReason || requiresOverlapAcceptance;
+  const changedSupplier =
+    currentKind === "supplier" &&
+    !!currentSupplierId &&
+    (baseService.assignment?.kind !== "supplier" ||
+      baseService.assignment.supplier_id !== currentSupplierId);
+  const preview = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "operations",
+      "suppliers",
+      "preview",
+      baseService.mission_id,
+      baseService.revision,
+      currentSupplierId,
+    ),
+    queryFn: ({ signal }) =>
+      operationsApi.listSuppliers(
+        membership,
+        {
+          ...(baseService.type === "excursion"
+            ? { service: "excursion" as const, excursion_id: baseService.excursion_id }
+            : { service: "transport" as const }),
+          mission_id: baseService.mission_id,
+          supplier_id: currentSupplierId,
+        },
+        signal,
+      ),
+    enabled: changedSupplier && activeSuppliers.some((item) => item.id === currentSupplierId),
+    retry: false,
+  });
+  const unrated =
+    changedSupplier &&
+    (unratedSupplier === currentSupplierId ||
+      preview.data?.some((item) => item.id === currentSupplierId && item.unrated) === true);
+  requireReasonRef.current = requireReason || unrated;
+  const effectiveRequireReason = requireReason || requiresOverlapAcceptance || unrated;
+  const saveBlockedReason =
+    ownSaveBlockedReason || (preview.isFetching ? es.operations.dialogs.checkingRate : "");
 
   const isLegacyOwnFreeText =
     baseService.type === "transfer" &&
@@ -1559,7 +1608,12 @@ function AssignActionForm({
               aria-required="true"
               aria-invalid={errors.supplier_id ? "true" : undefined}
               aria-describedby={errors.supplier_id ? supplierErrorId : undefined}
-              {...register("supplier_id")}
+              {...register("supplier_id", {
+                onChange: () => {
+                  setUnratedSupplier("");
+                  clearErrors("reason");
+                },
+              })}
             >
               <option value="">
                 {isExcursion
@@ -1644,6 +1698,11 @@ function AssignActionForm({
       )}
 
       <div className="field">
+        {unrated && (
+          <p role="status" className="help">
+            {es.operations.dialogs.unrated}
+          </p>
+        )}
         <label htmlFor={reasonInputId}>
           {effectiveRequireReason
             ? `${es.operations.dialogs.reasonLabel} *`
@@ -1672,9 +1731,9 @@ function AssignActionForm({
         )}
       </div>
 
-      {ownSaveBlockedReason && (
+      {saveBlockedReason && (
         <p id={saveBlockedId} className="help" role="status">
-          {ownSaveBlockedReason}
+          {saveBlockedReason}
         </p>
       )}
       <div className="actions dialog-actions">
@@ -1684,8 +1743,8 @@ function AssignActionForm({
         <Button
           type="submit"
           variant="primary"
-          disabled={Boolean(ownSaveBlockedReason)}
-          aria-describedby={ownSaveBlockedReason ? saveBlockedId : undefined}
+          disabled={Boolean(saveBlockedReason)}
+          aria-describedby={saveBlockedReason ? saveBlockedId : undefined}
           pending={pending}
           pendingLabel={es.patterns.dialog.defaultPending}
         >

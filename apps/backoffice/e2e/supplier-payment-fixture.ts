@@ -750,16 +750,6 @@ export function supplierPaymentBackend({
           );
           if (!pay || !inv || pay.status !== "posted" || pay.reversal?.status === "pending") {
             result = { status: 409, body: { error: { code: "conflict", message: "Conflicto." } } };
-          } else if (inv.registered_by_user_id === userId) {
-            result = {
-              status: 409,
-              body: {
-                error: {
-                  code: "supplier_invoice_registered_by_payer",
-                  message: "No puedes aplicar a una factura registrada por ti.",
-                },
-              },
-            };
           } else if (!monthOpen) {
             result = {
               status: 409,

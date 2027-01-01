@@ -50,7 +50,7 @@ final readonly class SupplierPayments
             $allocations = [];
             $crossBranch = false;
             foreach ($draft->allocations as $line) {
-                [$invoice, $settled] = $this->settlement->check($operator, $actor->branchId, $actor->userId, $draft->supplierId, $box->currency, $draft->date, $line);
+                [$invoice, $settled] = $this->settlement->check($operator, $actor->branchId, $draft->supplierId, $box->currency, $draft->date, $line);
                 $crossBranch = $crossBranch || $invoice['branch_id'] !== $box->branchId;
                 $allocations[] = [...$line, 'settled_before' => $settled];
             }
