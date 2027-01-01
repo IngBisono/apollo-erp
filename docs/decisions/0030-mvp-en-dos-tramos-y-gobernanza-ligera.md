@@ -75,4 +75,5 @@ Recortar los filtros de los workflows de GitHub Actions queda como un spike apar
 
 ### Precisión del propietario (2027-01-01)
 
-- Las rutas `/api/apollo/v1/finance/` quedan «en desarrollo» hasta que cierre el Tramo 2, con la misma lista y las mismas condiciones que la precisión del 2026-12-18.
+- Las rutas `/api/apollo/v1/finance/` quedan «en desarrollo» hasta que cierre el Tramo 2, con la misma lista y las mismas condiciones que la precisión del 2026-12-18. Esto la modifica: al cerrar el Tramo 1 salen de la lista las seis rutas de entonces, no la lista completa.
+- `#9` se cierra. Keycloak deja de condicionarla y sigue aplazado hasta abrir portales externos.
