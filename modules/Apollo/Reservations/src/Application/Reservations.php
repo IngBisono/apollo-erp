@@ -20,6 +20,7 @@ use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
+use Apollo\Reservations\Contracts\SupplierRateReasonRequired;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
@@ -341,6 +342,9 @@ final readonly class Reservations
                 $after,
                 create: $before === null,
                 reactivation: $command->reactivate,
+                supplierChosen: ! $command->reactivate && $command->restore === null && $command->excursion->supplierId !== null
+                    && $command->excursion->supplierId !== ($before['excursion']['supplier_id'] ?? null),
+                supplierReason: $command->excursion->supplierReason,
                 changedFields: $before === null || $command->reactivate ? [] : $this->excursionChangedFields($before, $after),
             );
 
@@ -465,6 +469,8 @@ final readonly class Reservations
         bool $reactivation = false,
         ?RouteWithdrawalCause $withdrawal = null,
         array $changedFields = [],
+        bool $supplierChosen = false,
+        ?string $supplierReason = null,
     ): void {
         try {
             $excursion = $reservation['excursion'];
@@ -483,7 +489,11 @@ final readonly class Reservations
                 $withdrawal,
                 $reactivation,
                 $scheduledAt,
+                $supplierChosen,
+                $supplierReason,
             ));
+        } catch (SupplierRateReasonRequired) {
+            throw new ReservationConflict('supplier_rate_reason_required');
         } catch (OperationalServiceInProgress) {
             throw new ReservationConflict('service_in_progress');
         } catch (RouteSyncConflict) {

@@ -30,6 +30,7 @@ namespace Apollo\Operations\Contracts;
  *         rate_revision: ?int,
  *         currency: ?string,
  *         amount: ?string,
+ *         unrated_reason: ?string,
  *         committed_at: ?string
  *     }
  * }

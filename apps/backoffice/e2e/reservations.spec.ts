@@ -32,7 +32,7 @@ test("creates and edits an excursion with accessible pickup overrides at desktop
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
   const snapshot = async (name: string) => {
-    for (const width of [1280, 360]) {
+    for (const width of [1440, 1280, 360]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
@@ -90,8 +90,23 @@ test("creates and edits an excursion with accessible pickup overrides at desktop
   await expect(pickupLocation).toHaveValue("Entrada exterior");
   await expect(pickupTime).toHaveValue("07:45");
   await page.getByLabel("Confirmo guardar esta excursión con tarifa pendiente").check();
+  await page.route(
+    "**/api/apollo/v1/reservations",
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: { code: "supplier_rate_reason_required", message: "No hay tarifa acordada." },
+        },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await page.getByLabel(/Motivo para asignar el proveedor/).fill("Servicio urgente");
+  await snapshot("reserva-sin-tarifa");
   await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await page.getByRole("link", { name: "Ver", exact: true }).click();
+  expect(fixture.writes[0].excursion).toMatchObject({ supplier_reason: "Servicio urgente" });
   expect(fixture.writes[0].excursion.pickup).toEqual({ time: "07:45", location: null });
   await page.getByRole("link", { name: "Editar", exact: true }).click();
   await expect(page.getByLabel("Proveedor", { exact: true })).toHaveValue(SUPPLIERS[1].id);

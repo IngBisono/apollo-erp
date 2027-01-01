@@ -843,6 +843,27 @@ describe("F22c excursion reservations", () => {
     );
   });
 
+  it("keeps the excursion draft and requests a reason only after an unrated assignment conflict", async () => {
+    const { user, createReservation } = open({
+      error: new ApiRequestError(409, "supplier_rate_reason_required", "Sin tarifa", {
+        uncertain: false,
+      }),
+    });
+    await fill(user);
+    await user.selectOptions(field(c.supplier), SUPPLIERS[1].id);
+    await user.click(save());
+    const reason = await screen.findByLabelText(new RegExp(c.supplierReason));
+    expect(field(c.supplier).value).toBe(SUPPLIERS[1].id);
+    await user.type(reason, "Servicio urgente");
+    await user.click(save());
+    await waitFor(() => expect(createReservation).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(createReservation).mock.calls[1][2]).toMatchObject({
+      excursion: { supplier_reason: "Servicio urgente" },
+    });
+    await user.selectOptions(field(c.supplier), SUPPLIERS[0].id);
+    expect(screen.queryByLabelText(new RegExp(c.supplierReason))).toBeNull();
+  });
+
   it("focuses the missing contact field", async () => {
     const { user, createReservation } = open();
     await fill(user, false);

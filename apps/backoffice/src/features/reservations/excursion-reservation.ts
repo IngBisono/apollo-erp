@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import type { ExcursionRatesApi } from "../../api/excursion-rates-api";
 import type { ExcursionsApi, ExcursionUnavailabilityReason } from "../../api/excursions-api";
@@ -50,6 +51,7 @@ export function useExcursionReservation({
   asNew?: boolean;
   enabled: boolean;
 }) {
+  const [unratedSelection, setUnratedSelection] = useState("");
   const draft = values.excursion;
   const saved = existing?.excursion;
   const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
@@ -113,6 +115,16 @@ export function useExcursionReservation({
     !!excursionQuery.data &&
     !suppliers.some((supplier) => supplier.id === draft.supplier_id);
   const supplier = canReadSuppliers && !supplierCleared ? draft.supplier_id : "";
+  const selection = JSON.stringify([
+    supplier,
+    draft.excursion_id,
+    draft.service_date,
+    draft.shift_id,
+    values.adults,
+    values.children,
+    values.infants,
+  ]);
+  const unrated = !!supplier && selection === unratedSelection;
   const contextChanged =
     !saved ||
     productChanged ||
@@ -212,6 +224,8 @@ export function useExcursionReservation({
     if (canReadSuppliers && draft.supplier_id && productChanged && !excursionQuery.data) {
       errors["excursion.supplier_id"] = copy.supplierUnavailable;
     }
+    if (unrated && !draft.supplier_reason?.trim())
+      errors["excursion.supplier_reason"] = es.operations.validation.reasonRequired;
     if (draft.modifyTime && !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(draft.pickup.time)) {
       errors["excursion.pickup.time"] = copy.manualTimeRequired;
     }
@@ -227,6 +241,7 @@ export function useExcursionReservation({
       shift_id: draft.shift_id,
       lodging_id: draft.lodging_id || null,
       ...(canReadSuppliers ? { supplier_id: supplier || null } : {}),
+      ...(unrated ? { supplier_reason: draft.supplier_reason?.trim() } : {}),
       details: draft.details.trim() || null,
       pickup: {
         time: draft.modifyTime ? draft.pickup.time || null : null,
@@ -239,6 +254,13 @@ export function useExcursionReservation({
 
   function writeError(error: unknown): unknown {
     if (!(error instanceof ApiRequestError)) return error;
+    if (supplier && error.status === 409 && error.code === "supplier_rate_reason_required") {
+      setUnratedSelection(selection);
+      return new ApiRequestError(409, error.code, es.operations.dialogs.unrated, {
+        uncertain: false,
+        fieldErrors: { "excursion.supplier_reason": es.operations.validation.reasonRequired },
+      });
+    }
     if (error.status === 409 && error.code === "excursion_unavailable") {
       void availability.refetch();
       return new ApiRequestError(409, error.code, copy.unavailable, {
@@ -280,6 +302,7 @@ export function useExcursionReservation({
     suppliers,
     supplier,
     supplierCleared,
+    unrated,
     availabilityChanged,
     canCheck,
     canReadSuppliers,

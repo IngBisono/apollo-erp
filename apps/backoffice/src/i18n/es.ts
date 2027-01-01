@@ -1884,6 +1884,7 @@ export const es = {
         "La excursión ya no está disponible con estos datos. Revisa la fecha, el turno y las cantidades.",
       lodging: "Alojamiento",
       supplier: "Proveedor",
+      supplierReason: "Motivo para asignar el proveedor",
       supplierHelp: "Dato interno. No aparece en el voucher.",
       unassigned: "Por asignar",
       supplierUnavailable: "Selecciona un proveedor autorizado para esta excursión.",
@@ -2791,6 +2792,8 @@ export const es = {
       reasonOptionalLabel: "Motivo (opcional)",
       reasonHint: "Entre 1 y 500 caracteres.",
       reasonOptionalHint: "Máximo 500 caracteres.",
+      unrated: "No hay tarifa acordada.",
+      noReason: "Sin motivo registrado",
       unassignTitle: (code: string) => `Quitar asignación · ${code}`,
       unassignExcursionTitle: (code: string) => `Quitar proveedor · ${code}`,
       unassignDescription:
@@ -4255,7 +4258,7 @@ export const es = {
       loading: "Consultando servicios y facturas…",
       empty: "No hay servicios por liquidar con estos filtros.",
       missing: {
-        cost_none: "Operaciones aún no ha fijado un costo.",
+        cost_none: "Sin tarifa acordada",
         cost_rule_pending: "La tarifa sigue pendiente en Operaciones.",
         cost_ambiguous: "Hay varias tarifas posibles. Operaciones debe elegir una.",
         cost_out_of_range: "El costo supera el importe admitido. Pide a Operaciones que lo revise.",

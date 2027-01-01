@@ -745,9 +745,9 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const supplier = await make('/parties/suppliers', { services: ['transport'], partner: { name: 'Transporte Por Pagar' } });
   const agree = (amount, vehicle) => make('/rates/supplier-transfers', { ...agreedTransfer(supplier.id, airport, zone, '2031-07-01'), ends_on: '2031-07-31', amount, vehicle });
   await agree('41.37', 'SUV Acordada');
-  const performed = async (reservation, day) => {
+  const performed = async (reservation, day, reason) => {
     const row = (await administrator(`/operations/services?date=${day}`)).data.find(service => service.reservation_id === reservation.id);
-    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id } }, row.revision))).data;
+    let { revision } = (await administrator(`/operations/missions/${row.mission_id}/assignment`, 'POST', cmd({ assignment: { kind: 'supplier', supplier_id: supplier.id }, reason }, row.revision))).data;
     for (const target_status of ['in_progress', 'completed']) {
       ({ revision } = (await administrator(`/operations/missions/${row.mission_id}/transitions`, 'POST', cmd({ target_status }, revision))).data);
     }
@@ -757,7 +757,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   const one = await performed(sold, '2031-07-02');
   const two = await performed(await reserve('2031-07-03'), '2031-07-03');
   const ofBranch = await performed(await branchReserve('2031-07-04'), '2031-07-04');
-  const early = await performed(await reserve('2031-06-28'), '2031-06-28');
+  const early = await performed(await reserve('2031-06-28'), '2031-06-28', 'Servicio urgente');
 
   // What there is to settle, with the reason of what cannot be yet.
   const listed = async (query = july, actor = finance) => (await actor(`${payable}?${query}`)).data;
@@ -765,7 +765,7 @@ async function checkSupplierInvoicesHttp({ guest, requests, fixture, users, make
   assert.deepEqual([first.service_id, first.reservation_code, first.supplier, first.currency, first.committed_amount, first.cost_revision, first.reason, first.execution_status],
     [one, sold.code, { id: supplier.id, name: 'Transporte Por Pagar' }, 'USD', '41.37', 1, null, 'completed']);
   assert.deepEqual((await listed(`${july}&supplier_id=${supplier.id}&currency=USD&execution_status=completed&page=1`)).map(row => row.service_id), [one, two, ofBranch]);
-  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason]), [[early, null, 'cost_none']]);
+  assert.deepEqual((await listed(`from=2031-06-28&to=2031-06-28&supplier_id=${supplier.id}`)).map(row => [row.service_id, row.committed_amount, row.reason, row.unrated_reason]), [[early, null, 'cost_none', 'Servicio urgente']]);
   assert.deepEqual((await listed(july, branch)).map(row => row.service_id), [ofBranch]);
   await branch(`${payable}?${july}&branch_id=branch-b`, 'GET', undefined, 403);
   for (const query of ['', 'from=2031-07-01', 'from=2031-07-02&to=2031-07-01', 'from=2031-01-01&to=2031-12-31', `${july}&currency=EUR`, `${july}&execution_status=pending`, `${july}&page=0`, `${july}&other=1`]) {

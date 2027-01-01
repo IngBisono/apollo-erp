@@ -37,6 +37,8 @@ final readonly class RouteSyncRequest
         public ?string $scheduledAt = null,
         public string $serviceType = 'transfer',
         public ?string $supplierId = null,
+        public bool $supplierChosen = false,
+        public ?string $supplierReason = null,
     ) {
         if (! in_array($serviceType, self::SERVICE_TYPES, true)
             || (int) $isCreate + (int) ($withdrawal !== null) + (int) $isReactivation > 1
@@ -80,6 +82,8 @@ final readonly class RouteSyncRequest
         ?RouteWithdrawalCause $withdrawal = null,
         bool $isReactivation = false,
         ?string $scheduledAt = null,
+        bool $supplierChosen = false,
+        ?string $supplierReason = null,
     ): self {
         return new self(
             $operatorId,
@@ -98,6 +102,8 @@ final readonly class RouteSyncRequest
             $scheduledAt,
             'excursion',
             $supplierId,
+            $supplierChosen,
+            $supplierReason,
         );
     }
 }

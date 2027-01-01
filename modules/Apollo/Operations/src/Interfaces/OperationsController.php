@@ -133,11 +133,15 @@ final readonly class OperationsController
             $params = $this->query($request, [
                 'service'      => ['sometimes', 'required', Rule::in(['transport', 'excursion'])],
                 'excursion_id' => $this->idRules(),
+                'mission_id'   => $this->idRules(),
+                'supplier_id'  => $this->idRules(),
             ]);
 
             return ['data' => $this->operations->suppliers(
                 $params['service'] ?? 'transport',
                 $params['excursion_id'] ?? null,
+                $params['mission_id'] ?? null,
+                $params['supplier_id'] ?? null,
             )];
         });
     }

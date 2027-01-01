@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { dayPage } from "./day-page";
+import { inspect } from "./operations-harness";
 
 type MembershipFixture = {
   id: string;
@@ -3124,6 +3125,52 @@ test("F29c driver privacy: dispatch sees phone and unavailability reason; operat
   await expect(viewOnlyHistoryRegion.getByText("Cita médica privada")).toHaveCount(0);
   await captureF29cSnapshot(page, "choferes-historial-solo-lectura");
 
+  expect(errors).toEqual([]);
+});
+
+test("unrated supplier assignment warns before saving and requires a reason", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await installMockOperationsBackend(page);
+  await page.route("**/api/apollo/v1/operations/suppliers?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has("mission_id")) return route.fallback();
+    expect(params.get("supplier_id")).toBe(SUPPLIER_1_ID);
+    await route.fulfill({
+      json: { data: [{ id: SUPPLIER_1_ID, name: "Transporte Este", unrated: true }] },
+    });
+  });
+  await page.goto(`/app/operaciones/${SERVICE_1_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await page.getByRole("button", { name: "Asignar", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("radio", { name: /Proveedor de transporte/i }).check();
+  await dialog
+    .getByRole("combobox", { name: /Proveedor de transporte/i })
+    .selectOption(SUPPLIER_1_ID);
+  await expect(dialog.getByText("No hay tarifa acordada.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog.getByText(/Indica el motivo/)).toBeVisible();
+  const reason = dialog.getByRole("textbox", { name: /Motivo/ });
+  await reason.fill("Servicio urgente");
+  await inspect(page, "asignacion-sin-tarifa", true, [1440]);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await reason.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const save = dialog.getByRole("button", { name: "Guardar" });
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await inspect(page, "asignacion-sin-tarifa", true, [360]);
+  const sent = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/assignment"),
+  );
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  expect((await sent).postDataJSON().reason).toBe("Servicio urgente");
+  await expect(dialog).toBeHidden();
   expect(errors).toEqual([]);
 });
 
