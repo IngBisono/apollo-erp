@@ -284,7 +284,7 @@ use Illuminate\Support\Facades\DB;
 
     // 11. Database triggers block tampered or mismatched expense records and retain append-only history.
     $row = (array) DB::table('apollo_finance_expenses')->where('id', $reusedReceipt['id'])->first();
-    $frozen(fn () => DB::table('apollo_finance_expenses')->insert([...$row, 'id' => $uuid(), 'entry_id' => $first['entry_id']]));
+    $frozen(fn () => DB::table('apollo_finance_expenses')->insert([...$row, 'id' => $uuid(), 'entry_id' => $first['entry_id'], 'merchant' => 'Tamper', 'receipt_number' => 'TMP-1', 'merchant_key' => 'TAMPER', 'receipt_number_key' => 'TMP-1']));
     $frozen(fn () => DB::table('apollo_finance_expenses')->where('id', $reusedReceipt['id'])->update(['amount' => '1.00']));
     $frozen(fn () => DB::table('apollo_finance_expenses')->delete());
     $frozen(fn () => DB::table('apollo_finance_expense_voids')->delete());
