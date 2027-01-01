@@ -5344,7 +5344,7 @@ export const es = {
         readOnly: "Solo puedes consultar los plazos de pago vigentes.",
         notConfigured:
           "Todavía no se definió un plazo general: las agencias sin plazo propio vencen el mismo día.",
-        lastSaved: (when: string) => `Último guardado: ${when}.`,
+        lastSaved: (when: string) => `Último guardado: ${when}`,
         defaultLabel: "Plazo general (días)",
         defaultHint: "Número entero entre 0 y 180, o déjalo vacío si aún no hay plazo general.",
         agenciesTitle: "Plazos propios por agencia",
@@ -5354,7 +5354,7 @@ export const es = {
         daysColumn: "Días",
         actionsColumn: "Acciones",
         noAgencies: "Ninguna agencia tiene plazo propio: todas usan el plazo general.",
-        addSection: "Agregar o actualizar agencia",
+        addSection: "Agregar una agencia",
         chooseAgency: "Elige una agencia",
         agencyDaysLabel: "Plazo de la agencia (días)",
         addButton: "Agregar a la lista",
