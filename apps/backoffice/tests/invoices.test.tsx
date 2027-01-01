@@ -37,7 +37,7 @@ describe("issued invoices", () => {
     const router = openFinance(LIST, backend);
     const invoiceRow = await row(/VEN\/2026\/0001/);
     expect(textOf(invoiceRow)).toContain("20,000.00 USD");
-    expect(textOf(invoiceRow)).toContain("Vence el 24 dic 2026");
+    expect(textOf(invoiceRow)).toContain("24 dic 2026");
     expect(screen.getByText(copy.internalNotice)).toBeTruthy();
     expect(textOf(await row(/VEN\/2026\/0000/))).toContain(copy.chosen);
 
@@ -65,7 +65,7 @@ describe("issued invoices", () => {
     const backend = createFinanceBackend();
     openFinance(`${LIST}/${agencyInvoice.id}`, backend);
     const summary = await screen.findByRole("region", { name: es.finance.billing.preview.summary });
-    expect(textOf(summary)).toContain("Vence el 24 dic 2026");
+    expect(textOf(summary)).toContain("24 dic 2026");
     expect(screen.getByText(agencyInvoice.notice)).toBeTruthy();
     expect(within(summary).getByText("RD$ 60.95000000 por dólar")).toBeTruthy();
     expect(within(summary).getByRole("link", { name: "VEN/2026/0001" }).getAttribute("href")).toBe(

@@ -378,7 +378,7 @@ describe("preview and issue", () => {
     });
     await confirm();
     expect(await screen.findByText(copy.preview.conflict)).toBeTruthy();
-    expect(await screen.findByText("Vence el 24 ene 2027")).toBeTruthy();
+    expect(await screen.findByText("24 ene 2027")).toBeTruthy();
     expect(backend.state.invoices).toHaveLength(2);
     await confirm();
     expect(await region(copy.issued.title)).toBeTruthy();

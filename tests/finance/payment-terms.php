@@ -11,6 +11,7 @@ use Apollo\Finance\Application\PaymentTermsCommand;
 use Apollo\Finance\Application\Receivables;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\InvoiceRequest;
+use Apollo\Finance\Domain\PaymentTermsDraft;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Application\PartyStore;
@@ -46,7 +47,7 @@ use Illuminate\Support\Facades\DB;
     $documents = $app->make(InvoiceDocuments::class);
 
     $saveTerms = static fn (?int $defaultDays, array $agencies, int $expectedRevision, ?string $opId = null): array => $paymentTerms->save(
-        PaymentTermsCommand::fromInput($opId ?? $uuid(), $expectedRevision, $defaultDays, $agencies),
+        new PaymentTermsCommand($opId ?? $uuid(), $expectedRevision, new PaymentTermsDraft($defaultDays, $agencies)),
     );
     $pdfText = static fn (array $file): string => (string) preg_replace('/\s+/u', ' ', implode(' ', pdfPages($file['pdf'])));
 
@@ -244,15 +245,6 @@ use Illuminate\Support\Facades\DB;
     } finally {
         DB::rollBack();
     }
-
-    // 8. Query plan check for new apollo_finance_invoices_due_date index on synthetic rows.
-    $explainPlan = DB::select(<<<'SQL'
-        EXPLAIN (ANALYZE, BUFFERS)
-        SELECT id, due_date
-        FROM apollo_finance_invoices
-        WHERE operator_id = ? AND due_date < ?
-        SQL, [OPERATOR, '2031-12-05']);
-    check($explainPlan !== [], 'EXPLAIN plan produced output for due_date index');
 
     $clock->day = '2031-12-05';
 })();

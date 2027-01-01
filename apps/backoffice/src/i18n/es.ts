@@ -3899,7 +3899,6 @@ export const es = {
         date: "Fecha de la factura",
         dateHint: "Decide en qué mes se registra y, en dólares, qué tasa se usa.",
         dueDate: "Vencimiento",
-        dueOn: (dueDate: string) => `Vence el ${dueDate}`,
         paymentTermMissingNotice:
           "No hay un plazo general definido: esta factura vencerá el mismo día de su fecha.",
         paymentTermMissingLink: "Ir a plazos de pago",
@@ -3982,7 +3981,6 @@ export const es = {
         issued: "Quién la emitió",
         total: "Total",
       },
-      dueOn: (date: string) => `Vence el ${date}`,
       chosen: "Servicios elegidos a mano",
       detailFallback: "Detalle de la factura",
       detailTitle: (number: string) => `Factura ${number}`,
@@ -5283,10 +5281,7 @@ export const es = {
         applied: "Cobrado",
         pending: "Pendiente",
         dueDate: "Vencimiento",
-        dueOn: (date: string) => `Vence el ${date}`,
         daysOverdue: "Atraso",
-        daysOverdueValue: (days: number) =>
-          days <= 0 ? "Por vencer" : days === 1 ? "1 día de atraso" : `${days} días de atraso`,
         settled: "No queda nada por cobrar de esta factura.",
         freed: (amount: string) =>
           `Una nota de crédito liberó ${amount} de lo ya cobrado: la factura pasó a valer menos, y ese dinero quedó a favor del cliente para aplicarlo a otra factura.`,
@@ -5330,7 +5325,6 @@ export const es = {
           overdue: "Solo vencidas",
           notOverdue: "Por vencer o al día",
         },
-        statuses: { open: "Abierta", settled: "Saldada" },
         daysOverdue: (days: number) =>
           days <= 0 ? "Por vencer" : days === 1 ? "1 día" : `${days} días`,
         columns: {
@@ -5339,12 +5333,10 @@ export const es = {
           date: "Fecha",
           dueDate: "Vencimiento",
           overdue: "Atraso",
-          status: "Estado",
           pending: "Pendiente",
         },
       },
       paymentTerms: {
-        nav: "Plazos de pago",
         open: "Plazos de pago",
         title: "Plazos de pago",
         subtitle:
@@ -5380,6 +5372,8 @@ export const es = {
           agencyMissing: "Elige una agencia.",
           agencyRange: "El plazo de la agencia debe ser un entero entre 0 y 180 días.",
           duplicate: "Esa agencia ya está en la lista: cámbiala o quítala arriba.",
+          pendingAgency:
+            "Tienes una agencia o un plazo por agregar: pulsa «Agregar a la lista» o borra esos campos antes de guardar.",
         },
         save: "Guardar plazos de pago",
         saving: "Guardando…",
@@ -5390,16 +5384,23 @@ export const es = {
         historyLoading: "Cargando historial…",
         historyEmpty: "Todavía no hay cambios registrados.",
         historyError: "No se pudo cargar el historial",
+        historyColumns: {
+          revision: "Revisión",
+          actor: "Quién lo cambió",
+          changes: "Qué cambió",
+        },
         historyBy: (actor: string, when: string) => `${actor} · ${when}`,
         historyRevision: (rev: number) => `Revisión ${rev}`,
-        historyDefault: (days: number | null) =>
-          days === null ? "Sin plazo general" : `General: ${days} días`,
-        historyAgencies: (count: number) =>
-          count === 0
-            ? "Sin plazos propios por agencia"
-            : count === 1
-              ? "1 agencia con plazo propio"
-              : `${count} agencias con plazo propio`,
+        historyChanges: {
+          noChanges: "Sin cambios registrados",
+          days: (count: number) => (count === 1 ? "1 día" : `${count} días`),
+          noDefault: "sin plazo general",
+          defaultSet: (to: string) => `Plazo general: ${to}`,
+          defaultChanged: (from: string, to: string) => `Plazo general: de ${from} a ${to}`,
+          agencyAdded: (name: string, days: string) => `${name}: agregado con ${days}`,
+          agencyChanged: (name: string, from: string, to: string) => `${name}: de ${from} a ${to}`,
+          agencyRemoved: (name: string, was: string) => `${name}: quitado (tenía ${was})`,
+        },
       },
     },
     statement: {
@@ -5424,7 +5425,6 @@ export const es = {
       received: "Cobrado, sin los reversados",
       balance: "Saldo",
       receivable: "Pendiente en facturas",
-      overdue: "Saldo vencido",
       overdueAsOf: (date: string) => `Vencido al ${date}`,
       unapplied: "Cobrado sin aplicar",
       inFavor: (amount: string) => `${amount} a favor del cliente`,

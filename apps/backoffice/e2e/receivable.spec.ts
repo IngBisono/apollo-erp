@@ -169,9 +169,11 @@ test("receivables: who owes what, overdue balances, payment terms and customer s
   const agingTable = page.getByRole("region", { name: "Saldos por cliente" });
   await expect(agingTable.getByRole("columnheader", { name: "Por vencer" })).toBeVisible();
   await expect(agingTable.getByRole("columnheader", { name: "1 a 30 días" })).toBeVisible();
-  await expect(page.getByText("Vence el 24 dic 2026")).toBeVisible();
-  await page.getByLabel("Vencimiento").selectOption("true");
-  await expect(page.getByRole("link", { name: "VEN/2026/0091" })).toHaveCount(0);
+  const balancesTable = page.getByRole("region", { name: "Saldos por factura" });
+  await expect(balancesTable.getByRole("link", { name: "VEN/2026/0001" })).toBeVisible();
+  await expect(balancesTable.getByRole("link", { name: "VEN/2026/0091" })).toBeVisible();
+  await balancesTable.getByLabel("Vencimiento").selectOption("true");
+  await expect(balancesTable.getByRole("link", { name: "VEN/2026/0091" })).toHaveCount(0);
   await inspect(page, "por-cobrar", false, WIDTHS);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   await inspect(page, "por-cobrar-oscuro", false, WIDTHS);
@@ -183,16 +185,18 @@ test("receivables: who owes what, overdue balances, payment terms and customer s
   await page.getByLabel("Agencia", { exact: true }).selectOption(SOL.agency_id);
   await page.getByLabel("Plazo de la agencia (días)").fill("15");
   await page.getByRole("button", { name: "Agregar a la lista" }).press("Enter");
-  await inspect(page, "plazos-de-pago", false, WIDTHS);
   await page.getByRole("button", { name: "Guardar plazos de pago" }).press("Enter");
   await expect(page.getByText("Se guardaron los plazos de pago.")).toBeVisible();
+  await expect(page.getByText("Plazo general: 30 días")).toBeVisible();
+  await expect(page.getByText(`${SOL.agency_name}: agregado con 15 días`)).toBeVisible();
+  await inspect(page, "plazos-de-pago", false, WIDTHS);
   await page.getByRole("link", { name: "Volver a «Por cobrar»" }).press("Enter");
 
   await page.getByRole("link", { name: SOL.agency_name }).press("Enter");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     `Estado de cuenta de ${SOL.agency_name}`,
   );
-  await expect(page.getByText("Saldo vencido", { exact: true })).toBeVisible();
+  await expect(page.getByText("Vencido al 25 dic 2026")).toBeVisible();
   await expect(page.getByRole("link", { name: "Cobro BCU/2026/0001" })).toBeVisible();
   await inspect(page, "estado-de-cuenta", false, WIDTHS);
   expect(page.url()).not.toContain("Sol");

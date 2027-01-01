@@ -7,6 +7,7 @@ namespace Apollo\Finance\Interfaces;
 use Apollo\Finance\Application\FinanceOperation;
 use Apollo\Finance\Application\PaymentTerms;
 use Apollo\Finance\Application\PaymentTermsCommand;
+use Apollo\Finance\Domain\FinanceText;
 use Apollo\Finance\Domain\PaymentTermsDraft;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,10 @@ final readonly class PaymentTermsController
                 }
                 $fields = (array) $entry;
                 if (count($fields) !== 2 || ! array_key_exists('agency_id', $fields) || ! array_key_exists('days', $fields)) {
+                    throw new InvalidArgumentException('Invalid agency payment term.');
+                }
+                if (! is_string($fields['agency_id']) || ! FinanceText::isId($fields['agency_id'])
+                    || ! is_int($fields['days']) || $fields['days'] < PaymentTermsDraft::MIN_DAYS || $fields['days'] > PaymentTermsDraft::MAX_DAYS) {
                     throw new InvalidArgumentException('Invalid agency payment term.');
                 }
                 $agencies[] = [

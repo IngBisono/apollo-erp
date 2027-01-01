@@ -40,7 +40,6 @@ return new class extends Migration
                         AND due_date <= invoice_date + 180
                         AND (customer_type <> 'holder' OR due_date = invoice_date)
                     );
-                CREATE INDEX apollo_finance_invoices_due_date ON apollo_finance_invoices (operator_id, due_date);
                 SQL);
         });
     }
@@ -57,7 +56,6 @@ return new class extends Migration
                     END IF;
                 END $$;
                 DROP TABLE apollo_finance_payment_terms;
-                DROP INDEX apollo_finance_invoices_due_date;
                 ALTER TABLE apollo_finance_invoices DROP CONSTRAINT apollo_finance_invoices_due_date_check, DROP COLUMN due_date;
                 SQL);
         });

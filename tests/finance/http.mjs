@@ -545,6 +545,16 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   const savedTerms = (await finance('/finance/payment-terms', 'POST', cmd({ default_days: 15, agencies: [{ agency_id: agency, days: 0 }] }, terms0.revision))).data;
   assert.deepEqual([savedTerms.revision, savedTerms.default_days, savedTerms.agencies.length], [terms0.revision + 1, 15, 1]);
   await finance('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, terms0.revision), 409);
+  for (const invalidBody of [
+    { default_days: 15, agencies: [{ agency_id: 123, days: 10 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: null }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: '15' }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 15.5 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: -1 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 181 }] },
+  ]) {
+    await finance('/finance/payment-terms', 'POST', cmd(invalidBody, savedTerms.revision), 422);
+  }
   for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?overdue=maybe`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
     `${statement}&reservation_id=${edge.id}`, '/finance/receivables-aging?as_of=2031-01-01']) await finance(url, 'GET', undefined, 422);
   await finance(`/finance/customer-statement?agency_id=${missing}&currency=USD`, 'GET', undefined, 404);

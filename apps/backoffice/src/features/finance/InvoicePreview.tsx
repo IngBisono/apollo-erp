@@ -342,7 +342,7 @@ export function InvoicePreview({
           {preview.due_date && (
             <>
               <dt>{copy.dueDate}</dt>
-              <dd>{copy.dueOn(formatCalendarDate(preview.due_date))}</dd>
+              <dd>{formatCalendarDate(preview.due_date)}</dd>
             </>
           )}
           <dt>{copy.fortnight}</dt>

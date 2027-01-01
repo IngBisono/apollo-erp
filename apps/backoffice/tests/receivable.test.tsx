@@ -283,9 +283,17 @@ describe("who owes what", () => {
     expect(within(balancesRegion).getAllByRole("row").length).toBeGreaterThanOrEqual(4);
     expect(
       textOf(await within(balancesRegion).findByRole("row", { name: /VEN\/2026\/0001/ })),
-    ).toContain("Vence el 24 dic 20261 díaAbierta20,000.00 USD");
+    ).toContain("24 dic 202624 dic 20261 día20,000.00 USD");
+    expect(
+      backend.requests.some(
+        (req) => req.path.endsWith("invoice-balances") && req.search.includes("status=open"),
+      ),
+    ).toBe(true);
 
-    await userEvent.selectOptions(screen.getByLabelText(receivable.balances.overdueLabel), "true");
+    await userEvent.selectOptions(
+      within(balancesRegion).getByLabelText(receivable.balances.overdueLabel),
+      "true",
+    );
     await waitFor(() =>
       expect(
         backend.requests.some(
@@ -310,7 +318,7 @@ describe("who owes what", () => {
     const router = openFinance(`${STATEMENT}&currency=USD`, backend);
     const summaryRegion = await region(statement.summary);
     expect(textOf(summaryRegion)).toContain(`${statement.balance}5,000.00 USD a favor del cliente`);
-    expect(textOf(summaryRegion)).toContain(`${statement.overdue}20,000.00 USD`);
+    expect(textOf(summaryRegion)).toContain("Vencido al 25 dic 202620,000.00 USD");
     expect(await row(/^Cobro BCU\/2026\/0001/)).toBeTruthy();
     expect(textOf(await row(/^Cobro BCU/))).toContain("-25,000.00 USD");
     await userEvent.click(screen.getByRole("button", { name: "Pesos" }));

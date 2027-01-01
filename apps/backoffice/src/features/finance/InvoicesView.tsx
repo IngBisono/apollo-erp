@@ -59,7 +59,7 @@ const columns: readonly DataTableColumn<FinanceInvoiceListItem>[] = [
   {
     key: "dueDate",
     header: copy.columns.dueDate,
-    render: (invoice) => copy.dueOn(formatCalendarDate(invoice.due_date)),
+    render: (invoice) => formatCalendarDate(invoice.due_date),
   },
   { key: "customer", header: copy.columns.customer, render: customerOf },
   { key: "fortnight", header: copy.columns.fortnight, render: coverageOf },
@@ -245,7 +245,7 @@ export function InvoiceDetailView({
               <dt>{copy.columns.date}</dt>
               <dd>{formatCalendarDate(invoice.invoice_date)}</dd>
               <dt>{copy.columns.dueDate}</dt>
-              <dd>{copy.dueOn(formatCalendarDate(invoice.due_date))}</dd>
+              <dd>{formatCalendarDate(invoice.due_date)}</dd>
               <dt>{copy.columns.fortnight}</dt>
               <dd>{coverageOf(invoice)}</dd>
               <dt>{billing.preview.branch}</dt>

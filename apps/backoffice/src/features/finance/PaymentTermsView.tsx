@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, Plus, Save, SlidersHorizontal, Trash2 } from "lucide-react";
-import { type FormEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type {
   FinanceApi,
   FinancePaymentTermsChange,
@@ -27,12 +27,14 @@ import { FinancePageFrame, useFinanceBlocker } from "./finance-shared";
 import {
   canonicalTermsFingerprint,
   draftFromPaymentTerms,
+  formatPaymentTermsChanges,
   isAvailableAgency,
   type PaymentTermAgencyDraft,
   type PaymentTermsDraft,
   parseOptionalTermDays,
   parseTermDays,
 } from "./payment-terms-helpers";
+import { SelectField } from "./SelectField";
 
 const copy = es.finance.receivable.paymentTerms;
 const WRITE = ["finance.receivable"] as const;
@@ -53,7 +55,6 @@ export function PaymentTermsView({
   const canEdit = canChangeFinance(membership, ...WRITE);
   const partiesApi = useMemo(() => createPartiesApi(), []);
   const blocker = useFinanceBlocker();
-  const selectId = useId();
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
   const [historyPage, setHistoryPage] = useState(1);
@@ -125,8 +126,12 @@ export function PaymentTermsView({
   const dirty = useMemo(() => {
     if (!terms || !draft) return false;
     const saved = draftFromPaymentTerms(terms, directoryById);
-    return canonicalTermsFingerprint(draft) !== canonicalTermsFingerprint(saved);
-  }, [terms, draft, directoryById]);
+    return (
+      canonicalTermsFingerprint(draft) !== canonicalTermsFingerprint(saved) ||
+      selectedAgencyId !== "" ||
+      newAgencyDays.trim() !== ""
+    );
+  }, [terms, draft, directoryById, selectedAgencyId, newAgencyDays]);
 
   useUnsavedChangesRegistry("finance.payment-terms", canEdit && dirty);
 
@@ -175,8 +180,14 @@ export function PaymentTermsView({
     if (!draft) return null;
     setDefaultError("");
     setAgencyErrors({});
+    setAddError("");
     setErrorMessage("");
     setNotice("");
+
+    if (selectedAgencyId !== "" || newAgencyDays.trim() !== "") {
+      setAddError(copy.validation.pendingAgency);
+      return null;
+    }
 
     const defaultDays = parseOptionalTermDays(draft.defaultDays);
     let valid = defaultDays !== "invalid";
@@ -266,7 +277,7 @@ export function PaymentTermsView({
       render: (entry) => {
         const label = entry.agency_name ?? entry.agency_id;
         if (!canEdit || entry.deactivated) {
-          return `${entry.days} d.`;
+          return copy.historyChanges.days(Number(entry.days));
         }
         return (
           <div>
@@ -332,13 +343,13 @@ export function PaymentTermsView({
   const historyColumns: readonly DataTableColumn<FinancePaymentTermsChange>[] = [
     {
       key: "when",
-      header: copy.historyRevision(0).replace(" 0", ""),
+      header: copy.historyColumns.revision,
       isRowHeader: true,
       render: (item) => copy.historyRevision(item.after.revision),
     },
     {
       key: "who",
-      header: es.finance.invoices.columns.issued,
+      header: copy.historyColumns.actor,
       render: (item) =>
         copy.historyBy(
           formatCatalogActorLabel(item.actor_user_id, item.actor_name),
@@ -347,9 +358,14 @@ export function PaymentTermsView({
     },
     {
       key: "summary",
-      header: copy.daysColumn,
-      render: (item) =>
-        `${copy.historyDefault(item.after.default_days)} · ${copy.historyAgencies(item.after.agencies.length)}`,
+      header: copy.historyColumns.changes,
+      render: (item) => (
+        <div className="place-name-cell">
+          {formatPaymentTermsChanges(item).map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </div>
+      ),
     },
   ];
 
@@ -410,7 +426,11 @@ export function PaymentTermsView({
           <StatePanel kind="loading" title={copy.loading} />
         )
       ) : (
-        <form onSubmit={(event) => void handleSave(event)} noValidate>
+        <form
+          className="reservation-form-stack"
+          onSubmit={(event) => void handleSave(event)}
+          noValidate
+        >
           <section className="editor" aria-label={copy.title}>
             {terms?.default_days === null && (
               <p className="status lab-notice">{copy.notConfigured}</p>
@@ -444,56 +464,64 @@ export function PaymentTermsView({
           />
 
           {canEdit && (
-            <section className="editor" aria-label={copy.addSection}>
-              <h2>{copy.addSection}</h2>
-              <div className="filter-row">
-                <div className="filter-field">
-                  <label htmlFor={selectId}>{copy.agencyColumn}</label>
-                  <select
-                    id={selectId}
-                    className="filter-select"
-                    disabled={command.pending || availableAgencies.length === 0}
-                    value={selectedAgencyId}
-                    onChange={(event) => {
-                      setSelectedAgencyId(event.target.value);
-                      setAddError("");
-                    }}
-                  >
-                    <option value="">{copy.chooseAgency}</option>
-                    {availableAgencies.map((agency) => (
-                      <option key={agency.id} value={agency.id}>
-                        {agency.name ?? agency.id}
-                      </option>
-                    ))}
-                  </select>
+            <>
+              <section className="editor" aria-label={copy.addSection}>
+                <h2>{copy.addSection}</h2>
+                <div className="catalog-form-grid">
+                  <div className="field">
+                    <SelectField
+                      label={copy.agencyColumn}
+                      disabled={command.pending || availableAgencies.length === 0}
+                      value={selectedAgencyId}
+                      options={[
+                        { value: "", label: copy.chooseAgency },
+                        ...availableAgencies.map((agency) => ({
+                          value: agency.id,
+                          label: agency.name ?? agency.id,
+                        })),
+                      ]}
+                      onChange={(event) => {
+                        setSelectedAgencyId(event.target.value);
+                        setAddError("");
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <FormField
+                      label={copy.agencyDaysLabel}
+                      hint={copy.daysHint}
+                      type="text"
+                      inputMode="numeric"
+                      disabled={command.pending}
+                      value={newAgencyDays}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          addAgencyOverride();
+                        }
+                      }}
+                      onChange={(event) => {
+                        setNewAgencyDays(event.target.value);
+                        setAddError("");
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="filter-field">
-                  <FormField
-                    label={copy.agencyDaysLabel}
-                    hint={copy.daysHint}
-                    type="text"
-                    inputMode="numeric"
-                    disabled={command.pending}
-                    value={newAgencyDays}
-                    onChange={(event) => {
-                      setNewAgencyDays(event.target.value);
-                      setAddError("");
-                    }}
-                  />
+                {addError && <p className="field-error">{addError}</p>}
+                <div className="actions">
+                  <Button type="button" disabled={command.pending} onClick={addAgencyOverride}>
+                    <Plus aria-hidden="true" />
+                    {copy.addButton}
+                  </Button>
                 </div>
-              </div>
-              {addError && <p className="field-error">{addError}</p>}
+              </section>
               <div className="actions">
-                <Button disabled={command.pending} onClick={addAgencyOverride}>
-                  <Plus aria-hidden="true" />
-                  {copy.addButton}
-                </Button>
                 <Button variant="primary" type="submit" disabled={command.pending}>
                   <Save aria-hidden="true" />
                   {command.pending ? copy.saving : copy.save}
                 </Button>
               </div>
-            </section>
+            </>
           )}
         </form>
       )}

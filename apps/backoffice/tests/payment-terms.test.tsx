@@ -32,7 +32,7 @@ describe("payment terms", () => {
     const navLinks = within(
       await screen.findByRole("navigation", { name: es.finance.viewsLabel }),
     ).getAllByRole("link");
-    expect(navLinks.some((link) => link.textContent?.includes(copy.nav))).toBe(false);
+    expect(navLinks.some((link) => link.textContent?.includes(copy.title))).toBe(false);
 
     await userEvent.click(await screen.findByRole("link", { name: copy.open }));
     expect(await screen.findByRole("heading", { level: 1, name: copy.title })).toBeTruthy();
@@ -49,7 +49,13 @@ describe("payment terms", () => {
     await screen.findByRole("option", { name: SOL.agency_name });
     await userEvent.selectOptions(await screen.findByLabelText(copy.agencyColumn), SOL.agency_id);
     await userEvent.type(screen.getByLabelText(copy.agencyDaysLabel), "0");
-    await userEvent.click(screen.getByRole("button", { name: copy.addButton }));
+    // Trying to save with pending agency inputs warns and keeps the typed inputs without saving.
+    await userEvent.click(screen.getByRole("button", { name: copy.save }));
+    expect(await screen.findByText(copy.validation.pendingAgency)).toBeTruthy();
+    expect(backend.writes).toEqual([]);
+
+    // Pressing Enter in agency days adds the agency instead of submitting the whole form.
+    await userEvent.type(screen.getByLabelText(copy.agencyDaysLabel), "{Enter}");
     expect(await screen.findByText(SOL.agency_name)).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: copy.save }));
@@ -67,12 +73,15 @@ describe("payment terms", () => {
       },
     ]);
     await waitFor(() => expect(screen.getByText(/Revisión 1/)).toBeTruthy());
+    expect(screen.getByText("Plazo general: 30 días")).toBeTruthy();
+    expect(screen.getByText(`${SOL.agency_name}: agregado con 0 días`)).toBeTruthy();
 
-    // Removing the override returns the agency to the general term.
+    // Removing the override returns the agency to the general term and records the diff.
     await userEvent.click(screen.getByRole("button", { name: copy.removeAgency(SOL.agency_name) }));
     await userEvent.click(screen.getByRole("button", { name: copy.save }));
     await waitFor(() => expect(backend.state.paymentTerms.agencies).toEqual([]));
     expect(backend.state.paymentTerms.revision).toBe(2);
+    expect(await screen.findByText(`${SOL.agency_name}: quitado (tenía 0 días)`)).toBeTruthy();
   });
 
   it("refreshes the latest settings on concurrent save conflict", async () => {

@@ -28,11 +28,11 @@ import {
   StatementLink,
   useAgencyOptions,
 } from "./finance-shared";
+import { SelectField } from "./SelectField";
 
 const copy = es.finance.receivable;
 const statement = es.finance.statement;
 const billing = es.finance.billing;
-const invoicesCopy = es.finance.invoices;
 const NO_FILTERS = { status: "all", from: "", to: "", journal: "", page: 1 } as const;
 
 type ViewProps<TView extends "receivable" | "statement"> = {
@@ -98,18 +98,12 @@ const balanceColumns: readonly DataTableColumn<FinanceInvoiceBalance>[] = [
   {
     key: "dueDate",
     header: copy.balances.columns.dueDate,
-    render: (balance) => invoicesCopy.dueOn(formatCalendarDate(balance.due_date)),
+    render: (balance) => formatCalendarDate(balance.due_date),
   },
   {
     key: "overdue",
     header: copy.balances.columns.overdue,
-    render: (balance) =>
-      balance.status === "open" ? copy.balances.daysOverdue(balance.days_overdue) : "—",
-  },
-  {
-    key: "status",
-    header: copy.balances.columns.status,
-    render: (balance) => copy.balances.statuses[balance.status],
+    render: (balance) => copy.balances.daysOverdue(balance.days_overdue),
   },
   {
     key: "pending",
@@ -136,9 +130,11 @@ export function ReceivableView({
   };
   const balanceFilters = {
     ...filters,
+    status: "open" as const,
     overdue: search.overdue,
   };
-  const hasFilters = Object.values(balanceFilters).some(Boolean);
+  const hasAgingFilters = Object.values(filters).some(Boolean);
+  const hasBalanceFilters = Boolean(hasAgingFilters || search.overdue);
 
   const agingQuery = useQuery({
     queryKey: scopedQueryKey(membership, "finance", "aging", filters, search.page),
@@ -196,24 +192,6 @@ export function ReceivableView({
               });
             },
           },
-          {
-            key: "overdue",
-            label: copy.balances.overdueLabel,
-            value: search.overdue ?? "all",
-            options: [
-              { value: "all", label: copy.balances.overdueOptions.all },
-              { value: "true", label: copy.balances.overdueOptions.overdue },
-              { value: "false", label: copy.balances.overdueOptions.notOverdue },
-            ],
-            onChange: (overdue) => {
-              setBalancesPage(1);
-              onSearchChange({
-                ...search,
-                overdue: overdue === "all" ? undefined : (overdue as "true" | "false"),
-                page: 1,
-              });
-            },
-          },
         ]}
         extraActiveCount={Number(Boolean(search.reservation))}
         activeSummary={es.finance.filters.summary}
@@ -257,8 +235,8 @@ export function ReceivableView({
         }
         status={agingQuery.isPending ? "loading" : agingQuery.isError ? "error" : "ready"}
         loadingTitle={copy.loading}
-        emptyTitle={hasFilters ? es.finance.filters.emptyTitle : copy.emptyTitle}
-        emptyDescription={hasFilters ? undefined : copy.emptyDescription}
+        emptyTitle={hasAgingFilters ? es.finance.filters.emptyTitle : copy.emptyTitle}
+        emptyDescription={hasAgingFilters ? undefined : copy.emptyDescription}
         errorDescription={agingQuery.error?.message}
         onRetry={() => void agingQuery.refetch()}
         pagination={
@@ -276,14 +254,35 @@ export function ReceivableView({
         title={copy.balances.title}
         icon={<Files aria-hidden="true" />}
         caption={copy.balances.caption}
+        toolbarActions={
+          <div className="filter-field">
+            <SelectField
+              label={copy.balances.overdueLabel}
+              value={search.overdue ?? "all"}
+              options={[
+                { value: "all", label: copy.balances.overdueOptions.all },
+                { value: "true", label: copy.balances.overdueOptions.overdue },
+                { value: "false", label: copy.balances.overdueOptions.notOverdue },
+              ]}
+              onChange={(event) => {
+                const overdue = event.target.value;
+                setBalancesPage(1);
+                onSearchChange({
+                  ...search,
+                  overdue: overdue === "all" ? undefined : (overdue as "true" | "false"),
+                });
+              }}
+            />
+          </div>
+        }
         columns={balanceColumns}
         rows={balances?.data ?? []}
         getRowKey={(balance) => balance.invoice_id}
         status={balancesQuery.isPending ? "loading" : balancesQuery.isError ? "error" : "ready"}
         loadingTitle={copy.balances.loading}
-        emptyTitle={hasFilters ? es.finance.filters.emptyTitle : copy.balances.emptyTitle}
+        emptyTitle={hasBalanceFilters ? es.finance.filters.emptyTitle : copy.balances.emptyTitle}
         emptyDescription={
-          hasFilters ? es.finance.filters.emptyDescription : copy.balances.emptyDescription
+          hasBalanceFilters ? es.finance.filters.emptyDescription : copy.balances.emptyDescription
         }
         errorDescription={balancesQuery.error?.message}
         onRetry={() => void balancesQuery.refetch()}
@@ -451,11 +450,8 @@ export function StatementView({
                   </dd>
                   <dt>{statement.receivable}</dt>
                   <dd>{money(data.summary.receivable)}</dd>
-                  <dt>{statement.overdue}</dt>
-                  <dd>
-                    {money(data.summary.overdue)} (
-                    {statement.overdueAsOf(formatCalendarDate(data.as_of))})
-                  </dd>
+                  <dt>{statement.overdueAsOf(formatCalendarDate(data.as_of))}</dt>
+                  <dd>{money(data.summary.overdue)}</dd>
                   <dt>{statement.unapplied}</dt>
                   <dd>{money(data.summary.unapplied)}</dd>
                 </dl>

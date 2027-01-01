@@ -1,5 +1,10 @@
-import type { FinancePaymentTermAgency, FinancePaymentTerms } from "../../api/finance-api";
+import type {
+  FinancePaymentTermAgency,
+  FinancePaymentTerms,
+  FinancePaymentTermsChange,
+} from "../../api/finance-api";
 import type { PartyAgencyRead } from "../../api/parties-api";
+import { es } from "../../i18n/es";
 
 export const MIN_PAYMENT_TERM_DAYS = 0;
 export const MAX_PAYMENT_TERM_DAYS = 180;
@@ -33,7 +38,8 @@ export function parseOptionalTermDays(raw: string): number | null | "invalid" {
 
 export function isAvailableAgency(agency: PartyAgencyRead | undefined): boolean {
   return Boolean(
-    agency?.active && (agency.partner_status === undefined || agency.partner_status === "available"),
+    agency?.active &&
+      (agency.partner_status === undefined || agency.partner_status === "available"),
   );
 }
 
@@ -71,4 +77,39 @@ export function canonicalTermsFingerprint(draft: {
     .map((entry) => `${entry.agency_id}:${entry.days.trim()}`)
     .sort();
   return JSON.stringify({ defaultDays: draft.defaultDays.trim(), agencies: sorted });
+}
+
+export function formatPaymentTermsChanges(change: FinancePaymentTermsChange): string[] {
+  const copy = es.finance.receivable.paymentTerms.historyChanges;
+  const lines: string[] = [];
+  const labelDefault = (days: number | null) => (days === null ? copy.noDefault : copy.days(days));
+  const before = change.before;
+  const after = change.after;
+
+  if (before === null) {
+    lines.push(copy.defaultSet(labelDefault(after.default_days)));
+  } else if (before.default_days !== after.default_days) {
+    lines.push(
+      copy.defaultChanged(labelDefault(before.default_days), labelDefault(after.default_days)),
+    );
+  }
+
+  const beforeMap = new Map((before?.agencies ?? []).map((item) => [item.agency_id, item]));
+  const afterMap = new Map(after.agencies.map((item) => [item.agency_id, item]));
+  const allIds = [...new Set([...beforeMap.keys(), ...afterMap.keys()])].sort();
+
+  for (const agencyId of allIds) {
+    const prev = beforeMap.get(agencyId);
+    const next = afterMap.get(agencyId);
+    const name = next?.agency_name ?? prev?.agency_name ?? agencyId;
+    if (!prev && next) {
+      lines.push(copy.agencyAdded(name, copy.days(next.days)));
+    } else if (prev && !next) {
+      lines.push(copy.agencyRemoved(name, copy.days(prev.days)));
+    } else if (prev && next && prev.days !== next.days) {
+      lines.push(copy.agencyChanged(name, copy.days(prev.days), copy.days(next.days)));
+    }
+  }
+
+  return lines.length > 0 ? lines : [copy.noChanges];
 }

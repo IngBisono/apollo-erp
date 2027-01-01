@@ -638,11 +638,11 @@ export function InvoiceBalance({
             <strong>{money(balance.balance)}</strong>
           </dd>
           <dt>{text.dueDate}</dt>
-          <dd>{text.dueOn(formatCalendarDate(balance.due_date))}</dd>
+          <dd>{formatCalendarDate(balance.due_date)}</dd>
           {balance.status === "open" && (
             <>
               <dt>{text.daysOverdue}</dt>
-              <dd>{text.daysOverdueValue(balance.days_overdue)}</dd>
+              <dd>{es.finance.receivable.balances.daysOverdue(balance.days_overdue)}</dd>
             </>
           )}
         </dl>

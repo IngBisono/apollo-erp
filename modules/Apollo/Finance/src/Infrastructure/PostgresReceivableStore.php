@@ -107,7 +107,7 @@ final readonly class PostgresReceivableStore implements ReceivableStore
     }
 
     /** @return array{string, list<string>, callable(stdClass): array<string, string>} */
-    public static function agingParts(string $today): array
+    private static function agingParts(string $today): array
     {
         $sums = implode(', ', array_map(static fn (string $bucket, string $days): string => "coalesce(sum(balance) FILTER (WHERE ?::date - due_date {$days}), 0)::numeric(20,2)::text AS {$bucket}",
             array_keys(self::BUCKETS), self::BUCKETS)).', sum(balance)::numeric(20,2)::text AS total';
