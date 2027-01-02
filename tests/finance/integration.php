@@ -498,6 +498,7 @@ require __DIR__.'/supplier-volume.php';
 require __DIR__.'/receipt-documents.php';
 require __DIR__.'/trial-balance.php';
 require __DIR__.'/financial-statements.php';
+require __DIR__.'/cash-flow.php';
 require __DIR__.'/expenses.php';
 require __DIR__.'/payment-terms.php';
 
@@ -574,6 +575,7 @@ check($entries->trialBalance('2031-01-01', '2031-12-31')['balanced'] === true, '
 check($app->make(PaymentTerms::class)->show()['revision'] >= 0, 'The runtime role reads payment terms');
 check($entries->incomeStatement('2031-01-01', '2031-12-31')['currency'] === 'DOP', 'The runtime role reads income statement');
 check($entries->balanceSheet('2031-12-31')['currency'] === 'DOP', 'The runtime role reads balance sheet');
+check($entries->cashFlow('2031-01-01', '2031-12-31')['currency'] === 'DOP', 'The runtime role reads cash flow');
 $runtimeCsv = '';
 ($entries->export($uuid(), ['from' => '2031-01-01', 'to' => '2031-12-31'])['stream'])(static function (string $chunk) use (&$runtimeCsv): void {
     $runtimeCsv .= $chunk;

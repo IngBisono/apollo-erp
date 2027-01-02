@@ -335,6 +335,337 @@ final readonly class AureusLedger implements Ledger
         ];
     }
 
+    public function cashFlow(int $companyId, string $operatorId, ?string $branchId, string $from, string $to): array
+    {
+        $rows = $this->database->select(<<<'SQL'
+            WITH scoped_entries AS (
+                SELECT
+                    e.id AS entry_id,
+                    e.move_id,
+                    e.entry_date,
+                    e.branch_id,
+                    e.reverses_entry_id
+                FROM apollo_finance_entries e
+                JOIN accounts_account_moves m ON m.id = e.move_id AND m.company_id = ?
+                WHERE e.operator_id = ?
+                  AND e.entry_date <= ?
+                  AND (?::text IS NULL OR e.branch_id = ?)
+            ),
+            entry_lines AS (
+                SELECT
+                    se.entry_id,
+                    se.move_id,
+                    se.entry_date,
+                    se.reverses_entry_id,
+                    l.id AS line_id,
+                    l.account_id,
+                    a.account_type,
+                    fa.role AS account_role,
+                    fa.branch_id AS account_branch_id,
+                    fa.currency AS account_currency,
+                    (round(l.debit, 2) - round(l.credit, 2))::numeric(20,2) AS net_dop,
+                    round(l.amount_currency, 2)::numeric(20,2) AS net_cur
+                FROM scoped_entries se
+                JOIN accounts_account_move_lines l ON l.move_id = se.move_id AND l.company_id = ?
+                JOIN accounts_accounts a ON a.id = l.account_id
+                LEFT JOIN apollo_finance_accounts fa ON fa.operator_id = ? AND fa.account_id = a.id
+            ),
+            entry_stats AS (
+                SELECT
+                    entry_id,
+                    count(*) FILTER (WHERE account_type = 'asset_cash') AS cash_line_count,
+                    count(*) FILTER (WHERE account_type <> 'asset_cash') AS non_cash_count
+                FROM entry_lines
+                GROUP BY entry_id
+                HAVING count(*) FILTER (WHERE account_type = 'asset_cash') > 0
+            ),
+            orig_cash AS (
+                SELECT
+                    e.id AS entry_id,
+                    coalesce(sum(round(l.debit, 2) - round(l.credit, 2)) FILTER (WHERE a.account_type = 'asset_cash'), 0)::numeric(20,2) AS orig_net_cash_dop
+                FROM apollo_finance_entries e
+                JOIN accounts_account_move_lines l ON l.move_id = e.move_id AND l.company_id = ?
+                JOIN accounts_accounts a ON a.id = l.account_id
+                WHERE e.operator_id = ?
+                  AND e.id IN (SELECT DISTINCT se.reverses_entry_id FROM scoped_entries se WHERE se.reverses_entry_id IS NOT NULL)
+                GROUP BY e.id
+            ),
+            box_balances AS (
+                SELECT
+                    el.account_id,
+                    el.account_role,
+                    el.account_branch_id,
+                    el.account_currency,
+                    coalesce(sum(el.net_cur) FILTER (WHERE el.entry_date < ?), 0)::numeric(20,2) AS opening_cur,
+                    coalesce(sum(el.net_dop) FILTER (WHERE el.entry_date < ?), 0)::numeric(20,2) AS opening_dop,
+                    coalesce(sum(el.net_cur), 0)::numeric(20,2) AS closing_cur,
+                    coalesce(sum(el.net_dop), 0)::numeric(20,2) AS closing_dop
+                FROM entry_lines el
+                WHERE el.account_type = 'asset_cash'
+                GROUP BY el.account_id, el.account_role, el.account_branch_id, el.account_currency
+            ),
+            period_box_flows AS (
+                SELECT
+                    el.account_id,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN el.net_cur
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN 0::numeric(20,2)
+                        WHEN el.net_dop > 0 OR (el.net_dop = 0 AND el.net_cur > 0) THEN el.net_cur
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS inflows_cur,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN -el.net_cur
+                        WHEN el.net_dop < 0 OR (el.net_dop = 0 AND el.net_cur < 0) THEN -el.net_cur
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS outflows_cur,
+                    coalesce(sum(CASE WHEN es.non_cash_count = 0 THEN el.net_cur ELSE 0::numeric(20,2) END), 0)::numeric(20,2) AS transfers_cur,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN el.net_dop
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN 0::numeric(20,2)
+                        WHEN el.net_dop > 0 OR (el.net_dop = 0 AND el.net_cur > 0) THEN el.net_dop
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS inflows_dop,
+                    coalesce(sum(CASE
+                        WHEN es.non_cash_count = 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN -el.net_dop
+                        WHEN el.net_dop < 0 OR (el.net_dop = 0 AND el.net_cur < 0) THEN -el.net_dop
+                        ELSE 0::numeric(20,2)
+                    END), 0)::numeric(20,2) AS outflows_dop,
+                    coalesce(sum(CASE WHEN es.non_cash_count = 0 THEN el.net_dop ELSE 0::numeric(20,2) END), 0)::numeric(20,2) AS transfers_dop
+                FROM entry_lines el
+                JOIN entry_stats es ON es.entry_id = el.entry_id
+                LEFT JOIN orig_cash oc ON oc.entry_id = el.reverses_entry_id
+                WHERE el.account_type = 'asset_cash'
+                  AND el.entry_date >= ?
+                GROUP BY el.account_id
+            ),
+            boxes_all AS (
+                SELECT
+                    bb.account_id,
+                    bb.account_role,
+                    bb.account_branch_id AS branch_id,
+                    split_part(bb.account_role, '_', 1) AS box_type,
+                    bb.account_currency AS currency,
+                    bb.opening_cur,
+                    coalesce(pbf.inflows_cur, 0)::numeric(20,2) AS inflows_cur,
+                    coalesce(pbf.outflows_cur, 0)::numeric(20,2) AS outflows_cur,
+                    coalesce(pbf.transfers_cur, 0)::numeric(20,2) AS transfers_cur,
+                    bb.closing_cur,
+                    bb.opening_dop,
+                    coalesce(pbf.inflows_dop, 0)::numeric(20,2) AS inflows_dop,
+                    coalesce(pbf.outflows_dop, 0)::numeric(20,2) AS outflows_dop,
+                    coalesce(pbf.transfers_dop, 0)::numeric(20,2) AS transfers_dop,
+                    bb.closing_dop
+                FROM box_balances bb
+                LEFT JOIN period_box_flows pbf ON pbf.account_id = bb.account_id
+            ),
+            boxes AS (
+                SELECT *
+                FROM boxes_all
+                WHERE account_role IN ('cash_dop', 'cash_usd', 'bank_dop', 'bank_usd')
+                  AND (
+                    opening_cur <> 0 OR inflows_cur <> 0 OR outflows_cur <> 0 OR transfers_cur <> 0 OR closing_cur <> 0
+                    OR opening_dop <> 0 OR inflows_dop <> 0 OR outflows_dop <> 0 OR transfers_dop <> 0 OR closing_dop <> 0
+                  )
+            ),
+            period_reason_lines AS (
+                SELECT
+                    CASE
+                        WHEN el.account_role IN ('customer_advances', 'receivable')
+                          OR el.account_type = 'asset_receivable' THEN 'customer_receipts'
+                        WHEN el.account_role IN ('supplier_advances', 'payable')
+                          OR el.account_type = 'liability_payable' THEN 'supplier_payments'
+                        WHEN el.account_type = 'expense' THEN 'expenses'
+                        WHEN el.account_role = 'cash_difference' THEN 'cash_differences'
+                        ELSE 'other'
+                    END AS reason,
+                    CASE
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN (-el.net_dop)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN 0::numeric(20,2)
+                        WHEN (-el.net_dop) > 0 THEN (-el.net_dop)
+                        ELSE 0::numeric(20,2)
+                    END AS inflows_dop,
+                    CASE
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop > 0 THEN 0::numeric(20,2)
+                        WHEN el.reverses_entry_id IS NOT NULL AND oc.orig_net_cash_dop < 0 THEN el.net_dop
+                        WHEN (-el.net_dop) < 0 THEN el.net_dop
+                        ELSE 0::numeric(20,2)
+                    END AS outflows_dop
+                FROM entry_lines el
+                JOIN entry_stats es ON es.entry_id = el.entry_id
+                LEFT JOIN orig_cash oc ON oc.entry_id = el.reverses_entry_id
+                WHERE el.account_type <> 'asset_cash'
+                  AND el.entry_date >= ?
+            ),
+            reasons_agg AS (
+                SELECT
+                    reason,
+                    coalesce(sum(inflows_dop), 0)::numeric(20,2) AS inflows_dop,
+                    coalesce(sum(outflows_dop), 0)::numeric(20,2) AS outflows_dop,
+                    (coalesce(sum(inflows_dop), 0) - coalesce(sum(outflows_dop), 0))::numeric(20,2) AS net_dop
+                FROM period_reason_lines
+                GROUP BY reason
+                HAVING coalesce(sum(inflows_dop), 0) <> 0 OR coalesce(sum(outflows_dop), 0) <> 0
+            ),
+            summary_totals AS (
+                SELECT
+                    coalesce((SELECT sum(opening_dop) FROM boxes_all), 0)::numeric(20,2) AS opening_dop,
+                    coalesce((SELECT sum(inflows_dop) FROM boxes_all), 0)::numeric(20,2) AS inflows_dop,
+                    coalesce((SELECT sum(outflows_dop) FROM boxes_all), 0)::numeric(20,2) AS outflows_dop,
+                    coalesce((SELECT sum(transfers_dop) FROM boxes_all), 0)::numeric(20,2) AS transfers_dop,
+                    coalesce((SELECT sum(closing_dop) FROM boxes_all), 0)::numeric(20,2) AS closing_dop,
+                    coalesce((SELECT sum(opening_dop) FROM boxes), 0)::numeric(20,2) AS boxes_opening_dop,
+                    coalesce((SELECT sum(inflows_dop) FROM boxes), 0)::numeric(20,2) AS boxes_inflows_dop,
+                    coalesce((SELECT sum(outflows_dop) FROM boxes), 0)::numeric(20,2) AS boxes_outflows_dop,
+                    coalesce((SELECT sum(transfers_dop) FROM boxes), 0)::numeric(20,2) AS boxes_transfers_dop,
+                    coalesce((SELECT sum(closing_dop) FROM boxes), 0)::numeric(20,2) AS boxes_closing_dop,
+                    coalesce((SELECT sum(inflows_dop) FROM reasons_agg), 0)::numeric(20,2) AS reasons_inflows_dop,
+                    coalesce((SELECT sum(outflows_dop) FROM reasons_agg), 0)::numeric(20,2) AS reasons_outflows_dop,
+                    coalesce((SELECT bool_and(
+                        opening_cur + inflows_cur - outflows_cur + transfers_cur = closing_cur
+                        AND opening_dop + inflows_dop - outflows_dop + transfers_dop = closing_dop
+                    ) FROM boxes), true) AS boxes_balanced
+            )
+            SELECT
+                'summary'::text AS row_kind,
+                NULL::text AS reason,
+                NULL::text AS branch_id,
+                NULL::text AS box_type,
+                NULL::text AS currency,
+                opening_dop::text AS opening_cur,
+                inflows_dop::text AS inflows_cur,
+                outflows_dop::text AS outflows_cur,
+                transfers_dop::text AS transfers_cur,
+                closing_dop::text AS closing_cur,
+                opening_dop::text AS opening_dop,
+                inflows_dop::text AS inflows_dop,
+                outflows_dop::text AS outflows_dop,
+                transfers_dop::text AS transfers_dop,
+                closing_dop::text AS closing_dop,
+                (
+                    opening_dop + inflows_dop - outflows_dop = closing_dop
+                    AND transfers_dop = 0
+                    AND inflows_dop = reasons_inflows_dop
+                    AND outflows_dop = reasons_outflows_dop
+                    AND opening_dop = boxes_opening_dop
+                    AND inflows_dop = boxes_inflows_dop
+                    AND outflows_dop = boxes_outflows_dop
+                    AND transfers_dop = boxes_transfers_dop
+                    AND closing_dop = boxes_closing_dop
+                    AND boxes_balanced
+                ) AS balanced,
+                0 AS sort_group,
+                0 AS sort_order,
+                ''::text AS sort_branch,
+                ''::text AS sort_type,
+                ''::text AS sort_currency
+            FROM summary_totals
+            UNION ALL
+            SELECT
+                'reason'::text,
+                reason,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                NULL::text,
+                inflows_dop::text,
+                outflows_dop::text,
+                net_dop::text,
+                NULL::text,
+                true,
+                1,
+                CASE reason
+                    WHEN 'customer_receipts' THEN 1
+                    WHEN 'supplier_payments' THEN 2
+                    WHEN 'expenses' THEN 3
+                    WHEN 'cash_differences' THEN 4
+                    ELSE 5
+                END,
+                '',
+                '',
+                ''
+            FROM reasons_agg
+            UNION ALL
+            SELECT
+                'box'::text,
+                NULL::text,
+                branch_id,
+                box_type,
+                currency,
+                opening_cur::text,
+                inflows_cur::text,
+                outflows_cur::text,
+                transfers_cur::text,
+                closing_cur::text,
+                opening_dop::text,
+                inflows_dop::text,
+                outflows_dop::text,
+                transfers_dop::text,
+                closing_dop::text,
+                true,
+                2,
+                0,
+                branch_id,
+                box_type,
+                currency
+            FROM boxes
+            ORDER BY sort_group ASC, sort_order ASC, sort_branch ASC, sort_type DESC, sort_currency ASC
+            SQL, [$companyId, $operatorId, $to, $branchId, $branchId, $companyId, $operatorId, $companyId, $operatorId, $from, $from, $from, $from]);
+
+        $summaryRow = $rows[0];
+        $reasons = [];
+        $boxes = [];
+        foreach ($rows as $row) {
+            if ($row->row_kind === 'reason') {
+                $reasons[] = [
+                    'reason'   => $row->reason,
+                    'inflows'  => $row->inflows_dop,
+                    'outflows' => $row->outflows_dop,
+                    'net'      => $row->transfers_dop,
+                ];
+            } elseif ($row->row_kind === 'box') {
+                $boxes[] = [
+                    'branch_id'            => $row->branch_id,
+                    'type'                 => $row->box_type,
+                    'currency'             => $row->currency,
+                    'opening_balance'      => $row->opening_cur,
+                    'inflows'              => $row->inflows_cur,
+                    'outflows'             => $row->outflows_cur,
+                    'transfers'            => $row->transfers_cur,
+                    'closing_balance'      => $row->closing_cur,
+                    'book_opening_balance' => $row->opening_dop,
+                    'book_inflows'         => $row->inflows_dop,
+                    'book_outflows'        => $row->outflows_dop,
+                    'book_transfers'       => $row->transfers_dop,
+                    'book_closing_balance' => $row->closing_dop,
+                ];
+            }
+        }
+
+        return [
+            'balanced' => (bool) $summaryRow->balanced,
+            'summary'  => [
+                'opening_balance' => $summaryRow->opening_dop,
+                'inflows'         => $summaryRow->inflows_dop,
+                'outflows'        => $summaryRow->outflows_dop,
+                'transfers'       => $summaryRow->transfers_dop,
+                'closing_balance' => $summaryRow->closing_dop,
+            ],
+            'reasons' => $reasons,
+            'boxes'   => $boxes,
+        ];
+    }
+
     /** Shared sealed-entry per-account aggregation CTE across trial balance, income statement and balance sheet. */
     private function groupedAccountsCte(string $aggregatesSql, bool $hasFrom): string
     {

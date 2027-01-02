@@ -5824,6 +5824,67 @@ export const es = {
           amount: "Importe (DOP)",
         },
       },
+      cashFlow: {
+        open: "Flujo de efectivo contable",
+        title: "Flujo de efectivo contable",
+        subtitle:
+          "Cuánto dinero entró y salió de las cajas y bancos en un periodo según los asientos sellados; no es la posición de caja de hoy ni un pronóstico.",
+        loading: "Calculando el flujo de efectivo contable…",
+        tableTitle: "Flujo de efectivo contable en pesos (DOP)",
+        emptyTitle: "No hay movimientos de efectivo en ese periodo",
+        emptyDescription:
+          "Cuando existan asientos sellados en cajas o bancos hasta la fecha final aparecerán aquí.",
+        invalidRange: "Elige «Desde» y «Hasta» válidas, sin que «Desde» sea posterior a «Hasta».",
+        branchLabel: "Sucursal",
+        allBranches: "Todas las sucursales",
+        bookValueHelp:
+          "El resumen y los motivos están en pesos (DOP) al valor en libros de cada asiento, sin volver a convertir con la tasa de hoy.",
+        signHelp:
+          "Una reversión o anulación resta en el motivo del movimiento original en la fecha de la reversión. Los traslados entre cajas y bancos propios no cuentan como entrada ni salida del negocio y suman cero en el total.",
+        unbalancedError: "El flujo de efectivo no cuadra en ese periodo.",
+        summary: {
+          title: "Resumen del periodo (DOP)",
+          opening: "Saldo inicial",
+          inflows: "Entradas",
+          outflows: "Salidas",
+          transfers: "Traslados entre cajas y bancos",
+          closing: "Saldo final",
+        },
+        reasons: {
+          title: "Movimientos por motivo (DOP)",
+          caption: "Entradas y salidas de efectivo en pesos agrupadas según la cuenta contraria",
+          emptyTitle: "Sin movimientos de entrada ni salida en el periodo",
+          totals: "Totales por motivo",
+          columns: {
+            reason: "Motivo",
+            inflows: "Entradas",
+            outflows: "Salidas",
+            net: "Neto",
+          },
+          names: {
+            customer_receipts: "Cobros de clientes",
+            supplier_payments: "Pagos a proveedores",
+            expenses: "Gastos",
+            cash_differences: "Diferencias de caja",
+            other: "Otros",
+          },
+        },
+        boxes: {
+          title: "Por caja o banco",
+          caption:
+            "Saldo inicial, entradas, salidas, traslados internos y saldo final de cada caja y banco en su moneda, con total en pesos",
+          emptyTitle: "Sin cajas ni bancos con saldo o movimiento en el periodo",
+          totalsDop: "Total en pesos (valor en libros)",
+          columns: {
+            box: "Caja o banco",
+            opening: "Saldo inicial",
+            inflows: "Entradas",
+            outflows: "Salidas",
+            transfers: "Traslados",
+            closing: "Saldo final",
+          },
+        },
+      },
     },
   },
 } as const;

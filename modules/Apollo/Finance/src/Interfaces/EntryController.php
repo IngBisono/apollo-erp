@@ -72,6 +72,19 @@ final readonly class EntryController
         });
     }
 
+    public function cashFlow(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'from'      => $this->dateRules(),
+                'to'        => $this->dateRules(),
+                'branch_id' => ['sometimes', 'required', 'string', 'regex:/^'.FinanceText::BRANCH.'$/D'],
+            ]);
+
+            return ['data' => $this->entries->cashFlow($params['from'], $params['to'], $params['branch_id'] ?? null)];
+        });
+    }
+
     public function export(Request $request): Response
     {
         return $this->guard(function () use ($request): Response {

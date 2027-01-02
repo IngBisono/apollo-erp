@@ -4,6 +4,9 @@ import type {
   FinanceBalanceSheet,
   FinanceBillableService,
   FinanceCashClosing,
+  FinanceCashFlow,
+  FinanceCashFlowBox,
+  FinanceCashFlowReason,
   FinanceCreditNoteDetail,
   FinanceDeposit,
   FinanceEntry,
@@ -557,6 +560,7 @@ export function createFinanceBackend({
   closings = [closing],
   reconciliations = [],
   accountTypes = {},
+  reversals = {},
   balanced = true,
   paymentTerms = { revision: 0, default_days: null, agencies: [], saved_at: null },
   paymentTermsHistory = [],
@@ -582,6 +586,7 @@ export function createFinanceBackend({
   closings?: FinanceCashClosing[];
   reconciliations?: Sheet[];
   accountTypes?: Record<string, string>;
+  reversals?: Record<string, string>;
   balanced?: boolean;
   paymentTerms?: FinancePaymentTerms;
   paymentTermsHistory?: FinancePaymentTermsChange[];
@@ -1531,7 +1536,11 @@ export function createFinanceBackend({
       };
       return reply({ data });
     }
-    if (resource === "income-statement" || resource === "balance-sheet") {
+    if (
+      resource === "income-statement" ||
+      resource === "balance-sheet" ||
+      resource === "cash-flow"
+    ) {
       const toCents = (amount: string) => BigInt(amount.replace(".", ""));
       const fmt = (cents: bigint) => {
         const sign = cents < 0n ? "-" : "";
@@ -1664,71 +1673,312 @@ export function createFinanceBackend({
         return reply({ data });
       }
 
-      const as_of = url.searchParams.get("as_of") ?? "";
-      if (!as_of) return failure(422, "validation_failed");
-      const buckets = {
-        assets: [] as FinanceReportAccount[],
-        liabilities: [] as FinanceReportAccount[],
-        equity: [] as FinanceReportAccount[],
-        unclassified: [] as FinanceReportAccount[],
-      };
-      const subtotals = {
-        assets: 0n,
-        liabilities: 0n,
-        equity: 0n,
-        accumulated: 0n,
-        unclassified: 0n,
-      };
-      for (const item of aggregate(null, as_of)) {
-        if (item.type.startsWith("asset_")) {
-          buckets.assets.push({ ...item.account, amount: fmt(item.debitCents) });
-          subtotals.assets += item.debitCents;
-        } else if (item.type.startsWith("liability_")) {
-          const signed = -item.debitCents;
-          buckets.liabilities.push({ ...item.account, amount: fmt(signed) });
-          subtotals.liabilities += signed;
-        } else if (item.type === "equity" || item.type === "equity_unaffected") {
-          const signed = -item.debitCents;
-          buckets.equity.push({ ...item.account, amount: fmt(signed) });
-          subtotals.equity += signed;
-        } else if (
-          [
-            "income",
-            "income_other",
-            "expense_direct_cost",
-            "expense",
-            "expense_depreciation",
-          ].includes(item.type)
-        ) {
-          subtotals.accumulated += -item.debitCents;
-        } else {
-          buckets.unclassified.push({ ...item.account, amount: fmt(item.debitCents) });
-          subtotals.unclassified += item.debitCents;
+      if (resource === "balance-sheet") {
+        const as_of = url.searchParams.get("as_of") ?? "";
+        if (!as_of) return failure(422, "validation_failed");
+        const buckets = {
+          assets: [] as FinanceReportAccount[],
+          liabilities: [] as FinanceReportAccount[],
+          equity: [] as FinanceReportAccount[],
+          unclassified: [] as FinanceReportAccount[],
+        };
+        const subtotals = {
+          assets: 0n,
+          liabilities: 0n,
+          equity: 0n,
+          accumulated: 0n,
+          unclassified: 0n,
+        };
+        for (const item of aggregate(null, as_of)) {
+          if (item.type.startsWith("asset_")) {
+            buckets.assets.push({ ...item.account, amount: fmt(item.debitCents) });
+            subtotals.assets += item.debitCents;
+          } else if (item.type.startsWith("liability_")) {
+            const signed = -item.debitCents;
+            buckets.liabilities.push({ ...item.account, amount: fmt(signed) });
+            subtotals.liabilities += signed;
+          } else if (item.type === "equity" || item.type === "equity_unaffected") {
+            const signed = -item.debitCents;
+            buckets.equity.push({ ...item.account, amount: fmt(signed) });
+            subtotals.equity += signed;
+          } else if (
+            [
+              "income",
+              "income_other",
+              "expense_direct_cost",
+              "expense",
+              "expense_depreciation",
+            ].includes(item.type)
+          ) {
+            subtotals.accumulated += -item.debitCents;
+          } else {
+            buckets.unclassified.push({ ...item.account, amount: fmt(item.debitCents) });
+            subtotals.unclassified += item.debitCents;
+          }
         }
+        const equitySubtotal = subtotals.equity + subtotals.accumulated;
+        const liabilitiesAndEquity = subtotals.liabilities + equitySubtotal;
+        const data: FinanceBalanceSheet = {
+          as_of,
+          currency: "DOP",
+          balanced: balanced && subtotals.assets === liabilitiesAndEquity,
+          assets: { accounts: sortReport(buckets.assets), subtotal: fmt(subtotals.assets) },
+          liabilities: {
+            accounts: sortReport(buckets.liabilities),
+            subtotal: fmt(subtotals.liabilities),
+          },
+          equity: {
+            accounts: sortReport(buckets.equity),
+            accumulated_result: { calculated: true, amount: fmt(subtotals.accumulated) },
+            subtotal: fmt(equitySubtotal),
+          },
+          liabilities_and_equity: fmt(liabilitiesAndEquity),
+          unclassified: {
+            accounts: sortReport(buckets.unclassified),
+            subtotal: fmt(subtotals.unclassified),
+          },
+        };
+        return reply({ data });
       }
-      const equitySubtotal = subtotals.equity + subtotals.accumulated;
-      const liabilitiesAndEquity = subtotals.liabilities + equitySubtotal;
-      const data: FinanceBalanceSheet = {
-        as_of,
-        currency: "DOP",
-        balanced: balanced && subtotals.assets === liabilitiesAndEquity,
-        assets: { accounts: sortReport(buckets.assets), subtotal: fmt(subtotals.assets) },
-        liabilities: {
-          accounts: sortReport(buckets.liabilities),
-          subtotal: fmt(subtotals.liabilities),
-        },
-        equity: {
-          accounts: sortReport(buckets.equity),
-          accumulated_result: { calculated: true, amount: fmt(subtotals.accumulated) },
-          subtotal: fmt(equitySubtotal),
-        },
-        liabilities_and_equity: fmt(liabilitiesAndEquity),
-        unclassified: {
-          accounts: sortReport(buckets.unclassified),
-          subtotal: fmt(subtotals.unclassified),
-        },
-      };
-      return reply({ data });
+      if (resource === "cash-flow") {
+        const from = url.searchParams.get("from") ?? "";
+        const to = url.searchParams.get("to") ?? "";
+        const requestedBranch = url.searchParams.get("branch_id");
+        if (!from || !to || from > to) return failure(422, "validation_failed");
+        if (ownBranch !== null && requestedBranch && requestedBranch !== ownBranch) {
+          return failure(403, "access_denied");
+        }
+        const effectiveBranch = ownBranch ?? (requestedBranch || null);
+        const entriesInScope = state.entries.filter(
+          (entry) =>
+            entry.entry_date <= to &&
+            (effectiveBranch === null || entry.branch_id === effectiveBranch),
+        );
+        const origNetCash = new Map<string, bigint>();
+        for (const entry of state.entries) {
+          let net = 0n;
+          for (const line of entry.lines) {
+            if (resolveType(line.account) === "asset_cash") {
+              net += toCents(line.debit) - toCents(line.credit);
+            }
+          }
+          origNetCash.set(entry.id, net);
+        }
+
+        const reasonOrder: FinanceCashFlowReason["reason"][] = [
+          "customer_receipts",
+          "supplier_payments",
+          "expenses",
+          "cash_differences",
+          "other",
+        ];
+        const reasons: Record<
+          FinanceCashFlowReason["reason"],
+          { inflows: bigint; outflows: bigint }
+        > = {
+          customer_receipts: { inflows: 0n, outflows: 0n },
+          supplier_payments: { inflows: 0n, outflows: 0n },
+          expenses: { inflows: 0n, outflows: 0n },
+          cash_differences: { inflows: 0n, outflows: 0n },
+          other: { inflows: 0n, outflows: 0n },
+        };
+        const boxes = new Map<
+          string,
+          {
+            branch_id: string;
+            type: "cash" | "bank";
+            currency: "DOP" | "USD";
+            openingCur: bigint;
+            inflowsCur: bigint;
+            outflowsCur: bigint;
+            transfersCur: bigint;
+            closingCur: bigint;
+            openingDop: bigint;
+            inflowsDop: bigint;
+            outflowsDop: bigint;
+            transfersDop: bigint;
+            closingDop: bigint;
+          }
+        >();
+        let sumOpening = 0n;
+        let sumInflows = 0n;
+        let sumOutflows = 0n;
+        let sumTransfers = 0n;
+        let sumClosing = 0n;
+
+        for (const entry of entriesInScope) {
+          const cashLines = entry.lines.filter(
+            (line) => resolveType(line.account) === "asset_cash",
+          );
+          if (cashLines.length === 0) continue;
+          const nonCashLines = entry.lines.filter(
+            (line) => resolveType(line.account) !== "asset_cash",
+          );
+          const reversesId = reversals[entry.id];
+          const origNet = reversesId ? (origNetCash.get(reversesId) ?? 0n) : 0n;
+
+          for (const line of cashLines) {
+            const role = line.account.role ?? "";
+            const isBox = ["cash_dop", "cash_usd", "bank_dop", "bank_usd"].includes(role);
+            const netDop = toCents(line.debit) - toCents(line.credit);
+            const netCur = toCents(line.amount);
+            const key = `${entry.branch_id ?? ""}|${role}`;
+            const [boxType, boxCurUpper] = role.split("_");
+            const box = isBox
+              ? (boxes.get(key) ?? {
+                  branch_id: entry.branch_id ?? "",
+                  type: boxType as "cash" | "bank",
+                  currency: boxCurUpper.toUpperCase() as "DOP" | "USD",
+                  openingCur: 0n,
+                  inflowsCur: 0n,
+                  outflowsCur: 0n,
+                  transfersCur: 0n,
+                  closingCur: 0n,
+                  openingDop: 0n,
+                  inflowsDop: 0n,
+                  outflowsDop: 0n,
+                  transfersDop: 0n,
+                  closingDop: 0n,
+                })
+              : null;
+            if (entry.entry_date < from) {
+              sumOpening += netDop;
+              if (box) {
+                box.openingCur += netCur;
+                box.openingDop += netDop;
+              }
+            } else if (nonCashLines.length === 0) {
+              sumTransfers += netDop;
+              if (box) {
+                box.transfersCur += netCur;
+                box.transfersDop += netDop;
+              }
+            } else if (reversesId && origNet > 0n) {
+              sumInflows += netDop;
+              if (box) {
+                box.inflowsCur += netCur;
+                box.inflowsDop += netDop;
+              }
+            } else if (reversesId && origNet < 0n) {
+              sumOutflows += -netDop;
+              if (box) {
+                box.outflowsCur += -netCur;
+                box.outflowsDop += -netDop;
+              }
+            } else if (netDop > 0n || (netDop === 0n && netCur > 0n)) {
+              sumInflows += netDop;
+              if (box) {
+                box.inflowsCur += netCur;
+                box.inflowsDop += netDop;
+              }
+            } else {
+              sumOutflows += -netDop;
+              if (box) {
+                box.outflowsCur += -netCur;
+                box.outflowsDop += -netDop;
+              }
+            }
+            sumClosing += netDop;
+            if (box) {
+              box.closingCur += netCur;
+              box.closingDop += netDop;
+              boxes.set(key, box);
+            }
+          }
+
+          if (entry.entry_date >= from) {
+            for (const line of nonCashLines) {
+              const impact = toCents(line.credit) - toCents(line.debit);
+              const role = line.account.role ?? "";
+              const type = resolveType(line.account);
+              const reason: FinanceCashFlowReason["reason"] =
+                role === "customer_advances" || role === "receivable" || type === "asset_receivable"
+                  ? "customer_receipts"
+                  : role === "supplier_advances" ||
+                      role === "payable" ||
+                      type === "liability_payable"
+                    ? "supplier_payments"
+                    : type === "expense"
+                      ? "expenses"
+                      : role === "cash_difference"
+                        ? "cash_differences"
+                        : "other";
+              const bucket = reasons[reason];
+              if (reversesId && origNet > 0n) {
+                bucket.inflows += impact;
+              } else if (reversesId && origNet < 0n) {
+                bucket.outflows += -impact;
+              } else if (impact > 0n) {
+                bucket.inflows += impact;
+              } else {
+                bucket.outflows += -impact;
+              }
+            }
+          }
+        }
+
+        const reasonRows: FinanceCashFlowReason[] = reasonOrder
+          .map((reason) => {
+            const vals = reasons[reason];
+            return {
+              reason,
+              inflows: fmt(vals.inflows),
+              outflows: fmt(vals.outflows),
+              net: fmt(vals.inflows - vals.outflows),
+            };
+          })
+          .filter((row) => row.inflows !== "0.00" || row.outflows !== "0.00");
+
+        const boxRows: FinanceCashFlowBox[] = [...boxes.values()]
+          .filter(
+            (b) =>
+              b.openingCur !== 0n ||
+              b.inflowsCur !== 0n ||
+              b.outflowsCur !== 0n ||
+              b.transfersCur !== 0n ||
+              b.closingCur !== 0n,
+          )
+          .sort(
+            (a, b) =>
+              a.branch_id.localeCompare(b.branch_id) ||
+              b.type.localeCompare(a.type) ||
+              a.currency.localeCompare(b.currency),
+          )
+          .map((b) => ({
+            branch_id: b.branch_id,
+            type: b.type,
+            currency: b.currency,
+            opening_balance: fmt(b.openingCur),
+            inflows: fmt(b.inflowsCur),
+            outflows: fmt(b.outflowsCur),
+            transfers: fmt(b.transfersCur),
+            closing_balance: fmt(b.closingCur),
+            book_opening_balance: fmt(b.openingDop),
+            book_inflows: fmt(b.inflowsDop),
+            book_outflows: fmt(b.outflowsDop),
+            book_transfers: fmt(b.transfersDop),
+            book_closing_balance: fmt(b.closingDop),
+          }));
+
+        const data: FinanceCashFlow = {
+          from,
+          to,
+          branch_id: effectiveBranch,
+          currency: "DOP",
+          balanced:
+            balanced && sumOpening + sumInflows - sumOutflows === sumClosing && sumTransfers === 0n,
+          summary: {
+            opening_balance: fmt(sumOpening),
+            inflows: fmt(sumInflows),
+            outflows: fmt(sumOutflows),
+            transfers: fmt(sumTransfers),
+            closing_balance: fmt(sumClosing),
+          },
+          reasons: reasonRows,
+          boxes: boxRows,
+        };
+        return reply({ data });
+      }
     }
     return failure(404, "not_found");
   }

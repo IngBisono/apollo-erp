@@ -452,3 +452,182 @@ test("income statement and balance sheet: switch reports by keyboard, 360px, dar
   await inspect(page, "balance-general-descuadrado", false, [1440]);
   expect(unbalancedErrors).toEqual([]);
 });
+
+test("accounting cash flow: keyboard switch, summary/reasons/boxes, branch filter, 360px, dark mode, and unbalanced alert", async ({
+  page,
+}) => {
+  const cashFlowEntries = [
+    {
+      ...pesoEntry,
+      id: "88888888-0000-4000-8000-000000000001",
+      number: "CJD/2026/0001",
+      journal: "cash_dop",
+      branch_id: "puj-01",
+      entry_date: "2026-11-15",
+      description: "Saldo inicial en caja",
+      lines: [
+        {
+          account: { role: "cash_dop", code: "1101-PUJ-01", name: "Caja DOP · puj-01" },
+          label: "Cobro previo",
+          debit: "1000.00",
+          credit: "0.00",
+          amount: "1000.00",
+        },
+        {
+          account: { role: "customer_advances", code: "2102", name: "Anticipos de clientes" },
+          label: "Cliente",
+          debit: "0.00",
+          credit: "1000.00",
+          amount: "-1000.00",
+        },
+      ],
+    },
+    {
+      ...dollarEntry,
+      id: "88888888-0000-4000-8000-000000000002",
+      number: "CJU/2026/0001",
+      journal: "cash_usd",
+      branch_id: "puj-01",
+      entry_date: "2026-12-05",
+      description: "Cobro USD en caja",
+      lines: [
+        {
+          account: { role: "cash_usd", code: "1102-PUJ-01", name: "Caja USD · puj-01" },
+          label: "Cobro USD",
+          debit: "6000.00",
+          credit: "0.00",
+          amount: "100.00",
+        },
+        {
+          account: { role: "customer_advances", code: "2102", name: "Anticipos de clientes" },
+          label: "Anticipo USD",
+          debit: "0.00",
+          credit: "6000.00",
+          amount: "-100.00",
+        },
+      ],
+    },
+    {
+      ...pesoEntry,
+      id: "88888888-0000-4000-8000-000000000003",
+      number: "CJD/2026/0002",
+      journal: "cash_dop",
+      branch_id: "puj-01",
+      entry_date: "2026-12-10",
+      description: "Depósito de caja a banco",
+      lines: [
+        {
+          account: { role: "bank_dop", code: "1111-PUJ-01", name: "Banco DOP · puj-01" },
+          label: "Depósito",
+          debit: "400.00",
+          credit: "0.00",
+          amount: "400.00",
+        },
+        {
+          account: { role: "cash_dop", code: "1101-PUJ-01", name: "Caja DOP · puj-01" },
+          label: "Depósito",
+          debit: "0.00",
+          credit: "400.00",
+          amount: "-400.00",
+        },
+      ],
+    },
+    {
+      ...pesoEntry,
+      id: "88888888-0000-4000-8000-000000000004",
+      number: "DIA/2026/0010",
+      journal: "general",
+      branch_id: "sdq-01",
+      entry_date: "2026-12-15",
+      description: "Gasto administrativo",
+      lines: [
+        {
+          account: { role: null, code: "6101", name: "Gastos administrativos" },
+          label: "Papelería",
+          debit: "250.00",
+          credit: "0.00",
+          amount: "250.00",
+        },
+        {
+          account: { role: "cash_dop", code: "1101-SDQ-01", name: "Caja DOP · sdq-01" },
+          label: "Salida de caja",
+          debit: "0.00",
+          credit: "250.00",
+          amount: "-250.00",
+        },
+      ],
+    },
+  ];
+  const expectAmountsInsidePanels = async (target: Page) => {
+    const overflows = await target.evaluate(() => {
+      const results: Array<{
+        text: string;
+        right: number;
+        panelRight: number;
+        left: number;
+        panelLeft: number;
+      }> = [];
+      for (const amount of document.querySelectorAll(".tabular-amount")) {
+        const panel = amount.closest(".list-panel, .editor");
+        if (!panel) continue;
+        const a = amount.getBoundingClientRect();
+        const p = panel.getBoundingClientRect();
+        if (a.right > p.right + 0.5 || a.left < p.left - 0.5) {
+          results.push({
+            text: amount.textContent ?? "",
+            right: a.right,
+            panelRight: p.right,
+            left: a.left,
+            panelLeft: p.left,
+          });
+        }
+      }
+      return results;
+    });
+    expect(overflows).toEqual([]);
+  };
+
+  const errors = await start(
+    page,
+    createFinanceBackend({ entries: cashFlowEntries, accountTypes: { "6101": "expense" } }),
+    "/app/finanzas/asientos",
+    finance,
+  );
+  await page.getByRole("link", { name: "Flujo de efectivo contable" }).press("Enter");
+  await expect(page).toHaveURL(
+    /\/app\/finanzas\/asientos\/flujo-efectivo\?from=2026-01-01&to=2026-12-25$/,
+  );
+  await expect(page.getByRole("heading", { name: "Flujo de efectivo contable" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Resumen del periodo (DOP)" })).toContainText(
+    "RD$ 6,750.00",
+  );
+  await expect(page.getByRole("row", { name: /Cobros de clientes/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Gastos/ })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Caja en dólares de la sucursal puj-01/ }),
+  ).toContainText(/100\.00\s+USD/);
+  await inspect(page, "flujo-efectivo", false, [1440]);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expectAmountsInsidePanels(page);
+  await inspect(page, "flujo-efectivo", false, [360]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await inspect(page, "flujo-efectivo-oscuro", false, [1440]);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  expect(errors).toEqual([]);
+
+  const unbalancedErrors = await start(
+    page,
+    createFinanceBackend({
+      entries: cashFlowEntries,
+      accountTypes: { "6101": "expense" },
+      balanced: false,
+    }),
+    "/app/finanzas/asientos/flujo-efectivo",
+    finance,
+  );
+  await expect(page.getByRole("alert")).toContainText("El flujo de efectivo no cuadra");
+  await inspect(page, "flujo-efectivo-descuadrado", false, [1440]);
+  expect(unbalancedErrors).toEqual([]);
+});

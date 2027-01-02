@@ -7,6 +7,8 @@ namespace Apollo\Finance\Application;
 use Apollo\Finance\Domain\BusinessDate;
 use Apollo\Finance\Domain\EntriesExport;
 use Apollo\Finance\Domain\EntryDraft;
+use Apollo\Finance\Domain\FinanceText;
+use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use InvalidArgumentException;
 use RuntimeException;
@@ -169,6 +171,65 @@ final readonly class Entries
             'as_of'    => $asOfDate->value,
             'currency' => EntryDraft::LOCAL_CURRENCY,
             ...$this->ledger->balanceSheet($company, $actor->operatorId, $actor->branchId, $asOfDate->value),
+        ];
+    }
+
+    /**
+     * Accounting cash flow in [$from, $to] for sealed Apollo entries, optionally filtered by branch_id
+     * (branch-scoped memberships always see only their own branch).
+     *
+     * @return array{
+     *   from: string,
+     *   to: string,
+     *   branch_id: ?string,
+     *   currency: string,
+     *   balanced: bool,
+     *   summary: array{opening_balance: string, inflows: string, outflows: string, transfers: string, closing_balance: string},
+     *   reasons: list<array{reason: string, inflows: string, outflows: string, net: string}>,
+     *   boxes: list<array{branch_id: string, type: string, currency: string, opening_balance: string, inflows: string, outflows: string, transfers: string, closing_balance: string, book_opening_balance: string, book_inflows: string, book_outflows: string, book_transfers: string, book_closing_balance: string}>
+     * }
+     */
+    public function cashFlow(string $from, string $to, ?string $branchId = null): array
+    {
+        $fromDate = BusinessDate::on($from);
+        $toDate = BusinessDate::on($to);
+        if ($fromDate->value > $toDate->value) {
+            throw new InvalidArgumentException('Invalid cash flow date range.');
+        }
+        if ($branchId !== null && ! FinanceText::isBranch($branchId)) {
+            throw new InvalidArgumentException('Invalid branch.');
+        }
+        $actor = $this->operations->reader();
+        if ($actor->branchId !== null && ($branchId ?? $actor->branchId) !== $actor->branchId) {
+            throw new AccessDenied;
+        }
+        $effectiveBranchId = $actor->branchId ?? $branchId;
+        $company = $this->entries->company($actor->operatorId);
+        if ($company === null) {
+            return [
+                'from'      => $fromDate->value,
+                'to'        => $toDate->value,
+                'branch_id' => $effectiveBranchId,
+                'currency'  => EntryDraft::LOCAL_CURRENCY,
+                'balanced'  => true,
+                'summary'   => [
+                    'opening_balance' => '0.00',
+                    'inflows'         => '0.00',
+                    'outflows'        => '0.00',
+                    'transfers'       => '0.00',
+                    'closing_balance' => '0.00',
+                ],
+                'reasons' => [],
+                'boxes'   => [],
+            ];
+        }
+
+        return [
+            'from'      => $fromDate->value,
+            'to'        => $toDate->value,
+            'branch_id' => $effectiveBranchId,
+            'currency'  => EntryDraft::LOCAL_CURRENCY,
+            ...$this->ledger->cashFlow($company, $actor->operatorId, $effectiveBranchId, $fromDate->value, $toDate->value),
         ];
     }
 

@@ -1116,3 +1116,38 @@ export function serializeBalanceSheetUrlSearch(
     ...(search.as_of ? { as_of: search.as_of } : {}),
   };
 }
+
+export type CashFlowUrlSearch = {
+  from: string;
+  to: string;
+  branch_id: string;
+};
+
+/** January 1 of the current year to today in America/Santo_Domingo by default; keeps explicit valid dates and branch in the URL. */
+export function parseCashFlowUrlSearch(
+  search: Record<string, unknown>,
+  today = todayInSantoDomingo(),
+): CashFlowUrlSearch {
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const rawFrom = search.from;
+  const rawTo = search.to;
+  const rawBranch = search.branch_id;
+  const from =
+    rawFrom === ""
+      ? ""
+      : typeof rawFrom === "string" && isFinanceDate(rawFrom)
+        ? rawFrom
+        : yearStart;
+  const to = rawTo === "" ? "" : typeof rawTo === "string" && isFinanceDate(rawTo) ? rawTo : today;
+  const branch_id =
+    typeof rawBranch === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(rawBranch) ? rawBranch : "";
+  return { from, to, branch_id };
+}
+
+export function serializeCashFlowUrlSearch(search: CashFlowUrlSearch): Record<string, string> {
+  return {
+    ...(search.from ? { from: search.from } : {}),
+    ...(search.to ? { to: search.to } : {}),
+    ...(search.branch_id ? { branch_id: search.branch_id } : {}),
+  };
+}

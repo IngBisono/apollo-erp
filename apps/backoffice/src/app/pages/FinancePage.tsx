@@ -7,6 +7,7 @@ import { CreditNoteDetailView, CreditNotesView } from "../../features/finance/Cr
 import { DepositDetailView, DepositsView } from "../../features/finance/DepositsView";
 import {
   BalanceSheetView,
+  CashFlowView,
   EntriesView,
   EntryDetailView,
   IncomeStatementView,
@@ -31,6 +32,7 @@ import { MovementsView, TreasuryView } from "../../features/finance/TreasuryView
 import { es } from "../../i18n/es";
 import type {
   BalanceSheetUrlSearch,
+  CashFlowUrlSearch,
   FinanceListView,
   FinanceUrlSearch,
   IncomeStatementUrlSearch,
@@ -63,6 +65,11 @@ export type FinancePageView =
       kind: "balanceSheet";
       search: BalanceSheetUrlSearch;
       onNavigateSearch: (next: BalanceSheetUrlSearch) => void;
+    }
+  | {
+      kind: "cashFlow";
+      search: CashFlowUrlSearch;
+      onNavigateSearch: (next: CashFlowUrlSearch) => void;
     }
   | { kind: "credit"; noteId: string }
   | { kind: "paymentTerms" }
@@ -116,6 +123,7 @@ const titles = {
   trialBalance: es.finance.entries.trialBalance.title,
   incomeStatement: es.finance.entries.incomeStatement.title,
   balanceSheet: es.finance.entries.balanceSheet.title,
+  cashFlow: es.finance.entries.cashFlow.title,
   invoice: es.finance.invoices.detailFallback,
   credit: es.finance.credits.detailFallback,
   receipt: es.finance.receipts.detailFallback,
@@ -288,6 +296,9 @@ function FinanceContent({
       )}
       {view.kind === "balanceSheet" && (
         <BalanceSheetView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
+      )}
+      {view.kind === "cashFlow" && (
+        <CashFlowView {...shared} search={view.search} onSearchChange={view.onNavigateSearch} />
       )}
       {view.kind === "entry" && <EntryDetailView {...shared} entryId={view.entryId} />}
     </div>
