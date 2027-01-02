@@ -550,7 +550,29 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([read.summary.received, read.summary.unapplied], ['100.00', '60.00']);
   const ages = await finance(aging);
   assert.deepEqual([ages.as_of, ages.data.length, ages.data[0].total, ages.totals[0].total], [today, 1, read.summary.receivable, read.summary.receivable]);
-  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
+  assert.equal(typeof ages.data[0].not_due, 'string');
+  assert.equal(typeof ages.data[0].days_1_30, 'string');
+  assert.equal(typeof read.summary.overdue, 'string');
+  assert.equal(read.as_of, today);
+  await finance(`${balances}?overdue=false`);
+  await finance(`${balances}?overdue=true`);
+  await finance('/finance/payment-terms');
+  await finance('/finance/payment-terms/history');
+  const terms0 = (await finance('/finance/payment-terms')).data;
+  const savedTerms = (await finance('/finance/payment-terms', 'POST', cmd({ default_days: 15, agencies: [{ agency_id: agency, days: 0 }] }, terms0.revision))).data;
+  assert.deepEqual([savedTerms.revision, savedTerms.default_days, savedTerms.agencies.length], [terms0.revision + 1, 15, 1]);
+  await finance('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, terms0.revision), 409);
+  for (const invalidBody of [
+    { default_days: 15, agencies: [{ agency_id: 123, days: 10 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: null }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: '15' }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 15.5 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: -1 }] },
+    { default_days: 15, agencies: [{ agency_id: agency, days: 181 }] },
+  ]) {
+    await finance('/finance/payment-terms', 'POST', cmd(invalidBody, savedTerms.revision), 422);
+  }
+  for (const url of [applications, `${applications}?receipt_id=${deposit.id}&invoice_id=${again.id}`, `${balances}?status=overdue`, `${balances}?overdue=maybe`, `${balances}?due=true`, '/finance/customer-statement?currency=USD', `/finance/customer-statement?agency_id=${agency}`,
     `${statement}&reservation_id=${edge.id}`, '/finance/receivables-aging?as_of=2031-01-01']) await finance(url, 'GET', undefined, 422);
   await finance(`/finance/customer-statement?agency_id=${missing}&currency=USD`, 'GET', undefined, 404);
   const release = `${applications}/${applied.id}/release`;
@@ -564,12 +586,14 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([undone.status, undone.revision, undone.releases[0].cause, undone.releases[0].amount], ['released', 2, 'application_release', '40.00']);
   await guest.request(applying, 'POST', {}, 419);
   await guest.request(release, 'POST', {}, 419);
-  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging];
+  await guest.request('/finance/payment-terms', 'POST', {}, 419);
+  const balanceReads = [`${applications}?receipt_id=${deposit.id}`, balances, statement, aging, '/finance/payment-terms', '/finance/payment-terms/history'];
   for (const url of balanceReads) await guest.request(url, 'GET', undefined, 401);
   fixture('clear-limits');
   for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
     for (const url of balanceReads) await requests[role](url, 'GET', undefined, 403);
     await requests[role](applying, 'POST', part, 403);
+    await requests[role]('/finance/payment-terms', 'POST', cmd({ default_days: 20, agencies: [] }, savedTerms.revision), 403);
     await requests[role](release, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
   }
 
@@ -739,6 +763,7 @@ async function checkInvoicesHttp(guest, requests, fixture, users) {
   assert.deepEqual([largeIssued.total_amount, largeAsked.total_amount, largeAsked.voids_invoice], ['7800.00', '7800.00', true]);
 
   await checkSupplierInvoicesHttp({ guest, requests, fixture, users, make, reserve, branchReserve: day => reserve(day, { actor: branch }), airport, zone, verdict, today, period: shut });
+  await checkExpensesHttp({ guest, requests, fixture, reserve, branchReserve: day => reserve(day, { actor: branch }), verdict, today });
 
   const reads = [pending, invoices, `${invoices}/${issued.id}`, exceptions, credits, `${credits}/${asked.id}`];
   for (const url of reads) await guest.request(url, 'GET', undefined, 401);
@@ -1062,5 +1087,119 @@ async function checkSupplierPaymentsHttp({ guest, requests, fixture, users, supp
   }
   // Leave one live application for the invoice void and the closed-month retry.
   await decision((await administrator(path, 'POST', cmd(payment))).data.approval_id);
+  fixture('clear-limits');
+}
+
+async function checkExpensesHttp({ guest, requests, fixture, reserve, branchReserve, verdict, today }) {
+  fixture('clear-limits');
+  const { administrator, finance, 'mfa-admin-branch': branch } = requests;
+  const missing = randomUUID();
+  const path = '/finance/expenses';
+  const lookup = '/finance/reservations';
+  const resAgency = await reserve('2031-07-05');
+  const resBranch = await branchReserve('2031-07-06');
+
+  // Seed cash in branch-a DOP on today so cash expenses succeed, while exceeding it returns cash_insufficient.
+  await finance('/finance/receipts', 'POST', cmd({
+    agency_id: resAgency.agency_id, branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '200.00', receipt_date: today,
+  }));
+
+  // Reservation lookup via published Reservations contract.
+  assert.equal((await finance(`${lookup}?code=${resAgency.code}`)).data.reservation_id, resAgency.id);
+  assert.equal((await branch(`${lookup}?code=${resBranch.code}`)).data.reservation_id, resBranch.id);
+  await branch(`${lookup}?code=${resAgency.code}`, 'GET', undefined, 404);
+  await finance(`${lookup}?code=R-999999`, 'GET', undefined, 404);
+  for (const query of ['', '?code=123', `?code=${resAgency.code}&extra=1`]) {
+    await finance(`${lookup}${query}`, 'GET', undefined, 422);
+  }
+
+  // Register cash DOP expense with receipt, idempotent retry, and duplicate receipt conflict.
+  const firstPayload = {
+    branch_id: 'branch-a', method: 'cash', currency: 'DOP', amount: '45.00', expense_date: today,
+    category: 'fuel', recipient: 'Chofer HTTP', merchant: 'Bomba Este', receipt_number: 'BE-001',
+  };
+  const createFirst = cmd(firstPayload);
+  const first = (await finance(path, 'POST', createFirst)).data;
+  assert.deepEqual([first.id, first.status, first.revision, first.without_receipt, first.category],
+    [createFirst.operation_id, 'registered', 1, false, 'fuel']);
+  assert.deepEqual((await finance(path, 'POST', createFirst)).data, first);
+  await finance(path, 'POST', { ...createFirst, amount: '46.00' }, 409);
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, merchant: ' bomba  este ', receipt_number: 'be - 001' }), 409)).error.code, 'expense_receipt_repeated');
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, amount: '999999.00', receipt_number: 'BE-002' }), 409)).error.code, 'cash_insufficient');
+  const [year, month] = today.slice(0, 7).split('-').map(Number);
+  const openNoRateMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
+  await finance('/finance/periods', 'POST', cmd({ month: openNoRateMonth }));
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, currency: 'USD', method: 'transfer', expense_date: `${openNoRateMonth}-15`, receipt_number: 'BE-003' }), 409)).error.code, 'rate_missing');
+  assert.equal((await finance(path, 'POST', cmd({ ...firstPayload, expense_date: '2025-01-02', receipt_number: 'BE-004' }), 409)).error.code, 'period_not_open');
+
+  // Register USD transfer expense without receipt linked to reservation, and category other requiring description.
+  const noReceipt = (await branch(path, 'POST', cmd({
+    branch_id: 'branch-a', method: 'transfer', currency: 'USD', amount: '12.50', expense_date: today,
+    category: 'other', description: 'Souvenirs de emergencia', recipient: 'Guía HTTP',
+    reservation_id: resBranch.id, no_receipt_reason: 'Puesto ambulante sin comprobante',
+  }))).data;
+  assert.deepEqual([noReceipt.without_receipt, noReceipt.reservation_id, noReceipt.reservation_code, noReceipt.rate],
+    [true, resBranch.id, resBranch.code, '61.50000000']);
+  assert.equal((await finance(`/finance/entries/${noReceipt.entry_id}`)).data.lines[0].account.role, 'expense_other');
+  await finance(path, 'POST', cmd({ ...firstPayload, reservation_id: resAgency.id, receipt_number: 'BE-005' }));
+  await branch(path, 'POST', cmd({ ...firstPayload, reservation_id: resAgency.id, receipt_number: 'BE-006' }), 404);
+  await branch(path, 'POST', cmd({ ...firstPayload, branch_id: 'branch-b', receipt_number: 'BE-007' }), 403);
+
+  // Validation errors (422).
+  for (const bad of [
+    { amount: '0.00' }, { method: 'terminal' }, { currency: 'EUR' }, { category: 'invalid' },
+    { category: 'other', description: undefined }, { category: 'other', description: '  ' },
+    { recipient: ' ' }, { merchant: undefined }, { receipt_number: undefined },
+    { no_receipt_reason: 'Motivo' }, { merchant: undefined, receipt_number: undefined },
+  ]) {
+    await finance(path, 'POST', cmd({ ...firstPayload, ...bad }), 422);
+  }
+
+  // List filters and detail.
+  assert.deepEqual((await finance(`${path}?category=other&without_receipt=true&branch_id=branch-a&from=${today}&to=${today}&page=1`)).data.map(row => row.id), [noReceipt.id]);
+  assert.ok((await branch(`${path}?without_receipt=false`)).data.some(row => row.id === first.id));
+  await branch(`${path}?branch_id=branch-b`, 'GET', undefined, 403);
+  for (const query of ['category=unknown', 'without_receipt=yes', 'status=pending', 'page=0']) {
+    await finance(`${path}?${query}`, 'GET', undefined, 422);
+  }
+  assert.equal((await finance(`${path}/${first.id}`)).data.registered_by_name, 'Synthetic session user');
+  await finance(`${path}/${missing}`, 'GET', undefined, 404);
+
+  // Void request, same-person rejection, second-person rejection & approval, receipt number freed.
+  const voidPath = `${path}/${first.id}/void`;
+  await finance(voidPath, 'POST', cmd({ reason: ' ' }, 1), 422);
+  await finance(voidPath, 'POST', cmd({ reason: 'Motivo' }, 2), 409);
+  const asking = cmd({ reason: 'Comprobante equivocado' }, 1);
+  const asked = (await finance(voidPath, 'POST', asking)).data;
+  assert.deepEqual((await finance(voidPath, 'POST', asking)).data, asked);
+  assert.equal(asked.kind, 'expense_void');
+  await finance(verdict(asked.id), 'POST', cmd({ decision: 'approved' }, 1), 403);
+  await administrator(verdict(asked.id), 'POST', cmd({ decision: 'rejected' }, 1));
+  assert.equal((await finance(`${path}/${first.id}`)).data.status, 'registered');
+  const askedAgain = (await finance(voidPath, 'POST', cmd({ reason: 'Confirmado anular' }, 1))).data;
+  await administrator(verdict(askedAgain.id), 'POST', cmd({ decision: 'approved' }, 1));
+  const voided = (await finance(`${path}/${first.id}`)).data;
+  assert.deepEqual([voided.status, voided.revision, voided.void.status], ['voided', 2, 'approved']);
+  // Receipt BE-001 is free again after voiding.
+  await finance(path, 'POST', cmd(firstPayload));
+
+  // Income statement and trial balance include expenses cleanly.
+  const isRes = (await finance(`/finance/income-statement?from=${today}&to=${today}`)).data;
+  assert.ok(isRes.other_expenses.accounts.some(acc => acc.code === '6106'));
+  assert.equal((await finance(`/finance/trial-balance?from=${today}&to=${today}`)).data.balanced, true);
+
+  // Auth & permissions.
+  for (const url of [path, `${path}/${first.id}`, `${lookup}?code=${resAgency.code}`]) {
+    await guest.request(url, 'GET', undefined, 401);
+    for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+      await requests[role](url, 'GET', undefined, 403);
+    }
+  }
+  for (const [url, body] of [[path, cmd(firstPayload)], [voidPath, asking]]) {
+    await guest.request(url, 'POST', {}, 419);
+    for (const role of ['reservations', 'operations', 'sales', 'support-enrolled']) {
+      await requests[role](url, 'POST', body, 403);
+    }
+  }
   fixture('clear-limits');
 }

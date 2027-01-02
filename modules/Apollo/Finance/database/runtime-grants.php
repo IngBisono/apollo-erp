@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 return [
     'SELECT ON TABLE public.apollo_finance_books, public.apollo_finance_accounts, public.apollo_finance_journals',
-    'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries, public.apollo_finance_invoices, public.apollo_finance_invoice_lines',
+    'SELECT, INSERT ON TABLE public.apollo_finance_operations, public.apollo_finance_entries, public.apollo_finance_invoices, public.apollo_finance_invoice_lines, public.apollo_finance_payment_terms',
     'SELECT, INSERT ON TABLE public.apollo_finance_credit_requests, public.apollo_finance_credit_notes, public.apollo_finance_credit_note_lines',
     'SELECT, INSERT ON TABLE public.apollo_finance_invoice_documents, public.apollo_finance_credit_note_documents, public.apollo_finance_receipt_documents',
     'SELECT, INSERT ON TABLE public.apollo_finance_receipts, public.apollo_finance_receipt_reversals',
@@ -16,6 +16,7 @@ return [
     'SELECT ON TABLE public.apollo_finance_box_movements',
     'SELECT, INSERT ON TABLE public.apollo_finance_cash_closings, public.apollo_finance_cash_reopenings, public.apollo_finance_cash_adjustments',
     'SELECT, INSERT ON TABLE public.apollo_finance_deposits, public.apollo_finance_deposit_reversals',
+    'SELECT, INSERT ON TABLE public.apollo_finance_expenses, public.apollo_finance_expense_voids',
     'SELECT ON TABLE public.apollo_finance_bank_sheets',
     'SELECT, INSERT, UPDATE (statement_date, statement_balance, entry_ids, items, status, revision, closed_by_user_id, closed_at, book_balance, transit_ids) ON TABLE public.apollo_finance_bank_reconciliations',
     'SELECT, INSERT ON TABLE public.apollo_finance_supplier_invoices, public.apollo_finance_supplier_invoice_lines',

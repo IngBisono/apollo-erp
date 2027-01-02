@@ -22,12 +22,15 @@ use Apollo\Finance\Application\DepositStore;
 use Apollo\Finance\Application\DocumentStore;
 use Apollo\Finance\Application\EntryStore;
 use Apollo\Finance\Application\ExchangeRateStore;
+use Apollo\Finance\Application\ExpenseStore;
+use Apollo\Finance\Application\ExpenseVoid;
 use Apollo\Finance\Application\InvoiceDocuments;
 use Apollo\Finance\Application\InvoiceRenderer;
 use Apollo\Finance\Application\InvoiceStore;
 use Apollo\Finance\Application\Ledger;
 use Apollo\Finance\Application\OperationLog;
 use Apollo\Finance\Application\PayableStore;
+use Apollo\Finance\Application\PaymentTermStore;
 use Apollo\Finance\Application\Periods;
 use Apollo\Finance\Application\PeriodStore;
 use Apollo\Finance\Application\ReceiptDocuments;
@@ -58,9 +61,11 @@ use Apollo\Finance\Infrastructure\PostgresDepositStore;
 use Apollo\Finance\Infrastructure\PostgresDocumentStore;
 use Apollo\Finance\Infrastructure\PostgresEntryStore;
 use Apollo\Finance\Infrastructure\PostgresExchangeRateStore;
+use Apollo\Finance\Infrastructure\PostgresExpenseStore;
 use Apollo\Finance\Infrastructure\PostgresInvoiceStore;
 use Apollo\Finance\Infrastructure\PostgresOperationLog;
 use Apollo\Finance\Infrastructure\PostgresPayableStore;
+use Apollo\Finance\Infrastructure\PostgresPaymentTermStore;
 use Apollo\Finance\Infrastructure\PostgresPeriodStore;
 use Apollo\Finance\Infrastructure\PostgresReceiptStore;
 use Apollo\Finance\Infrastructure\PostgresReceivableStore;
@@ -74,9 +79,11 @@ use Apollo\Finance\Interfaces\CreditNoteController;
 use Apollo\Finance\Interfaces\DepositController;
 use Apollo\Finance\Interfaces\EntryController;
 use Apollo\Finance\Interfaces\ExchangeRateController;
+use Apollo\Finance\Interfaces\ExpenseController;
 use Apollo\Finance\Interfaces\InvoiceController;
 use Apollo\Finance\Interfaces\InvoiceDocumentController;
 use Apollo\Finance\Interfaces\PayableController;
+use Apollo\Finance\Interfaces\PaymentTermsController;
 use Apollo\Finance\Interfaces\PeriodController;
 use Apollo\Finance\Interfaces\ReceiptController;
 use Apollo\Finance\Interfaces\ReceivableController;
@@ -108,10 +115,12 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->bind(ReceiptStore::class, fn () => new PostgresReceiptStore(DB::connection()));
         $this->app->bind(ApplicationStore::class, fn () => new PostgresApplicationStore(DB::connection()));
         $this->app->bind(ReceivableStore::class, fn () => new PostgresReceivableStore(DB::connection()));
+        $this->app->bind(PaymentTermStore::class, fn () => new PostgresPaymentTermStore(DB::connection()));
         $this->app->bind(PayableStore::class, fn () => new PostgresPayableStore(DB::connection()));
         $this->app->bind(BoxStore::class, fn () => new PostgresBoxStore(DB::connection()));
         $this->app->bind(CashClosingStore::class, fn () => new PostgresCashClosingStore(DB::connection()));
         $this->app->bind(DepositStore::class, fn () => new PostgresDepositStore(DB::connection()));
+        $this->app->bind(ExpenseStore::class, fn () => new PostgresExpenseStore(DB::connection()));
         $this->app->bind(BankReconciliationStore::class, fn () => new PostgresBankReconciliationStore(DB::connection()));
         $this->app->bind(SupplierInvoiceStore::class, fn () => new PostgresSupplierInvoiceStore(DB::connection()));
         $this->app->bind(SupplierPaymentStore::class, fn () => new PostgresSupplierPaymentStore(DB::connection()));
@@ -120,7 +129,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->when(Approvals::class)->needs('$actions')->give(fn (): array => [$this->app->make(Periods::class), $this->app->make(CreditNoteApproval::class), $this->app->make(ReceiptReversal::class),
             $this->app->make(ApplicationRelease::class), $this->app->make(DepositReversal::class), $this->app->make(CashDifference::class), $this->app->make(CashReopening::class),
             $this->app->make(BankReopening::class), $this->app->make(SupplierInvoiceApproval::class), $this->app->make(SupplierInvoiceVoid::class),
-            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class), $this->app->make(SupplierApplicationRelease::class)]);
+            $this->app->make(SupplierPaymentApproval::class), $this->app->make(SupplierPaymentReversal::class), $this->app->make(SupplierApplicationRelease::class), $this->app->make(ExpenseVoid::class)]);
         $this->app->bind(Ledger::class, fn () => new AureusLedger(DB::connection(), $this->app->make(AccountManager::class)));
         $this->app->bind(AureusCatalogWriter::class, fn () => new AureusCatalogWriter(DB::connection()));
     }
@@ -180,10 +189,19 @@ final class FinanceServiceProvider extends ServiceProvider
             Route::get('/invoice-balances', [ReceivableController::class, 'balances']);
             Route::get('/customer-statement', [ReceivableController::class, 'statement']);
             Route::get('/receivables-aging', [ReceivableController::class, 'aging']);
+            Route::get('/payment-terms', [PaymentTermsController::class, 'show']);
+            Route::post('/payment-terms', [PaymentTermsController::class, 'save'])->middleware('throttle:apollo-business-write');
+            Route::get('/payment-terms/history', [PaymentTermsController::class, 'history']);
             Route::get('/deposits', [DepositController::class, 'index']);
             Route::post('/deposits', [DepositController::class, 'register'])->middleware('throttle:apollo-business-write');
             Route::get('/deposits/{id}', [DepositController::class, 'show'])->where('id', FinanceText::UUID);
             Route::post('/deposits/{id}/reversal', [DepositController::class, 'requestReversal'])->where('id', FinanceText::UUID)
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/reservations', [ExpenseController::class, 'reservation']);
+            Route::get('/expenses', [ExpenseController::class, 'index']);
+            Route::post('/expenses', [ExpenseController::class, 'register'])->middleware('throttle:apollo-business-write');
+            Route::get('/expenses/{id}', [ExpenseController::class, 'show'])->where('id', FinanceText::UUID);
+            Route::post('/expenses/{id}/void', [ExpenseController::class, 'requestVoid'])->where('id', FinanceText::UUID)
                 ->middleware('throttle:apollo-business-write');
             Route::get('/cash-closings', [CashClosingController::class, 'index']);
             Route::post('/cash-closings', [CashClosingController::class, 'close'])->middleware('throttle:apollo-business-write');

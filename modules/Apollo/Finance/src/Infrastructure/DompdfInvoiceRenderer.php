@@ -75,6 +75,7 @@ final readonly class DompdfInvoiceRenderer implements InvoiceRenderer
         $header = $this->companyHeader($document['company'], $logo)
             .'<table><tr><td><h1>'.self::e($document['title']).'</h1><div class="number">'.self::e($document['number']).'</div></td><td class="right"><div>Fecha: '
             .PdfPrinter::date($document['date']).'</div>'
+            .(($document['due_date'] ?? null) === null ? '' : '<div>Vence el '.PdfPrinter::date($document['due_date']).'</div>')
             .($fortnight === null ? '' : '<div>Quincena: '.PdfPrinter::date($fortnight['from']).' al '.PdfPrinter::date($fortnight['to']).'</div>')
             .'<div>Moneda: '.self::e($document['currency']).'</div></td></tr></table>'
             .'<div class="customer text"><span class="label">Cliente</span><span class="value">'.self::e($document['customer_name']).'</span>'

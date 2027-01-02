@@ -742,6 +742,14 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financePaymentTermsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/por-cobrar/plazos",
+    component: function FinancePaymentTermsRouteComp() {
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "paymentTerms" }} />;
+    },
+  });
+
   const financeReceiptRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/cobros/$receiptId",
@@ -935,6 +943,36 @@ export function createBusinessRouter(options: {
     component: function FinanceDepositRouteComp() {
       const { depositId } = financeDepositRoute.useParams();
       return <FinanceRouteView authGateway={authGateway} view={{ kind: "deposit", depositId }} />;
+    },
+  });
+
+  const financeExpensesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/gastos",
+    ...financeSearchOptions("expenses"),
+    component: function FinanceExpensesRouteComp() {
+      const search = financeExpensesRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "expenses",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/gastos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeExpenseRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/gastos/$expenseId",
+    component: function FinanceExpenseRouteComp() {
+      const { expenseId } = financeExpenseRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "expense", expenseId }} />;
     },
   });
 
@@ -1222,6 +1260,7 @@ export function createBusinessRouter(options: {
       financeReceiptRoute,
       financeReceivableRoute,
       financeStatementRoute,
+      financePaymentTermsRoute,
       suppliersRoute,
       supplierInvoicesRoute,
       supplierChangesRoute,
@@ -1234,6 +1273,8 @@ export function createBusinessRouter(options: {
       financeMovementsRoute,
       financeDepositsRoute,
       financeDepositRoute,
+      financeExpensesRoute,
+      financeExpenseRoute,
       financeClosingsRoute,
       financeClosingRoute,
       financeReconciliationsRoute,

@@ -13,12 +13,16 @@ import type {
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinanceExcludedService,
+  FinanceExpense,
   FinanceIncomeStatement,
   FinanceInvoiceBalance,
   FinanceInvoiceDetail,
   FinanceInvoiceException,
   FinanceInvoiceLine,
   FinanceInvoicePreview,
+  FinancePaymentTermAgency,
+  FinancePaymentTerms,
+  FinancePaymentTermsChange,
   FinancePeriod,
   FinancePeriodChange,
   FinanceReceipt,
@@ -280,6 +284,7 @@ export const agencyInvoice: FinanceInvoiceDetail = {
   currency: "USD",
   rate: usedRate.rate,
   invoice_date: "2026-12-24",
+  due_date: "2026-12-24",
   fortnight_start: "2026-11-16",
   base_amount: "20000.00",
   total_amount: "20000.00",
@@ -298,6 +303,7 @@ export const directInvoice: FinanceInvoiceDetail = {
   currency: "DOP",
   rate: null,
   invoice_date: "2026-12-20",
+  due_date: "2026-12-20",
   fortnight_start: null,
   base_amount: "9000.00",
   total_amount: "9000.00",
@@ -550,11 +556,15 @@ export function createFinanceBackend({
   branches = BRANCHES,
   movements = boxMovements,
   deposits = [deposit],
+  expenses = [],
   closings = [closing],
   reconciliations = [],
   accountTypes = {},
   reversals = {},
   balanced = true,
+  paymentTerms = { revision: 0, default_days: null, agencies: [], saved_at: null },
+  paymentTermsHistory = [],
+  deactivatedAgencies = [],
   pageSize = 25,
 }: {
   membership?: Membership;
@@ -572,11 +582,15 @@ export function createFinanceBackend({
   branches?: string[];
   movements?: BoxMovement[];
   deposits?: FinanceDeposit[];
+  expenses?: FinanceExpense[];
   closings?: FinanceCashClosing[];
   reconciliations?: Sheet[];
   accountTypes?: Record<string, string>;
   reversals?: Record<string, string>;
   balanced?: boolean;
+  paymentTerms?: FinancePaymentTerms;
+  paymentTermsHistory?: FinancePaymentTermsChange[];
+  deactivatedAgencies?: readonly string[];
   pageSize?: number;
 } = {}) {
   const state = {
@@ -594,10 +608,15 @@ export function createFinanceBackend({
     services: [...services],
     invoices: [...invoices],
     exceptions: [...exceptions],
+    paymentTerms: {
+      ...paymentTerms,
+      agencies: [...paymentTerms.agencies],
+    } as FinancePaymentTerms,
   };
   const history = {
     rates: [] as FinanceExchangeRateChange[],
     periods: [] as FinancePeriodChange[],
+    paymentTerms: [...paymentTermsHistory] as FinancePaymentTermsChange[],
   };
   const applied = new Map<string, { fingerprint: string; result: unknown }>();
   const requests: { method: string; path: string; search: string }[] = [];
@@ -626,6 +645,7 @@ export function createFinanceBackend({
     userId,
     movements,
     deposits,
+    expenses,
     closings,
     reconciliations,
     tools: { reply, failure, conflict, page, between, withStatus },
@@ -708,6 +728,16 @@ export function createFinanceBackend({
   const centsOf = (amounts: readonly string[]) =>
     amounts.reduce((sum, amount) => sum + cents(amount), 0);
   const written = (value: number) => (value / 100).toFixed(2);
+  const addDays = (isoDate: string, days: number) => {
+    const dt = new Date(`${isoDate}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + days);
+    return dt.toISOString().slice(0, 10);
+  };
+  const daysBetween = (fromDate: string, toDate: string) =>
+    Math.round(
+      (Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000,
+    );
+
   function balanceOf(invoice: FinanceInvoiceDetail): FinanceInvoiceBalance {
     const credited = centsOf(
       state.notes
@@ -720,10 +750,13 @@ export function createFinanceBackend({
         .map((item) => item.applied_amount),
     );
     const balance = cents(invoice.total_amount) - credited - paid;
+    const status = balance > 0 ? ("open" as const) : ("settled" as const);
     return {
       invoice_id: invoice.id,
       number: invoice.number,
       invoice_date: invoice.invoice_date,
+      due_date: invoice.due_date,
+      days_overdue: status === "open" ? Math.max(0, daysBetween(invoice.due_date, TODAY)) : 0,
       branch_id: invoice.branch_id,
       customer: invoice.customer,
       currency: invoice.currency,
@@ -731,7 +764,7 @@ export function createFinanceBackend({
       credited_amount: written(credited),
       applied_amount: written(paid),
       balance: written(balance),
-      status: balance > 0 ? "open" : "settled",
+      status,
     };
   }
   const visibleInvoices = () =>
@@ -889,18 +922,33 @@ export function createFinanceBackend({
       ...(result.body as object),
       customer,
       currency,
+      as_of: TODAY,
       summary: {
         invoiced: written(invoiced),
         credited: written(credited),
         received: written(received),
         balance: written(invoiced - credited - received),
         receivable: written(centsOf(invoices.map((item) => balanceOf(item).balance))),
+        overdue: written(
+          centsOf(
+            invoices
+              .map(balanceOf)
+              .filter((item) => item.status === "open" && item.days_overdue > 0)
+              .map((item) => item.balance),
+          ),
+        ),
         unapplied: written(centsOf(receipts.map((item) => item.unapplied_amount))),
       },
     });
   }
 
-  const RANGES = { days_0_30: 30, days_31_60: 60, days_61_90: 90, days_over_90: Infinity };
+  const RANGES = {
+    not_due: 0,
+    days_1_30: 30,
+    days_31_60: 60,
+    days_61_90: 90,
+    days_over_90: Infinity,
+  };
   function aging(url: URL): Reply {
     const open = visibleInvoices()
       .map(balanceOf)
@@ -911,8 +959,7 @@ export function createFinanceBackend({
           [null, item.currency as string].includes(url.searchParams.get("currency")),
       );
     const buckets = (items: readonly FinanceInvoiceBalance[]) => {
-      const days = (item: FinanceInvoiceBalance) =>
-        (Date.parse(TODAY) - Date.parse(item.invoice_date)) / 86_400_000;
+      const days = (item: FinanceInvoiceBalance) => daysBetween(item.due_date, TODAY);
       const rangeOf = (item: FinanceInvoiceBalance) =>
         Object.entries(RANGES).find(([, last]) => days(item) <= last)?.[0];
       return {
@@ -1107,7 +1154,17 @@ export function createFinanceBackend({
         total_amount: amount ?? "0.00",
       }),
     );
-    const seen = JSON.stringify([date, rate, lines]);
+    const term = (() => {
+      if (!first?.agency_id) return { days: 0, missing: false };
+      const own = state.paymentTerms.agencies.find((item) => item.agency_id === first.agency_id);
+      if (own) return { days: own.days, missing: false };
+      if (state.paymentTerms.default_days !== null) {
+        return { days: state.paymentTerms.default_days, missing: false };
+      }
+      return { days: 0, missing: true };
+    })();
+    const dueDate = addDays(date, term.days);
+    const seen = JSON.stringify([date, dueDate, term.missing, rate, lines]);
     let hash = 0;
     for (const char of seen) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
     const branches = new Set(charged.map((service) => service.branch_id));
@@ -1123,6 +1180,9 @@ export function createFinanceBackend({
       branch_id: branches.size === 1 ? first.branch_id : null,
       currency,
       invoice_date: date,
+      due_date: dueDate,
+      payment_term_days: term.days,
+      payment_term_missing: term.missing,
       fortnight_start: (body.fortnight_start as string | undefined) ?? null,
       base_amount: total,
       tax_amount: "0.00",
@@ -1141,10 +1201,24 @@ export function createFinanceBackend({
   function issue(body: Record<string, unknown>): Reply {
     const proposal = preview(body);
     if ("status" in proposal) return proposal;
-    const { customer, currency, fingerprint, obstacles, excluded, total_pesos, ...rest } = proposal;
-    if (!customer?.name || !currency || fingerprint !== body.fingerprint) return conflict();
+    const {
+      customer,
+      currency,
+      fingerprint,
+      obstacles,
+      excluded,
+      total_pesos,
+      payment_term_days,
+      payment_term_missing,
+      due_date,
+      ...rest
+    } = proposal;
+    if (!customer?.name || !currency || !due_date || fingerprint !== body.fingerprint) {
+      return conflict();
+    }
     const invoice = {
       ...rest,
+      due_date,
       id: String(body.operation_id),
       number: `VEN/2026/${String(state.invoices.length).padStart(4, "0")}`,
       status: "issued" as const,
@@ -1201,9 +1275,15 @@ export function createFinanceBackend({
           .map(({ lines, obstacles, ...note }) => note),
       );
     }
+    if (resource === "payment-terms") {
+      return id === "history"
+        ? page(url, history.paymentTerms)
+        : reply({ data: state.paymentTerms });
+    }
     if (resource === "receivables-aging") return aging(url);
     if (resource === "customer-statement") return statement(url);
     if (resource === "invoice-balances") {
+      const overdueFilter = url.searchParams.get("overdue");
       return page(
         url,
         visibleInvoices()
@@ -1213,7 +1293,11 @@ export function createFinanceBackend({
               [null, item.invoice_id].includes(url.searchParams.get("invoice_id")) &&
               [null, item.currency as string].includes(url.searchParams.get("currency")) &&
               ofCustomer(url, item.customer) &&
-              withStatus(url, item.status),
+              withStatus(url, item.status) &&
+              (overdueFilter === null ||
+                (overdueFilter === "true"
+                  ? item.status === "open" && item.days_overdue > 0
+                  : item.status === "open" && item.days_overdue <= 0)),
           ),
       );
     }
@@ -1240,6 +1324,31 @@ export function createFinanceBackend({
       }
       return url.searchParams.get("code") === directSale.reservation_code
         ? reply({ data: directSale })
+        : failure(404, "not_found");
+    }
+    if (resource === "reservations") {
+      const code = url.searchParams.get("code") ?? "";
+      if (!/^R-[0-9]{6,14}$/.test(code)) {
+        return failure(422, "validation_failed");
+      }
+      if (
+        code === directSale.reservation_code &&
+        [null, directSale.branch_id].includes(ownBranch)
+      ) {
+        return reply({ data: directSale });
+      }
+      const match = state.services.find(
+        (item) => item.reservation_code === code && [null, item.branch_id].includes(ownBranch),
+      );
+      return match
+        ? reply({
+            data: {
+              reservation_id: match.reservation_id,
+              reservation_code: match.reservation_code,
+              holder_name: match.holder_name,
+              branch_id: match.branch_id,
+            },
+          })
         : failure(404, "not_found");
     }
     if (resource === "receipts") {
@@ -1990,6 +2099,78 @@ export function createFinanceBackend({
       const application = state.applications.find((item) => item.id === id);
       return application ? askRelease(application, body) : failure(404, "not_found");
     }
+    if (resource === "payment-terms") {
+      if (!membership.capabilities.includes("finance.receivable") || ownBranch !== null) {
+        return failure(403, "access_denied");
+      }
+      if (!fresh(state.paymentTerms.revision)) return conflict();
+      const rawDefault = body.default_days;
+      if (
+        rawDefault !== null &&
+        (typeof rawDefault !== "number" ||
+          !Number.isInteger(rawDefault) ||
+          rawDefault < 0 ||
+          rawDefault > 180)
+      ) {
+        return failure(422, "validation_failed");
+      }
+      const rawAgencies = body.agencies as { agency_id: string; days: number }[] | undefined;
+      if (!Array.isArray(rawAgencies)) return failure(422, "validation_failed");
+      const previousByAgency = new Map(
+        state.paymentTerms.agencies.map((item) => [item.agency_id, item.days]),
+      );
+      const nextAgencies: FinancePaymentTermAgency[] = [];
+      for (const item of rawAgencies) {
+        const known = [SOL, MAR].find((agency) => agency.agency_id === item.agency_id);
+        const isDeactivated = deactivatedAgencies.includes(item.agency_id);
+        if (!known && !isDeactivated && !previousByAgency.has(item.agency_id)) {
+          return failure(404, "not_found");
+        }
+        if (
+          typeof item.days !== "number" ||
+          !Number.isInteger(item.days) ||
+          item.days < 0 ||
+          item.days > 180
+        ) {
+          return failure(422, "validation_failed");
+        }
+        if (isDeactivated && previousByAgency.get(item.agency_id) !== item.days) {
+          return failure(422, "validation_failed");
+        }
+        nextAgencies.push({
+          agency_id: item.agency_id,
+          agency_name: known?.agency_name ?? "Agencia Inactiva Sintética",
+          days: item.days,
+        });
+      }
+      nextAgencies.sort((a, b) => a.agency_id.localeCompare(b.agency_id));
+      const beforeSnapshot = {
+        revision: state.paymentTerms.revision,
+        default_days: state.paymentTerms.default_days,
+        agencies: state.paymentTerms.agencies,
+      };
+      const nextRevision = state.paymentTerms.revision + 1;
+      const savedTerms: FinancePaymentTerms = {
+        revision: nextRevision,
+        default_days: rawDefault,
+        agencies: nextAgencies,
+        saved_at: occurred_at,
+      };
+      state.paymentTerms = savedTerms;
+      history.paymentTerms.unshift({
+        operation_id,
+        actor_user_id: actor.actor_user_id,
+        actor_name: actor.actor_name,
+        before: state.paymentTerms.revision === 1 ? null : beforeSnapshot,
+        after: {
+          revision: savedTerms.revision,
+          default_days: savedTerms.default_days,
+          agencies: savedTerms.agencies,
+        },
+        occurred_at,
+      });
+      return reply({ data: savedTerms });
+    }
     if (resource === "invoices") return issue(body);
     if (resource === "credit-notes") return requestNote(body);
     if (resource === "exchange-rates") {
@@ -2130,6 +2311,7 @@ export function createFinanceBackend({
             id: agency_id,
             name: agency_name,
             active: true,
+            partner_status: "available",
             available: true,
           })),
         );

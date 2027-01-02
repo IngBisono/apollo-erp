@@ -67,6 +67,20 @@ export type FinanceReceipt = Schemas["FinanceReceiptDetail"];
 export type FinanceReceiptRequest = Schemas["FinanceReceiptRequest"];
 export type FinanceDeposit = Schemas["FinanceDepositDetail"];
 export type FinanceDepositRequest = Schemas["FinanceDepositCreate"];
+export type FinanceExpense = Schemas["FinanceExpenseDetail"];
+export type FinanceExpenseRequest = Schemas["FinanceExpenseCreate"];
+export type FinanceExpenseCategory = FinanceExpense["category"];
+export type FinanceExpenseFilter = {
+  from?: string;
+  to?: string;
+  branch_id?: string;
+  currency?: FinanceExpense["currency"];
+  method?: FinanceExpense["method"];
+  category?: FinanceExpenseCategory;
+  without_receipt?: "true" | "false";
+  status?: FinanceExpense["status"];
+  page?: number;
+};
 export type FinanceCashClosing = Schemas["FinanceCashClosingDetail"];
 export type FinanceCashClosingRequest = Schemas["FinanceCashClosingCreate"];
 export type FinanceTreasuryBox = Schemas["FinanceTreasuryBox"];
@@ -91,6 +105,11 @@ export type FinanceInvoiceBalance = Schemas["FinanceInvoiceBalance"];
 export type FinanceStatementMovement = Schemas["FinanceStatementMovement"];
 export type FinanceAgingRow = Schemas["FinanceAgingRow"];
 export type FinanceAgingTotal = Schemas["FinanceAgingTotal"];
+export type FinancePayablesAgingTotal = Schemas["FinancePayablesAgingTotal"];
+export type FinancePaymentTermAgency = Schemas["FinancePaymentTermAgency"];
+export type FinancePaymentTerms = Schemas["FinancePaymentTerms"];
+export type FinancePaymentTermsInput = Schemas["FinancePaymentTermsInput"];
+export type FinancePaymentTermsChange = Schemas["FinancePaymentTermsChange"];
 /** An agency, or the reservation of a direct sale. */
 export type FinanceCustomerFilter = { agency_id?: string; reservation_id?: string };
 
@@ -985,6 +1004,71 @@ export function createFinanceApi(
       );
     },
 
+    findExpenseReservation(actor: Membership, code: string, signal?: AbortSignal) {
+      return data<FinanceDirectSale>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/reservations", {
+            params: { header: requireMembershipHeader(actor), query: { code } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    listExpenses(actor: Membership, filters: FinanceExpenseFilter = {}, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinanceExpensePage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/expenses", {
+            params: { header: requireMembershipHeader(actor), query: query(filters) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getExpense(actor: Membership, id: string, signal?: AbortSignal) {
+      return data<FinanceExpense>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/expenses/{id}", {
+            params: { header: requireMembershipHeader(actor), path: { id } },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    registerExpense(actor: Membership, csrf: string, body: FinanceExpenseRequest) {
+      return data<Schemas["FinanceExpense"]>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/expenses", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    requestExpenseVoid(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      body: Schemas["FinanceReopeningRequest"],
+    ) {
+      return data<FinanceApprovalRequest>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/expenses/{id}/void", {
+            params: { header: requireWriteHeaders(actor, csrf), path: { id } },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
     listCashClosings(
       actor: Membership,
       filters: FinanceTreasuryFilter<FinanceCashClosing["status"]> = {},
@@ -1201,6 +1285,7 @@ export function createFinanceApi(
         invoice_id?: string;
         currency?: "DOP" | "USD";
         status?: FinanceInvoiceBalance["status"];
+        overdue?: "true" | "false";
         page?: number;
       },
       signal?: AbortSignal,
@@ -1375,6 +1460,42 @@ export function createFinanceApi(
                 ...(filters.branch_id ? { branch_id: filters.branch_id } : {}),
               },
             },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    getPaymentTerms(actor: Membership, signal?: AbortSignal) {
+      return data<FinancePaymentTerms>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payment-terms", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        errors.read,
+        signal,
+      );
+    },
+
+    savePaymentTerms(actor: Membership, csrf: string, body: FinancePaymentTermsInput) {
+      return data<FinancePaymentTerms>(
+        (signal) =>
+          client.POST("/api/apollo/v1/finance/payment-terms", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body,
+            signal,
+          }),
+        errors.write,
+      );
+    },
+
+    getPaymentTermsHistory(actor: Membership, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<Schemas["FinancePaymentTermsHistoryPage"]>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/finance/payment-terms/history", {
+            params: { header: requireMembershipHeader(actor), query: { page } },
             signal: bounded,
           }),
         errors.read,

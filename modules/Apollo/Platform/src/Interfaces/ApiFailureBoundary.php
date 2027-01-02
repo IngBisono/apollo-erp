@@ -47,6 +47,7 @@ final class ApiFailureBoundary
         'cash_insufficient'             => 'La caja no tenía ese importe en esa fecha.',
         'not_reconciled'                => 'Queda una diferencia sin explicar entre el extracto y el libro.',
         'invoice_number_repeated'       => 'Ese proveedor ya tiene registrada una factura con ese número.',
+        'expense_receipt_repeated'      => 'Ya existe un gasto vigente con ese comercio y número de comprobante.',
         'service_invoiced'              => 'Uno de los servicios ya está en otra factura del proveedor.',
         'service_changed'               => 'Uno de los servicios cambió desde que se consultó. Actualiza la lista.',
         'export_too_large'              => 'Hay demasiadas líneas para exportar de una vez. Elige un rango de fechas menor.',

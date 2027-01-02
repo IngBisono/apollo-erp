@@ -339,6 +339,12 @@ export function InvoicePreview({
         <dl className="context-details">
           <dt>{copy.customer}</dt>
           <dd>{customer}</dd>
+          {preview.due_date && (
+            <>
+              <dt>{copy.dueDate}</dt>
+              <dd>{formatCalendarDate(preview.due_date)}</dd>
+            </>
+          )}
           <dt>{copy.fortnight}</dt>
           <dd>{byFortnight ? formatFortnight(byFortnight.fortnight_start) : copy.chosen}</dd>
           <dt>{copy.branch}</dt>
@@ -364,6 +370,12 @@ export function InvoicePreview({
             </>
           )}
         </dl>
+        {preview.payment_term_missing && (
+          <p className="status lab-notice">
+            {copy.paymentTermMissingNotice}{" "}
+            <Link to="/app/finanzas/por-cobrar/plazos">{copy.paymentTermMissingLink}</Link>
+          </p>
+        )}
         <div className="actions">
           <Button
             variant="primary"
