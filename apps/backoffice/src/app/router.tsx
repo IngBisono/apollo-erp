@@ -943,6 +943,36 @@ export function createBusinessRouter(options: {
     },
   });
 
+  const financeExpensesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/gastos",
+    ...financeSearchOptions("expenses"),
+    component: function FinanceExpensesRouteComp() {
+      const search = financeExpensesRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <FinanceRouteView
+          authGateway={authGateway}
+          view={{
+            kind: "expenses",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({ to: "/app/finanzas/gastos", search: next, replace: true }),
+          }}
+        />
+      );
+    },
+  });
+
+  const financeExpenseRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/finanzas/gastos/$expenseId",
+    component: function FinanceExpenseRouteComp() {
+      const { expenseId } = financeExpenseRoute.useParams();
+      return <FinanceRouteView authGateway={authGateway} view={{ kind: "expense", expenseId }} />;
+    },
+  });
+
   const financeClosingsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/finanzas/caja/cierres",
@@ -1211,6 +1241,8 @@ export function createBusinessRouter(options: {
       financeMovementsRoute,
       financeDepositsRoute,
       financeDepositRoute,
+      financeExpensesRoute,
+      financeExpenseRoute,
       financeClosingsRoute,
       financeClosingRoute,
       financeReconciliationsRoute,

@@ -41,6 +41,18 @@ final class FinanceText
         return $line;
     }
 
+    /** Strips Unicode format characters before normalizing a free-text justification. */
+    public static function reason(string $value, int $maxLength = 500): string
+    {
+        return self::line(preg_replace('/\p{Cf}/u', '', $value) ?? '', $maxLength);
+    }
+
+    /** Canonical comparison key ignoring case, whitespace and Unicode format characters. */
+    public static function key(string $value): string
+    {
+        return mb_strtoupper((string) preg_replace('/[\s\p{Z}\p{Cf}]+/u', '', $value));
+    }
+
     /** A whole card number must never be kept: thirteen to nineteen digits of a card network that satisfy its check digit. */
     public static function isCardNumber(string $reference): bool
     {

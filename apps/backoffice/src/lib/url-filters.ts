@@ -823,6 +823,15 @@ export function serializeFleetUrlSearch(
   return out;
 }
 
+export const EXPENSE_CATEGORIES = [
+  "vehicle_wash",
+  "souvenirs",
+  "fuel",
+  "tolls",
+  "parking",
+  "other",
+] as const;
+
 /** Filters of each finance list. The first status is the one of an address without filters. */
 export const FINANCE_STATUSES = {
   rates: ["all", "proposed", "approved"],
@@ -845,6 +854,7 @@ export const FINANCE_STATUSES = {
   deposits: ["all", "registered", "reversed"],
   closings: ["all", "closed", "reopened"],
   reconciliations: ["all", "open", "closed", "discarded"],
+  expenses: ["all", "registered", "voided"],
   entries: ["all"],
 } as const;
 
@@ -866,6 +876,8 @@ export type FinanceUrlSearch<TView extends FinanceListView = FinanceListView> = 
   invoice?: string;
   method?: "cash" | "transfer" | "terminal";
   unapplied?: "true" | "false";
+  category?: (typeof EXPENSE_CATEGORIES)[number];
+  without_receipt?: "true" | "false";
   overdue?: "true" | "false";
   /** Whose movements are read: the cash box of the branch or its bank. */
   box?: "cash" | "bank";
@@ -918,15 +930,29 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
       : (text(search.currency, /^(?:DOP|USD)$/) as "DOP" | "USD" | undefined);
   const branch =
     ofBoxes ||
+    view === "expenses" ||
     view === "billing" ||
     view === "receipts" ||
     view === "suppliers" ||
     view === "supplierPayments"
       ? text(search.branch, /^[a-z0-9][a-z0-9-]{2,63}$/)
       : undefined;
+  const category =
+    view === "expenses"
+      ? (EXPENSE_CATEGORIES.find((item) => item === search.category) ?? undefined)
+      : undefined;
+  const without_receipt =
+    view === "expenses" && (search.without_receipt === "true" || search.without_receipt === "false")
+      ? (search.without_receipt as "true" | "false")
+      : undefined;
   // It has one customer: an agency or the reservation of a direct sale.
   const reservation =
-    agency || ofBoxes || ofSuppliers || view === "billing" || view === "invoices"
+    agency ||
+    ofBoxes ||
+    ofSuppliers ||
+    view === "expenses" ||
+    view === "billing" ||
+    view === "invoices"
       ? undefined
       : text(search.reservation, UUID_RE);
   const method = ofReceipts(search.method, /^(?:cash|transfer|terminal)$/) as
@@ -951,6 +977,8 @@ export function parseFinanceUrlSearch<TView extends FinanceListView>(
     ...(reservation ? { reservation } : {}),
     ...(method ? { method } : {}),
     ...(unapplied ? { unapplied } : {}),
+    ...(category ? { category } : {}),
+    ...(without_receipt ? { without_receipt } : {}),
     ...(overdue ? { overdue } : {}),
     ...(currency ? { currency } : {}),
     ...(branch ? { branch } : {}),
@@ -992,6 +1020,8 @@ export function serializeFinanceUrlSearch(
     ...(search.reservation ? { reservation: search.reservation } : {}),
     ...(search.method ? { method: search.method } : {}),
     ...(search.unapplied ? { unapplied: search.unapplied } : {}),
+    ...(search.category ? { category: search.category } : {}),
+    ...(search.without_receipt ? { without_receipt: search.without_receipt } : {}),
     ...(search.overdue ? { overdue: search.overdue } : {}),
     ...(search.box ? { box: search.box } : {}),
     ...(search.page > 1 ? { page: search.page } : {}),

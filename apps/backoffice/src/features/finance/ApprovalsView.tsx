@@ -11,6 +11,7 @@ import { es } from "../../i18n/es";
 import { FINANCE_STATUSES, type FinanceUrlSearch } from "../../lib/url-filters";
 import { formatCatalogActorLabel, formatCatalogInstant } from "../catalog/catalog-format";
 import { DECIDE, useApprovalDecision } from "./approval-decision";
+import { ExpenseVoidReviewDialog } from "./ExpenseVoidReviewDialog";
 import { canChangeFinance, describeApproval } from "./finance-helpers";
 import { FinancePageFrame } from "./finance-shared";
 import { type ReviewableApproval, SupplierApplicationReleaseDialog } from "./SupplierApplications";
@@ -73,6 +74,9 @@ export function ApprovalsView({
     headingRef,
   });
   const [reviewingRelease, setReviewingRelease] = useState<ReviewableApproval | null>(null);
+  const [reviewingExpenseVoid, setReviewingExpenseVoid] = useState<FinanceApprovalListItem | null>(
+    null,
+  );
   const [releaseNotice, setReleaseNotice] = useState("");
   const releaseNoticeRef = useRef<HTMLParagraphElement>(null);
   const releaseTriggerRef = useRef<HTMLElement | null>(null);
@@ -84,6 +88,28 @@ export function ApprovalsView({
   const canDecide = canChangeFinance(membership, ...DECIDE);
 
   const actionCell = (request: FinanceApprovalListItem) => {
+    if (request.kind === "expense_void") {
+      const pending = request.status === "pending";
+      const waiting = pending ? decision.waiting(request) : null;
+      const canReview = pending && !waiting;
+      const operatorWide = membership.scope.branch_id === null;
+      return (
+        <div className="catalog-row-actions">
+          {waiting && <span className="help">{waiting}</span>}
+          {(canReview || operatorWide) && (
+            <Button
+              onClick={(event) => {
+                releaseTriggerRef.current = event.currentTarget;
+                setReleaseNotice("");
+                setReviewingExpenseVoid(request);
+              }}
+            >
+              {canReview ? copy.reviewExpenseVoid : copy.seeExpenseVoid}
+            </Button>
+          )}
+        </div>
+      );
+    }
     if (request.kind === "supplier_application_release") {
       const pending = request.status === "pending";
       const waiting = pending ? decision.waiting(request) : null;
@@ -284,6 +310,34 @@ export function ApprovalsView({
           }}
           onClose={() => {
             setReviewingRelease(null);
+            window.setTimeout(() => releaseTriggerRef.current?.focus(), 0);
+          }}
+        />
+      )}
+      {reviewingExpenseVoid && (
+        <ExpenseVoidReviewDialog
+          financeApi={financeApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          approval={reviewingExpenseVoid}
+          canDecide={
+            reviewingExpenseVoid.status === "pending" &&
+            canDecide &&
+            reviewingExpenseVoid.requested_by_user_id !== userId
+          }
+          waitingReason={
+            reviewingExpenseVoid.status === "pending"
+              ? decision.waiting(reviewingExpenseVoid)
+              : null
+          }
+          onStale={refresh}
+          onDecided={(message) => {
+            setReviewingExpenseVoid(null);
+            setReleaseNotice(message);
+            refresh();
+          }}
+          onClose={() => {
+            setReviewingExpenseVoid(null);
             window.setTimeout(() => releaseTriggerRef.current?.focus(), 0);
           }}
         />

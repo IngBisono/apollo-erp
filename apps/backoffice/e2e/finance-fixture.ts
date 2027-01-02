@@ -10,6 +10,7 @@ import type {
   FinanceExchangeRate,
   FinanceExchangeRateChange,
   FinanceExcludedService,
+  FinanceExpense,
   FinanceIncomeStatement,
   FinanceInvoiceBalance,
   FinanceInvoiceDetail,
@@ -552,6 +553,7 @@ export function createFinanceBackend({
   branches = BRANCHES,
   movements = boxMovements,
   deposits = [deposit],
+  expenses = [],
   closings = [closing],
   reconciliations = [],
   accountTypes = {},
@@ -576,6 +578,7 @@ export function createFinanceBackend({
   branches?: string[];
   movements?: BoxMovement[];
   deposits?: FinanceDeposit[];
+  expenses?: FinanceExpense[];
   closings?: FinanceCashClosing[];
   reconciliations?: Sheet[];
   accountTypes?: Record<string, string>;
@@ -637,6 +640,7 @@ export function createFinanceBackend({
     userId,
     movements,
     deposits,
+    expenses,
     closings,
     reconciliations,
     tools: { reply, failure, conflict, page, between, withStatus },
@@ -1315,6 +1319,31 @@ export function createFinanceBackend({
       }
       return url.searchParams.get("code") === directSale.reservation_code
         ? reply({ data: directSale })
+        : failure(404, "not_found");
+    }
+    if (resource === "reservations") {
+      const code = url.searchParams.get("code") ?? "";
+      if (!/^R-[0-9]{6,14}$/.test(code)) {
+        return failure(422, "validation_failed");
+      }
+      if (
+        code === directSale.reservation_code &&
+        [null, directSale.branch_id].includes(ownBranch)
+      ) {
+        return reply({ data: directSale });
+      }
+      const match = state.services.find(
+        (item) => item.reservation_code === code && [null, item.branch_id].includes(ownBranch),
+      );
+      return match
+        ? reply({
+            data: {
+              reservation_id: match.reservation_id,
+              reservation_code: match.reservation_code,
+              holder_name: match.holder_name,
+              branch_id: match.branch_id,
+            },
+          })
         : failure(404, "not_found");
     }
     if (resource === "receipts") {

@@ -15,6 +15,7 @@ use Apollo\Finance\Domain\EntriesExport;
 use Apollo\Finance\Domain\EntryDraft;
 use Apollo\Finance\Domain\EntryLine;
 use Apollo\Finance\Domain\ExchangeRate;
+use Apollo\Finance\Domain\ExpenseDraft;
 use Apollo\Finance\Domain\Fortnight;
 use Apollo\Finance\Domain\InvoiceDocument;
 use Apollo\Finance\Domain\InvoiceDraft;
@@ -148,13 +149,62 @@ fails(fn () => new FinanceOperation($id, 'entry', 'posted', '00000000-0000-4000-
 $derived = FinanceOperation::derived($id, 'period', 'reopened', '00000000-0000-4000-8000-000000000072', 2, []);
 check($derived->operationId !== $id && $derived == FinanceOperation::derived($id, 'period', 'reopened', '00000000-0000-4000-8000-000000000072', 2, []), 'The second effect has its own stable id');
 
-// The provisional catalog creates cash and banks per branch.
+// The provisional catalog creates cash and banks per branch and the six expense categories.
 $chart = require $root.'/modules/Apollo/Finance/config/finance.php';
 $catalog = new LedgerCatalog($chart, ['punta-cana', 'santo-domingo']);
-check(count($catalog->accounts) === 8 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
+check(count($catalog->accounts) === 14 + 4 * 2 && count($catalog->journals) === 5 + 4 * 2, 'One cash box per currency and branch');
 check(in_array('1101-PUNTA-CANA', array_column($catalog->accounts, 'code'), true), 'The branch is part of the code');
+foreach (['6101', '6102', '6103', '6104', '6105', '6106'] as $expenseCode) {
+    check(in_array($expenseCode, array_column($catalog->accounts, 'code'), true), 'Expense category account '.$expenseCode);
+}
 $chart['accounts']['cost']['code'] = $chart['accounts']['income']['code'];
 fails(fn () => new LedgerCatalog($chart, []), $invalid);
+
+// Branch expenses: fixed categories, description required for other, receipt vs reason exclusivity.
+$expense = static fn (array $change = []): ExpenseDraft => new ExpenseDraft(...[
+    ...[
+        'branchId'        => 'branch-a',
+        'method'          => 'cash',
+        'currency'        => 'DOP',
+        'amount'          => '150.00',
+        'date'            => $date,
+        'category'        => 'fuel',
+        'description'     => null,
+        'recipient'       => '  Juan  Pérez ',
+        'reservationId'   => null,
+        'merchant'        => ' Estación  Sur ',
+        'receiptNumber'   => ' fac-01 ',
+        'noReceiptReason' => null,
+    ],
+    ...$change,
+]);
+$validExpense = $expense();
+check($validExpense->recipient === 'Juan Pérez'
+    && $validExpense->merchant === 'Estación Sur'
+    && $validExpense->receiptNumber === 'fac-01'
+    && $validExpense->accountRole() === 'expense_fuel'
+    && $validExpense->box->role === 'cash_dop', 'Valid expense with receipt');
+$withoutReceipt = $expense(['category' => 'other', 'description' => ' Compra urgente ', 'merchant' => null, 'receiptNumber' => null, 'noReceiptReason' => ' Peaje rural sin máquina ']);
+check($withoutReceipt->description === 'Compra urgente' && $withoutReceipt->noReceiptReason === 'Peaje rural sin máquina' && $withoutReceipt->accountRole() === 'expense_other', 'Expense without receipt');
+foreach ([
+    ['method' => 'terminal'],
+    ['currency' => 'EUR'],
+    ['amount' => '0.00'],
+    ['category' => 'unknown'],
+    ['category' => 'other', 'description' => null],
+    ['category' => 'other', 'description' => '   '],
+    ['recipient' => '   '],
+    ['reservationId' => 'not-a-uuid'],
+    ['merchant' => null, 'receiptNumber' => 'F-1', 'noReceiptReason' => null],
+    ['merchant' => 'Comercio', 'receiptNumber' => null, 'noReceiptReason' => null],
+    ['merchant' => null, 'receiptNumber' => null, 'noReceiptReason' => null],
+    ['merchant' => 'Comercio', 'receiptNumber' => 'F-1', 'noReceiptReason' => 'Motivo'],
+    ['merchant' => "\u{200B}", 'receiptNumber' => 'F-1', 'noReceiptReason' => null],
+    ['merchant' => 'Comercio', 'receiptNumber' => "\u{200B}", 'noReceiptReason' => null],
+    ['merchant' => null, 'receiptNumber' => null, 'noReceiptReason' => "\u{200B}"],
+] as $badExpense) {
+    fails(fn () => $expense($badExpense), $invalid);
+}
 
 // Fortnights: the 15th and the 16th, the end of each month and midnight in Santo Domingo.
 foreach (['2026-01-01' => ['2026-01-01', '2026-01-15'], '2026-01-15' => ['2026-01-01', '2026-01-15'], '2026-01-16' => ['2026-01-16', '2026-01-31'], '2026-01-31' => ['2026-01-16', '2026-01-31'],
@@ -444,5 +494,10 @@ check(str_contains($csvRow, "\"'=SUM(A1), \"\"Cliente ÁÉÍÓÚÑ\"\"\nSegunda 
 check(str_contains($csvRow, ",'+Cuenta @Riesgo,"), 'Neutralized + text');
 check(str_contains($csvRow, "\"'\t-Etiqueta\r\n\""), 'Neutralized tab text');
 check(str_contains($csvRow, ',0.00,12345.67,USD,-200.50,61.57441397'), 'Numeric decimal dot without thousands separator and unprefixed negative amount');
+
+// ExpenseDraft transfer maps to bank box while preserving method = transfer.
+$transferExpense = new ExpenseDraft('branch-a', 'transfer', 'USD', '15.00', BusinessDate::on('2026-12-05'), 'tolls', null, 'Chofer', null, 'Peaje', 'P-1', null);
+check($transferExpense->box->role === 'bank_usd' && $transferExpense->fields()['method'] === 'transfer', 'Transfer expense maps to bank journal and preserves transfer method');
+check(ExpenseDraft::boxFor('branch-a', 'cash', 'DOP')->role === 'cash_dop', 'Cash box helper maps cash method');
 
 echo "Apollo finance domain verified\n";
