@@ -60,8 +60,12 @@ final readonly class PostgresApprovalStore implements ApprovalStore
                         JOIN apollo_finance_supplier_invoices i ON (i.operator_id, i.id) = (a.operator_id, a.invoice_id)
                         WHERE a.operator_id = apollo_finance_approvals.operator_id AND a.id = apollo_finance_approvals.subject_id
                             AND p.branch_id = ? AND NOT p.cross_branch AND apollo_finance_local_payment(p.operator_id, p.id, p.branch_id) AND i.branch_id = ?)
-                    ELSE true END
-                SQL, array_fill(0, 14, $branchId)))
+                    WHEN 'expense_void' THEN EXISTS (SELECT 1 FROM apollo_finance_expenses x
+                        WHERE x.operator_id = apollo_finance_approvals.operator_id AND x.id = apollo_finance_approvals.subject_id AND x.branch_id = ?)
+                    -- The month belongs to the whole operator. A kind missing here stays hidden from a branch instead of leaking.
+                    WHEN 'period_reopening' THEN true
+                    ELSE false END
+                SQL, array_fill(0, 15, $branchId)))
             ->orderByDesc('requested_at')->orderBy('id')
             ->offset(($page - 1) * OperationLog::PAGE_SIZE)->limit(OperationLog::PAGE_SIZE + 1)->get();
 

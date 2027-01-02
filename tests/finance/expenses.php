@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 (static function () use (
     $all,
     $app,
+    $approvals,
     $as,
     $balance,
     $branchA,
@@ -267,6 +268,11 @@ use Illuminate\Support\Facades\DB;
         && ! in_array($expB['id'], array_column($as($branchA, fn () => $expenses->list([], 1))['data'], 'id'), true), 'Branch-a only lists branch-a expenses');
     fails(fn () => $as($branchA, fn () => $expenses->find($expB['id'])), FinanceNotFound::class);
     fails(fn () => $as($branchA, fn () => $askVoid($expB['id'], 1, 'Motivo')), FinanceNotFound::class);
+    $voidExpB = $askVoid($expB['id'], 1, 'Anulación de otra sucursal');
+    $seenByA = array_column($as($branchA, fn () => $approvals->list([], 1))['data'], 'id');
+    check(in_array($voidExpA['id'], $seenByA, true) && ! in_array($voidExpB['id'], $seenByA, true)
+        && in_array($voidExpB['id'], array_column($approvals->list([], 1)['data'], 'id'), true), 'Branch-a only sees the void requests of its own expenses');
+    $decide($second, $voidExpB['id'], false);
     fails(fn () => $as($branchA, fn () => $register(['branchId' => 'branch-b', 'merchant' => 'X', 'receiptNumber' => 'X-1'])), AccessDenied::class);
     fails(fn () => $as($branchA, fn () => $expenses->list(['branch_id' => 'branch-b'], 1)), AccessDenied::class);
 
